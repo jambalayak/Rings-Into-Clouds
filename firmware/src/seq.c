@@ -1369,10 +1369,30 @@ static int32_t click_beat_now(void)
     return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);
 }
 
+/* Marbles shares this transport but remains an independent event source. Its
+ * generated events are staged here; Rings note routing is deliberately a
+ * separate step so this clock integration cannot create surprise notes. */
+static marbles_transport_t marbles_transport;
+static marbles_engine_t marbles_engine;
+static marbles_event_t marbles_pending_event;
+static uint32_t marbles_interval_samples;
+static uint8_t marbles_runtime_ready, marbles_runtime_playing;
+static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
+
+static void marbles_runtime_init(void)
+{
+    if (marbles_runtime_ready) return;
+    marbles_ui_init();
+    marbles_transport_init(&marbles_transport);
+    marbles_engine_init(&marbles_engine, 0x52494331u);
+    marbles_runtime_ready = 1u;
+}
+
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
-    uint32_t i, pr, seq_n = n;
+    uint32_t i, pr, seq_n = n, marbles_external_pulses = 0u;
+    uint8_t marbles_restart = (uint8_t)(transport_req == 3u || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
         seq_stop();
@@ -1456,10 +1476,15 @@ static void events_block(uint32_t n)
         mi_r++;
         if (status >= 0xF8u) {
             if (clock_mode == source) {
-                if (status == 0xF8u)
+                if (status == 0xF8u) {
+                    if (marbles_external_pulses != 0xFFFFFFFFu)
+                        marbles_external_pulses++;
                     midi_clock_pulse(ms);
-                else
+                } else {
+                    if (status == 0xFAu)
+                        marbles_restart = 1u;
                     midi_clock_transport(status, ms);
+                }
             }
         } else
             midi_event(st, ch, d1, d2);
@@ -1474,6 +1499,36 @@ static void events_block(uint32_t n)
                 clock_lost = (uint8_t)clock_mode;
             } else
                 seq_n = midi_clock_advance(fm1_ms);
+        }
+    }
+    /* Follow the sequencer's actual RUN/STOP and selected clock source.
+     * Internal mode advances in audio samples; external mode consumes only
+     * accepted F8 pulses from the selected USB/TRS source (six per 16th). */
+    marbles_runtime_init();
+    marbles_transport_set_external(&marbles_transport, (uint8_t)(clock_mode != 0u));
+    if (!song.playing || !marbles_ui.enabled) {
+        if (marbles_runtime_playing)
+            marbles_transport_stop(&marbles_transport);
+        marbles_runtime_playing = 0u;
+    } else {
+        if (!marbles_runtime_playing || marbles_restart) {
+            marbles_transport_start(&marbles_transport);
+            marbles_engine_init(&marbles_engine, 0x52494331u);
+            marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
+            marbles_interval_samples = marbles_pending_event.interval_samples;
+            marbles_runtime_playing = 1u;
+        }
+        {
+            uint8_t due = marbles_transport_advance(&marbles_transport,
+                clock_mode ? 0u : n, marbles_interval_samples, marbles_external_pulses);
+            while (due--) {
+                marbles_event_note = marbles_pending_event.note;
+                marbles_event_gate = marbles_pending_event.gate;
+                marbles_event_pulse = marbles_pending_event.pulse;
+                marbles_event_step = marbles_pending_event.step;
+                marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
+                marbles_interval_samples = marbles_pending_event.interval_samples;
+            }
         }
     }
     if (aud_req)
