@@ -1,6 +1,6 @@
 # Marbles sequencer — implementation audit
 
-Status: sequencer page, control model and a lightweight original event generator are implemented and host-test sources exist. The official Mutable Instruments Marbles DSP is not ported, and the generator is not connected to transport, MIDI clock, Rings note/strum routing or audio DSP.
+Status: sequencer page, control model, lightweight original event generator and isolated transport scheduler are implemented. The host regression suite and target firmware build pass on the development branch. The official Mutable Instruments Marbles DSP is not ported, and the generator/scheduler are not connected to the live sequencer clock, Rings note/strum routing or audio DSP.
 
 ## Implemented
 
@@ -21,7 +21,7 @@ Status: sequencer page, control model and a lightweight original event generator
 - Actual Rings DSP implementation in the live audio path; current generator output must not be routed into an unrelated legacy engine as a substitute.
 - RUN/enable interaction and explicit start/stop behaviour.
 - Versioned persistence for Marbles controls and modulation assignments.
-- Full FM-1 target validation of the latest UI and generator changes.
+- Marbles generator/transport integration tests on the target; the current target build only confirms compilation of the existing firmware, not live event routing.
 
 ## Architecture constraints
 
@@ -38,14 +38,14 @@ Status: sequencer page, control model and a lightweight original event generator
 
 ## Next implementation sequence
 
-1. Stabilise the current branch CI and confirm the UI regression tests and host generator tests pass.
+1. Stabilise the current branch CI and confirm the UI regression tests and host generator tests pass. Latest run `46193599721` passed the host regression suite, firmware build, compact-effects golden export, and 720 engine-switch sequences in both multi-core and one-core host paths.
 2. Wire the tested transport adapter to the existing sequencer clock queue, preserving the existing transport's RUN/STOP and external-clock semantics. Do not emit audio notes yet.
 3. Expand tests for step count, repeatability, Deja Vu memory, pitch range, gate probability extremes, clock changes, pulse overlap and disabled silence.
-4. Complete the pinned upstream Rings source integration, then validate Rings alone against the FM-1 linker, RAM, POOL and CPU budgets. The current diagnostic profile has exceeded the app image and ordinary-RAM limits; resolve this with measured state/buffer savings, not reduced Rings fidelity.
+4. Complete the pinned upstream Rings source integration, then validate Rings alone against the FM-1 linker, RAM, POOL and CPU budgets. The combined Rings+Clouds diagnostic currently fails: XIP overflow 15,188 bytes; `.data+.bss` 90,868 / 73,728 bytes (17,140 over); POOL 351,472 / 368,640 bytes (17,168 free). The lean base build passes at 508,164-byte image, 61,220-byte RAM use and 145,720-byte POOL use. The diagnostic profile must be reduced with measured state/buffer savings, not reduced Rings fidelity.
 5. Only after Rings DSP is in the live path, connect Marbles events to its note/strummer and modulation inputs. Preserve keyboard, MIDI and ordinary sequencer note sources.
 6. Add versioned persistence outside the frozen FUN10 layout and migration tests.
 7. Validate host regression, target linker, CPU, Harbor/emulator and physical FM-1 separately. Never report emulator or host tests as hardware validation.
 
 ## Current honest status
 
-The Marbles UI, standalone generator and isolated host-testable transport scheduler are partial implementation. They are not yet wired to the firmware sequencer clock or a working Marbles-to-Rings instrument. Rings/Clouds live audio integration and hardware validation remain incomplete.
+The Marbles UI, standalone generator and isolated host-testable transport scheduler are partial implementation. The latest host suite passes, including the scheduler tests, but the scheduler is not yet wired to the firmware sequencer clock or a working Marbles-to-Rings instrument. The normal target firmware build passes; the combined Rings+Clouds memory diagnostic does not. Rings/Clouds live audio integration and physical-hardware validation remain incomplete.
