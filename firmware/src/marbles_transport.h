@@ -67,8 +67,9 @@ static inline uint8_t marbles_transport_advance(marbles_transport_t *t,
     uint32_t due = 0u;
     if (!t || !t->running) return 0u;
     if (t->external) {
-        uint32_t total = (uint32_t)t->external_phase + external_pulses;
-        due = total / MARBLES_EXTERNAL_PULSES_PER_STEP;
+        uint64_t total = (uint64_t)t->external_phase + external_pulses;
+        uint64_t count = total / MARBLES_EXTERNAL_PULSES_PER_STEP;
+        due = count > 255u ? 255u : (uint32_t)count;
         t->external_phase = (uint8_t)(total % MARBLES_EXTERNAL_PULSES_PER_STEP);
     } else {
         uint32_t rem;
