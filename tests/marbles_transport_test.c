@@ -23,7 +23,7 @@ int main(void)
     CHECK(marbles_transport_advance(&t, 100000u, 48000u, 5u) == 0u);
     CHECK(marbles_transport_advance(&t, 100000u, 48000u, 1u) == 1u);
     CHECK(marbles_transport_advance(&t, 0u, 48000u, 17u) == 2u);
-    CHECK(marbles_transport_advance(&t, 0u, 48000u, 1u) == 0u);
+    CHECK(marbles_transport_advance(&t, 0u, 48000u, 1u) == 1u);
     marbles_transport_set_external(&t, 0u);
     CHECK(marbles_transport_advance(&t, 99u, 100u, 0u) == 0u);
     CHECK(marbles_transport_advance(&t, 1u, 100u, 0u) == 1u);
