@@ -1521,7 +1521,8 @@ static void events_block(uint32_t n)
         {
             uint8_t due = marbles_transport_advance(&marbles_transport,
                 clock_mode ? 0u : n, marbles_interval_samples, marbles_external_pulses);
-            while (due--) {
+            while (due > 0u) {
+                due--;
                 marbles_event_note = marbles_pending_event.note;
                 marbles_event_gate = marbles_pending_event.gate;
                 marbles_event_pulse = marbles_pending_event.pulse;
