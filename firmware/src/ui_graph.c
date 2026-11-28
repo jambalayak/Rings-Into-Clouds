@@ -2214,8 +2214,6 @@ static void graph_marbles(void)
     char value[12];
     cv_text_on(14, 10, &AF_M, marbles_ui.bank == MARBLES_BANK_CLOCK ? "MARBLES / CLOCK" : "MARBLES / RANDOM",
                T_TEXT, T_SURF);
-    cv_text_r(226, 10 + AF_M.asc - AF_S.asc, &AF_S,
-              marbles_ui.bank == MARBLES_BANK_CLOCK ? "[OCT+] RANDOM" : "[OCT-] CLOCK", T_MID, T_SURF);
     for (k = 0; k < 4u; ++k) {
         int32_t x = 14 + (int32_t)k * 55;
         uint16_t v = marbles_ui.value[marbles_control_param(marbles_ui.bank, (uint8_t)k)];
