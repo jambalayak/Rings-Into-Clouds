@@ -13,6 +13,14 @@ Status: sequencer page, control model, lightweight original event generator and 
 - `firmware/src/marbles_transport.h`: host-testable RUN/STOP scheduler with internal sample timing, tempo-change phase scaling, and external MIDI-clock priority (six 24-PPQN pulses per 1/16 event). It reports event counts only; it does not trigger audio or notes.
 - `tests/marbles_engine_test.c` and `tests/run_tests.sh`: host tests for the standalone generator. These do not establish firmware audio integration or target performance.
 
+## Verified memory-allocation findings (2026-11-29)
+
+- `firmware/src/engines.c` defines `ENG_MEM_PART` as 12,888 bytes in the normal build (13,344 with ADPCM), then allocates `eng_mem[NPART]` in `.pool`. With the current frozen `NPART == 4`, the normal engine-state reservation is 51,552 bytes.
+- `eng_mem_claim()` derives the part index from `t - trk`, accepts every index below `NPART`, and zeroes the selected engine's declared `engine_t.mem` bytes when ownership changes. It is called from `voice.c` on engine switches and direct engine setup.
+- The current runtime still has four `track_t` objects. Voice allocation and audio bookkeeping also iterate over all `NPART` tracks. Therefore, reducing `eng_mem[]` to two entries or changing `NPART` is not safe merely because the product design has two live parts; the inactive-track runtime and project-load migration must first be proven unable to render or claim engine memory.
+- The diagnostic C++ ABI currently places `ric_clouds_large_buffer[86144]` in `.pool`, but `ric_clouds_small_buffer[32768]` remains in `.bss`. Moving the small buffer to `.pool` could address ordinary-RAM pressure only if pool capacity, linker placement, alignment and the actual Clouds initialization contract are all verified together.
+- No allocator or buffer-placement changes were made as part of this audit. The 51,552-byte reservation is a measured opportunity, not yet safely reclaimable memory.
+
 ## Not implemented
 
 - Official Mutable Instruments Marbles DSP port and upstream revision audit.
