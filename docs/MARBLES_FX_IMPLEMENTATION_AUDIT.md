@@ -57,3 +57,26 @@ Status: sequencer page, control model, lightweight original event generator and 
 ## Current honest status
 
 The Marbles UI, standalone generator and isolated host-testable transport scheduler are partial implementation. The latest host suite passes, including the scheduler tests, but the scheduler is not yet wired to the firmware sequencer clock or a working Marbles-to-Rings instrument. The normal target firmware build passes; the combined Rings+Clouds memory diagnostic does not. Rings/Clouds live audio integration and physical-hardware validation remain incomplete.
+
+
+## Follow-up source audit (2026-11-29): clock domain and Clouds buffer contract
+
+### Existing sequencer clock domain
+
+- `events_block(n)` is the single shared transport boundary. In internal-clock mode, `seq_n` is the elapsed audio-sample count for the block. In external-clock mode, `seq_n` is the elapsed musical-grid count returned by `midi_clock_advance(fm1_ms)`; it is not a sample count.
+- The external grid is `MIDI_CLOCK_GRID == 24000` units per quarter note, driven by the existing 24-PPQN MIDI clock. `midi_grid_advance()` converts that domain to samples with per-track fractional remainder, preserving timing across tempo changes and polymeter.
+- The MIDI queue is drained inside `events_block`; accepted F8 clock messages are passed to `midi_clock_pulse(ms)`. This is the correct place to count newly accepted external pulses for a Marbles adapter. The adapter must not infer pulse counts from `seq_n`, nor treat external `seq_n` as samples.
+- A Marbles integration should use the existing transport's `song.playing`, `transport_req`, `midi_clock.mode`, and clock-loss stop semantics. It should count accepted F8 pulses in the queue-drain loop (only from the selected clock source), and use audio samples only in internal-clock mode. One 16th-note event corresponds to six 24-PPQN pulses. RATE changes the internal base interval only; external mode remains phase-locked to incoming pulses. Reset phase on start/stop/restart and source changes. Do not create a competing transport or call note-on until the Rings destination is live.
+
+### Pinned Clouds upstream buffer contract
+
+- The pinned upstream is Mutable Instruments `pichenettes/eurorack` revision `f4cfa7697095a28d292bff758beb51deb49b5a86`, file `clouds/dsp/granular_processor.cc`.
+- `GranularProcessor::Init()` stores the two supplied pointers and sizes, sets stereo mode (`num_channels_ = 2`) and normal fidelity (`low_fidelity_ = false`). It does not itself allocate the recording buffers or workspace.
+- In stereo normal-fidelity `Prepare()`, upstream uses the small buffer size for each of the two channel recording buffers; it uses the unused tail of the large buffer (`large_size - small_size`) as DSP workspace. It then allocates diffuser, reverb, correlator and optional spectral workspace from that tail via `BufferAllocator`. The recording buffers are initialized as 16-bit buffers. Thus the current 86,144-byte large + 32,768-byte small layout means 32,768 bytes of recording memory per channel and 53,376 bytes of workspace, with both supplied buffers needing suitable alignment and lifetime.
+- This verifies the intended buffer split and why the 32 KiB small buffer cannot simply be discarded or shrunk without changing Clouds recording duration or workspace capacity. It does not establish that moving the small buffer to `.pool` is currently link-safe: the diagnostic POOL has only 17,168 bytes free, so adding 32,768 bytes without first reclaiming at least 15,600 bytes would exceed the measured POOL region.
+
+### Memory decision
+
+- Keep the four `eng_mem` regions unchanged for now. `voice.c` calls `eng_mem_claim()` from engine switching and direct setup, while voice stealing, audio rendering/bookkeeping, sequencer and ARP processing still iterate over all four runtime parts. The current mapping helpers and two-part product intent do not, by themselves, prove that inactive legacy tracks cannot claim or render engine memory.
+- A future two-region allocator must be designed against the actual live runtime indices (legacy project Track 1 and Track 4) and must safely silence/reject inactive Tracks 2/3 across project load, MIDI routing, selection, engine changes, voice stealing and audio rendering. Do not assume live part index 1 is legacy track index 1; the project-to-live mapping explicitly maps legacy Track 4 to live part 2.
+- No source allocation, audio routing, buffer size, fidelity or serialized format was changed in this follow-up audit.
