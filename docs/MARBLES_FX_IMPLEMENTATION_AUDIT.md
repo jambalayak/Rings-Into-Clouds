@@ -80,3 +80,13 @@ The Marbles UI, standalone generator and isolated host-testable transport schedu
 - Keep the four `eng_mem` regions unchanged for now. `voice.c` calls `eng_mem_claim()` from engine switching and direct setup, while voice stealing, audio rendering/bookkeeping, sequencer and ARP processing still iterate over all four runtime parts. The current mapping helpers and two-part product intent do not, by themselves, prove that inactive legacy tracks cannot claim or render engine memory.
 - A future two-region allocator must be designed against the actual live runtime indices (legacy project Track 1 and Track 4) and must safely silence/reject inactive Tracks 2/3 across project load, MIDI routing, selection, engine changes, voice stealing and audio rendering. Do not assume live part index 1 is legacy track index 1; the project-to-live mapping explicitly maps legacy Track 4 to live part 2.
 - No source allocation, audio routing, buffer size, fidelity or serialized format was changed in this follow-up audit.
+
+
+## Sequencer transport hook (2026-11-29)
+
+- `seq.c:events_block()` now owns a Marbles runtime scheduler alongside the existing sequencer transport. It follows the actual `song.playing` state, resets on internal restart and incoming MIDI Start, stops on Stop / clock loss, and switches scheduler source when MENU > CLOCK changes.
+- Internal mode advances the Marbles scheduler with the same audio-block sample count as the sequencer. Its base is the existing 1/16 interval (`div_samples(2)`); the Marbles RATE and JITTER controls determine each generated event's next interval.
+- External mode counts only F8 pulses accepted from the selected USB/TRS clock source and schedules one Marbles event per six pulses (one 1/16 at 24 PPQN). It does not treat the external musical-grid `seq_n` as samples.
+- The control-rate generator now runs against this shared timing and stages the latest note/gate/step event in private runtime fields. **It does not call `trk_note_on` / `trk_note_off` and therefore cannot yet sound Rings.** The existing Rings routing and gate-duration path must be added and tested separately.
+- Current limitation: external mode is phase-locked at one event per six MIDI clocks; the Marbles RATE/JITTER interval values are not yet used to subdivide or vary external-clock event spacing. That behavior needs a tested pulse-domain rate/jitter design before claiming full Marbles clock parity.
+- No project serialization, track mapping, Rings DSP, Clouds DSP, or drum routing was changed. The change has not yet been confirmed by a target build or hardware test; the docs-only follow-up commit does not trigger CI.
