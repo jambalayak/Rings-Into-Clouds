@@ -152,7 +152,7 @@ static uint32_t trk_vmode(const track_t *t)
 static uint32_t voices_busy(void)                       /* sounding voices of all parts (not the fading ones) */
 {
     uint32_t p, i, n = 0;
-    for (p = 0; p < NENGINE_PARTS; p++)
+    for (p = 0; p < NTRK; p++)
         for (i = 0; i < NVOICE; i++)
             n += trk[p].v[i].active && trk[p].v[i].stage != 4u;
     return n;
@@ -173,7 +173,7 @@ static uint32_t lowest_held(const track_t *t)           /* index of the lowest h
 static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
 {
     uint32_t p, i, best = NVOICE, cat = 4;
-    for (p = 0; p < NENGINE_PARTS; p++) {
+    for (p = 0; p < NTRK; p++) {
         track_t *t = &trk[p];
         uint32_t mode = trk_vmode(t);
         uint32_t low = mode == V_POLY ? lowest_held(t) : NVOICE;
@@ -220,7 +220,7 @@ static int voice_room(track_t *t, int soft)
     k = voice_victim(t, soft, &vp);
     if (k == NVOICE)
         return !soft;                                   /* hard: over the budget (cannot happen: each of the
-                                                         * NENGINE_PARTS < NVOICE parts protects one voice at most) */
+                                                         * NTRK < NVOICE tracks protects one voice at most) */
     voice_kill(&vp->v[k]);
     return 1;
 }
