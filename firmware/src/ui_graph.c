@@ -2118,7 +2118,7 @@ static void graph_song(void)
             uint32_t s = chain_config.row[i].slot[track];
             for (j = i + 1u; j < L.n && chain_config.row[j].slot[track] == s; j++)
                 ;
-            if (s < 4u) {
+            if (s < 4u || s == CHAIN_SILENT) {
                 sg_block(&L, off, k, track, i, j, s, track == lane ? c : CHAIN_ROWS, sp);
             } else {
                 int32_t sx = SG_X0 + L.x[i] - off, ex = SG_X0 + L.x[j] - off - SG_GAP;
