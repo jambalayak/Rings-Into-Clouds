@@ -755,7 +755,7 @@ static int test_midi(void)
     int bad = 0;
     track_t *a, *b;
     ui_power_on();
-    song.sel = 2;
+    song.sel = PROJ_TRACK_DRUMS;
     midi_hint = 0;
     midi_event(0x90, 0, 60, 100); midi_event(0x90, 9, 61, 100);
     bad += check("ROUT CH1-4 (default): channel 1 -> part 1, channel 10 ignored",
@@ -765,29 +765,29 @@ static int test_midi(void)
     song.g[G_ROUTE] = 1;
     midi_event(0x80, 0, 60, 0); midi_event(0x90, 0, 62, 100);
     bad += check("ROUT changes: note-off releases original owner, new note uses selection",
-                 !gated_notes(&trk[0]) && midi_sel_on[0][62] == 3u && midi_track(3) == &trk[2]);
-    song.sel = 1; midi_event(0x80, 0, 62, 0);
+                 !gated_notes(&trk[0]) && midi_sel_on[0][62] == 4u && midi_track(4) == &trk[3]);
+    song.sel = PROJ_TRACK_RINGS; midi_event(0x80, 0, 62, 0);
     bad += check("note-off after selection follows the note-on's track", !midi_sel_on[0][62]);
     midi_event(0x80, 9, 61, 0);
     ui_power_on();
     song.g[G_ROUTE] = 1;
     midi_event(0x90, 0, 60, 100);
-    song.sel = 1;
+    song.sel = PROJ_TRACK_DRUMS;
     midi_event(0x90, 0, 60, 100);
     bad += check("same MIDI channel/pitch on a new selected track releases its old owner",
-                 !gated_notes(&trk[0]) && gated_notes(&trk[1]) && midi_sel_on[0][60] == 2u);
+                 !gated_notes(&trk[0]) && gated_notes(&trk[3]) && midi_sel_on[0][60] == 4u);
     midi_event(0x80, 0, 60, 0);
     midi_event(0x80, 0, 60, 0);
     bad += check("both note-offs after a MIDI ownership change leave neither track held",
-                 !gated_notes(&trk[0]) && !gated_notes(&trk[1]) && !midi_sel_on[0][60]);
+                 !gated_notes(&trk[0]) && !gated_notes(&trk[3]) && !midi_sel_on[0][60]);
     ui_power_on();
-    song.sel = 2; song.g[G_ROUTE] = 1;
+    song.sel = PROJ_TRACK_DRUMS; song.g[G_ROUTE] = 1;
     midi_event(0x90, 0, 61, 100);
     song.g[G_ROUTE] = 0;
     midi_event(0x90, 0, 61, 100);
     midi_event(0x80, 0, 61, 0);
     bad += check("same channel/pitch across a ROUT change cannot leave its previous part held",
-                 !gated_notes(&trk[2]) && !gated_notes(&trk[0]) && !midi_sel_on[0][61]);
+                 !gated_notes(&trk[3]) && !gated_notes(&trk[0]) && !midi_sel_on[0][61]);
     {
         uint32_t hold;
         for (hold = 0; hold < 2u; hold++) {
@@ -795,14 +795,14 @@ static int test_midi(void)
             song.g[G_ROUTE] = 1;
             trk[0].p[P_AMODE] = 1; trk[0].p[P_AHOLD] = (int16_t)hold;
             midi_event(0x90, 0, 60, 100);
-            song.sel = 1;
+            song.sel = PROJ_TRACK_DRUMS;
             midi_event(0x90, 0, 60, 100);
             bad += check("MIDI ownership transfer releases old ARP keys and respects explicit HOLD",
-                         !trk[0].arp_phys && trk[0].nheld == hold && midi_sel_on[0][60] == 2u);
+                         !trk[0].arp_phys && trk[0].nheld == hold && midi_sel_on[0][60] == 4u);
         }
     }
     ui_power_on();
-    trk[1].p[P_AMODE] = trk[1].p[P_AHOLD] = 1;
+    trk[3].p[P_AMODE] = trk[3].p[P_AHOLD] = 1;
     midi_event(0x90, 0, 60, 100);
     midi_event(0x90, 1, 64, 100);
     song.playing = 1;
@@ -813,7 +813,7 @@ static int test_midi(void)
         events_block(CTL);
         for (i = 0; i < NTRK * NVOICE; i++) held += trk[i / NVOICE].v[i % NVOICE].gate;
         bad += check("MIDI overflow releases held notes and latched ARP, keeps transport running",
-                     !held && !trk[1].nheld && !trk[1].arp_phys && !midi_sel_on[0][60] &&
+                     !held && !trk[3].nheld && !trk[3].arp_phys && !midi_sel_on[0][60] &&
                      !midi_sel_on[1][64] && !midi_in_overflow && mi_r == mi_w && song.playing);
         midi_in_event(0x643D9009u);
         events_block(CTL);
@@ -838,7 +838,7 @@ static int test_midi(void)
         uint8_t e1 = trk[0].eng_req, p1 = trk[0].preset, e3, p3;
         int ok;
         ui_power_on();
-        song.sel = 2;
+        song.sel = PROJ_TRACK_DRUMS;
         go_page(GR_BROWSE);
         e3 = TSEL->eng_req; p3 = TSEL->preset;
         e1 = trk[0].eng_req; p1 = trk[0].preset;
