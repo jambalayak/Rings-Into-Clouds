@@ -105,7 +105,7 @@ def main():
             raise SystemExit("expected upstream Rings String delay declaration not found: " + line)
     string_header = string_header.replace(
         '#include "stmlib/dsp/delay_line.h"',
-        '#include "stmlib/dsp/delay_line.h"\\n#include "compact_delay_line.h"')
+        '#include "stmlib/dsp/delay_line.h"\n#include "compact_delay_line.h"')
     string_header = string_header.replace(
         "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;",
         "typedef CompactDelayLine<kDelayLineSize, 8192> StringDelayLine;")
