@@ -26,6 +26,14 @@ int32_t ric_rings_set_project_state(const ric_rings_project_state_t *state)
     return 0;
 }
 
+static int same_state(const ric_rings_project_state_t *a, const ric_rings_project_state_t *b)
+{
+    return a->structure == b->structure && a->brightness == b->brightness &&
+        a->damping == b->damping && a->position == b->position &&
+        a->model == b->model && a->polyphony == b->polyphony &&
+        a->bypass == b->bypass;
+}
+
 static int check(const char *name, int ok)
 {
     printf("%-54s %s\n", name, ok ? "ok" : "FAIL");
@@ -59,7 +67,7 @@ int main(void)
     state.model = 5u;
     bad += check("invalid model is rejected before runtime mutation",
         !ric_rings_project_apply(&state) && set_calls == 1 &&
-        memcmp(&runtime_state, &before, sizeof before) == 0);
+        same_state(&runtime_state, &before));
     state = before;
     state.polyphony = 0u;
     bad += check("invalid polyphony is rejected before runtime mutation",
