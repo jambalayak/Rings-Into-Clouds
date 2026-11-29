@@ -185,8 +185,15 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
 {
     if (!params)
         return -1;
-    *params = ric_clouds_applied;
-    return 0;
+    uint32_t before = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
+    if (before & 1u)
+        return -1;
+    float *v = &params->position;
+    for (uint32_t i = 0; i < 9u; ++i)
+        v[i] = ric_bits_float(__atomic_load_n(&ric_clouds_param_bits[i], __ATOMIC_RELAXED));
+    params->freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
+    uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
+    return before == after && !(after & 1u) ? 0 : -1;
 }
 
 extern "C" uint32_t ric_dsp_abi_version(void)
