@@ -739,20 +739,32 @@ static int midi_track_fmt(void)
     song.g[G_ROUTE] = ROUTE_TRACK;
     mch_set(0, 9); mch_set(1, 1); mch_set(2, MCH_OMNI); mch_set(3, MCH_OFF);
     project_save(3);
-    song.g[G_ROUTE] = 0;
-    memset(song.mch, 0, sizeof song.mch);
-    midi_route = 0;
+    /* A live Rings note on the old custom channel must not survive loading the
+     * saved channel map (Rings on 10, Drums on 2). */
+    mch_set(0, 7); mch_set(1, MCH_OFF); mch_set(2, MCH_OFF); mch_set(3, MCH_OFF);
+    events_block(CTL);
+    midi_event(0x90, 7, 60, 100);
+    ok = midi_owners[PROJ_TRACK_RINGS] == 1u && midi_notes[7][60] == 1u;
     project_load(3);
-    ok = song.g[G_ROUTE] == ROUTE_TRACK && mch_get(0) == 9u && mch_get(1) == 1u && mch_get(2) == MCH_OMNI &&
-         mch_get(3) == MCH_OFF && midi_route == MIDI_ROUTE_AGAIN;
+    events_block(CTL);
+    ok &= song.g[G_ROUTE] == ROUTE_TRACK && mch_get(0) == 9u && mch_get(1) == 1u &&
+          mch_get(2) == MCH_OMNI && mch_get(3) == MCH_OFF &&
+          !midi_owners[PROJ_TRACK_RINGS] && !midi_notes[7][60] &&
+          midi_route_valid && midi_route_owner[9] == (int8_t)PROJ_TRACK_RINGS &&
+          midi_route_owner[1] == (int8_t)PROJ_TRACK_DRUMS &&
+          midi_route_owner[2] == -1;
     song.g[G_ROUTE] = 2;
     memset(song.mch, 0, sizeof song.mch);
     project_save(3);
     song.g[G_ROUTE] = ROUTE_TRACK;
     mch_set(0, 7);
     project_load(3);
-    ok &= song.g[G_ROUTE] == 2 && !song.mch[0];
-    bad += check("  saved and loaded on the device: TRACK and the channels back (and let go of: midi_route); CH5-8 as saved", ok);
+    events_block(CTL);
+    ok &= song.g[G_ROUTE] == 2 && !song.mch[0] &&
+          midi_route_owner[4] == (int8_t)PROJ_TRACK_RINGS &&
+          midi_route_owner[7] == (int8_t)PROJ_TRACK_DRUMS &&
+          midi_route_owner[5] == -1 && midi_route_owner[6] == -1;
+    bad += check("  saved/loaded routing restores live destinations and releases notes from the previous channel map", ok);
     song.g[G_ROUTE] = 0;
     memset(song.mch, 0, sizeof song.mch);
     return bad;
