@@ -383,130 +383,161 @@ static int route_block_test(void)
     return bad;
 }
 
-/* 1.5.5 (#202, #143): MIDI IN TRACK, each track its own channel (song.mch: MENU > MIDI > T1..T4 CHANNEL): notes, bend, CC1,
- * aftertouch, the CC map, the panic CCs, Program Change and MIDI out all follow it; OMNI takes what no track has, OFF
- * nothing; two tracks on one channel: the first; a channel change lets go of what the old channel held; the defaults
- * (channels 1..4) are CH1-4 exactly */
+/* MIDI IN TRACK retains four saved channel settings, but retired project tracks are not destinations. */
 static void tch(uint32_t k, uint32_t ch) { menu_put(MI_TCH1 + k, ch); events_block(CTL); }
 static void pc(uint32_t ch, uint32_t prog) { queued(0xC0u | ch, prog, 0, 1); }
 static int route_track_test(void)
 {
-    int bad = 0, ok; uint32_t ch, i, r;
+    int bad = 0, ok;
+    uint32_t ch, i, r;
     midi_test_reset();
-    ok = mch_get(0) == 0u && mch_get(1) == 1u && mch_get(2) == 2u && mch_get(3) == 3u && !song.mch[0] && !song.mch[3];
-    ok &= menu_n(MI_TCH1) == 18u && str_eq(menu_vname(MI_TCH1, 0), "1") && str_eq(menu_vname(MI_TCH1, 15), "16") &&
-          str_eq(menu_vname(MI_TCH1, MCH_OMNI), "OMNI") && str_eq(menu_vname(MI_TCH1, MCH_OFF), "OFF") &&
-          str_eq(MI_NAME[MI_TCH1], "T1 CHANNEL") && str_eq(MI_NAME[MI_TCH4], "T4 CHANNEL") && MI_TAB[MI_TCH3] == MTAB_MIDI &&
-          menu_get(MI_TCH2) == 1u && MI_PROJECT(MI_TCH1) && MI_PROJECT(MI_TCH4) && !MI_PROJECT(MI_LCLEAR);
-    bad += check("TRACK: T1..T4 CHANNEL (MENU > MIDI) 1..16 OMNI OFF, channels 1..4 by default (song.mch all 0)", ok);
-    /* the defaults: TRACK plays as CH1-4, note for note */
+    ok = mch_get(0) == 0u && mch_get(1) == 1u && mch_get(2) == 2u && mch_get(3) == 3u &&
+         !song.mch[0] && !song.mch[3];
+    ok &= menu_n(MI_TCH1) == 18u && str_eq(menu_vname(MI_TCH1, 0), "1") &&
+          str_eq(menu_vname(MI_TCH1, 15), "16") &&
+          str_eq(menu_vname(MI_TCH1, MCH_OMNI), "OMNI") &&
+          str_eq(menu_vname(MI_TCH1, MCH_OFF), "OFF") &&
+          str_eq(MI_NAME[MI_TCH1], "T1 CHANNEL") && str_eq(MI_NAME[MI_TCH4], "T4 CHANNEL") &&
+          MI_TAB[MI_TCH3] == MTAB_MIDI && menu_get(MI_TCH2) == 1u &&
+          MI_PROJECT(MI_TCH1) && MI_PROJECT(MI_TCH4) && !MI_PROJECT(MI_LCLEAR);
+    bad += check("TRACK keeps four legacy channel settings in the project menu", ok);
+
+    /* Defaults preserve channel numbers, while only the Rings and Drums slots receive notes. */
     for (r = 0; r < 2u; r++) {
-        midi_test_reset(); song.sel = 2; song.g[G_ROUTE] = r ? ROUTE_TRACK : 0; trk[3].eng_req = trk[3].engine = 0u;
+        midi_test_reset();
+        song.sel = PROJ_TRACK_RINGS;
+        song.g[G_ROUTE] = r ? ROUTE_TRACK : 0;
+        set_engine_of(&trk[3], 0u);
         events_block(CTL);
         ok = 1;
         for (ch = 0; ch < 16u; ch++) {
-            queued(0x90 | ch, 40u + ch, 100, 1);
-            for (i = 0; i < NTRK; i++)
-                ok &= gate_note(&trk[i], 40u + ch) == (ch < 4u && i == ch);
-            ok &= midi_slot(ch) == (ch < 4u ? (int32_t)ch : -1);
+            uint32_t n = 40u + ch;
+            queued(0x90u | ch, n, 100, 1);
+            ok &= gate_note(&trk[0], n) == (ch == 0u);
+            ok &= gate_note(&trk[3], n) == (ch == 3u);
+            ok &= !gate_note(&trk[1], n) && !gate_note(&trk[2], n);
+            ok &= midi_slot(ch) == (ch == 0u ? 0 : ch == 3u ? 3 : -1);
         }
-        bad += check(r ? "TRACK, the default channels: channels 1..4 play tracks 1..4, 5..16 nothing (as CH1-4)" :
-                         "CH1-4 (for the comparison): channels 1..4 play tracks 1..4, 5..16 nothing", ok);
+        bad += check(r ? "TRACK defaults: channel 1 -> Rings, channel 4 -> Drums; retired channels ignored" :
+                         "CH1-4 matches TRACK defaults for the two live parts", ok);
     }
-    /* drums on 10, bass on 2, OMNI, OFF */
-    midi_test_reset(); song.sel = 3; song.g[G_ROUTE] = ROUTE_TRACK; trk[0].p[P_VOICE] = trk[2].p[P_VOICE] = V_POLY;
+
+    /* Custom live channels: T1 on 10 and T4 on 2; retired T2/T3 OMNI settings are inert. */
+    midi_test_reset();
+    song.sel = PROJ_TRACK_DRUMS;
+    song.g[G_ROUTE] = ROUTE_TRACK;
+    set_engine_of(&trk[3], 0u);
     events_block(CTL);
-    tch(0, 9); tch(1, 1); tch(2, MCH_OMNI); tch(3, MCH_OFF);
-    ok = mch_get(0) == 9u && mch_get(1) == 1u && mch_get(2) == MCH_OMNI && mch_get(3) == MCH_OFF &&
-         song.mch[0] == 9u && song.mch[1] == 0u && song.mch[2] == MCH_OMNI;
-    ok &= midi_slot(9) == 0 && midi_slot(1) == 1 && midi_slot(0) == 2 && midi_slot(4) == 2 && midi_slot(15) == 2;
-    queued(0x99, 50, 100, 1); queued(0x91, 51, 100, 2); queued(0x94, 52, 100, 1); queued(0x90, 53, 100, 2);
-    ok &= gate_note(&trk[0], 50) && gate_note(&trk[1], 51) && gate_note(&trk[2], 52) && gate_note(&trk[2], 53) &&
-          !gate_note(&trk[3], 50) && !gate_note(&trk[3], 52) && midi_notes[9][50] == 1u && midi_notes[4][52] == 3u;
-    bad += check("TRACK: T1 on 10, T2 on 2, T3 OMNI (every other channel), T4 OFF (none; the selected track too)", ok);
-    queued(0xE9, 127, 127, 1); queued(0xB9, 1, 77, 1); queued(0xD9, 66, 0, 1); queued(0xB9, 7, 0, 1);
-    ok = midi_bend_target[0] == 512 && !midi_bend_target[1] && !midi_bend_target[3] && trk[0].mw == 77 && trk[0].at == 66 &&
+    tch(0, 9); tch(1, MCH_OMNI); tch(2, MCH_OMNI); tch(3, 1);
+    ok = mch_get(0) == 9u && mch_get(3) == 1u &&
+         midi_slot(9) == 0 && midi_slot(1) == 3 &&
+         midi_slot(0) == -1 && midi_slot(4) == -1 && midi_slot(15) == -1;
+    queued(0x99, 50, 100, 1); queued(0x91, 51, 100, 2);
+    queued(0x90, 52, 100, 1); queued(0x9F, 53, 100, 1);
+    ok &= gate_note(&trk[0], 50) && gate_note(&trk[3], 51) &&
+          !gate_note(&trk[1], 52) && !gate_note(&trk[2], 53);
+    bad += check("TRACK routes custom T1/T4 channels and ignores retired T2/T3, including OMNI", ok);
+
+    queued(0xE9, 127, 127, 1); queued(0xB9, 1, 77, 1); queued(0xD9, 66, 0, 1);
+    queued(0xB9, 7, 0, 1);
+    ok = midi_bend_target[0] == 512 && trk[0].mw == 77 && trk[0].at == 66 &&
          trk[0].p[P_LEVEL] == 0 && trk[3].p[P_LEVEL] != 0;
     queued(0xB1, 7, 127, 1);
-    ok &= trk[1].p[P_LEVEL] == TP[P_LEVEL].max;
+    ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].max;
     queued(0xB9, 123, 0, 1);
-    ok &= !gate_note(&trk[0], 50) && gate_note(&trk[1], 51) && gate_note(&trk[2], 52);
-    bad += check("TRACK: bend, CC1, aftertouch, the CC map (CC7) and All Notes Off on channel 10 reach T1 only", ok);
-    /* MIDI LEARN: a learned CC sets its own track, from any heard channel; a channel no track hears stays ignored */
+    ok &= !gate_note(&trk[0], 50) && gate_note(&trk[3], 51);
+    bad += check("TRACK bend, CC1, aftertouch, CC map and panic follow the live track's channel", ok);
+
+    /* A learned CC can target Drums (legacy slot 4); a retired-track mapping is rejected. */
     {
-        uint32_t e = 20u | 2u << 7 | (P_PAN + 1u) << 9;
+        uint32_t e = 20u | PROJ_TRACK_DRUMS << 7 | (P_PAN + 1u) << 9;
         uint8_t keep[2] = {ml_tab[0], ml_tab[1]};
         ml_tab[0] = (uint8_t)e; ml_tab[1] = (uint8_t)(e >> 8);
-        trk[2].p[P_PAN] = 0;
-        queued(0xB9, 20, 127, 1);
-        ok = trk[2].p[P_PAN] == TP[P_PAN].max && trk[0].p[P_PAN] == 0;
-        tch(2, 5);                                         /* (T3 off OMNI: channel 16 heard by no track) */
+        trk[3].p[P_PAN] = 0;
+        queued(0xB1, 20, 127, 1);
+        ok = trk[3].p[P_PAN] == TP[P_PAN].max && trk[0].p[P_PAN] == 0;
         queued(0xBF, 20, 0, 1);
-        ok &= trk[2].p[P_PAN] == TP[P_PAN].max;
-        queued(0xB5, 20, 0, 1);
-        ok &= trk[2].p[P_PAN] == TP[P_PAN].min;
+        ok &= trk[3].p[P_PAN] == TP[P_PAN].max;
+        ml_tab[0] = (uint8_t)(20u | 2u << 7 | (P_PAN + 1u) << 9);
+        ml_tab[1] = (uint8_t)((20u | 2u << 7 | (P_PAN + 1u) << 9) >> 8);
+        queued(0xB1, 20, 0, 1);
+        ok &= trk[2].p[P_PAN] == 0;
         ml_tab[0] = keep[0]; ml_tab[1] = keep[1];
-        bad += check("TRACK: a learned CC (T3 PAN) from channel 10 sets T3; from a channel no track hears, nothing", ok);
+        bad += check("TRACK learned CC maps work on Drums and cannot target retired tracks", ok);
     }
-    /* two tracks on one channel: the first */
-    tch(1, 9);
+
+    /* If both live parts claim one channel, the first live track wins. */
+    tch(3, 9);
     queued(0x99, 55, 100, 1);
-    ok = gate_note(&trk[0], 55) && !gate_note(&trk[1], 55) && midi_slot(9) == 0;
-    bad += check("TRACK: T1 and T2 both on 10: the first (T1) plays it", ok);
-    /* a channel change lets go of the old channel's notes (pedal-held too) and its bend */
-    midi_test_reset(); song.g[G_ROUTE] = ROUTE_TRACK; trk[0].p[P_VOICE] = V_POLY; events_block(CTL);
+    ok = gate_note(&trk[0], 55) && !gate_note(&trk[3], 55) && midi_slot(9) == 0;
+    bad += check("TRACK duplicate live channel resolves to the first live part", ok);
+
+    /* A live channel change releases its old notes, sustain and bend. */
+    midi_test_reset();
+    song.g[G_ROUTE] = ROUTE_TRACK;
+    events_block(CTL);
     tch(0, 9);
-    queued(0x99, 60, 100, 1); queued(0xB9, 64, 127, 1); queued(0x99, 62, 100, 1); queued(0x89, 62, 0, 1);
-    queued(0xE9, 127, 127, 1);
+    queued(0x99, 60, 100, 1); queued(0xB9, 64, 127, 1);
+    queued(0x99, 62, 100, 1); queued(0x89, 62, 0, 1); queued(0xE9, 127, 127, 1);
     ok = gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && midi_bend_target[0] == 512;
     tch(0, 10);
-    ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[0], 62) && !midi_owners[0] && !midi_ch[9].pedal && !midi_ch[9].bend &&
-          !midi_bend_target[0];
+    ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[0], 62) &&
+          !midi_owners[0] && !midi_ch[9].pedal && !midi_ch[9].bend && !midi_bend_target[0];
     queued(0x9A, 64, 100, 1); queued(0x99, 65, 100, 1);
     ok &= gate_note(&trk[0], 64) && !gate_note(&trk[0], 65);
     queued(0x8A, 64, 0, 1);
     ok &= !any_gate();
-    bad += check("TRACK: T1 10 -> 11 lets go of channel 10 (pedal-held too, bend reset); 11 plays, 10 is ignored", ok);
-    /* TRACK <-> a block */
-    midi_test_reset(); song.g[G_ROUTE] = ROUTE_TRACK; events_block(CTL);
-    tch(1, 10);
-    queued(0x9A, 60, 100, 1);
-    song.g[G_ROUTE] = 2; events_block(CTL);                /* -> CH5-8: channel 7 is T3's there */
-    ok = !gate_note(&trk[1], 60) && !midi_owners[1];
-    queued(0x96, 62, 100, 1);
-    ok &= gate_note(&trk[2], 62);
+    bad += check("TRACK channel change releases held notes and resets old controller state", ok);
+
+    /* TRACK <-> fixed block routing still addresses Rings and Drums by their legacy slots. */
+    midi_test_reset();
+    song.g[G_ROUTE] = ROUTE_TRACK;
+    song.sel = PROJ_TRACK_RINGS;
+    set_engine_of(&trk[3], 0u);
+    events_block(CTL);
+    tch(3, 9);
+    queued(0x99, 60, 100, 1);
+    song.g[G_ROUTE] = 2; events_block(CTL);
+    ok = !gate_note(&trk[3], 60) && !midi_owners[3];
+    queued(0x94, 62, 100, 1); queued(0x97, 63, 100, 1);
+    ok &= gate_note(&trk[0], 62) && gate_note(&trk[3], 63);
     song.g[G_ROUTE] = ROUTE_TRACK; events_block(CTL);
-    ok &= !gate_note(&trk[2], 62);
-    bad += check("TRACK -> CH5-8 -> TRACK: each switch lets go of what the new routing does not hear", ok);
-    /* Program Change follows it (the main loop loads it) */
-    midi_test_reset(); song.g[G_ROUTE] = ROUTE_TRACK; events_block(CTL);
-    set_engine_of(&trk[0], 0); set_engine_of(&trk[1], 0); set_engine_of(&trk[2], 0);
-    tch(0, 9); tch(2, MCH_OFF);
-    pc(9, 3); pc(2, 4); pc(0, 5);
-    ok = ui.mpc[0] == (0x80u | 3u) && !ui.mpc[1] && !ui.mpc[2] && !ui.mpc[3];
+    ok &= !gate_note(&trk[0], 62) && !gate_note(&trk[3], 63);
+    bad += check("TRACK to CH5-8 and back releases stale notes while retaining two live destinations", ok);
+
+    /* Program Change is accepted only on the assigned live channel. */
+    midi_test_reset();
+    song.g[G_ROUTE] = ROUTE_TRACK;
+    events_block(CTL);
+    set_engine_of(&trk[0], 0u); set_engine_of(&trk[3], 0u);
+    tch(0, 9); tch(3, 1); tch(1, MCH_OFF); tch(2, MCH_OFF);
+    pc(9, 3); pc(1, 4); pc(15, 5);
+    ok = ui.mpc[0] == (0x80u | 3u) && ui.mpc[3] == (0x80u | 4u) &&
+         !ui.mpc[1] && !ui.mpc[2];
     frame();
-    ok &= trk[0].preset == 3 && trk[2].preset == 0;
-    bad += check("TRACK: a PC on channel 10 loads T1's; on 3 (T3 OFF) and 1 (no track) nothing", ok);
-    /* MIDI out: the keys of a track send on its channel (OMNI, OFF: its CH1-4 one) */
+    ok &= trk[0].preset == 3 && trk[3].preset == 4;
+    bad += check("TRACK Program Change loads Rings/Drums only on their assigned channels", ok);
+
+    /* MIDI out follows the selected live part's slot in each four-channel block. */
     usb.config = 1;
     ok = 1;
-    for (r = 0; r < 3u; r++) {
-        uint32_t set = r == 0u ? 11u : r == 1u ? MCH_OMNI : MCH_OFF, want = r ? 2u : 11u;
-        midi_test_reset(); song.g[G_ROUTE] = ROUTE_TRACK; song.sel = 2; events_block(CTL);
-        tch(2, set); mo_r = mo_w;
+    for (r = 0; r <= 4u; r++) {
+        uint32_t want = (r >= 2u ? (r - 1u) * 4u : 0u) + PROJ_TRACK_DRUMS;
+        midi_test_reset();
+        song.g[G_ROUTE] = (int16_t)r;
+        song.sel = PROJ_TRACK_DRUMS;
+        mo_r = mo_w; events_block(CTL);
         fm1_in.notes = 1u << 7; events_block(CTL);
         ok &= ((out_last() >> 8) & 0xFFu) == (0x90u | want);
         fm1_in.notes = 0; events_block(CTL);
         ok &= ((out_last() >> 8) & 0xFFu) == (0x80u | want);
     }
     usb.config = 0; mo_r = mo_w;
-    bad += check("TRACK: MIDI out of track 3's keys on its channel 12; OMNI / OFF on channel 3", ok);
-    midi_test_reset();
+    song.g[G_ROUTE] = 0; song.sel = PROJ_TRACK_RINGS; events_block(CTL);
+    bad += check("MIDI out sends the selected Drums part on its legacy channel slot", ok);
     return bad;
 }
 
-/* 1.5.5 (#208): MIDI IN notes light their track's cushion (always); MENU > MIDI > AUTO SELECT ON selects the track they
- * play, held off while the selected track has notes (MF_HOLD_MS) and after a switch; OFF by default; not with SEL */
 static int follow_test(void)
 {
     int bad = 0, ok;
