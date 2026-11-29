@@ -461,12 +461,12 @@ static int test_sound_loads(void)
     bad += check("SAVE tap opens the SAVE pages (on release)", !ui.home && cur_page()->fam == FAM_SAVE);
     /* TOOLS INIT, user preset load: the sound only, undoable; one copy for all tracks */
     ui_power_on();
-    my_steps(&trk[1]);
-    before = trk[1];
-    track_select(1);
-    set_engine(trk[1].eng_req);                   /* TOOLS INIT */
-    bad += check("TOOLS INIT: the sound only (steps kept), a copy of T2", undo.trk == 2u &&
-                 !memcmp(trk[1].step, before.step, sizeof before.step));
+    my_steps(&trk[PROJ_TRACK_DRUMS]);
+    before = trk[PROJ_TRACK_DRUMS];
+    track_select(PROJ_TRACK_DRUMS);
+    set_engine(trk[PROJ_TRACK_DRUMS].eng_req);         /* TOOLS INIT */
+    bad += check("TOOLS INIT: the sound only (steps kept), a copy of Drums", undo.trk == PROJ_TRACK_DRUMS + 1u &&
+                 !memcmp(trk[PROJ_TRACK_DRUMS].step, before.step, sizeof before.step));
     track_select(0);
     my_steps(&trk[0]);
     trk[0].p[P_SDIV] = 2;
@@ -669,13 +669,13 @@ static int test_rec(void)
     uint32_t k;
     for (k = 0; k < 3u; k++) {
         ui_power_on();
-        track_select(2);
+        track_select(PROJ_TRACK_DRUMS);
         open_family(FAMS[k]);
         press(B_REC);
         bad += check(k == 0 ? "REC on TRACKS: arms the selected track, PLAY starts" :
                      k == 1 ? "#133 REC on SEQ > STEP: arms the selected track for step recording, PLAY does not start" :
                      "REC on ARP: arms the selected track, PLAY starts",
-                     song.rec == 4u && (k == 1u ? transport_req == 0u && msg_is("KEYS WRITE STEPS") : transport_req == 1u));
+                     song.rec == (1u << PROJ_TRACK_DRUMS) && (k == 1u ? transport_req == 0u && msg_is("KEYS WRITE STEPS") : transport_req == 1u));
         song.playing = 1;
         transport_req = 0;
         frames(400);                                   /* (not a double tap: that locks the REC layer) */
@@ -1127,7 +1127,7 @@ static int test_tracks(void)
     turn(EN_K4, -1);
     bad += check("MIXER KNOB 4 left: MUTE OFF", trk[0].p[P_MUTE] == 0);
     turn(EN_ALGO, 1);
-    bad += check("ALGORITHM selects the track", song.sel == 1);
+    bad += check("ALGORITHM selects the next live part (Drums)", song.sel == PROJ_TRACK_DRUMS);
     return bad;
 }
 
@@ -3052,7 +3052,7 @@ static int test_product_ux(void)
         bad += check("MOTION: PLAY OFF takes the icon off the card, the events stay", ok);
         go_auto_top(); turn(EN_K4, 1); go_home(); frame();
         ok = card_motion(0);
-        track_select(1); frame();
+        track_select(PROJ_TRACK_DRUMS); frame();
         ok &= !card_motion(0);                           /* (another track: its own motion, none) */
         track_select(0); frame();
         ok &= card_motion(0);
@@ -4226,22 +4226,22 @@ static int test_bughunt_ui(void)
     {   /* 2: UNDO of a sound load on an FM6 track: the track's own (edited) patch, not PTCH's factory one */
         uint8_t mine[FP_SIZE + 1u], next[FP_SIZE + 1u];
         ui_power_on();
-        track_select(1); frame();
+        track_select(PROJ_TRACK_DRUMS); frame();
         undo_depth++; set_engine_of(TSEL, ENGI_FM6); undo_depth--;   /* (no undo copy of this) */
         frame();
-        memcpy(mine, fm6_patch[1], sizeof mine);
+        memcpy(mine, fm6_patch[PROJ_TRACK_DRUMS], sizeof mine);
         mine[0] ^= 0x15; mine[5] ^= 0x22; mine[40] ^= 0x07;   /* an edited patch (the editor, a project) */
         fm6_set_patch(1, mine);
-        memcpy(mine, fm6_patch[1], FP_SIZE);
+        memcpy(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         turn(EN_PRESET, 1);                             /* browse one sound */
-        memcpy(next, fm6_patch[1], FP_SIZE);
+        memcpy(next, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         hold(B_SAVE);                                   /* UNDO */
         frame();
-        ok = TSEL->eng_req == ENGI_FM6 && !memcmp(mine, fm6_patch[1], FP_SIZE);
+        ok = TSEL->eng_req == ENGI_FM6 && !memcmp(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         hold(B_SAVE);                                   /* REDO */
         frame();
         bad += check("UNDO of a sound load on FM6: the track's edited patch back; REDO: the load's",
-                     ok && memcmp(mine, next, FP_SIZE) && !memcmp(next, fm6_patch[1], FP_SIZE));
+                     ok && memcmp(mine, next, FP_SIZE) && !memcmp(next, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
         hold(B_SAVE); frame();                          /* (the edited patch again) */
         btn_down(B_EDIT); frames(500);                  /* EDIT layer: another engine, then OCT- */
         turn(EN_K1, 1);
@@ -4249,23 +4249,23 @@ static int test_bughunt_ui(void)
         oct_back();
         btn_up(B_EDIT); frame();
         bad += check("  the EDIT layer's OCT- after an engine pick: FM6 with the track's edited patch",
-                     ok && TSEL->eng_req == ENGI_FM6 && !memcmp(mine, fm6_patch[1], FP_SIZE));
+                     ok && TSEL->eng_req == ENGI_FM6 && !memcmp(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
     }
     {   /* 2b: a patch the editor sends between two preset loads is a new starting point: UNDO brings it back */
         uint8_t ed[FP_SIZE + 1u];
         ui_power_on();
-        track_select(1); frame();
+        track_select(PROJ_TRACK_DRUMS); frame();
         undo_depth++; set_engine_of(TSEL, ENGI_FM6); undo_depth--;
         frame();
         turn(EN_PRESET, 1); frame();                    /* load 1 */
-        memcpy(ed, fm6_patch[1], sizeof ed);
+        memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], sizeof ed);
         ed[0] ^= 0x15; ed[40] ^= 0x07;
         fm6_set_patch(1, ed);                           /* the editor's FM6_PUT */
-        memcpy(ed, fm6_patch[1], FP_SIZE);
+        memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         turn(EN_PRESET, 1); frame();                    /* load 2 */
         hold(B_SAVE); frame();                          /* UNDO */
         bad += check("UNDO after load, editor patch, load: the editor's patch back",
-                     !memcmp(ed, fm6_patch[1], FP_SIZE));
+                     !memcmp(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
     }
     {   /* the ARP button flashes on the beat while an ARP plays (the bar's first beat longer); dark otherwise */
         uint32_t q, b, r[5];
@@ -4345,8 +4345,8 @@ static int test_bughunt_ui(void)
         ok &= song.sel == 0u;
         btn_up(B_EDIT); frame(); go_home(); frame();
         turn(EN_ALGO, 1);
-        bad += check("ALGORITHM ignored with a layer's button held (OCT- puts back all); then T2",
-                     ok && song.sel == 1u);
+        bad += check("ALGORITHM ignored with a layer's button held (OCT- puts back all); then Drums",
+                     ok && song.sel == PROJ_TRACK_DRUMS);
     }
     /* 6: TOOLS: each column its own ready check; nothing to do says so (not STOP TO EDIT) */
     ui_power_on();
@@ -5362,13 +5362,13 @@ static int test_midi_leds(void)
     usb_note(0, 60, 100);                              /* channel 1 -> T1 (ROUT CH1-4) */
     bad += check("#81 USB MIDI C4 into the selected track lights key 8 (C4)", midi_sel_on[0][60] == 1u &&
                  key_leds(0) == 1u << 7 && play_leds() == 1u << 7);
-    usb_note(1, 67, 100);                              /* channel 2 -> T2: not the selected track */
+    usb_note(3, 67, 100);                              /* channel 4 -> Drums: not the selected part */
     ok = key_leds(0) == 1u << 7;
-    song.sel = 1;
+    song.sel = PROJ_TRACK_DRUMS;
     ok &= key_leds(0) == 1u << 14;
     song.sel = 0;
-    bad += check("  another track's MIDI notes light nothing; selected, its G4 lights key 15", ok);
-    usb_note(1, 67, 0);
+    bad += check("  Drums MIDI notes light nothing until Drums is selected; then G4 lights key 15", ok);
+    usb_note(3, 67, 0);
     usb_note(0, 60, 0);
     bad += check("  note-off: dark", key_leds(0) == 0u && !midi_owners[0]);
     trs_note(0x90, 64, 90);                           /* TRS: E4 on channel 1 */
@@ -9079,11 +9079,11 @@ static int test_head_slot(void)
     undo_swap();
     bad += check("header: a PHRASES pattern shows none, SAVE held (undo) brings the letter back", ok && head_is("A"));
     chain_config.count = 1;
-    chain_config.row[0] = (chain_row_t){{1, CHAIN_SILENT, 0, 0}, 4};
+    chain_config.row[0] = (chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT}, 4};
     chain_prepare(); events_block(32); frames(50);
     ok = chain.running && head_is("B");
-    song.sel = 1; ok &= head_is("-");
-    song.sel = 0;
+    song.sel = PROJ_TRACK_DRUMS; ok &= head_is("-");
+    song.sel = PROJ_TRACK_RINGS;
     ui_message("SAVED"); frames(20);
     ok &= !head_ink_cols(23, 32);
     seq_stop(); ui.msg_t = 0; frames(50);
@@ -9613,8 +9613,8 @@ static int test_home_tracks(void)
           tr_px(3 + TR_PX + 1, tr_y(0) + TR_SB - 5) == T_INK;
     bad += check("1.3 HOME > TRACKS: LEN > 16: the play head's page (stopped: the cursor's, selected), pips, past LEN blank", ok);
 
-    song.sel = 1;
-    t = &trk[3];                                        /* T4, DRUM: one hit, two hits, an accented hit */
+    song.sel = PROJ_TRACK_DRUMS;
+    t = &trk[PROJ_TRACK_DRUMS];                       /* Drums: one hit, two hits, an accented hit */
     ok = drum_track(t);
     for (i = 0; i < NSTEP; i++) step_clear(&t->step[i]);
     t->p[P_SLEN] = 16;
@@ -9623,58 +9623,58 @@ static int test_home_tracks(void)
     t->p[P_MUTE] = 0;
     frame();
     {
-        int32_t y = tr_y(3);
+        int32_t y = tr_y(1);
         ok &= tr_px(tr_x(0), y + TR_SB - 2) == T_THEME && tr_px(tr_x(0), y + TR_SB - 7) == T_SURF &&
               tr_px(tr_x(2), y + TR_SB - 2) == T_THEME && tr_px(tr_x(2), y + TR_SB - 7) == T_THEME &&
               tr_px(tr_x(4), y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1), y + TR_SB - 1) == T_RAISE;
     }
     bad += check("1.3 HOME > TRACKS: DRUM hits as pads (two for two hits or more), an accented hit the accent", ok);
 
-    t = &trk[2];                                        /* T3 muted: the MUTE badge, its steps DIM, no meter */
+    t = &trk[PROJ_TRACK_RINGS];                       /* Rings muted: the MUTE badge, its steps DIM, no meter */
     for (i = 0; i < NSTEP; i++) step_clear(&t->step[i]);
     t->p[P_SLEN] = 16;
     t->step[0] = (step_t){{60}, 1, ST_NOTE, 0, 100};
     t->p[P_MUTE] = 1;
-    trk[3].peak = 20000;
+    trk[PROJ_TRACK_DRUMS].peak = 20000;
     frame();
-    ok = tr_px(tr_x(0), tr_y(2) + TR_SB - 3) == T_DIM && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(2) + TR_NY(0) + 4) == T_KEY &&
-         tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(3) + TR_NY(0) + 4) != T_KEY &&
-         tr_px(3 + TR_MX + 1, tr_y(3) + TR_MY + TR_MH - 2) == T_MID && tr_px(3 + TR_MX + 1, tr_y(2) + TR_MY + TR_MH - 2) == T_RAISE;
+    ok = tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_DIM && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4) == T_KEY &&
+         tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(1) + TR_NY(0) + 4) != T_KEY &&
+         tr_px(3 + TR_MX + 1, tr_y(1) + TR_MY + TR_MH - 2) == T_MID && tr_px(3 + TR_MX + 1, tr_y(0) + TR_MY + TR_MH - 2) == T_RAISE;
     t->p[P_MUTE] = 0;
     frame();
-    ok &= tr_px(tr_x(0), tr_y(2) + TR_SB - 3) == T_THEME && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(2) + TR_NY(0) + 4) != T_KEY;
+    ok &= tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_THEME && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4) != T_KEY;
     bad += check("1.3 HOME > TRACKS: MUTE: its badge, the steps DIM; unmuted again: as before; the output meter", ok);
 
     /* HOME's knobs: the selected track's; ALGORITHM moves the selection; HOME tapped: MIXER, CLOCK, HOME */
-    song.sel = 2; ui.force = 1; frame();
-    id = ENGINES[trk[2].eng_req % NENGINES]->knob[0];
-    v0 = trk[2].p[id];
+    song.sel = PROJ_TRACK_RINGS; ui.force = 1; frame();
+    id = ENGINES[trk[PROJ_TRACK_RINGS].eng_req % NENGINES]->knob[0];
+    v0 = trk[PROJ_TRACK_RINGS].p[id];
     {
-        int16_t o0 = trk[0].p[id], o1 = trk[1].p[id];
+        int16_t o3 = trk[PROJ_TRACK_DRUMS].p[id];
         turn(EN_K1, 3);
-        if (trk[2].p[id] == v0) turn(EN_K1, -6);        /* (at its top: the other way) */
-        ok = trk[2].p[id] != v0 && trk[0].p[id] == o0 && trk[1].p[id] == o1 && ui.home && home_tracks();
+        if (trk[PROJ_TRACK_RINGS].p[id] == v0) turn(EN_K1, -6);
+        ok = trk[PROJ_TRACK_RINGS].p[id] != v0 && trk[PROJ_TRACK_DRUMS].p[id] == o3 && ui.home && home_tracks();
     }
     turn(EN_ALGO, 1);
     frame();
-    ok &= song.sel == 3u && tr_px(3 + 22, tr_y(3) + 1) == T_THEME && tr_px(3 + 22, tr_y(2) + 1) == T_SURF;
-    id = ENGINES[trk[3].eng_req % NENGINES]->knob[1];
-    v0 = trk[3].p[id];
+    ok &= song.sel == PROJ_TRACK_DRUMS && tr_px(3 + 22, tr_y(1) + 1) == T_THEME && tr_px(3 + 22, tr_y(0) + 1) == T_SURF;
+    id = ENGINES[trk[PROJ_TRACK_DRUMS].eng_req % NENGINES]->knob[1];
+    v0 = trk[PROJ_TRACK_DRUMS].p[id];
     turn(EN_K2, -2);
-    if (trk[3].p[id] == v0) turn(EN_K2, 4);
-    ok &= trk[3].p[id] != v0;
-    bad += check("1.3 HOME > TRACKS: K1..K4 edit the selected track (HOME's four), ALGORITHM moves the selected row", ok);
+    if (trk[PROJ_TRACK_DRUMS].p[id] == v0) turn(EN_K2, 4);
+    ok &= trk[PROJ_TRACK_DRUMS].p[id] != v0;
+    bad += check("1.3 HOME > TRACKS: K1..K4 edit the selected part, ALGORITHM moves between Rings and Drums", ok);
     press(B_HOME); ok = !ui.home && cur_page()->graph == GR_TRK;
     press(B_HOME); ok &= !ui.home && str_eq(cur_page()->title, "CLOCK");
     press(B_HOME); ok &= ui.home;
     frame();
-    ok &= tr_px(3 + 22, tr_y(3) + 1) == T_THEME;
+    ok &= tr_px(3 + 22, tr_y(1) + 1) == T_THEME;
     bad += check("1.3 HOME > TRACKS: HOME tapped still goes HOME > MIXER > CLOCK > HOME (the rows back)", ok);
 
     ui_prefs |= PREF_LARGE;                             /* MENU > LARGE: the cards as on a list page, the rows */
     ui.force = 1; frame();
-    ok = large_kind() == LK_LABEL && card_h() == CARD_H && graph_y() == Y_GRAPH && tr_px(3 + 22, tr_y(3) + 1) == T_THEME &&
-         tr_px(tr_x(4), tr_y(3) + TR_SB - 2) == T_INK;
+    ok = large_kind() == LK_LABEL && card_h() == CARD_H && graph_y() == Y_GRAPH && tr_px(3 + 22, tr_y(1) + 1) == T_THEME &&
+         tr_px(tr_x(4), tr_y(1) + TR_SB - 2) == T_INK;
     ui_home_view = HV_SCOPE; ui.force = 1; frame();
     ok &= large_kind() == LK_TALL;
     ui_prefs = 0;
