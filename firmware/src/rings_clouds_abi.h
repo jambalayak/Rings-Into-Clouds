@@ -5,6 +5,7 @@
 #define RIC_RINGS_CLOUDS_ABI_H
 
 #include <stdint.h>
+#include "rings_project_codec.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,6 +57,8 @@ void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes);
  * These are deliberately not called by the current firmware audio path. */
 int32_t ric_dsp_construct(void);
 int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us);
+int32_t ric_rings_set_project_state(const ric_rings_project_state_t *state);
+int32_t ric_rings_get_project_state(ric_rings_project_state_t *state);
 void ric_rings_strummer_process(const float *exciter, uint32_t frames, void *performance_state);
 void ric_rings_process(const void *performance_state, const void *patch,
                        const float *input, float *out, float *aux, uint32_t frames);
