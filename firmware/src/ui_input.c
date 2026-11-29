@@ -1682,6 +1682,7 @@ static void ui_input(void)
         ui.pg_down = 0;
         if (!ui.home_t0)
             menu_input(oct);
+        mf_seen = 0;                                    /* menu notes still light, but never AUTO SELECT after exit */
         return;
     }
     if (name_on() && !ui.confirm) {                     /* NAME: the keys type, KNOB 1 / 2, OCT+ / OCT- (ui_name.c); */
@@ -1689,6 +1690,7 @@ static void ui_input(void)
             ui.save_t0 |= 2u;
         ui.pg_down = 0;
         name_input(notes, oct);
+        mf_seen = 0;                                    /* NAME notes still light, but never AUTO SELECT after exit */
         return;
     }
     if (save == BT_HOLD && chain_busy())
