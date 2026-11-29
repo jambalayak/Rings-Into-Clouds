@@ -966,13 +966,13 @@ static const char *graph_project_name(uint32_t slot)  /* (after graph_project_us
  * chain_tick counts; a slot not saved, or every track silent: one bar). A short song is stretched over the strip
  * (fitted); a section under SG_MINW gets SG_MINW and the rest is shared out again; when the sections would get under
  * SG_FITBAR px a bar the song scrolls at SG_BAR px a bar, the view following the cursor's section and, playing, the
- * playing one. + ADD's slot (count < CHAIN_ROWS) at the end. Content px: 0 .. the width. Four lanes, T1 at the top */
+ * playing one. + ADD's slot (count < CHAIN_ROWS) at the end. Content px: 0 .. the width. Two live lanes, Rings then Drums */
 #define SG_X0 24                                       /* the strip: x 24 .. 234 (the lanes' cushions left of it) */
 #define SG_W 210
 #define SG_Y 3                                         /* the lanes: y 3 .. 88 */
-#define SG_LH 20                                       /* a lane's height (its letter, the pattern's picture), SG_LG between two */
-#define SG_LG 2
-#define SG_H (NTRK * (SG_LH + SG_LG) - SG_LG)
+#define SG_LH 40                                       /* two tall live lanes: Rings and Drums */
+#define SG_LG 4
+#define SG_H (NPART_LIVE * (SG_LH + SG_LG) - SG_LG)
 #define SG_LY(k) (SG_Y + (int32_t)(k) * (SG_LH + SG_LG))   /* lane k's top */
 #define SG_GAP 2                                       /* between two blocks (in a block's width) */
 #define SG_MINW 16                                     /* a block's least width, its gap included: a letter in it */
@@ -1983,11 +1983,11 @@ static int32_t sg_letter(int32_t x, int32_t x1, int32_t y, uint32_t s, uint16_t 
 }
 /* the picture of slot s's track k over sections i .. j - 1 (columns x0 .. x1 on screen), but for the letters'
  * columns (skip0 .. skip1, skip2 .. skip3) */
-static void sg_picture(const song_lay_t *L, int32_t off, uint32_t k, uint32_t i, uint32_t j, uint32_t s, int32_t x0,
-                       int32_t x1, const sg_fill_t *F, const int32_t *skip)
+static void sg_picture(const song_lay_t *L, int32_t off, uint32_t row, uint32_t track, uint32_t i, uint32_t j,
+                       uint32_t s, int32_t x0, int32_t x1, const sg_fill_t *F, const int32_t *skip)
 {
-    int32_t y = SG_LY(k), yb = y + SG_PAD + SG_PH, x;
-    uint32_t q, plen = graph_plen[s & 3u][k], n = graph_pcell[s & 3u][k], den = graph_pden[s & 3u][k];
+    int32_t y = SG_LY(row), yb = y + SG_PAD + SG_PH, x;
+    uint32_t q, plen = graph_plen[s & 3u][track], n = graph_pcell[s & 3u][track], den = graph_pden[s & 3u][track];
     if (!plen || !n)
         return;
     for (q = i; q < j; q++) {
@@ -2029,10 +2029,10 @@ static void sg_picture(const song_lay_t *L, int32_t off, uint32_t k, uint32_t i,
 }
 /* lane k's block of sections i .. j - 1 on slot s; c: the cursor's section when it is in this lane, else past it;
  * sp: the playhead on screen (-100: none) */
-static void sg_block(const song_lay_t *L, int32_t off, uint32_t k, uint32_t i, uint32_t j, uint32_t s, uint32_t c,
-                     int32_t sp)
+static void sg_block(const song_lay_t *L, int32_t off, uint32_t row, uint32_t track, uint32_t i, uint32_t j,
+                     uint32_t s, uint32_t c, int32_t sp)
 {
-    int32_t hi = SG_X0 + SG_W, y = SG_LY(k), bx = SG_X0 + L->x[i] - off, bw = L->x[j] - L->x[i] - SG_GAP, lx, w;
+    int32_t hi = SG_X0 + SG_W, y = SG_LY(row), bx = SG_X0 + L->x[i] - off, bw = L->x[j] - L->x[i] - SG_GAP, lx, w;
     int32_t x0 = bx > SG_X0 ? bx : SG_X0, x1 = bx + bw < hi ? bx + bw : hi, skip[4] = {0, 0, 0, 0};
     int saved = graph_project_used(s), cur = c >= i && c < j;
     sg_fill_t F = {0, 0, 0, 0, 0};
@@ -2082,14 +2082,14 @@ static void sg_block(const song_lay_t *L, int32_t off, uint32_t k, uint32_t i, u
         skip[2] = F.c0 + SG_PAD - 1;
         skip[3] = F.c0 + SG_PAD + w + 2;
     }
-    sg_picture(L, off, k, i, j, s, x0, x1, &F, skip);
+    sg_picture(L, off, row, track, i, j, s, x0, x1, &F, skip);
 }
 static void graph_song(void)
 {
     song_lay_t L;
     const aafont_t *fl = &AF_M;                       /* the line: the selected cell's detail and the length, M */
     int32_t off, px, sp, hi = SG_X0 + SG_W, bx, x0, ly = SG_IY - (AF_M_CAP_Y + AF_M_CAP_H);
-    uint32_t i, j, k, c = song_cur(), lane = ui.song_trk % NTRK, total, bars;
+    uint32_t i, j, k, track, c = song_cur(), lane = ui.song_trk, total, bars;
     char b[24], a[12];
     song_layout(&L);
     off = song_follow(&L);
@@ -2097,30 +2097,34 @@ static void graph_song(void)
     sp = px >= 0 ? SG_X0 + px - off : -100;
     total = L.u0[L.n];
     bars = (total + SG_BARU - 1u) / SG_BARU;
-    for (k = 0; k < NTRK; k++)                        /* the lanes' cushions */
-        cv_trk(SG_TX, SG_LY(k) + (SG_LH - 16) / 2, 16, k, k == lane ? T_ACCENT : T_MID, T_SURF);
+    for (k = 0; k < NPART_LIVE; k++) {                  /* the two live lanes' cushions */
+        track = live_project_track(k);
+        cv_trk(SG_TX, SG_LY(k) + (SG_LH - 16) / 2, 16, track, track == lane ? T_ACCENT : T_MID, T_SURF);
+    }
     for (i = 1; i < L.n; i++) {                       /* the sections' boundaries, faint, behind the blocks */
         int32_t x = SG_X0 + L.x[i] - off - 1;
         if (x >= SG_X0 && x < hi)
             cv_rect(x, SG_Y, 1, SG_H, T_LINE);
     }
-    for (k = 0; k < NTRK; k++)                        /* the lanes: a block per run of one slot, "-" a faint line */
+    for (k = 0; k < NPART_LIVE; k++) {                  /* Rings / Drums: a block per run of one slot */
+        track = live_project_track(k);
         for (i = 0; i < L.n; i = j) {
-            uint32_t s = chain_config.row[i].slot[k];
-            for (j = i + 1u; j < L.n && chain_config.row[j].slot[k] == s; j++)
+            uint32_t s = chain_config.row[i].slot[track];
+            for (j = i + 1u; j < L.n && chain_config.row[j].slot[track] == s; j++)
                 ;
             if (s < 4u) {
-                sg_block(&L, off, k, i, j, s, k == lane ? c : CHAIN_ROWS, sp);
+                sg_block(&L, off, k, track, i, j, s, track == lane ? c : CHAIN_ROWS, sp);
             } else {
                 int32_t sx = SG_X0 + L.x[i] - off, ex = SG_X0 + L.x[j] - off - SG_GAP;
                 sx = sx > SG_X0 ? sx : SG_X0;
                 ex = ex < hi ? ex : hi;
                 if (ex > sx)
                     cv_rect(sx, SG_LY(k) + SG_LH / 2, ex - sx, 1, T_LINE);
-                if (k == lane && c >= i && c < j)      /* the cursor on a silent cell: its outline */
+                if (track == lane && c >= i && c < j)
                     sg_frame(SG_X0 + L.x[c] - off, L.x[c + 1u] - L.x[c] - SG_GAP, SG_LY(k), SG_LH, 1, SG_X0, hi, T_THEME);
             }
         }
+    }
     if (L.add) {                                       /* + ADD */
         bx = SG_X0 + L.x[L.n] - off;
         x0 = bx > SG_X0 ? bx : SG_X0;
@@ -2142,11 +2146,12 @@ static void graph_song(void)
         r1 = r1 < hi ? r1 : hi;
         if (r1 > r0) cv_rect(r0, SG_RY, r1 - r0, 1, T_LINE);
         if (sp >= SG_X0 && sp < hi - 1) {              /* the playhead, across the lanes (INK on the cell selected) */
-            for (k = 0; k < NTRK; k++) {
-                uint32_t s = c < L.n ? chain_config.row[c].slot[k] : CHAIN_SILENT;
-                int on = k == lane && s < 4u && graph_project_used(s) && sp >= SG_X0 + L.x[c] - off &&
+            for (k = 0; k < NPART_LIVE; k++) {
+                track = live_project_track(k);
+                uint32_t s = c < L.n ? chain_config.row[c].slot[track] : CHAIN_SILENT;
+                int on = track == lane && s < 4u && graph_project_used(s) && sp >= SG_X0 + L.x[c] - off &&
                          sp + 2 <= SG_X0 + L.x[c + 1u] - off - SG_GAP;
-                cv_rect(sp, SG_LY(k), 2, SG_LH + (k + 1u < NTRK ? SG_LG : 0), on ? T_INK : T_ACCENT);
+                cv_rect(sp, SG_LY(k), 2, SG_LH + (k + 1u < NPART_LIVE ? SG_LG : 0), on ? T_INK : T_ACCENT);
             }
             cv_rect(sp, SG_Y + SG_H, 2, SG_RY - SG_Y - SG_H + 6, T_ACCENT);
         }
