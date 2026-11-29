@@ -292,7 +292,12 @@ static int head_slot(char *b)
     uint32_t k = song.sel % NTRK, s;
     b[1] = b[2] = 0;
     if (chain.running) {
-        s = chain.lane[k];
+        uint32_t live = project_live_part(k);
+        if (live >= NPART_LIVE) {
+            b[0] = '-';
+            return 1;
+        }
+        s = chain.lane[live];
         b[0] = s < 4u ? (char)('A' + s) : '-';
         return 1;
     }
