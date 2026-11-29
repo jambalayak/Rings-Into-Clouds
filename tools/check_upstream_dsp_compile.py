@@ -113,6 +113,12 @@ def main():
         return source[:start] + replacement + "\n\n" + source[end:]
 
     clouds_text = clouds_patched.read_text()
+    init_channels = "  num_channels_ = 2;"
+    if clouds_text.count(init_channels) != 1:
+        raise SystemExit("expected Clouds stereo initialization was not found")
+    clouds_text = clouds_text.replace(
+        init_channels,
+        init_channels + "\n  playback_mode_ = PLAYBACK_MODE_GRANULAR;\n  silence_ = false;")
     clouds_text = replace_clouds_method(
         clouds_text,
         "void GranularProcessor::ResetFilters() {",
