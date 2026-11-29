@@ -60,45 +60,12 @@ def main(patch_root=None):
         "          window = stmlib::Interpolate(lut_window, safe_gain, 4096.0f);\n",
         "grain-window lookup upper endpoint")
 
-    # CV pitch is normalized by the ADC path and can reach exactly 1.0.
-    # The pinned pitch table has 1,025 values and uses a scale of 1,024.
-    cv_scaler = patch_root / "clouds/cv_scaler.cc"
-    cv_scaler.parent.mkdir(parents=True, exist_ok=True)
-    cv_scaler.write_text((upstream / "clouds/cv_scaler.cc").read_text())
-    helper = patch_root / "clouds/cv_scaler_endpoint.h"
-    helper.write_text(
-        "#ifndef CLOUDS_CV_SCALER_ENDPOINT_H_\n"
-        "#define CLOUDS_CV_SCALER_ENDPOINT_H_\n"
-        '#include "stmlib/dsp/dsp.h"\n'
-        '#include "clouds/resources.h"\n'
-        "namespace clouds {\n"
-        "inline float InterpolatePitchCvSafe(float position) {\n"
-        f"  if (position >= 1.0f) position = {FLOAT_BELOW_ONE};\n"
-        "  return stmlib::Interpolate(lut_quantized_pitch, position, 1024.0f);\n"
-        "}\n"
-        "}  // namespace clouds\n"
-        "#endif  // CLOUDS_CV_SCALER_ENDPOINT_H_\n")
-    replace_once(
-        cv_scaler,
-        '#include "clouds/resources.h"\n',
-        '#include "clouds/resources.h"\n#include "clouds/cv_scaler_endpoint.h"\n',
-        "CV scaler endpoint helper include")
-    replace_once(
-        cv_scaler,
-        "  parameters->pitch = stmlib::Interpolate(\n"
-        "      lut_quantized_pitch,\n"
-        "      smoothed_adc_value_[ADC_PITCH_POTENTIOMETER],\n"
-        "      1024.0f);",
-        "  parameters->pitch = InterpolatePitchCvSafe(\n"
-        "      smoothed_adc_value_[ADC_PITCH_POTENTIOMETER]);",
-        "CV pitch table upper endpoint")
-
     report = (
         "Clouds interpolation endpoint probe (ephemeral host overlay)\n"
         "Pinned eurorack: 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4\n"
         "Pinned stmlib: e3bd7c9cc00e4364166f9905c0509b6ffd0535ec\n"
         f"Upper endpoint replacement: {FLOAT_BELOW_ONE} (largest float32 below 1.0)\n"
-        "Guarded call sites: dry/wet crossfade, grain-size table, grain-window table, CV pitch table.\n"
+        "Guarded call sites: dry/wet crossfade, grain-size table, grain-window table.\n"
         "Scope: generated compact-patch only; no submodule or firmware source changes.\n"
         "Tests: exact 1.0 and immediately-below endpoint audio comparison under ASan/UBSan.\n"
     )
