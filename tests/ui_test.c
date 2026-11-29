@@ -4194,7 +4194,7 @@ static int test_quick_layers(void)
     /* one layer at a time: a second layer button is ignored, its keys stay notes after */
     ui_power_on();
     btn_down(B_GLO); frame(); btn_down(B_EDIT); frame(); key_down(white(1)); frame();
-    ok = ui.layer == LAYER_GLO && TSEL->eng_req == trk[0].eng_req && perf_solo == 2u;
+    ok = ui.layer == LAYER_GLO && TSEL->eng_req == trk[0].eng_req && perf_solo == (1u << PROJ_TRACK_DRUMS);
     key_up(white(1)); btn_up(B_GLO); frame();
     key_down(white(1)); frame();
     ok &= gates() > 0 && !ui.layer;
@@ -6737,10 +6737,10 @@ static int test_layer_knob_race(void)
                 }
     bad += check("#102 FX GLO SCL EDIT (held, combo, locked) x KNOB 1..4, detents counted mid-pass: the layer's only",
                  !fails && runs > 400u);
-    /* HOME, REC armed and playing: FX's macros and GLO's T2..T4 levels record nothing into T1's automation */
+    /* HOME, REC armed and playing: FX macros and GLO's live levels record nothing into T1's automation */
     ok = 1;
     for (l = 0; l < 2u; l++)
-        for (k = l; k < 4u; k++) {
+        for (k = l; k < (l ? NPART_LIVE : 4u); k++) {
             int16_t *vp, c;
             uint32_t i;
             ui_power_on();
@@ -6755,7 +6755,7 @@ static int test_layer_knob_race(void)
             stop_transport();
             song.rec = 0;
         }
-    bad += check("  HOME with REC: FX's KNOB 1..4, GLO's KNOB 2..4 record no automation, HOME's sound stays", ok);
+    bad += check("  HOME with REC: FX's KNOB 1..4, GLO's KNOB 2 records no automation, HOME's sound stays", ok);
     /* FX LATCH: the macro stays when FX is let go, HOME's KNOB 1 never moved; FX + OCT- turns it off */
     ui_power_on();
     fx_latch = 1;
@@ -7156,15 +7156,15 @@ static int test_layer_lock(void)
     usb.config = 1;
     {
         uint32_t mo = mo_w;
-        int16_t l0 = trk[0].p[P_LEVEL];
+        int16_t l0 = trk[PROJ_TRACK_RINGS].p[P_LEVEL];
         key_down(black(1)); frame(); key_up(black(1)); frame();
-        ok = trk[1].p[P_MUTE] == 1 && !gates() && mo_w == mo;
+        ok = trk[PROJ_TRACK_DRUMS].p[P_MUTE] == 1 && !gates() && mo_w == mo;
         turn(EN_K1, 3);
-        ok &= trk[0].p[P_LEVEL] == l0 + 3 && str_eq(cur_page()->title, "ENV");
+        ok &= trk[PROJ_TRACK_RINGS].p[P_LEVEL] == l0 + 3 && str_eq(cur_page()->title, "ENV");
         press(B_OCTDN);                                 /* OCT-: the mix put back, still locked */
-        ok &= !trk[1].p[P_MUTE] && trk[0].p[P_LEVEL] == l0 && msg_is("MIX PUT BACK") && ui.lock == LAYER_GLO;
+        ok &= !trk[PROJ_TRACK_DRUMS].p[P_MUTE] && trk[PROJ_TRACK_RINGS].p[P_LEVEL] == l0 && msg_is("MIX PUT BACK") && ui.lock == LAYER_GLO;
     }
-    bad += check("  GLO locked: a black key mutes (silent, no MIDI), KNOB 1 T1 LEVEL, OCT- puts back, still locked", ok);
+    bad += check("  GLO locked: black key 2 mutes Drums, KNOB 1 Rings LEVEL, OCT- restores both, still locked", ok);
     ui_power_on();
     go_title("ENV"); frame();
     press(B_FX); press(B_FX); frames(100);
