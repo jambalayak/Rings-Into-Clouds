@@ -84,8 +84,8 @@ static int ownership_test(void)
     bad += check("MIDI release cannot cut a still-held local keyboard note", gate_note(t, local));
     fm1_in.notes = 0; events_block(CTL);
     bad += check("local release after MIDI release ends the shared note", !gate_note(t, local));
-    queued(0x94, 65, 100, 1); song.sel = 1; queued(0x84, 65, 0, 1);
-    bad += check("note-off follows its note-on across selected-track changes", !gate_note(&trk[0], 65) && !midi_notes[4][65]);
+    queued(0x94, 65, 100, 1); song.sel = PROJ_TRACK_DRUMS; queued(0x84, 65, 0, 1);
+    bad += check("note-off follows its note-on across selected live-part changes", !gate_note(&trk[0], 65) && !midi_notes[4][65]);
     song.sel = 0; queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
     panic_req |= 1u; events_block(CTL);
     queued(0x90, 67, 100, 1); queued(0xB4, 64, 0, 1);
