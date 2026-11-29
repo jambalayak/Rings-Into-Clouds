@@ -30,6 +30,11 @@ static inline uint32_t project_live_part(uint32_t project_track)
     return project_track == PROJ_TRACK_RINGS ? LIVE_PART_RINGS :
            project_track == PROJ_TRACK_DRUMS ? LIVE_PART_DRUMS : NPART_LIVE;
 }
+/* Legacy project tracks 1 and 4 are the only active live MIDI destinations. */
+static inline int project_track_is_live(uint32_t project_track)
+{
+    return project_live_part(project_track) < NPART_LIVE;
+}
 _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains four tracks");
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FELUCCA_SLICE
