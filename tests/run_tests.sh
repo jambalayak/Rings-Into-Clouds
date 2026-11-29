@@ -299,6 +299,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_native_test" tests/project_native_test.c
     run "native RINGS INTO CLOUDS project envelope validation" "$OUT/project_native_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
+    run "native RINGS INTO CLOUDS required section validation" "$OUT/project_sections_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
     run "motion, whole-step chance, FUN7 migration, song restore, ARP repeat and the 1.2 ARP modes" "$OUT/motion_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ratchet_test" tests/ratchet_test.c -lm
