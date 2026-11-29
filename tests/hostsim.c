@@ -266,13 +266,10 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
             clap_hits = started_since(td, clap_age);   /* what step 4 triggered right after (36, 38, 42; not 39) */
             clap_pass = 2;
         }
-        /* (b) MIDI ch 3 into the lead, early in its step 1 */
+        /* (b) MIDI channel 3 is a retired legacy lane and must not record into the old lead. */
         if (song.rec && !lead_done && t3->seq_idx == 1u && t3->seq_pos < period / 4u) {
             midi_in_q[mi_w++ % MQ] = 0x09u | 0x92u << 8 | 84u << 16 | 100u << 24;
             lead_done = 1;
-        } else if (lead_done == 1u && t3->seq_idx == 2u) {
-            midi_in_q[mi_w++ % MQ] = 0x08u | 0x82u << 8 | 84u << 16;
-            lead_done = 2;
         }
         /* (c) the keys, track 2 selected: two keys at once into the empty pad step 14 */
         if (song.rec && !keys_on && !keys_t && t2->seq_idx == 14u && t2->seq_pos < period / 4u) {
@@ -302,13 +299,13 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
         /* (DRUM: the clap goes into the grid, its lane's hit, seq.c; a sampled kit took it as a 4th note) */
         int clap = drum_track(td) ? s4->n == 3u && ((s4->hit >> DV_CLAP) & 1u) : s4->n == 4u && s4->note[3] == 39u;
         int ok_clap = clap && clap_hits == 3u;
-        int ok_lead = l1->n == 1u && l1->note[0] == 84u && l1->time == ST_NOTE;
+        int ok_lead = l1->n == 0u && l1->time == ST_REST;
         int ok_keys = p14->n == 2u && p14->time == ST_NOTE && p14->note[0] == 60u && p14->note[1] == 64u;
         printf("tracks: recording: drums step 4 = %u notes (kick snare hat) + clap 39: %s, hits when step 4 played right "
                "after: %u (want 3: the clap is not triggered twice) %s\n", s4->n, clap ? "yes" : "no", clap_hits,
                ok_clap ? "ok" : "FAIL");
-        printf("tracks: recording: MIDI ch 3 -> lead step 1 = %u (want 84) %s; keys -> pad step 14 = %u notes %u %u %s\n",
-               l1->note[0], ok_lead ? "ok" : "FAIL", p14->n, p14->note[0], p14->note[1], ok_keys ? "ok" : "FAIL");
+        printf("tracks: recording: retired MIDI ch 3 leaves lead step 1 empty (%u notes) %s; keys -> pad step 14 = %u notes %u %u %s\n",
+               l1->n, ok_lead ? "ok" : "FAIL", p14->n, p14->note[0], p14->note[1], ok_keys ? "ok" : "FAIL");
         printf("tracks: voices sounding at most %u (budget %u) %s; given up to another part %u; %u samples near full "
                "scale\n", bmax, NVOICE, bmax <= NVOICE ? "ok" : "FAIL", voice_kills - kills0, clips);
         fail = !ok_clap + !ok_lead + !ok_keys + (bmax > NVOICE) + (clips > 0);
@@ -653,11 +650,9 @@ static int rec_test(void)
     return fail;
 }
 
-/* TRS MIDI IN (midi_uart.c, untested on hardware): bytes through its parser into the same queue as
- * USB, routed by channel: ROUT CH1-4 1..4 -> parts 1..4, others (10 too) ignored; ROUT SEL all -> the
- * selected track; running
- * status, note-on velocity 0 = note-off; a note-off on a "selected track" channel reaches the track
- * its note-on went to after another track was selected; recording into an armed track. */
+/* TRS MIDI IN: bytes through the parser into the USB event queue. Only legacy project
+ * channels 1 (Rings) and 4 (Drums) are live; channels 2/3 and 5..16 are ignored
+ * in CH1-4 mode. SEL follows an active selected part; note-offs retain note ownership. */
 static int trs_held(const track_t *t, uint32_t note)
 {
     uint32_t v;
@@ -683,35 +678,36 @@ static int trs_test(void)
         trk[i].p[P_VOICE] = V_POLY;
         trk[i].p[P_SUS] = 127;
     }
-    song.sel = 1;
+    song.sel = PROJ_TRACK_RINGS;
     trs_bytes((const uint8_t[]){0x90, 60, 100, 65, 0xF8, 100, 0x91, 62, 100, 0x92, 64, 100, 0x93, 48, 100, 0x99, 36, 110,
                                 0x94, 67, 90}, 21);
-    ok_parts = trs_held(&trk[0], 60) && trs_held(&trk[0], 65) && trs_held(&trk[1], 62) && trs_held(&trk[2], 64) &&
-               trs_held(&trk[3], 48) && !trs_held(&trk[0], 62);
-    /* ROUT CH1-4 (the default): ch 10 and ch 5 are not heard at all (kept free for other instruments) */
-    ok_ch10 = !trs_held(&trk[1], 36) && !trs_held(&trk[3], 36);  /* ch 10: no drum channel any more */
+    ok_parts = trs_held(&trk[0], 60) && trs_held(&trk[0], 65) && !trs_held(&trk[1], 62) &&
+               !trs_held(&trk[2], 64) && trs_held(&trk[3], 48) && !trs_held(&trk[0], 62);
+    /* CH1-4: only Rings (ch 1) and Drums (ch 4); ch 10 and ch 5 remain ignored. */
+    ok_ch10 = !trs_held(&trk[1], 36) && !trs_held(&trk[3], 36);
     ok_sel = !trs_held(&trk[1], 67) && !trs_held(&trk[0], 67);
-    song.g[G_ROUTE] = 1;                            /* ROUT SEL: every channel -> the selected track */
+    song.g[G_ROUTE] = 1;                            /* ROUT SEL: every channel -> active selected Rings part */
     trs_bytes((const uint8_t[]){0x99, 36, 110, 0x94, 67, 90}, 6);
-    ok_ch10 &= trs_held(&trk[1], 36) && !trs_held(&trk[3], 36);
-    ok_sel &= trs_held(&trk[1], 67) && !trs_held(&trk[0], 67);
-    trs_bytes((const uint8_t[]){0x90, 60, 0, 65, 0, 0x81, 62, 0, 0x82, 64, 64, 0x83, 48, 0, 0x89, 36, 0}, 17);   /* vel 0 = off, 0x8n */
+    ok_ch10 &= trs_held(&trk[0], 36) && !trs_held(&trk[3], 36);
+    ok_sel &= trs_held(&trk[0], 67) && !trs_held(&trk[3], 67);
+    trs_bytes((const uint8_t[]){0x90, 60, 0, 65, 0, 0x81, 62, 0, 0x82, 64, 64, 0x83, 48, 0, 0x89, 36, 0}, 17);
     ok_off = !trs_held(&trk[0], 60) && !trs_held(&trk[0], 65) && !trs_held(&trk[1], 62) && !trs_held(&trk[2], 64) &&
-             !trs_held(&trk[3], 48) && !trs_held(&trk[1], 36);
-    song.sel = 2;                                   /* another track selected while ch 5's note is down */
+             !trs_held(&trk[3], 48) && !trs_held(&trk[0], 36);
+    song.sel = PROJ_TRACK_DRUMS;                   /* changing selection does not steal a held Rings note */
     trs_bytes((const uint8_t[]){0x84, 67, 0}, 3);
-    ok_hang = !trs_held(&trk[1], 67);
-    song.rec = 1u << 2;                             /* track 3 armed, transport on: ch 3 records */
+    ok_hang = !trs_held(&trk[0], 67);
+    song.g[G_ROUTE] = 0;
+    song.rec = 1u << PROJ_TRACK_DRUMS;              /* Drums armed: channel 4 records */
     transport_req = 1;
     trs_bytes((const uint8_t[]){0xF8}, 1);
-    trs_bytes((const uint8_t[]){0x92, 72, 100}, 3);
-    trs_bytes((const uint8_t[]){0x92, 72, 0}, 3);
-    ok_rec = trk[2].step[0].n == 1u && trk[2].step[0].note[0] == 72u && trk[2].step[0].time == ST_NOTE && trk[1].step[0].n == 0u;
-    printf("tracks: TRS MIDI IN: ch 1..4 -> parts %s, ch 10 and ch 5 ignored on CH1-4, the selected track on SEL %s %s; note-offs "
+    trs_bytes((const uint8_t[]){0x93, 72, 100}, 3);
+    trs_bytes((const uint8_t[]){0x93, 72, 0}, 3);
+    ok_rec = trk[3].step[0].n == 1u && trk[3].step[0].note[0] == 72u && trk[3].step[0].time == ST_NOTE && trk[2].step[0].n == 0u;
+    printf("tracks: TRS MIDI IN: only ch 1 (Rings) and ch 4 (Drums) active; retired ch 2/3 ignored %s, ch 10/5 ignored %s; SEL active part %s; note-offs "
            "(running status, vel 0) %s\n", ok_parts ? "ok" : "FAIL", ok_ch10 ? "ok" : "FAIL", ok_sel ? "ok" : "FAIL",
            ok_off ? "ok" : "FAIL");
     printf("tracks: TRS MIDI IN: note-off after another track was selected reaches the note's track %s; ch 3 records "
-           "into armed track 3 %s\n", ok_hang ? "ok" : "FAIL", ok_rec ? "ok" : "FAIL");
+           "into armed Drums part on ch 4 %s\n", ok_hang ? "ok" : "FAIL", ok_rec ? "ok" : "FAIL");
     return !ok_parts + !ok_ch10 + !ok_sel + !ok_off + !ok_hang + !ok_rec;
 }
 
