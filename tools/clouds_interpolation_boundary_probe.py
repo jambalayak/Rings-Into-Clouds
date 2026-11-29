@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Apply narrowly scoped endpoint guards to the pinned Clouds interpolation call sites.
+
+This script only writes into build/clouds-compact-profile/compact-patch. It does
+not modify upstream submodules or firmware source files.
+"""
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "build" / "clouds-compact-profile" / "compact-patch"
+sys.path.insert(0, str(ROOT / "tools"))
+from clouds_compact_profile import apply_compact_profile
+
+FLOAT_BELOW_ONE = "0.99999994f"
+
+def replace_once(path, old, new, label):
+    text = path.read_text()
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one match in {path}, found {count}")
+    path.write_text(text.replace(old, new, 1))
+
+def main():
+    profile = apply_compact_profile(ROOT, OUT)
+
+    gp = OUT / "clouds/dsp/granular_processor.cc"
+    replace_once(
+        gp,
+        "    float dry_wet = dry_wet_mod.Next();\n",
+        "    float dry_wet = dry_wet_mod.Next();\n"
+        f"    if (dry_wet >= 1.0f) dry_wet = {FLOAT_BELOW_ONE};\n",
+        "dry/wet crossfade upper endpoint")
+
+    player = OUT / "clouds/dsp/granular_sample_player.h"
+    replace_once(
+        player,
+        "    float grain_size = Interpolate(lut_grain_size, parameters.size, 256.0f);\n",
+        "    // Interpolate reads index + 1; keep normalized 1.0 below the final table slot.\n"
+        f"    const float safe_grain_size = parameters.size >= 1.0f ? {FLOAT_BELOW_ONE} : parameters.size;\n"
+        "    float grain_size = Interpolate(lut_grain_size, safe_grain_size, 256.0f);\n",
+        "grain-size lookup upper endpoint")
+
+    grain = OUT / "clouds/dsp/grain.h"
+    replace_once(
+        grain,
+        "          window = stmlib::Interpolate(lut_window, gain, 4096.0f);\n",
+        "          // The envelope can reach exactly 1.0; Interpolate reads one guard entry.\n"
+        f"          const float safe_gain = gain >= 1.0f ? {FLOAT_BELOW_ONE} : gain;\n"
+        "          window = stmlib::Interpolate(lut_window, safe_gain, 4096.0f);\n",
+        "grain-window lookup upper endpoint")
+
+    report = (
+        "Clouds interpolation endpoint probe (ephemeral host overlay)\n"
+        "Pinned eurorack: 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4\n"
+        "Pinned stmlib: e3bd7c9cc00e4364166f9905c0509b6ffd0535ec\n"
+        f"Upper endpoint replacement: {FLOAT_BELOW_ONE} (largest float32 below 1.0)\n"
+        "Guarded call sites: dry/wet crossfade, grain-size table, grain-window table.\n"
+        "Scope: generated compact-patch only; no submodule or firmware source changes.\n"
+        "Tests: exact 1.0 and immediately-below endpoint audio comparison under ASan/UBSan.\n"
+    )
+    (OUT / "interpolation-endpoint-probe.txt").write_text(report)
+    print(report, end="")
+
+if __name__ == "__main__":
+    main()
