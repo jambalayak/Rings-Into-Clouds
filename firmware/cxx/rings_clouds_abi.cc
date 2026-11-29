@@ -37,6 +37,8 @@ unsigned char ric_clouds_small_buffer[32768];
 
 static uint8_t ric_dsp_constructed;
 
+static clouds::GranularProcessor *clouds_processor();
+
 /* Atomic parameter mailbox. A sequence counter makes each audio-block read
  * coherent; the ISR attempts once and skips an update if the UI is writing. */
 static volatile uint32_t ric_clouds_param_seq;
@@ -223,6 +225,8 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_rings_process),
         reinterpret_cast<ric_root_fn>(&ric_clouds_prepare),
         reinterpret_cast<ric_root_fn>(&ric_clouds_process),
+        reinterpret_cast<ric_root_fn>(&ric_clouds_set_params),
+        reinterpret_cast<ric_root_fn>(&ric_clouds_get_params),
         reinterpret_cast<ric_root_fn>(&ric_dsp_get_sizes)
     };
 
