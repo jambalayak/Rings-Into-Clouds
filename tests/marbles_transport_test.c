@@ -43,11 +43,11 @@ int main(void)
         CHECK(marbles_event_queue_take(&q) == 1u);
         CHECK(q.pending == 2u);
         marbles_event_queue_add(&q, 255u);
-        CHECK(q.pending == 256u);
+        CHECK(q.pending == 257u);
         CHECK(marbles_event_queue_take(&q) == 1u);
-        CHECK(q.pending == 255u);
+        CHECK(q.pending == 256u);
         marbles_event_queue_add(&q, 255u);
-        CHECK(q.pending == 510u);
+        CHECK(q.pending == 511u);
         q.pending = 65530u;
         marbles_event_queue_add(&q, 255u);
         CHECK(q.pending == 65535u);
