@@ -42,6 +42,15 @@ static inline uint32_t project_track_next_live(uint32_t current, int32_t directi
         return current == PROJ_TRACK_RINGS ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
     return current == PROJ_TRACK_DRUMS ? PROJ_TRACK_RINGS : PROJ_TRACK_DRUMS;
 }
+/* Resolve a channel in a fixed four-channel MIDI block to an active legacy project track. */
+static inline uint32_t project_midi_block_track(uint32_t first_channel, uint32_t channel)
+{
+    uint32_t slot;
+    if (channel < first_channel)
+        return NTRK;
+    slot = channel - first_channel;
+    return slot < NPART && project_track_is_live(slot) ? slot : NTRK;
+}
 _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains four tracks");
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FELUCCA_SLICE
