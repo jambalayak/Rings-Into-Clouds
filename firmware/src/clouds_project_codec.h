@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "rings_clouds_abi.h"
 #define RIC_CLOUDS_PROJECT_CODEC_VERSION 1u
+typedef char ric_clouds_float_must_be_32_bits[(sizeof(float)==4u)?1:-1];
 #define RIC_CLOUDS_PROJECT_CODEC_SIZE 40u
 #define RIC_CLOUDS_MODE_COUNT 4u
 typedef struct {

@@ -27,6 +27,6 @@ int main(void)
  a.mode=4u;bad+=check("unknown Clouds mode rejected",!ric_clouds_project_encode(bytes,sizeof bytes,&a));
  a.mode=0u;a.quality=1u;bad+=check("reduced-quality/mono profile rejected",!ric_clouds_project_encode(bytes,sizeof bytes,&a));
  a.quality=0u;a.bypass=2u;bad+=check("invalid bypass rejected",!ric_clouds_project_encode(bytes,sizeof bytes,&a));
- a.bypass=0u;a.params.position=1.0f/0.0f;bad+=check("infinite parameter rejected",!ric_clouds_project_encode(bytes,sizeof bytes,&a));
+ a.bypass=0u;a.params.position=ric_clouds_bits_float(0x7f800000u);bad+=check("infinite parameter rejected",!ric_clouds_project_encode(bytes,sizeof bytes,&a));
  return bad?1:0;
 }
