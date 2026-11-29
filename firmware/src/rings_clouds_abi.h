@@ -10,6 +10,14 @@
 extern "C" {
 #endif
 
+/* Raw upstream Clouds granular parameters. Values use the pinned Clouds DSP's
+ * native float units; UI conversion/ranges are defined by the page layer. */
+typedef struct {
+    float position, size, pitch, density, texture, dry_wet;
+    float stereo_spread, feedback, reverb;
+    uint32_t freeze;
+} ric_clouds_params_t;
+
 typedef struct {
     uint32_t rings_part_bytes;
     uint32_t rings_strummer_bytes;
@@ -33,6 +41,10 @@ void ric_rings_process(const void *performance_state, const void *patch,
                        const float *input, float *out, float *aux, uint32_t frames);
 void ric_clouds_prepare(void);
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
+/* Single UI/main-loop writer; audio-block reader applies a coherent snapshot.
+ * Returns 0 on acceptance, -1 for a null pointer or invalid value. */
+int32_t ric_clouds_set_params(const ric_clouds_params_t *params);
+int32_t ric_clouds_get_params(ric_clouds_params_t *params);
 
 #ifdef __cplusplus
 }
