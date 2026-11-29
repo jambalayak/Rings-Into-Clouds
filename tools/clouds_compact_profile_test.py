@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "clouds-compact-profile"
 OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / "tools"))
-from clouds_compact_profile import apply_compact_profile
+from clouds_interpolation_boundary_probe import main as apply_interpolation_probe
 
 EUR = ROOT / "third_party" / "eurorack"
 STM = ROOT / "third_party" / "stmlib"
@@ -32,7 +32,7 @@ if baseline_gp.count(debug_include) != 1:
     baseline_gp.replace(debug_include, "", 1))
 
 compact_patch = OUT / "compact-patch"
-profile = apply_compact_profile(ROOT, compact_patch)
+profile = apply_interpolation_probe()
 if profile["workspace_non_spectral"] != 41752:
     raise SystemExit("Unexpected non-Spectral workspace arithmetic.")
 if profile["stereo_spectral_2048_per_channel"] != 32576:
