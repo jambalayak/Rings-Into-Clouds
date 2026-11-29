@@ -25,6 +25,14 @@ def replace_once(path, old, new, label):
 def main():
     profile = apply_compact_profile(ROOT, OUT)
 
+    # Headers not otherwise rewritten by the compact-profile overlay must be
+    # copied into its include-precedence directory before applying the guards.
+    upstream = ROOT / "third_party/eurorack"
+    for relative in ("clouds/dsp/granular_sample_player.h", "clouds/dsp/grain.h"):
+        target = OUT / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text((upstream / relative).read_text())
+
     gp = OUT / "clouds/dsp/granular_processor.cc"
     replace_once(
         gp,
