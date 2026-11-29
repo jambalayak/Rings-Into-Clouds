@@ -28,7 +28,8 @@ Keep live performance architecture distinct from serialized data. Live audio par
 - Reduce active audio-part count and per-part engine memory only after all live loops use the active-part count.
 - Keep Rings DSP, all five Rings models, original decay and resonator quality intact.
 - Keep the full drum engine.
-- Remove non-Rings melodic engine DSP, tables, factory presets and selection UI from the target image only after confirming no project importer, preset converter, protocol, or host test depends on their symbols. Retain migration code / stable engine IDs where needed.
+- Remove every non-Rings melodic engine from the final target image, including its DSP, tables, factory presets, selection UI, editor protocol and storage support. Because this is a clean break, do not retain legacy project importers, preset converters, migration code or stable engine IDs solely for compatibility.
+- Keep only the Rings and Drums live audio parts. Convert all runtime loops, arrays, MIDI routing, UI navigation, song lanes and editor protocol to the two-part model before changing the shared part-count constants.
 - Marbles and Clouds allocations are handled independently; neither is removed to save track memory.
 - Do not assume a bypassed Clouds processor releases its allocated buffers.
 
