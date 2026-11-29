@@ -16,8 +16,7 @@
 #define RIC_PROJECT_BUNDLE_SIZE (RIC_PROJECT_HEADER_SIZE + RIC_PROJECT_BUNDLE_PAYLOAD_SIZE)
 typedef struct {
     ric_rings_project_state_t rings;
-    marbles_control_t marbles_control;
-    marbles_engine_t marbles_engine;
+    ric_marbles_project_state_t marbles;
     ric_clouds_project_state_t clouds;
     ric_drum_project_state_t drums;
     ric_global_project_state_t global;
@@ -35,7 +34,7 @@ static inline int ric_project_bundle_encode(uint8_t *out,size_t cap,const ric_pr
     if(!(ENCODE)){return 0;} o+=(SIZE); \
 } while(0)
     RIC_BUNDLE_SECTION(1u,RIC_RINGS_PROJECT_CODEC_SIZE,ric_rings_project_encode(payload+o,sizeof payload-o,&s->rings));
-    RIC_BUNDLE_SECTION(2u,RIC_MARBLES_PROJECT_CODEC_SIZE,ric_marbles_project_encode(payload+o,sizeof payload-o,&s->marbles_control,&s->marbles_engine));
+    RIC_BUNDLE_SECTION(2u,RIC_MARBLES_PROJECT_CODEC_SIZE,ric_marbles_project_encode(payload+o,sizeof payload-o,&s->marbles));
     RIC_BUNDLE_SECTION(3u,RIC_CLOUDS_PROJECT_CODEC_SIZE,ric_clouds_project_encode(payload+o,sizeof payload-o,&s->clouds));
     RIC_BUNDLE_SECTION(4u,RIC_DRUM_PROJECT_CODEC_SIZE,ric_drum_project_encode(payload+o,sizeof payload-o,&s->drums));
     RIC_BUNDLE_SECTION(5u,RIC_GLOBAL_PROJECT_CODEC_SIZE,ric_global_project_encode(payload+o,sizeof payload-o,&s->global));
@@ -53,7 +52,7 @@ static inline int ric_project_bundle_decode(const uint8_t *in,size_t n,ric_proje
        v[2].size!=RIC_CLOUDS_PROJECT_CODEC_SIZE||v[3].size!=RIC_DRUM_PROJECT_CODEC_SIZE||
        v[4].size!=RIC_GLOBAL_PROJECT_CODEC_SIZE)return 0;
     if(!ric_rings_project_decode(v[0].data,v[0].size,&staged.rings)||
-       !ric_marbles_project_decode(v[1].data,v[1].size,&staged.marbles_control,&staged.marbles_engine)||
+       !ric_marbles_project_decode(v[1].data,v[1].size,&staged.marbles)||
        !ric_clouds_project_decode(v[2].data,v[2].size,&staged.clouds)||
        !ric_drum_project_decode(v[3].data,v[3].size,&staged.drums)||
        !ric_global_project_decode(v[4].data,v[4].size,&staged.global))return 0;

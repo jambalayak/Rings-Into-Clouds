@@ -34,12 +34,14 @@ Each known section begins at schema version 1. Section-specific field encoding m
 
 ### Marbles section version 1 field layout
 
-The current standalone Marbles control/generator codec is implemented in
-`firmware/src/marbles_project_codec.h`. Its fixed payload is 88 bytes:
+The standalone Marbles project schema is implemented in
+`firmware/src/marbles_project_codec.h`. Its fixed payload is 88 bytes and is
+intentionally independent of a live Marbles runtime API (which is not yet
+present in this branch):
 
 | Offset | Bytes | Field |
 |---:|---:|---|
-| 0 | 16 | Eight control values, unsigned 16-bit little-endian, in `marbles_control.h` enum order |
+| 0 | 16 | Eight reserved control values, unsigned 16-bit little-endian; their semantic parameter mapping is assigned by the later runtime adapter |
 | 16 | 1 | Selected bank (0 CLOCK, 1 RANDOM) |
 | 17 | 1 | Enabled flag (0 or 1) |
 | 18 | 4 | Generator PRNG state, unsigned 32-bit little-endian |

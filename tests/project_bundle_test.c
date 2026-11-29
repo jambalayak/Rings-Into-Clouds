@@ -6,9 +6,8 @@ static void init_state(ric_project_bundle_state_t *s)
 {
  unsigned i,j;memset(s,0,sizeof *s);
  s->rings.structure=.12f;s->rings.brightness=.8f;s->rings.damping=.4f;s->rings.position=.6f;s->rings.model=4u;s->rings.polyphony=4u;
- marbles_control_init(&s->marbles_control);s->marbles_control.bank=MARBLES_BANK_RANDOM;s->marbles_control.value[MARBLES_RANDOM_T]=12345u;
- marbles_engine_init(&s->marbles_engine,0x12345678u);s->marbles_engine.step=7u;s->marbles_engine.memory_count=4u;
- for(i=0;i<4;i++){s->marbles_engine.memory_note[i]=(uint8_t)(60u+i);s->marbles_engine.memory_gate[i]=(uint8_t)(i&1u);}
+ s->marbles.bank=RIC_MARBLES_BANK_RANDOM;s->marbles.control[0]=12345u;s->marbles.rng=0x12345678u;s->marbles.step=7u;s->marbles.memory_count=4u;
+ for(i=0;i<4;i++){s->marbles.memory_note[i]=(uint8_t)(60u+i);s->marbles.memory_gate[i]=(uint8_t)(i&1u);}
  s->clouds.params.position=.1f;s->clouds.params.size=.8f;s->clouds.params.pitch=-12.f;s->clouds.params.density=.4f;
  s->clouds.params.texture=.5f;s->clouds.params.dry_wet=.7f;s->clouds.params.stereo_spread=.6f;s->clouds.params.feedback=.2f;s->clouds.params.reverb=.3f;
  s->clouds.params.freeze=1u;s->clouds.mode=3u;s->clouds.bypass=0u;s->clouds.quality=0u;
@@ -22,7 +21,7 @@ static int same(const ric_project_bundle_state_t *a,const ric_project_bundle_sta
 {
  unsigned i;
  if(ric_rings_float_bits(a->rings.structure)!=ric_rings_float_bits(b->rings.structure)||ric_rings_float_bits(a->rings.brightness)!=ric_rings_float_bits(b->rings.brightness)||ric_rings_float_bits(a->rings.damping)!=ric_rings_float_bits(b->rings.damping)||ric_rings_float_bits(a->rings.position)!=ric_rings_float_bits(b->rings.position)||a->rings.model!=b->rings.model||a->rings.polyphony!=b->rings.polyphony||a->rings.bypass!=b->rings.bypass)return 0;
- if(memcmp(a->marbles_control.value,b->marbles_control.value,sizeof a->marbles_control.value)||a->marbles_control.bank!=b->marbles_control.bank||a->marbles_control.enabled!=b->marbles_control.enabled||a->marbles_engine.rng!=b->marbles_engine.rng||a->marbles_engine.step!=b->marbles_engine.step||a->marbles_engine.memory_count!=b->marbles_engine.memory_count||memcmp(a->marbles_engine.memory_note,b->marbles_engine.memory_note,sizeof a->marbles_engine.memory_note)||memcmp(a->marbles_engine.memory_gate,b->marbles_engine.memory_gate,sizeof a->marbles_engine.memory_gate))return 0;
+ if(memcmp(&a->marbles,&b->marbles,sizeof a->marbles))return 0;
  if(!ric_clouds_project_valid(&a->clouds)||!ric_clouds_project_valid(&b->clouds))return 0;
  {const float *x=&a->clouds.params.position,*y=&b->clouds.params.position;for(i=0;i<9;i++)if(ric_clouds_float_bits(x[i])!=ric_clouds_float_bits(y[i]))return 0;}
  if(a->clouds.params.freeze!=b->clouds.params.freeze||a->clouds.mode!=b->clouds.mode||a->clouds.bypass!=b->clouds.bypass||a->clouds.quality!=b->clouds.quality)return 0;
