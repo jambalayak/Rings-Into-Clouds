@@ -93,4 +93,25 @@ static inline uint8_t marbles_transport_advance(marbles_transport_t *t,
     }
     return (uint8_t)(due > 255u ? 255u : due);
 }
+
+/* Saturating backlog for due generator events. The ISR consumes at most one
+ * item per audio block; excess events are retained instead of loop-drained. */
+typedef struct { uint16_t pending; } marbles_event_queue_t;
+static inline void marbles_event_queue_init(marbles_event_queue_t *q)
+{
+    if (q) q->pending = 0u;
+}
+static inline void marbles_event_queue_add(marbles_event_queue_t *q, uint8_t due)
+{
+    uint32_t total;
+    if (!q || !due) return;
+    total = (uint32_t)q->pending + due;
+    q->pending = (uint16_t)(total > 65535u ? 65535u : total);
+}
+static inline uint8_t marbles_event_queue_take(marbles_event_queue_t *q)
+{
+    if (!q || !q->pending) return 0u;
+    q->pending--;
+    return 1u;
+}
 #endif
