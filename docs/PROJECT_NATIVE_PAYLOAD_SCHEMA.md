@@ -1,0 +1,64 @@
+# Native project payload schema (draft contract)
+
+Status: schema contract for implementation; not yet connected to live instrument state or project save/load.
+
+## Envelope
+
+The transport envelope is implemented in `firmware/src/project_native.h`:
+- magic: `RICP` (little-endian integer `0x50434952`)
+- version: 1
+- header size: 16 bytes
+- payload byte count: exact, excluding the envelope
+- CRC-32/IEEE: over the first 12 header bytes followed by the complete payload
+- reject wrong magic/version/header size, zero payload, truncation, trailing bytes, insufficient destination, or checksum mismatch before copying payload data.
+
+## Payload: tagged sections
+
+Payload is a sequence of little-endian section records. Every record has an 8-byte header followed by exactly `length` bytes:
+
+| Offset | Width | Field |
+|---:|---:|---|
+| 0 | 2 | section ID |
+| 2 | 2 | section schema version |
+| 4 | 4 | section payload length |
+| 8 | length | section data |
+
+Section IDs:
+- `0x0001` — Rings instrument state (required)
+- `0x0002` — Marbles sequencing/randomness/modulation state (required)
+- `0x0003` — Clouds processor state, including mode and freeze/buffer controls (required)
+- `0x0004` — Drums kit, lane levels and patterns (required)
+- `0x0005` — Global project state: name, tempo, transport/scale and shared sequencing/modulation assignments (required)
+
+Each known section begins at schema version 1. Section-specific field encoding must use explicit fixed-width little-endian integers or documented byte arrays; never persist native C structs, pointers, padding, enums without fixed widths, or compiler-dependent bitfields.
+
+## Validation and forward compatibility
+
+- Exactly one of each required section must be present.
+- Duplicate required or known section IDs are invalid.
+- Unknown section IDs are skipped only when their section flags mark them optional; unknown required sections are rejected.
+- Unknown section versions are rejected for known required sections. They must not be partially interpreted.
+- Every section length must fit in the remaining payload; integer arithmetic must be checked before advancing.
+- All five sections are validated into staging state before any live state is changed.
+- After full validation, apply the staged state atomically at the project-load boundary. On any failure, leave the currently loaded project unchanged.
+- Missing optional fields inside a known section receive documented defaults; required fields must be present.
+- The schema contains no legacy FUN1..FUNA records, FM6 patches, DIGITAL conversion, SLOOP track arrays, or import path.
+
+## State ownership
+
+- Rings section: exactly one Rings instance and its five supported models.
+- Marbles section: clock, random generators, sequence/gate/CV state, quantization and modulation source configuration; it is not an audio part.
+- Clouds section: one bypassable Rings processor and all four Clouds modes; it is not a separate audio part.
+- Drums section: dedicated eight-lane drum performance state and its kit/pattern data.
+- Global section: project metadata and shared timing/scale/transport settings.
+
+The two audio parts remain Rings (part 0) and Drums (part 1). Marbles and Clouds remain module state, not additional parts.
+
+## Implementation gate
+
+Before this schema is wired to firmware:
+1. Inventory the exact runtime state owners and stable serialization APIs for Rings, Marbles, Clouds and Drums.
+2. Define field-by-field section codecs and defaults, with bounded maximum sizes.
+3. Add section-level encode/decode and malformed-input tests.
+4. Add whole-project round-trip tests that compare every field.
+5. Only then replace the current FUN project implementation as one coherent clean break.
