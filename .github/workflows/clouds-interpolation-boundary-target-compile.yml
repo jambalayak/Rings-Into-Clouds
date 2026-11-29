@@ -1,0 +1,31 @@
+name: Clouds interpolation endpoint target compile-only
+on:
+  push:
+    branches:
+      - clouds-interpolation-boundary-probe
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clouds-interpolation-target-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  target-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out firmware and pinned DSP submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Install JieLi pi32v2 target toolchain
+        run: tools/get_toolchain.sh
+      - name: Compile pinned DSP with endpoint overlay (no firmware link)
+        run: python3 tools/check_upstream_dsp_compile.py
+      - name: Confirm compile-only output
+        run: |
+          test -s build/upstream-dsp-compile/size_probe_five_model.o
+          test -s build/upstream-dsp-compile/size_probe_upstream.o
+          test ! -e build/felucca.fwsc
+          test ! -e build/felucca.bin
+          echo "PASS: target DSP translation units compiled; no firmware package generated."
