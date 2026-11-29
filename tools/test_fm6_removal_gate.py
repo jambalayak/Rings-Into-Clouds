@@ -10,6 +10,14 @@ from tools.fm6_removal_gate import inspect_generated, inspect_source, inspect_sy
 
 
 class RemovalGateTests(unittest.TestCase):
+    def test_retired_fm6_and_digital_user_presets_are_not_loaded(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "firmware/src/upreset.c").read_text(encoding="utf-8")
+        self.assertIn("r->engine != ENGI_FM6", source)
+        self.assertIn("(FELUCCA_FM4 || r->engine != ENGI_DIGITAL)", source)
+        self.assertIn("ENGINES[eng_ok(e) ? e : 0u]->name", source)
+        self.assertIn("eng_ok(up_rec(k)->engine) ? up_rec(k)->engine : 0u", source)
+
     def test_fm6_is_not_selectable_but_numeric_ids_stay_reserved(self) -> None:
         root = Path(__file__).resolve().parents[1]
         engines = (root / "firmware/src/engines.c").read_text(encoding="utf-8")
