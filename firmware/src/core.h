@@ -10,7 +10,8 @@
 /* ------------------------------------------------------------ sizes --- */
 #define NVOICE 8                 /* voices per part, and the budget shared by all parts */
 #define NTRACKS 4                /* logical song tracks; reduced to two in the new Rings/DRUM project model */
-#define NPART 4                  /* engine-memory/render parts; deliberately independent of logical track count */
+#define NENGINE_PARTS 4          /* independently allocated engine-state/render parts */
+#define NPART NENGINE_PARTS      /* legacy render-part name; do not use for logical track arrays */
 #define NTRK NTRACKS             /* track-indexed arrays, project records and protocol track counts */
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
