@@ -365,26 +365,49 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
     }
 }
 
-/* ROUT CH1-4 listens to channels 1..4 only (1.2: CH5-8, CH9-12, CH13-16 to their four). A switch to a block from
- * SEL or another block (events_block, before the queue) lets go of what the other channels hold: their notes
- * released (also pedal-held ones), their pedal, bend, wheel and RPN selection reset, so no note can hang on a
- * channel that is no longer heard. Each part's bend then follows its own channel of the block. */
+/* Reconcile every MIDI channel against its current live destination. A channel whose
+ * destination changes releases its notes (including pedal-held notes) and resets its
+ * controller state before new events are consumed. This also covers SEL selection changes
+ * and TRACK custom-channel edits, not just changes to G_ROUTE. */
+static int8_t midi_route_owner[16];
+static uint8_t midi_route_valid;
+static int32_t midi_route_target(uint32_t ch)
+{
+    if (song.g[G_ROUTE] == ROUTE_SEL)
+        return project_track_is_live(song.sel) ? (int32_t)song.sel : -1;
+    return midi_slot(ch);
+}
 static void __attribute__((noinline)) midi_route_block(void)
 {
-    uint32_t ch, note;
+    uint32_t ch, note, i, changed = !midi_route_valid;
     for (ch = 0; ch < 16u; ch++) {
+        int32_t target = midi_route_target(ch);
         midi_channel_t *c = midi_channel(ch);
-        if (midi_in_block(ch)) {
-            midi_expression(midi_track(ch), c);
+        if (!midi_route_valid) {
+            midi_route_owner[ch] = (int8_t)target;
             continue;
         }
+        if (midi_route_owner[ch] == target)
+            continue;
+        changed = 1;
         for (note = 0; note < 128u; note++)
             if (midi_notes[ch][note])
                 midi_release(ch, note);
         c->pedal = c->wheel = 0;
         c->bend = 0;
         c->rpn_msb = c->rpn_lsb = 127;
+        memset(c->owned, 0, sizeof c->owned);
+        c->targets = 0;
+        midi_route_owner[ch] = (int8_t)target;
     }
+    midi_route_valid = 1;
+    if (!changed)
+        return;
+    for (i = 0; i < NPART; i++)
+        midi_bend_target[i] = 0;
+    for (ch = 0; ch < 16u; ch++)
+        if (midi_route_owner[ch] >= 0)
+            midi_expression(&trk[(uint32_t)midi_route_owner[ch]], midi_channel(ch));
 }
 
 /* Program Change (1.5.1, #179 by renebohne): the track the channel plays (ROUT as for notes) takes program d1. Only
