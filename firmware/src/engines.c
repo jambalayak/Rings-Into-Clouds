@@ -20,9 +20,9 @@
 static union {
     uint64_t align;
     uint8_t b[ENG_MEM_PART];
-} eng_mem[NPART] __attribute__((section(".pool")));
-static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in the region, 0 = none (zeros) */
-#define ENG_MEM(p) ((void *)eng_mem[p].b)  /* part p's region (p < NPART) */
+} eng_mem[NENGINE_PARTS] __attribute__((section(".pool")));
+static uint8_t eng_mem_owner[NENGINE_PARTS]; /* engine index + 1 whose state is in the region, 0 = none (zeros) */
+#define ENG_MEM(p) ((void *)eng_mem[p].b)  /* engine-memory part p (p < NENGINE_PARTS) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
 
 #include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO WHEEL NOISE */
@@ -87,7 +87,7 @@ static void eng_mem_claim(const track_t *t)
     uint32_t *w;
     /* A track must exist in the logical song and have a corresponding memory part.
      * NTRK and NPART are intentionally independent during the two-track transition. */
-    if (p >= NTRK || p >= NPART)
+    if (p >= NTRK || p >= NENGINE_PARTS)
         return;
     e = eng_idx(t->engine);
     n = ENGINES[e]->mem;
