@@ -546,7 +546,7 @@ static int follow_test(void)
     ok = menu_get(MI_MFOLLOW) == 0u && !(ui_rec_prefs & 0x80u) && str_eq(MI_NAME[MI_MFOLLOW], "AUTO SELECT") &&
          MI_TAB[MI_MFOLLOW] == MTAB_MIDI && !MI_PROJECT(MI_MFOLLOW) && PREF_MIDI_FOLLOW == (0x80u << 8);
     queued(0x93, 60, 100, 1);
-    ok &= midi_seen == 2u;
+    ok &= midi_seen == (1u << PROJ_TRACK_DRUMS);
     frame();
     ok &= !midi_seen && song.sel == PROJ_TRACK_RINGS && midi_lit(3) && !midi_lit(0) && msg_is("MIDI IN -> T4");
     frames(160);
@@ -555,10 +555,10 @@ static int follow_test(void)
 
     menu_put(MI_MFOLLOW, 1);
     ok = (ui_rec_prefs & 0x80u) && menu_get(MI_MFOLLOW) == 1u && click_mode == CLICK_OFF;   /* (its own bit) */
-    queued(0x83, 60, 0, 1); queued(0x90, 61, 100, 1); frame();
-    ok &= song.sel == PROJ_TRACK_DRUMS && midi_lit(0) && !msg_is("MIDI IN -> T1");
-    queued(0x93, 62, 100, 1); frame();
-    ok &= song.sel == PROJ_TRACK_DRUMS;                  /* (Drums just played: held off) */
+    queued(0x83, 60, 0, 1); queued(0x93, 61, 100, 1); frame();
+    ok &= song.sel == PROJ_TRACK_DRUMS && midi_lit(3) && !msg_is("MIDI IN -> T1");
+    queued(0x90, 62, 100, 1); frame();
+    ok &= song.sel == PROJ_TRACK_DRUMS;                  /* (Rings just played: held off) */
     frames(300);
     queued(0x90, 63, 100, 1); frame();
     ok &= song.sel == PROJ_TRACK_RINGS;
@@ -783,7 +783,7 @@ static int learn_test(void)
     cut = trk[0].p[P_E4];
     queued(0xB3, 74, 127, 1);
     ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].max && trk[0].p[P_E4] == cut;
-    bad += check("  GLO + KNOB 2 picks T2 LEVEL; CC74 learned: T2 LEVEL, no more T1 CUT (the standard map)", ok);
+    bad += check("  GLO + KNOB 4 picks Drums LEVEL; CC74 learned: T4 LEVEL, no more Rings CUT (the standard map)", ok);
 
     /* one CC one parameter, a parameter one CC */
     go_title("EDIT 2");
