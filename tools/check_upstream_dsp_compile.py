@@ -71,8 +71,17 @@ def main():
 
     # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
     # and Spectral playback modes, including their filters, pitch shifting, and persistent
-    # state. The only Clouds source adaptation is removal of the unused STM32 debug-pin
-    # include above; FM-1 mode selection and DSP behaviour must remain upstream-compatible.
+    # state. Remove any stale granular-only header overlay from earlier experimental builds.
+    clouds_header_original = eur / "clouds/dsp/granular_processor.h"
+    clouds_header_patched = patch_root / "clouds/dsp/granular_processor.h"
+    clouds_header_patched.unlink(missing_ok=True)
+    clouds_header = clouds_header_original.read_text()
+    for mode in ("PLAYBACK_MODE_GRANULAR", "PLAYBACK_MODE_STRETCH",
+                 "PLAYBACK_MODE_LOOPING_DELAY", "PLAYBACK_MODE_SPECTRAL"):
+        if mode not in clouds_header:
+            raise SystemExit("pinned Clouds mode is missing: " + mode)
+    if "playback_mode_ = playback_mode;" not in clouds_header:
+        raise SystemExit("pinned Clouds mode setter does not preserve mode selection")
 
 
     # The pinned stmlib header contains ARM/NEON inline assembly (ssat/usat/vsqrt),
