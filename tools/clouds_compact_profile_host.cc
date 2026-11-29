@@ -128,7 +128,7 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   p->set_playback_mode(clouds::PLAYBACK_MODE_GRANULAR);
   SetParameters(p->mutable_parameters());
   Parameters* params = p->mutable_parameters();
-  params->dry_wet = 1.0f;
+  params->dry_wet = 0.99f;
   params->feedback = 0.0f;
   params->reverb = 0.0f;
   params->density = 0.90f;  // schedule grains from the recorded buffer.
