@@ -9,8 +9,9 @@
 
 /* ------------------------------------------------------------ sizes --- */
 #define NVOICE 8                 /* voices per part, and the budget shared by all parts */
-#define NPART 4                  /* synth parts: tracks 1..4 */
-#define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
+#define NTRACKS 4                /* logical song tracks; reduced to two in the new Rings/DRUM project model */
+#define NPART 4                  /* engine-memory/render parts; deliberately independent of logical track count */
+#define NTRK NTRACKS             /* track-indexed arrays, project records and protocol track counts */
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FELUCCA_SLICE
