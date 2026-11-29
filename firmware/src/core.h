@@ -42,6 +42,11 @@ static inline uint32_t project_track_next_live(uint32_t current, int32_t directi
         return current == PROJ_TRACK_RINGS ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
     return current == PROJ_TRACK_DRUMS ? PROJ_TRACK_RINGS : PROJ_TRACK_DRUMS;
 }
+/* Old projects may remember a retired selected track; reopen on Rings instead. */
+static inline uint32_t project_selected_live_track(uint32_t selected)
+{
+    return project_track_is_live(selected) ? selected : PROJ_TRACK_RINGS;
+}
 /* Resolve a channel in a fixed four-channel MIDI block to an active legacy project track. */
 static inline uint32_t project_midi_block_track(uint32_t first_channel, uint32_t channel)
 {
