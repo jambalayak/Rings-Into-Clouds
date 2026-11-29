@@ -1241,9 +1241,10 @@ static uint32_t chain_prepare(void)
         return 2;
     if (!chain_valid(&chain_config) || !chain_config.count)
         return 1;
-    for (i = 0; i < chain_config.count; i++)            /* the slots the lanes play (not the silent ones) */
-        for (k = 0; k < NTRK; k++) {
-            uint32_t s = chain_config.row[i].slot[k];
+    for (i = 0; i < chain_config.count; i++)            /* only Rings and Drums lanes are runtime song lanes */
+        for (k = 0; k < NPART_LIVE; k++) {
+            uint32_t project_track = live_project_track(k);
+            uint32_t s = chain_config.row[i].slot[project_track];
             if (s >= 4u || ((used >> s) & 1u))
                 continue;
             if (!project_used(s))
@@ -1262,17 +1263,19 @@ static uint32_t chain_prepare(void)
                 motion_store_t *m = &chain.source[i].motion; uint32_t n = 0;
                 for (uint32_t e = 0; e < m->count; e++) {
                     const motion_event_t *v = &m->event[e]; uint32_t owner = v->place >> 6;
+                    if (!project_track_is_live(owner)) continue;
                     if (MOTION_ID(v) >= P_FM1_ATK && p->t[owner].engine != trk[owner].eng_req) continue;
                     m->event[n++] = *v;
                 }
                 m->count = (uint8_t)n;
             }
-            for (k = 0; k < NTRK; k++) {
-                memcpy(chain.source[i].step[k], p->t[k].step, sizeof p->t[k].step);
-                proj_steps(chain.source[i].step[k]);
-                chain.source[i].qnt[k] = p->t[k].p[P_SQNT] != 0;
+            for (k = 0; k < NPART_LIVE; k++) {
+                uint32_t project_track = live_project_track(k);
+                memcpy(chain.source[i].step[project_track], p->t[project_track].step, sizeof p->t[project_track].step);
+                proj_steps(chain.source[i].step[project_track]);
+                chain.source[i].qnt[project_track] = p->t[project_track].p[P_SQNT] != 0;
                 for (j = 0; j < 4u; j++)
-                    chain.source[i].timing[k][j] = (int16_t)clamp(p->t[k].p[P_SLEN + j],
+                    chain.source[i].timing[project_track][j] = (int16_t)clamp(p->t[project_track].p[P_SLEN + j],
                         TP[P_SLEN + j].min, TP[P_SLEN + j].max);
             }
         }
