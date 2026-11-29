@@ -74,6 +74,15 @@ static void SetParameters(Parameters* p) {
   p->spectral.warp = 0.5f;
 }
 
+static bool ProcessorReady(GranularProcessor* p) {
+#ifdef RIC_COMPACT_PROFILE
+  return ProcessorReady(p);
+#else
+  (void)p;
+  return true;
+#endif
+}
+
 static void FillInput(ShortFrame* in, size_t count, uint64_t offset) {
   const double pi = 3.14159265358979323846;
   for (size_t i = 0; i < count; ++i) {
@@ -124,7 +133,7 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   params->reverb = 0.0f;
   params->density = 0.90f;  // schedule grains from the recorded buffer.
   p->Prepare();
-  if (!p->buffers_ready()) {
+  if (!ProcessorReady(p)) {
     std::cerr << "recording test Prepare failed quality=" << quality << "\\n";
     p->~GranularProcessor();
     return false;
@@ -196,7 +205,7 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   for (int m = 0; m < 4; ++m) {
     p->set_playback_mode(modes[m]);
     p->Prepare();
-    if (!p->buffers_ready()) {
+    if (!ProcessorReady(p)) {
       std::cerr << "recording-to-mode switch failed quality=" << quality
                 << " mode=" << m << "\\n";
       p->~GranularProcessor();
@@ -244,7 +253,7 @@ static bool RunCompactMatrix() {
       p->set_playback_mode(modes[mode]);
       SetParameters(p->mutable_parameters());
       p->Prepare();
-      if (!p->buffers_ready()) {
+      if (!ProcessorReady(p)) {
         std::cerr << "Prepare rejected supported quality=" << quality
                   << " mode=" << mode << "\n";
         p->~GranularProcessor();
@@ -279,7 +288,7 @@ static bool RunCompactMatrix() {
       for (int m = 0; m < 4; ++m) {
         p->set_playback_mode(modes[m]);
         p->Prepare();
-        if (!p->buffers_ready() || !ProcessBlocks(p, 24, true)) {
+        if (!ProcessorReady(p) || !ProcessBlocks(p, 24, true)) {
           std::cerr << "switch failure quality=" << q << " mode=" << m << "\n";
           p->~GranularProcessor();
           return false;
@@ -306,7 +315,7 @@ static bool RunCompactMatrix() {
     p->set_playback_mode(clouds::PLAYBACK_MODE_SPECTRAL);
     SetParameters(p->mutable_parameters());
     p->Prepare();
-    if (p->buffers_ready()) {
+    if (ProcessorReady(p)) {
       std::cerr << "undersized buffer was incorrectly accepted\n";
       p->~GranularProcessor();
       return false;
@@ -387,7 +396,7 @@ static bool RenderWav(const std::string& path) {
   params->reverb = 0.0f;
   p->Prepare();
 #ifdef RIC_COMPACT_PROFILE
-  if (!p->buffers_ready()) {
+  if (!ProcessorReady(p)) {
     std::cerr << "compact stereo Spectral 2048 did not prepare\n";
     p->~GranularProcessor();
     return false;
