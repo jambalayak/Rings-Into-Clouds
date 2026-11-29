@@ -309,6 +309,10 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "Rings five-model native project state codec" "$OUT/rings_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/drum_project_codec_test" tests/drum_project_codec_test.c
     run "Drums eight-lane native kit and 64-step project codec" "$OUT/drum_project_codec_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/global_project_codec_test" tests/global_project_codec_test.c
+    run "Global metadata and clock native project codec" "$OUT/global_project_codec_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_bundle_test" tests/project_bundle_test.c
+    run "complete five-section native project envelope round-trip" "$OUT/project_bundle_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
     run "motion, whole-step chance, FUN7 migration, song restore, ARP repeat and the 1.2 ARP modes" "$OUT/motion_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ratchet_test" tests/ratchet_test.c -lm
