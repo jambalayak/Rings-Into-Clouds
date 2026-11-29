@@ -8873,6 +8873,14 @@ static int test_song_lanes(void)
         n++;
         ok &= chain.row != 1u || !trk[PROJ_TRACK_DRUMS].seq_n;
     }
+    if (!(ok && chain.row == 2u && lanes_near(n, 8u * div_samples(2))))
+        fprintf(stderr, "SONG DRUM repeat diagnostic: blocks=%u row=%u running=%u remaining=%u clk=%u "
+                        "len=%d div=%d idx=%u pos=%u carry=%u seq_n=%u expected_samples=%u\\n",
+                (unsigned)n, (unsigned)chain.row, (unsigned)chain.running, (unsigned)chain.remaining,
+                (unsigned)chain.clk, (int)trk[PROJ_TRACK_DRUMS].p[P_SLEN],
+                (int)trk[PROJ_TRACK_DRUMS].p[P_SDIV], (unsigned)trk[PROJ_TRACK_DRUMS].seq_idx,
+                (unsigned)trk[PROJ_TRACK_DRUMS].seq_pos, (unsigned)chain.carry,
+                (unsigned)trk[PROJ_TRACK_DRUMS].seq_n, (unsigned)(8u * div_samples(2)));
     bad += check("SONG lanes: Drums A x 2 counts the section; retired lanes stay silent",
                  ok && chain.row == 2u && lanes_near(n, 8u * div_samples(2)));
     ok = chain.clk == PROJ_TRACK_RINGS && trk[PROJ_TRACK_DRUMS].p[P_SPRD] == spread;
