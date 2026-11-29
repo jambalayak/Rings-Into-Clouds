@@ -188,12 +188,10 @@ static uint32_t started_since(const track_t *t, uint32_t a0)
     return n;
 }
 
-/* the demo song: T1 ANALOG ACID (16 steps), T2 the power-on pad (TRK_DEF: FM6 PAD; DIGITAL PAD until it was
- * retired) (32 steps, tied chords), T3 LOFI PULSE LD
- * (12 steps: 3 against 4), T4 DRUM drums (16 steps, up to 3 notes a step); 120 BPM, 8 bars. Bars 5..6:
- * live recording: a clap into the drums just before step 4 (quantised onto it, not triggered twice),
- * MIDI ch 3 into the lead, a two-key chord on the keys into an empty pad step. solo: 0 = the mix,
- * 1..4 = that track only. Writes DIR/NAME; returns the number of failed checks. */
+/* Legacy four-track render fixture: Rings lives at project Track 1 and Drums at Track 4;
+ * Tracks 2/3 remain present only as compatibility fixtures. Bars 5..6 record a clap into Drums,
+ * reject MIDI channel 3 into retired Track 3, and record a two-key chord into an empty Rings step.
+ * solo: 0 = the mix, 1..4 = that legacy project track only. Writes DIR/NAME; returns failures. */
 static int tracks_demo(const char *dir, const char *name, uint32_t solo)
 {
     static const uint8_t ACID[16] = {45, 45, 57, 45, 0, 48, 45, 55, 45, 0, 57, 52, 45, 48, 0, 50};
@@ -253,7 +251,7 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
         int32_t o[2 * CTL];
         uint32_t barn = f / bar, period = div_samples(2);
         if (barn == 4u && !song.rec)
-            song.rec = 0x0Eu;                      /* bars 5..6: tracks 2, 3, 4 armed */
+            song.rec = (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS); /* only live parts armed */
         if (barn == 6u)
             song.rec = 0;
         /* (a) a clap into the drums, late in step 3: lands on step 4, sounds now, step 4 does not repeat it */
@@ -271,9 +269,9 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
             midi_in_q[mi_w++ % MQ] = 0x09u | 0x92u << 8 | 84u << 16 | 100u << 24;
             lead_done = 1;
         }
-        /* (c) the keys, track 2 selected: two keys at once into the empty pad step 14 */
-        if (song.rec && !keys_on && !keys_t && t2->seq_idx == 14u && t2->seq_pos < period / 4u) {
-            song.sel = 1;
+        /* (c) the keys, Rings selected: two keys at once into its empty step 14 */
+        if (song.rec && !keys_on && !keys_t && t1->seq_idx == 14u && t1->seq_pos < period / 4u) {
+            song.sel = PROJ_TRACK_RINGS;
             fm1_in.notes = (1u << 7) | (1u << 11);
             keys_on = 1;
             keys_t = f;
@@ -295,7 +293,7 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
     if (solo)
         return bmax > NVOICE;
     {
-        const step_t *s4 = &td->step[4], *l1 = &t3->step[1], *p14 = &t2->step[14];
+        const step_t *s4 = &td->step[4], *l1 = &t3->step[1], *p14 = &t1->step[14];
         /* (DRUM: the clap goes into the grid, its lane's hit, seq.c; a sampled kit took it as a 4th note) */
         int clap = drum_track(td) ? s4->n == 3u && ((s4->hit >> DV_CLAP) & 1u) : s4->n == 4u && s4->note[3] == 39u;
         int ok_clap = clap && clap_hits == 3u;
@@ -304,7 +302,7 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
         printf("tracks: recording: drums step 4 = %u notes (kick snare hat) + clap 39: %s, hits when step 4 played right "
                "after: %u (want 3: the clap is not triggered twice) %s\n", s4->n, clap ? "yes" : "no", clap_hits,
                ok_clap ? "ok" : "FAIL");
-        printf("tracks: recording: retired MIDI ch 3 leaves lead step 1 empty (%u notes) %s; keys -> pad step 14 = %u notes %u %u %s\n",
+        printf("tracks: recording: retired MIDI ch 3 leaves legacy lead step 1 empty (%u notes) %s; keys -> Rings step 14 = %u notes %u %u %s\n",
                l1->n, ok_lead ? "ok" : "FAIL", p14->n, p14->note[0], p14->note[1], ok_keys ? "ok" : "FAIL");
         printf("tracks: voices sounding at most %u (budget %u) %s; given up to another part %u; %u samples near full "
                "scale\n", bmax, NVOICE, bmax <= NVOICE ? "ok" : "FAIL", voice_kills - kills0, clips);
