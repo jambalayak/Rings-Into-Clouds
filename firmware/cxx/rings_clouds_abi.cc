@@ -39,7 +39,9 @@ unsigned char ric_clouds_small_buffer[32768];
 
 static uint8_t ric_dsp_constructed;
 static volatile uint32_t ric_rings_param_seq;
-static volatile uint32_t ric_rings_param_bits[7];
+static volatile uint32_t ric_rings_param_bits[7] = {
+    0x3f000000u, 0x3f000000u, 0x3f000000u, 0x3f000000u, 0u, 4u, 0u
+};
 static uint32_t ric_rings_applied_seq;
 static rings::Patch ric_rings_applied_patch = {0.5f, 0.5f, 0.5f, 0.5f};
 
@@ -65,64 +67,6 @@ static uint32_t ric_float_bits(float value)
     return bits.u;
 }
 
-static void ric_rings_apply_pending(void)
-{
-    uint32_t before = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
-    if (before == ric_rings_applied_seq || (before & 1u))
-        return;
-    uint32_t bits[7];
-    for (uint32_t i = 0; i < 7u; ++i)
-        bits[i] = __atomic_load_n(&ric_rings_param_bits[i], __ATOMIC_RELAXED);
-    uint32_t after = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
-    if (before != after || (after & 1u))
-        return;
-    rings::Part *part = rings_part();
-    part->set_model(static_cast<rings::ResonatorModel>(bits[4]));
-    part->set_polyphony(static_cast<int32_t>(bits[5]));
-    part->set_bypass(bits[6] != 0u);
-    ric_rings_applied_patch.structure = ric_bits_float(bits[0]);
-    ric_rings_applied_patch.brightness = ric_bits_float(bits[1]);
-    ric_rings_applied_patch.damping = ric_bits_float(bits[2]);
-    ric_rings_applied_patch.position = ric_bits_float(bits[3]);
-    ric_rings_applied_seq = after;
-}
-
-extern "C" int32_t ric_rings_set_project_state(const ric_rings_project_state_t *state)
-{
-    if (!ric_rings_project_valid(state))
-        return -1;
-    uint32_t seq = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_RELAXED);
-    if (seq & 1u) ++seq;
-    __atomic_store_n(&ric_rings_param_seq, seq + 1u, __ATOMIC_RELEASE);
-    __atomic_store_n(&ric_rings_param_bits[0], ric_float_bits(state->structure), __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_bits[1], ric_float_bits(state->brightness), __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_bits[2], ric_float_bits(state->damping), __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_bits[3], ric_float_bits(state->position), __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_bits[4], state->model, __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_bits[5], state->polyphony, __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_bits[6], state->bypass, __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_rings_param_seq, seq + 2u, __ATOMIC_RELEASE);
-    return 0;
-}
-
-extern "C" int32_t ric_rings_get_project_state(ric_rings_project_state_t *state)
-{
-    if (!state) return -1;
-    uint32_t before = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
-    if (before & 1u) return -1;
-    ric_rings_project_state_t staged;
-    staged.structure = ric_bits_float(__atomic_load_n(&ric_rings_param_bits[0], __ATOMIC_RELAXED));
-    staged.brightness = ric_bits_float(__atomic_load_n(&ric_rings_param_bits[1], __ATOMIC_RELAXED));
-    staged.damping = ric_bits_float(__atomic_load_n(&ric_rings_param_bits[2], __ATOMIC_RELAXED));
-    staged.position = ric_bits_float(__atomic_load_n(&ric_rings_param_bits[3], __ATOMIC_RELAXED));
-    staged.model = static_cast<uint8_t>(__atomic_load_n(&ric_rings_param_bits[4], __ATOMIC_RELAXED));
-    staged.polyphony = static_cast<uint8_t>(__atomic_load_n(&ric_rings_param_bits[5], __ATOMIC_RELAXED));
-    staged.bypass = static_cast<uint8_t>(__atomic_load_n(&ric_rings_param_bits[6], __ATOMIC_RELAXED));
-    uint32_t after = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
-    if (before != after || (after & 1u) || !ric_rings_project_valid(&staged)) return -1;
-    *state = staged;
-    return 0;
-}
 static float ric_bits_float(uint32_t value)
 {
     union { float f; uint32_t u; } bits;
@@ -179,6 +123,65 @@ static rings::Strummer *rings_strummer()
 static clouds::GranularProcessor *clouds_processor()
 {
     return reinterpret_cast<clouds::GranularProcessor *>(ric_clouds_processor_storage);
+}
+
+static void ric_rings_apply_pending(void)
+{
+    uint32_t before = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
+    if (before == ric_rings_applied_seq || (before & 1u))
+        return;
+    uint32_t bits[7];
+    for (uint32_t i = 0; i < 7u; ++i)
+        bits[i] = __atomic_load_n(&ric_rings_param_bits[i], __ATOMIC_RELAXED);
+    uint32_t after = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
+    if (before != after || (after & 1u))
+        return;
+    rings::Part *part = rings_part();
+    part->set_model(static_cast<rings::ResonatorModel>(bits[4]));
+    part->set_polyphony(static_cast<int32_t>(bits[5]));
+    part->set_bypass(bits[6] != 0u);
+    ric_rings_applied_patch.structure = ric_rings_bits_float(bits[0]);
+    ric_rings_applied_patch.brightness = ric_rings_bits_float(bits[1]);
+    ric_rings_applied_patch.damping = ric_rings_bits_float(bits[2]);
+    ric_rings_applied_patch.position = ric_rings_bits_float(bits[3]);
+    ric_rings_applied_seq = after;
+}
+
+extern "C" int32_t ric_rings_set_project_state(const ric_rings_project_state_t *state)
+{
+    if (!ric_rings_project_valid(state))
+        return -1;
+    uint32_t seq = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_RELAXED);
+    if (seq & 1u) ++seq;
+    __atomic_store_n(&ric_rings_param_seq, seq + 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&ric_rings_param_bits[0], ric_rings_float_bits(state->structure), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_bits[1], ric_rings_float_bits(state->brightness), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_bits[2], ric_rings_float_bits(state->damping), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_bits[3], ric_rings_float_bits(state->position), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_bits[4], state->model, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_bits[5], state->polyphony, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_bits[6], state->bypass, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_param_seq, seq + 2u, __ATOMIC_RELEASE);
+    return 0;
+}
+
+extern "C" int32_t ric_rings_get_project_state(ric_rings_project_state_t *state)
+{
+    if (!state) return -1;
+    uint32_t before = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
+    if (before & 1u) return -1;
+    ric_rings_project_state_t staged;
+    staged.structure = ric_rings_bits_float(__atomic_load_n(&ric_rings_param_bits[0], __ATOMIC_RELAXED));
+    staged.brightness = ric_rings_bits_float(__atomic_load_n(&ric_rings_param_bits[1], __ATOMIC_RELAXED));
+    staged.damping = ric_rings_bits_float(__atomic_load_n(&ric_rings_param_bits[2], __ATOMIC_RELAXED));
+    staged.position = ric_rings_bits_float(__atomic_load_n(&ric_rings_param_bits[3], __ATOMIC_RELAXED));
+    staged.model = static_cast<uint8_t>(__atomic_load_n(&ric_rings_param_bits[4], __ATOMIC_RELAXED));
+    staged.polyphony = static_cast<uint8_t>(__atomic_load_n(&ric_rings_param_bits[5], __ATOMIC_RELAXED));
+    staged.bypass = static_cast<uint8_t>(__atomic_load_n(&ric_rings_param_bits[6], __ATOMIC_RELAXED));
+    uint32_t after = __atomic_load_n(&ric_rings_param_seq, __ATOMIC_ACQUIRE);
+    if (before != after || (after & 1u) || !ric_rings_project_valid(&staged)) return -1;
+    *state = staged;
+    return 0;
 }
 
 extern "C" int32_t ric_dsp_construct(void)
