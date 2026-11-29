@@ -720,6 +720,8 @@ static void layer_keys(uint32_t keys)
 static void layer_knob(uint32_t k, int32_t s)
 {
     uint32_t l = layer_open();
+    if (!l && ui.lock == LAYER_GLO)
+        l = LAYER_GLO;                              /* locked GLO still owns its two live level knobs */
     if (l == LAYER_FX) {                                /* compact live performance controls */
         if (k != 2u)
             perf_k[k] = (int8_t)clamp(perf_k[k] + accel(EN_K1 + k, k == 3u ? -s : s, k ? 100 : 200), k ? 0 : -100, 100);
