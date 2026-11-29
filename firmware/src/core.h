@@ -35,6 +35,13 @@ static inline int project_track_is_live(uint32_t project_track)
 {
     return project_live_part(project_track) < NPART_LIVE;
 }
+/* Front-panel track navigation cycles between Rings (legacy Track 1) and Drums (legacy Track 4). */
+static inline uint32_t project_track_next_live(uint32_t current, int32_t direction)
+{
+    if (direction > 0)
+        return current == PROJ_TRACK_RINGS ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
+    return current == PROJ_TRACK_DRUMS ? PROJ_TRACK_RINGS : PROJ_TRACK_DRUMS;
+}
 _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains four tracks");
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FELUCCA_SLICE
