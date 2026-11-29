@@ -4,6 +4,7 @@ on:
     branches:
       - rings-delay-packed24-target-probe
       - rings-clouds-recording-capacity-probe
+      - clouds-interpolation-boundary-probe
   workflow_dispatch:
 permissions:
   contents: read
