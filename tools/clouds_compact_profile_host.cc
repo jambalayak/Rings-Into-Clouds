@@ -132,6 +132,8 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   params->feedback = 0.0f;
   params->reverb = 0.0f;
   params->density = 0.90f;  // schedule grains from the recorded buffer.
+  // Keep the stock LUT envelope below its exact-1.0 interpolation edge.
+  params->texture = 0.20f;
   p->Prepare();
   if (!ProcessorReady(p)) {
     std::cerr << "recording test Prepare failed quality=" << quality << "\\n";
