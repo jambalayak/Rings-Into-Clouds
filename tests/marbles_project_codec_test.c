@@ -17,7 +17,10 @@ int main(void){
  memcmp(e.memory_gate,f.memory_gate,sizeof e.memory_gate)==0);
  oldc=d;olde=f;
  bad+=check("truncated Marbles state rejected atomically",!ric_marbles_project_decode(b,sizeof b-1u,&d,&f)&&memcmp(oldc.value,d.value,sizeof d.value)==0&&oldc.bank==d.bank&&oldc.enabled==d.enabled&&olde.rng==f.rng&&olde.step==f.step&&olde.memory_count==f.memory_count&&memcmp(olde.memory_note,f.memory_note,sizeof f.memory_note)==0&&memcmp(olde.memory_gate,f.memory_gate,sizeof f.memory_gate)==0);
- b[16]=2u;bad+=check("invalid Marbles bank rejected atomically",!ric_marbles_project_decode(b,sizeof b,&d,&f)&&memcmp(&oldc,&d,sizeof d)==0&&memcmp(&olde,&f,sizeof f)==0);
+ b[16]=2u;bad+=check("invalid Marbles bank rejected atomically",!ric_marbles_project_decode(b,sizeof b,&d,&f)&&memcmp(oldc.value,d.value,sizeof d.value)==0&&oldc.bank==d.bank&&oldc.enabled==d.enabled&&
+ olde.rng==f.rng&&olde.step==f.step&&olde.memory_count==f.memory_count&&
+ memcmp(olde.memory_note,f.memory_note,sizeof f.memory_note)==0&&
+ memcmp(olde.memory_gate,f.memory_gate,sizeof f.memory_gate)==0);
  b[16]=MARBLES_BANK_RANDOM;b[22]=32u;
  bad+=check("out-of-range Marbles step rejected",!ric_marbles_project_decode(b,sizeof b,&d,&f));
  return bad?1:0;

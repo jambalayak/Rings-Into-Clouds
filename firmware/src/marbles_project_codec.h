@@ -19,11 +19,12 @@ static inline int ric_marbles_project_encode(uint8_t *out,size_t cap,const marbl
     if(!out||!c||!e||cap<RIC_MARBLES_PROJECT_CODEC_SIZE||
        c->bank>=MARBLES_BANK_COUNT||c->enabled>1u||
        e->step>=MARBLES_SEQUENCE_MAX||e->memory_count>MARBLES_SEQUENCE_MAX)return 0;
+    for(i=0;i<MARBLES_SEQUENCE_MAX;i++)if(e->memory_note[i]>127u||e->memory_gate[i]>1u)return 0;
     for(i=0;i<MARBLES_PARAM_COUNT;i++){ric_marbles_put16(out+o,c->value[i]);o+=2u;}
     out[o++]=c->bank;out[o++]=c->enabled;
     ric_marbles_put32(out+o,e->rng);o+=4u;
     out[o++]=e->step;out[o++]=e->memory_count;
-    for(i=0;i<MARBLES_SEQUENCE_MAX;i++){if(e->memory_note[i]>127u||e->memory_gate[i]>1u)return 0;out[o++]=e->memory_note[i];}
+    for(i=0;i<MARBLES_SEQUENCE_MAX;i++)out[o++]=e->memory_note[i];
     for(i=0;i<MARBLES_SEQUENCE_MAX;i++)out[o++]=e->memory_gate[i];
     return o==RIC_MARBLES_PROJECT_CODEC_SIZE;
 }
