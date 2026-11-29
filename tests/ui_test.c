@@ -8905,20 +8905,31 @@ static int test_song_lanes(void)
     bad += check("SONG lanes: end restores all working patterns, timing and record state", ok);
     chain_config.count = 1;
     chain_config.row[0] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT, 2}, 1};
-    ok = chain_prepare() == 3u + PROJ_TRACK_DRUMS && !chain.armed;
-    chain_config.row[0].slot[PROJ_TRACK_DRUMS] = CHAIN_SILENT;
-    memset(proj_slot, 0, sizeof proj_slot);
-    ok &= chain_prepare() == 0 && chain.armed;
-    events_block(32);
+    memset(proj_slot, 0, sizeof proj_slot);             /* isolate the empty-slot refusal from earlier tests */
     {
-        int started = chain.running;
-        int silent = seq_steps(&trk[PROJ_TRACK_DRUMS]) == chain_silent;
-        ok &= started && silent;
-        if (!ok)
-            fprintf(stderr, "SONG silent diagnostic: prepare=%u armed=%u running=%u row=%u clk=%u "
-                            "drum_lane=%u ptr_silent=%u\\n",
-                    (unsigned)0u, (unsigned)chain.armed, (unsigned)chain.running, (unsigned)chain.row,
-                    (unsigned)chain.clk, (unsigned)chain.lane[1], (unsigned)silent);
+        uint32_t empty_result = chain_prepare();
+        int empty_armed = chain.armed;
+        chain_config.row[0].slot[PROJ_TRACK_DRUMS] = CHAIN_SILENT;
+        {
+            uint32_t silent_result = chain_prepare();
+            int silent_armed = chain.armed;
+            ok = empty_result == 3u + PROJ_TRACK_DRUMS && !empty_armed &&
+                 silent_result == 0u && silent_armed;
+            events_block(32);
+            {
+                int started = chain.running;
+                int silent = seq_steps(&trk[PROJ_TRACK_DRUMS]) == chain_silent;
+                ok &= started && silent;
+                if (!ok)
+                    fprintf(stderr, "SONG silent diagnostic: empty_result=%u empty_armed=%u "
+                                    "silent_result=%u silent_armed=%u running=%u row=%u clk=%u "
+                                    "drum_lane=%u ptr_silent=%u\\n",
+                            (unsigned)empty_result, (unsigned)empty_armed,
+                            (unsigned)silent_result, (unsigned)silent_armed,
+                            (unsigned)chain.running, (unsigned)chain.row,
+                            (unsigned)chain.clk, (unsigned)chain.lane[1], (unsigned)silent);
+            }
+        }
     }
     seq_stop();
     bad += check("SONG lanes: empty Drums slot refuses; a silent two-part song needs no source", ok);
