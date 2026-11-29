@@ -256,6 +256,9 @@ int main(void)
                 project_row.slot[PROJ_TRACK_RINGS] = (uint8_t)rings_slot;
                 project_row.slot[PROJ_TRACK_DRUMS] = (uint8_t)drums_slot;
                 project_row.repeat = 9u;
+                chain_ok &= project_chain_clock(&project_row) ==
+                            (rings_slot < CHAIN_SILENT ? PROJ_TRACK_RINGS :
+                             drums_slot < CHAIN_SILENT ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS);
                 project_chain_row_to_live(&project_row, &live_row);
                 chain_ok &= live_row.slot[LIVE_PART_RINGS] == rings_slot;
                 chain_ok &= live_row.slot[LIVE_PART_DRUMS] == drums_slot;
