@@ -991,11 +991,16 @@ static void draw_columns(void)
         for (c = 0; c < 4u; c++) {
             int16_t *vp;
             const param_desc_t *d = home_param(c, &vp);
+            uint32_t track = home_levels() ? live_project_track(c) : song.sel;
+            if (!d || !vp) {                         /* Two live parts; the other HOME cards stay empty. */
+                draw_column(c, "LEVEL", "--", "", T_DIM, -1, ICON_NONE);
+                continue;
+            }
             param_format(d, *vp, val, &unit);
             card_mot_of(vp);
             card_span_of(d);
-            if (home_levels())                         /* 1.5: T1..T4 LEVEL, the track's cushion, muted: DIM */
-                draw_column(c, "LEVEL", val, unit, trk[c].p[P_MUTE] ? T_DIM : VAL(c), RATIO(d, *vp), trk_icon(c, 1));
+            if (home_levels())                       /* The live-part index maps to Rings / Drums project tracks. */
+                draw_column(c, "LEVEL", val, unit, trk[track].p[P_MUTE] ? T_DIM : VAL(c), RATIO(d, *vp), trk_icon(track, 1));
             else
                 draw_column(c, d->label, val, unit, VAL(c), RATIO(d, enum_rank(d, *vp)), param_icon(d, *vp));
         }
