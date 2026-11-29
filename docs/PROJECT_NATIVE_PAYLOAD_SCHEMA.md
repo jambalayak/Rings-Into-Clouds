@@ -28,7 +28,7 @@ Section IDs:
 - `0x0002` — Marbles sequencing/randomness/modulation state (required)
 - `0x0003` — Clouds processor state, including mode and freeze/buffer controls (required)
 - `0x0004` — Drums kit, lane levels and patterns (required)
-- `0x0005` — Global project state: name, tempo, transport/scale and shared sequencing/modulation assignments (required)
+- `0x0005` — Global project state: project name, tempo, swing, clock source, master tuning and MIDI input routing (required)
 
 Each known section begins at schema version 1. Section-specific field encoding must use explicit fixed-width little-endian integers or documented byte arrays; never persist native C structs, pointers, padding, enums without fixed widths, or compiler-dependent bitfields.
 
@@ -79,6 +79,27 @@ stages all fields and updates the destination only after complete validation.
 The codec persists settings, not the large live recording buffers or internal
 DSP histories; those need a separately specified memory-persistence design.
 
+### Global section version 1 metadata and active settings layout
+
+The native global codec is implemented in `firmware/src/global_project_codec.h`.
+Its fixed payload is 20 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 12 | Project name, uppercase printable ASCII, zero-padded |
+| 12 | 2 | BPM, unsigned little-endian (40..240) |
+| 14 | 1 | Global swing (0..100) |
+| 15 | 1 | Clock source: 0 internal, 1 USB, 2 TRS |
+| 16 | 2 | Master tuning, signed little-endian cents (-50..50) |
+| 18 | 1 | MIDI input route: 0 CH1-4, 1 selected track, 2 CH5-8, 3 CH9-12, 4 CH13-16, 5 per-track |
+| 19 | 1 | Reserved; must be zero in version 1 |
+
+The layout follows the active global parameters in `core.h` and `params.c`.
+Retired `G_MIDI` and placeholder `G_SYNC` values are not serialized because
+they have no active project semantics. Track scale/root/quantization remain
+track parameters, not global settings. Transport runtime state is not persisted
+in this section. Decode stages and validates the full section before assignment.
+
 ## Validation and forward compatibility
 
 - Exactly one of each required section must be present.
@@ -97,7 +118,7 @@ DSP histories; those need a separately specified memory-persistence design.
 - Marbles section: clock, random generators, sequence/gate/CV state, quantization and modulation source configuration; it is not an audio part.
 - Clouds section: one bypassable Rings processor and all four Clouds modes; it is not a separate audio part.
 - Drums section: dedicated eight-lane drum performance state and its kit/pattern data.
-- Global section: project metadata and shared timing/scale/transport settings.
+- Global section: project name, BPM, swing, clock source, master tuning and MIDI input routing. Track scale settings remain with the Rings part; transient transport state is reset.
 
 The two audio parts remain Rings (part 0) and Drums (part 1). Marbles and Clouds remain module state, not additional parts.
 
