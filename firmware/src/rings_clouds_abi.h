@@ -18,6 +18,26 @@ typedef struct {
     uint32_t freeze;
 } ric_clouds_params_t;
 
+enum {
+    RIC_CLOUDS_MODE_GRANULAR = 0u,
+    RIC_CLOUDS_MODE_STRETCH = 1u,
+    RIC_CLOUDS_MODE_LOOPING_DELAY = 2u,
+    RIC_CLOUDS_MODE_SPECTRAL = 3u,
+    RIC_CLOUDS_MODE_COUNT = 4u
+};
+
+typedef struct {
+    uint32_t mode;
+    uint32_t bypass;
+    uint32_t quality; /* only 0: stereo, normal 16-bit recording */
+} ric_clouds_options_t;
+
+static inline int ric_clouds_options_valid(const ric_clouds_options_t *options)
+{
+    return options && options->mode < RIC_CLOUDS_MODE_COUNT &&
+           options->bypass <= 1u && options->quality == 0u;
+}
+
 typedef struct {
     uint32_t rings_part_bytes;
     uint32_t rings_strummer_bytes;
@@ -45,6 +65,10 @@ void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved,
  * Returns 0 on acceptance, -1 for a null pointer or invalid value. */
 int32_t ric_clouds_set_params(const ric_clouds_params_t *params);
 int32_t ric_clouds_get_params(ric_clouds_params_t *params);
+/* Playback mode and bypass are applied at the next Clouds audio-block boundary.
+ * Quality is fixed to 0 (stereo, normal 16-bit) by the product memory policy. */
+int32_t ric_clouds_set_options(const ric_clouds_options_t *options);
+int32_t ric_clouds_get_options(ric_clouds_options_t *options);
 
 #ifdef __cplusplus
 }
