@@ -8,19 +8,20 @@
 - Clouds remains an optional, bypassable processor for Rings; it is not an audio part.
 - No other melodic synth engines are selectable or built into the final instrument.
 
-## Compatibility strategy
+## Native project format — clean break
 
-The existing firmware deliberately uses `NTRK = NPART = 4` for live parts, project records, MIDI routing, and song-chain lanes. The FUN10 project layout serializes four track records and four MIDI channel assignments. Do not simply change `NTRK` to 2: that changes serialized structure sizes and breaks the frozen project formats.
+RINGS INTO CLOUDS does not need to open, import, migrate, or preserve existing SLOOP/Felucca FUN1..FUNA projects or saves. Do not retain the historical four-track project layouts, FM6 patch records, DIGITAL conversion, legacy engine IDs, or old-project migration code solely for compatibility.
 
-Separate the concepts:
-- Keep a frozen four-lane storage/protocol count for reading and writing existing FUN1..FUN10 projects.
-- Introduce an explicit two-part live-performance count / mapping.
-- Live part 0 maps to Rings.
-- Live part 1 maps to Drums.
-- On project import, migrate the old Track 4 drum part to live Track 2; keep the old Track 1 pattern and settings as the source for Rings where valid.
-- Ignore or preserve inactive legacy Tracks 2 and 3 without rendering them. Never silently reinterpret their sound as Rings.
-- Convert song-chain rows and per-track MIDI routing through the same mapping. Preserve four-slot project storage and make unsupported/inactive legacy lanes explicitly silent.
-- Save projects in a backward-compatible form only after the migration and round-trip tests prove the mapping. If the existing FUN10 format cannot represent the two-part mapping safely, introduce a versioned format rather than changing FUN10 in place.
+Define a new versioned native project format for this instrument. Its schema must represent:
+- the single Rings instrument and all five supported models;
+- Marbles sequencing, randomisation, clock and modulation state;
+- Clouds mode and complete processor parameters, including freeze/buffer-related state where safely serializable;
+- the dedicated drum part's kit, lane levels and pattern data where part of the saved performance;
+- shared tempo, transport, scale, sequencing, modulation assignments and project name.
+
+The native format must have explicit magic, version, size and integrity validation. Unknown versions and malformed data must fail safely without partially applying state. Loading a project must reset omitted optional state to documented defaults. Saving and loading must round-trip every supported field. There is no legacy importer and no silent conversion from SLOOP projects.
+
+Keep live performance architecture distinct from serialized data. Live audio parts remain Track 1 Rings and Track 2 Drums; Marbles and Clouds are modules associated with Rings, not extra audio tracks. Do not change audio DSP connections as part of this storage redesign.
 
 ## Memory and build strategy
 

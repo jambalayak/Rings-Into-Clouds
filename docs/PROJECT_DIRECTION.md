@@ -79,7 +79,7 @@ Verify display dimensions, font rasterisation and UI drawing limits before produ
 - Expose assignable modulation destinations.
 
 ### Milestone 4 — Additional engines and effects
-- Add the six-operator FM engine and other oscillator sources.
+- Keep the instrument focused on Rings, Marbles, Clouds and the dedicated drum part. Do not add a separate six-operator FM synth or unrelated legacy engines.
 - Add filtering and a dedicated optional modular reverb after the Rings/Clouds core is measured. Global delay and chorus are intentionally excluded from the base instrument.
 - Profile supported combinations and define sensible voice limits.
 
