@@ -1251,7 +1251,10 @@ static uint32_t chain_prepare(void)
                 return 3u + s;
             used |= 1u << s;
         }
-    chain.config = chain_config;
+    chain.config.count = chain_config.count;
+    memset(chain.config.rsv, 0, sizeof chain.config.rsv);
+    for (i = 0; i < chain_config.count; i++)
+        project_chain_row_to_live(&chain_config.row[i], &chain.config.row[i]);
     for (i = 0; i < 4u; i++)
         if ((used >> i) & 1u) {
             project_t *p = &proj_scratch;
