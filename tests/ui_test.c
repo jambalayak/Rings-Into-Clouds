@@ -8985,22 +8985,22 @@ static int test_song_pictures(void)
         for (d = 0; d < NSTEP; d++) trk[i].step[d].time = ST_REST;
         trk[i].p[P_SLEN] = 16; trk[i].p[P_SDIV] = 2;
     }
-    trk[2].step[5] = (step_t){{60}, 1, ST_NOTE, SF_ACCENT, 100, 0, 0, 0};   /* T3: an accent, its tie, a note, a hit */
-    trk[2].step[6].time = ST_TIE;
-    trk[2].step[8] = (step_t){{62}, 1, ST_NOTE, 0, 100, 0, 0, 0};
-    trk[2].step[12] = (step_t){{0}, 0, ST_NOTE, 0, 100, 1, 0, 0};
-    trk[2].step[14] = (step_t){{64}, 1, ST_NOTE, 0, 100, 0, 0, 101};      /* (CHANCE 0: silent, none) */
-    trk[0].step[0] = (step_t){{40}, 1, ST_NOTE, 0, 100, 0, 0, 0};         /* T1: step 1 only */
+    trk[PROJ_TRACK_DRUMS].step[5] = (step_t){{60}, 1, ST_NOTE, SF_ACCENT, 100, 0, 0, 0};   /* Drums: an accent, its tie, a note, a hit */
+    trk[PROJ_TRACK_DRUMS].step[6].time = ST_TIE;
+    trk[PROJ_TRACK_DRUMS].step[8] = (step_t){{62}, 1, ST_NOTE, 0, 100, 0, 0, 0};
+    trk[PROJ_TRACK_DRUMS].step[12] = (step_t){{0}, 0, ST_NOTE, 0, 100, 1, 0, 0};
+    trk[PROJ_TRACK_DRUMS].step[14] = (step_t){{64}, 1, ST_NOTE, 0, 100, 0, 0, 101};      /* (CHANCE 0: silent, none) */
+    trk[0].step[0] = (step_t){{40}, 1, ST_NOTE, 0, 100, 0, 0, 0};         /* Rings: step 1 only */
     project_save(1);
     fm1_ms += 1000u;
     chain_config.count = 1;
-    chain_config.row[0] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, 1, CHAIN_SILENT}, 1};   /* T3 alone: it clocks */
+    chain_config.row[0] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT, 1}, 1}; /* Drums alone: it clocks */
     ui.song_row = 0; ui.song_trk = 0;
     ui_prefs |= PREF_ANIM_OFF;
     go_page(GR_SONG); frames(100);
     lv[5] = 3; lv[6] = 1; lv[8] = 2; lv[12] = 2;
     for (want = 0, i = 0; i < 16u; i++) want |= lv[i] << (2u * i);
-    ok = graph_pcell[1][2] == 16u && graph_pden[1][2] == want && graph_pden[1][0] == 2u && !graph_pden[1][1] &&
+    ok = graph_pcell[1][PROJ_TRACK_DRUMS] == 16u && graph_pden[1][PROJ_TRACK_DRUMS] == want && graph_pden[1][0] == 2u && !graph_pden[1][1] &&
          !graph_pden[1][3];
     bad += check("SONG pictures: a slot's picture is that track's steps (rest 0, tie 1, note / hit 2, accent 3), "
                  "the others their own", ok);
@@ -9009,16 +9009,16 @@ static int test_song_pictures(void)
     ok = 1;
     for (i = 4; i < 16u; i++) {                      /* (cells 0..3 hold the letter) */
         int32_t x = sx + (int32_t)((2u * i + 1u) * (uint32_t)wt / 32u);
-        ok &= sg_bar(x, 2) == lv[i] * SG_PH / 3u && sg_px(x, SG_LY(2) + SG_LH - 2) == T_RAISE;
+        ok &= sg_bar(x, 1) == lv[i] * SG_PH / 3u && sg_px(x, SG_LY(1) + SG_LH - 2) == T_RAISE;
     }
     bad += check("SONG pictures: drawn in the lane, a bar a cell as high as its level (THEME on RAISE)", ok);
-    ui.song_trk = 2; frames(100);                     /* the cell selected: INK bars on THEME */
+    ui.song_trk = PROJ_TRACK_DRUMS; frames(100);                     /* the cell selected: INK bars on THEME */
     ok = 1;
     for (i = 4; i < 16u; i++) {
         int32_t x = sx + (int32_t)((2u * i + 1u) * (uint32_t)wt / 32u), y;
         uint32_t n = 0;
-        for (y = SG_LY(2) + SG_PAD; y < SG_LY(2) + SG_PAD + SG_PH; y++) n += sg_px(x, y) == T_INK;
-        ok &= n == lv[i] * SG_PH / 3u && sg_px(x, SG_LY(2) + SG_LH - 2) == T_THEME;
+        for (y = SG_LY(1) + SG_PAD; y < SG_LY(1) + SG_PAD + SG_PH; y++) n += sg_px(x, y) == T_INK;
+        ok &= n == lv[i] * SG_PH / 3u && sg_px(x, SG_LY(1) + SG_LH - 2) == T_THEME;
     }
     bad += check("SONG pictures: in the cell selected INK bars on THEME", ok);
     chain_config.row[0].repeat = 2;                  /* x2: the pattern twice, a notch between */
@@ -9026,24 +9026,24 @@ static int test_song_pictures(void)
     song_layout(&L);
     sx = SG_X0 + L.x[0]; wt = L.x[1] - L.x[0] - SG_GAP;
     ok = sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 2) == SG_PH &&
-         sg_px(sx + wt / 2, SG_LY(2) + SG_PAD + 1) == T_SURF && sg_px(sx + wt / 2, SG_LY(2) + 1) == T_RAISE;
+         sg_px(sx + wt / 2, SG_LY(1) + SG_PAD + 1) == T_SURF && sg_px(sx + wt / 2, SG_LY(1) + 1) == T_RAISE;
     bad += check("SONG pictures: REPS 2 draws the pattern twice, notched between (the block whole)", ok);
-    trk[2].p[P_SLEN] = 32;                           /* LEN 32: two steps a cell, the mean rounded up */
-    memset(trk[2].step, 0, sizeof trk[2].step);
-    for (d = 0; d < NSTEP; d++) trk[2].step[d].time = ST_REST;
-    trk[2].step[0].time = trk[2].step[1].time = ST_NOTE; trk[2].step[0].n = trk[2].step[1].n = 1;   /* 2+2: 2 */
-    trk[2].step[2].time = ST_NOTE; trk[2].step[2].n = 1;                                             /* 2+0: 1 */
-    trk[2].step[4].time = ST_NOTE; trk[2].step[4].n = 1; trk[2].step[4].flags = SF_ACCENT;         /* 3+0: 2 */
-    trk[2].step[6].time = ST_NOTE; trk[2].step[6].hit = 2; trk[2].step[6].acc = 2;                 /* 3+1: 2 */
-    trk[2].step[7].time = ST_TIE;
+    trk[PROJ_TRACK_DRUMS].p[P_SLEN] = 32;                           /* LEN 32: two steps a cell, the mean rounded up */
+    memset(trk[PROJ_TRACK_DRUMS].step, 0, sizeof trk[PROJ_TRACK_DRUMS].step);
+    for (d = 0; d < NSTEP; d++) trk[PROJ_TRACK_DRUMS].step[d].time = ST_REST;
+    trk[PROJ_TRACK_DRUMS].step[0].time = trk[PROJ_TRACK_DRUMS].step[1].time = ST_NOTE; trk[PROJ_TRACK_DRUMS].step[0].n = trk[PROJ_TRACK_DRUMS].step[1].n = 1;   /* 2+2: 2 */
+    trk[PROJ_TRACK_DRUMS].step[2].time = ST_NOTE; trk[PROJ_TRACK_DRUMS].step[2].n = 1;                                             /* 2+0: 1 */
+    trk[PROJ_TRACK_DRUMS].step[4].time = ST_NOTE; trk[PROJ_TRACK_DRUMS].step[4].n = 1; trk[PROJ_TRACK_DRUMS].step[4].flags = SF_ACCENT;         /* 3+0: 2 */
+    trk[PROJ_TRACK_DRUMS].step[6].time = ST_NOTE; trk[PROJ_TRACK_DRUMS].step[6].hit = 2; trk[PROJ_TRACK_DRUMS].step[6].acc = 2;                 /* 3+1: 2 */
+    trk[PROJ_TRACK_DRUMS].step[7].time = ST_TIE;
     project_save(1);
     fm1_ms += 1000u; frames(100);
     bad += check("SONG pictures: LEN 32, two steps a cell (their mean rounded up); saved again: read again",
-                 graph_pcell[1][2] == 16u && graph_pden[1][2] == (2u | 1u << 2 | 2u << 4 | 2u << 6));
-    trk[2].p[P_SLEN] = 5;
+                 graph_pcell[1][PROJ_TRACK_DRUMS] == 16u && graph_pden[1][PROJ_TRACK_DRUMS] == (2u | 1u << 2 | 2u << 4 | 2u << 6));
+    trk[PROJ_TRACK_DRUMS].p[P_SLEN] = 5;
     project_save(1);
     fm1_ms += 1000u; frames(100);
-    bad += check("SONG pictures: LEN 5, a cell a step", graph_pcell[1][2] == 5u && graph_pden[1][2] == (2u | 2u << 2 | 2u << 4 | 3u << 8));
+    bad += check("SONG pictures: LEN 5, a cell a step", graph_pcell[1][PROJ_TRACK_DRUMS] == 5u && graph_pden[1][PROJ_TRACK_DRUMS] == (2u | 2u << 2 | 2u << 4 | 3u << 8));
     ui_prefs &= ~PREF_ANIM_OFF;
     chain_defaults(&chain_config);
     ui.song_row = ui.song_trk = 0;
@@ -9077,7 +9077,7 @@ static int test_head_slot(void)
     bad += check("header: no letter at power-on; \"1 B\" after PROJECT SAVE to B", ok);
     trk[0].step[0].note[0] = 70; trk[0].step[0].n = 1; frames(50);
     ok = head_is("B*");
-    song.sel = 1; ok &= head_is("B");
+    song.sel = PROJ_TRACK_DRUMS; ok &= head_is("B");
     song.sel = 0;
     bad += check("header: an edit since marks it (\"B*\"), on that track only", ok);
     project_load(1);
