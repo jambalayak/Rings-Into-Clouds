@@ -53,8 +53,6 @@ def main():
         root = eur if pattern.startswith(("rings/", "clouds/")) else stm
         sources.extend(root.glob(pattern))
     sources = sorted(p for p in set(sources) if "string_synth" not in p.name)
-    # CV scaler also reaches the exact upper endpoint of a 1,025-entry lookup table.
-    sources.append(eur / "clouds/cv_scaler.cc")
     if not sources:
         raise SystemExit("No pinned DSP translation units found.")
 
@@ -72,8 +70,6 @@ def main():
     phase_vocoder_patched = patch_root / "clouds/dsp/pvoc/phase_vocoder.cc"
     correlator_original = eur / "clouds/dsp/correlator.cc"
     correlator_patched = patch_root / "clouds/dsp/correlator.cc"
-    cv_scaler_original = eur / "clouds/cv_scaler.cc"
-    cv_scaler_patched = patch_root / "clouds/cv_scaler.cc"
 
     # The pinned stmlib header contains ARM/NEON inline assembly (ssat/usat/vsqrt),
     # which is not valid for the FM-1 pi32v2 target. Use the same saturating C and
@@ -191,7 +187,6 @@ def main():
     sources = [clouds_patched if p == clouds_original else
                phase_vocoder_patched if p == phase_vocoder_original else
                correlator_patched if p == correlator_original else
-               cv_scaler_patched if p == cv_scaler_original else
                part_cc_patched if p == part_cc_original else p for p in sources]
     BUILD.mkdir(parents=True, exist_ok=True)
     common = [
