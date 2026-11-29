@@ -99,6 +99,12 @@ jobs:
 
       - name: Run host regression suite
         run: tests/run_tests.sh
+      - name: Diagnose host UI regression crash with ASan/UBSan
+        if: failure()
+        continue-on-error: true
+        run: |
+          cc -O1 -g -fwrapv -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -fno-omit-frame-pointer -w -Ibuild/gen -Ifirmware/src -o build/host/ui_test_asan tests/ui_test.c -lm
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 build/host/ui_test_asan
 
       - name: Export compact-effects golden renders for review
         if: always()
