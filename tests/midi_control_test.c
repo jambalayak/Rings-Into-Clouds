@@ -775,7 +775,7 @@ static int learn_test(void)
 
     /* the standard map: a learned CC no longer reaches it; GLO's knobs pick a track's LEVEL */
     btn_down(B_GLO); frame();
-    turn(EN_ALGO, 1); turn(EN_K2, 2);                /* select Drums, then pick its LEVEL */
+    turn(EN_K4, 2);                                   /* GLO KNOB 4 picks Drums LEVEL (legacy slot 4) */
     ok = ui.ml.pick && ui.ml.trk == PROJ_TRACK_DRUMS && ui.ml.id == P_LEVEL;
     btn_up(B_GLO); frames(300);
     queued(0xB3, 74, 10, 1); frame();
@@ -787,7 +787,6 @@ static int learn_test(void)
 
     /* one CC one parameter, a parameter one CC */
     go_title("EDIT 2");
-    turn(EN_ALGO, 1);                                  /* return to Rings for its CUT / RES mapping */
     turn(EN_K1, 1);
     queued(0xB0, 21, 0, 1); frame();
     ok = ml_count() == 2u && ml_entry(21, 0, P_E4) && !ml_entry(20, 0, P_E4);
