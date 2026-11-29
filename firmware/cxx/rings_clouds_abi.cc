@@ -37,6 +37,35 @@ unsigned char ric_clouds_small_buffer[32768];
 
 static uint8_t ric_dsp_constructed;
 
+/* Two-slot mailbox: the UI fills the inactive slot, then publishes its index
+ * atomically. The audio callback copies one immutable slot and never waits. */
+static ric_clouds_params_t ric_clouds_pending[2] = {
+    {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u},
+    {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u}
+};
+static volatile uint32_t ric_clouds_pending_index;
+static ric_clouds_params_t ric_clouds_applied = {
+    0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
+};
+
+static void ric_clouds_apply_pending(void)
+{
+    uint32_t index = __atomic_load_n(&ric_clouds_pending_index, __ATOMIC_ACQUIRE);
+    const ric_clouds_params_t p = ric_clouds_pending[index & 1u];
+    clouds::Parameters *dsp = clouds_processor()->mutable_parameters();
+    dsp->position = p.position;
+    dsp->size = p.size;
+    dsp->pitch = p.pitch;
+    dsp->density = p.density;
+    dsp->texture = p.texture;
+    dsp->dry_wet = p.dry_wet;
+    dsp->stereo_spread = p.stereo_spread;
+    dsp->feedback = p.feedback;
+    dsp->reverb = p.reverb;
+    clouds_processor()->set_freeze(p.freeze != 0u);
+    ric_clouds_applied = p;
+}
+
 static rings::Part *rings_part()
 {
     return reinterpret_cast<rings::Part *>(ric_rings_part_storage);
@@ -107,9 +136,35 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
     if (!ric_dsp_constructed || !input_interleaved || !output_interleaved ||
         frames > clouds::kMaxBlockSize)
         return;
+    ric_clouds_apply_pending();
     clouds_processor()->Process(
         reinterpret_cast<clouds::ShortFrame *>(input_interleaved),
         reinterpret_cast<clouds::ShortFrame *>(output_interleaved), frames);
+}
+
+extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
+{
+    if (!params)
+        return -1;
+    const float values[] = {params->position, params->size, params->pitch,
+        params->density, params->texture, params->dry_wet,
+        params->stereo_spread, params->feedback, params->reverb};
+    for (uint32_t i = 0; i < sizeof values / sizeof values[0]; ++i)
+        if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
+            return -1;
+    uint32_t current = __atomic_load_n(&ric_clouds_pending_index, __ATOMIC_RELAXED) & 1u;
+    uint32_t next = current ^ 1u;
+    ric_clouds_pending[next] = *params;
+    __atomic_store_n(&ric_clouds_pending_index, next, __ATOMIC_RELEASE);
+    return 0;
+}
+
+extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
+{
+    if (!params)
+        return -1;
+    *params = ric_clouds_applied;
+    return 0;
 }
 
 extern "C" uint32_t ric_dsp_abi_version(void)
