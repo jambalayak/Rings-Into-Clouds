@@ -59,4 +59,26 @@ Audit basis: branch `rings-remove-fm6`, commit `9a0ecc420b45a36248f12a66bfb43aa2
 - The old four-part `NPART/NTRK` arrangement is currently shared by runtime and persistence; it cannot be changed safely in a one-line edit.
 - The current live-to-project bridge does not constitute the approved final architecture.
 - Keep Rings, Marbles, Clouds and Drums state; remove only unrelated legacy synth and compatibility systems.
-- No audio DSP connection changes, installable firmware, release, or merge are authorised by this audit.
+- Audio DSP routing changes remain gated until integration and memory checks pass. The user has authorised experimental installable firmware for Harbor testing when a meaningful, verified build is available; it must remain isolated and must not be released or merged.
+
+
+## Native runtime adapter gate (verified 2026-11-30)
+
+The native codecs are serialization components, not runtime engines. A field-name match is not sufficient evidence for an adapter.
+
+- `engines.c` currently registers the legacy Felucca engine table (ANALOG through DRUM/NOISE, plus FM6 and optional SLICE/ADPCM). It does not register a Mutable Instruments Rings engine.
+- The engine compilation unit includes `eng_drum.c`, but no Marbles runtime engine or Clouds processor runtime adapter. The separate pinned Rings/Clouds workflow checks are compile-only or memory-diagnostic stages; they do not establish a live audio route.
+- The native Rings codec stores four normalized controls, a five-model selector, polyphony and bypass. Those values must be mapped to the actual Rings DSP's parameter/model/voice APIs, not guessed from the legacy track parameter array.
+- The Marbles codec stores control values and deterministic sequencer state. It must be connected to a defined Marbles clock/trigger/random-output runtime interface before capture/restore can be considered complete.
+- The Clouds codec stores nine controls, freeze, four playback modes, bypass and a quality profile. The current legacy `clouds_set_params`-style compile seam (if used) does not by itself prove mode/bypass/quality are applied to the live processor.
+- Drums is the only one of the five native sections with a direct candidate in the current engine table, but its eight-lane project state still needs a field-by-field adapter to `eng_drum.c` plus sequencer step representation.
+
+### Required next sequence
+
+1. Define narrow runtime APIs for Rings, Marbles and Clouds from the pinned upstream source, including explicit init, capture, validate and apply operations. Keep those APIs separate from the legacy track engine until they can be integrated deliberately.
+2. Add adapters that translate the real runtime APIs into the native codec state. Test defaults, every model/mode, boundary values, round-trip and transient reset on load.
+3. Add the equivalent Drums adapter and a two-part project snapshot assembled from the four runtime components plus Global state.
+4. Only after those tests pass, add a native flash-slot layer that validates the RICP envelope before accepting data and deliberately rejects every FUN1..FUNA payload. Then replace save, load, rename, erase, boot, song-chain and autosave paths together.
+5. Keep the old runtime and save/load paths intact until the complete replacement passes host regressions and target memory checks. No partial `NPART` reduction or fake adapter.
+
+This gate intentionally prevents a misleading milestone: passing codec tests and compiling upstream DSP sources is not yet a working Rings/Marbles/Clouds instrument.
