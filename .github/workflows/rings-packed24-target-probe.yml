@@ -104,6 +104,8 @@ jobs:
         run: python3 tools/check_ric_pool_init.py
       - name: Apply isolated Clouds recording-capacity allocation probe
         run: python3 tools/clouds_recording_capacity_probe.py
+      - name: Apply isolated Clouds interpolation endpoint safety probe
+        run: python3 tools/clouds_endpoint_safety_probe.py
       - name: Generate approved five-model baseline overlay and target size probe
         run: python3 tools/check_upstream_dsp_compile.py
       - name: Install firmware build dependencies
