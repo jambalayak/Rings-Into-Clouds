@@ -189,6 +189,17 @@ int main(void)
                   project_track_next_live(PROJ_TRACK_DRUMS, -1) == PROJ_TRACK_RINGS &&
                   project_track_next_live(PROJ_TRACK_RINGS, -1) == PROJ_TRACK_DRUMS &&
                   project_track_next_live(1u, 1) == PROJ_TRACK_RINGS);
+     {
+         uint32_t block, channel, slot, midi_ok = 1u;
+         for (block = 0; block < 4u; block++)
+             for (channel = 0; channel < 16u; channel++) {
+                 uint32_t offset = channel >= block * 4u ? channel - block * 4u : NTRK;
+                 uint32_t expected = offset < NTRK && project_track_is_live(offset) ? offset : NTRK;
+                 slot = project_midi_block_track(block * 4u, channel);
+                 if (slot != expected) midi_ok = 0u;
+             }
+         bad += check("MIDI block routing: all four channel blocks expose Rings/Drums only", midi_ok);
+     }
 
     {
         uint8_t live_place = 0xFFu, project_place = 0xFFu;
