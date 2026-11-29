@@ -8800,15 +8800,15 @@ static int test_song_lanes(void)
 {
     int bad = 0, ok;
     uint32_t n = 0, n2 = 0, h, h2, k, i, st, rev[NTRK];
+    int16_t spread;
     h = song_probe(&n);
-    h2 = song_probe(&n2); /* repeat from clean power-on; the historical golden used retired P_REV automation */
+    h2 = song_probe(&n2);
     bad += check("SONG of rows (one slot each): deterministic block-by-block playback (song_probe.h)",
                  h == h2 && n == n2 && n == SONG_PROBE_BLOCKS);
     seq_stop();
     ui_power_on();
     for (k = 0; k < NTRK; k++) rev[k] = (uint32_t)trk[k].p[P_DIST];
-    /* A: notes 60 + k, LEN 4 of 1/16, QUANTIZE ON; T3 automated (SPREAD 100 on its step 1). B: notes 72 + k, T1 LEN 8,
-     * T2 LEN 6, T3 LEN 4 of 1/8 QUANTIZE OFF, T4 LEN 2 */
+    /* A: notes 60 + k, LEN 4; Drums A has SPREAD 100 automation. B: Rings LEN 8, Drums LEN 2 of 1/8, QUANTIZE OFF. */
     for (st = 0; st < 2u; st++) {
         static const int16_t LEN[2][NTRK] = {{4, 4, 4, 4}, {8, 6, 4, 2}};
         for (k = 0; k < NTRK; k++) {
@@ -8822,18 +8822,18 @@ static int test_song_lanes(void)
                 t->step[i].vel = 100;
             }
             t->p[P_SLEN] = LEN[st][k];
-            t->p[P_SDIV] = st && k == 2u ? 1 : 2;
+            t->p[P_SDIV] = st && k == PROJ_TRACK_DRUMS ? 1 : 2;
             t->p[P_SSWING] = 0;
             t->p[P_SGATE] = 120;
-            t->p[P_SQNT] = !(st && k == 2u);
+            t->p[P_SQNT] = !(st && k == PROJ_TRACK_DRUMS);
         }
         if (!st) {
-            motion_set_enabled(&trk[2], 1);
-            motion_set_event(&trk[2], 0, P_SPRD, 100);
+            motion_set_enabled(&trk[PROJ_TRACK_DRUMS], 1);
+            motion_set_event(&trk[PROJ_TRACK_DRUMS], 0, P_SPRD, 100);
         }
         project_save(st);
     }
-    for (k = 0; k < NTRK; k++) {                      /* the working patterns: notes 48 + k, LEN 3 of 1/16, no automation */
+    for (k = 0; k < NTRK; k++) {
         track_t *t = &trk[k];
         motion_clear(t);
         for (i = 0; i < 16u; i++) t->step[i].note[0] = (uint8_t)(48u + k);
@@ -8841,62 +8841,70 @@ static int test_song_lanes(void)
         t->p[P_SDIV] = 2;
         t->p[P_SQNT] = 1;
     }
+    spread = trk[PROJ_TRACK_DRUMS].p[P_SPRD];
     chain_config.count = 4;
-    chain_config.row[0] = (chain_row_t){{0, 1, CHAIN_SILENT, 1}, 1};
-    chain_config.row[1] = (chain_row_t){{CHAIN_SILENT, 1, 0, CHAIN_SILENT}, 2};
+    chain_config.row[0] = (chain_row_t){{0, CHAIN_SILENT, CHAIN_SILENT, 1}, 1}; /* Rings A, Drums B */
+    chain_config.row[1] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT, 0}, 2}; /* Rings -, Drums A */
     chain_config.row[2] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT}, 1};
-    chain_config.row[3] = (chain_row_t){{1, 0, 1, 0}, 1};
-    bad += check("SONG lanes prepare: the slots the lanes name (A, B), the silent ones none", chain_prepare() == 0);
+    chain_config.row[3] = (chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, 1}, 1}; /* Rings B, Drums B */
+    bad += check("SONG lanes prepare: only Rings and Drums name sources; retired lanes stay silent", chain_prepare() == 0);
     events_block(32);
-    ok = chain.running && chain.row == 0u && chain.clk == 0u;
-    ok &= seq_steps(&trk[0])[0].note[0] == 60 && seq_steps(&trk[1])[0].note[0] == 73 && seq_steps(&trk[3])[0].note[0] == 75;
-    ok &= seq_steps(&trk[2]) == chain_silent && !trk[2].seq_n && trk[0].seq_n == 1 && trk[0].seq_notes[0] == 60;
-    ok &= trk[0].p[P_SLEN] == 4 && trk[1].p[P_SLEN] == 6 && trk[3].p[P_SLEN] == 2 && trk[1].seq_notes[0] == 73;
-    bad += check("SONG lanes: each track its own slot's steps and LEN (T1 A, T2 B, T3 -, T4 B)", ok);
+    ok = chain.running && chain.row == 0u && chain.clk == PROJ_TRACK_RINGS;
+    ok &= seq_steps(&trk[PROJ_TRACK_RINGS])[0].note[0] == 60 &&
+          seq_steps(&trk[PROJ_TRACK_DRUMS])[0].note[0] == 75;
+    ok &= seq_steps(&trk[1]) == chain_silent && !trk[1].seq_n &&
+          seq_steps(&trk[2]) == chain_silent && !trk[2].seq_n;
+    ok &= trk[PROJ_TRACK_RINGS].seq_n == 1 && trk[PROJ_TRACK_RINGS].seq_notes[0] == 60 &&
+          trk[PROJ_TRACK_DRUMS].seq_n == 1 && trk[PROJ_TRACK_DRUMS].seq_notes[0] == 75;
+    ok &= trk[PROJ_TRACK_RINGS].p[P_SLEN] == 4 && trk[PROJ_TRACK_DRUMS].p[P_SLEN] == 2;
+    bad += check("SONG lanes: Rings A and Drums B use their own slots; retired tracks stay silent", ok);
     n = 1u + lanes_until(0, 4000);
-    bad += check("  section 1 lasts T1's loop (A: 4 x 1/16)", chain.row == 1u && lanes_near(n, 4u * div_samples(2)));
-    ok = chain.clk == 1u && !trk[0].seq_n && !trk[3].seq_n && trk[2].seq_notes[0] == 62 && trk[1].seq_notes[0] == 73;
-    for (k = 0; k < NTRK; k++) ok &= trk[k].seq_idx == 0u;
-    ok &= trk[2].p[P_SPRD] == 100 && trk[2].p[P_SLEN] == 4 && trk[2].p[P_SQNT] == 1;
-    bad += check("SONG lanes: T1 \"-\" releases its note; all four from step 1 together; T3 plays A with its automation", ok);
+    bad += check("  section 1 lasts Rings' loop (A: 4 x 1/16)", chain.row == 1u && lanes_near(n, 4u * div_samples(2)));
+    ok = chain.clk == PROJ_TRACK_DRUMS && !trk[PROJ_TRACK_RINGS].seq_n &&
+         trk[PROJ_TRACK_DRUMS].seq_notes[0] == 63;
+    for (k = 0; k < NTRK; k++) if (project_track_is_live(k)) ok &= trk[k].seq_idx == 0u;
+    ok &= trk[PROJ_TRACK_DRUMS].p[P_SPRD] == 100 &&
+          trk[PROJ_TRACK_DRUMS].p[P_SLEN] == 4 && trk[PROJ_TRACK_DRUMS].p[P_SQNT] == 1;
+    bad += check("SONG lanes: Rings silent; Drums plays A with its automation", ok);
     ok = 1;
     n = 0;
     while (n < 8000u && chain.running && chain.row == 1u) {
         events_block(32);
         n++;
-        ok &= chain.row != 1u || (!trk[0].seq_n && !trk[3].seq_n);
+        ok &= chain.row != 1u || !trk[PROJ_TRACK_DRUMS].seq_n;
     }
-    bad += check("SONG lanes: T1 silent: the section counts T2's loop (B: 6 x 1/16) x 2, the silent lanes stay silent",
-                 ok && chain.row == 2u && lanes_near(n, 12u * div_samples(2)));
-    ok = chain.clk == 0u && trk[2].p[P_DIST] == (int16_t)rev[2];
+    bad += check("SONG lanes: Drums A x 2 counts the section; retired lanes stay silent",
+                 ok && chain.row == 2u && lanes_near(n, 8u * div_samples(2)));
+    ok = chain.clk == PROJ_TRACK_RINGS && trk[PROJ_TRACK_DRUMS].p[P_SPRD] == spread;
     n = 0;
     while (n < 8000u && chain.running && chain.row == 2u) {
         events_block(32);
         n++;
-        for (k = 0; k < NTRK; k++) ok &= chain.row != 2u || !trk[k].seq_n;   /* (the block it ends in plays the next) */
+        for (k = 0; k < NTRK; k++) ok &= chain.row != 2u || !trk[k].seq_n;
     }
-    bad += check("SONG lanes: every lane silent: nothing plays for a 4/4 bar (16 x 1/16); T3's automation back",
+    bad += check("SONG lanes: both live lanes silent for a 4/4 bar; Drums automation back",
                  ok && chain.row == 3u && lanes_near(n, 16u * div_samples(2)));
-    ok = trk[0].seq_notes[0] == 72 && trk[1].seq_notes[0] == 61 && trk[2].seq_notes[0] == 74 && trk[3].seq_notes[0] == 63;
-    ok &= trk[0].p[P_SLEN] == 8 && trk[1].p[P_SLEN] == 4 && trk[2].p[P_SDIV] == 1 && !trk[2].p[P_SQNT] && trk[3].p[P_SLEN] == 4;
-    bad += check("SONG lanes: B A B A: T3 B's 1/8 and QUANTIZE OFF, the others theirs", ok);
+    ok = trk[PROJ_TRACK_RINGS].seq_notes[0] == 72 && trk[PROJ_TRACK_DRUMS].seq_notes[0] == 75;
+    ok &= trk[PROJ_TRACK_RINGS].p[P_SLEN] == 8 && trk[PROJ_TRACK_DRUMS].p[P_SLEN] == 2 &&
+          trk[PROJ_TRACK_DRUMS].p[P_SDIV] == 1 && !trk[PROJ_TRACK_DRUMS].p[P_SQNT];
+    bad += check("SONG lanes: Rings B and Drums B retain their own LEN, DIV and QUANTIZE", ok);
     n = lanes_until(3, 8000);
     ok = !chain.running && !song.playing && lanes_near(n + 1u, 8u * div_samples(2));
     for (k = 0; k < NTRK; k++)
-        ok &= trk[k].p[P_SLEN] == 3 && trk[k].p[P_SDIV] == 2 && trk[k].p[P_SQNT] == 1 && trk[k].step[0].note[0] == 48u + k &&
-              trk[k].p[P_DIST] == (int16_t)rev[k] && !trk[k].seq_n;
-    bad += check("SONG lanes: the end (T1 B's 8 steps) stops; the working patterns, LEN DIV and QUANTIZE back", ok);
+        ok &= trk[k].p[P_SLEN] == 3 && trk[k].p[P_SDIV] == 2 && trk[k].p[P_SQNT] == 1 &&
+              trk[k].step[0].note[0] == 48u + k && trk[k].p[P_DIST] == (int16_t)rev[k] && !trk[k].seq_n;
+    bad += check("SONG lanes: end restores all working patterns, timing and record state", ok);
     chain_config.count = 1;
-    chain_config.row[0] = (chain_row_t){{CHAIN_SILENT, 2, CHAIN_SILENT, CHAIN_SILENT}, 1};
-    ok = chain_prepare() == 3u + 2u && !chain.armed;
-    chain_config.row[0].slot[1] = CHAIN_SILENT;
+    chain_config.row[0] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT, 2}, 1};
+    ok = chain_prepare() == 3u + PROJ_TRACK_DRUMS && !chain.armed;
+    chain_config.row[0].slot[PROJ_TRACK_DRUMS] = CHAIN_SILENT;
     memset(proj_slot, 0, sizeof proj_slot);
     ok &= chain_prepare() == 0 && chain.armed;
     events_block(32);
-    ok &= chain.running && seq_steps(&trk[1]) == chain_silent;
+    ok &= chain.running && seq_steps(&trk[PROJ_TRACK_DRUMS]) == chain_silent;
     seq_stop();
-    bad += check("SONG lanes: a lane on an empty slot refuses (PATTERN C EMPTY); a silent song needs none", ok);
-    chain_config.row[0].slot[0] = 5;
+    bad += check("SONG lanes: empty Drums slot refuses; a silent two-part song needs no source", ok);
+    chain_config.row[0].slot[PROJ_TRACK_RINGS] = 5;
     bad += check("SONG lanes: a slot past \"-\" is no section", !chain_valid(&chain_config));
     chain_defaults(&chain_config);
     return bad;
@@ -8908,42 +8916,44 @@ static int test_song_lanes_drawn(void)
 {
     song_lay_t L;
     int bad = 0, ok;
-    int32_t xb, y0, y1, y2;
+    int32_t xb, y0, y1;
     uint32_t k;
     ui_power_on();
     trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2;
     project_save(0); project_save(1);
     fm1_ms += 1000u;
     chain_config.count = 3;
-    chain_config.row[0] = (chain_row_t){{0, 0, CHAIN_SILENT, 1}, 1};
-    chain_config.row[1] = (chain_row_t){{0, 1, CHAIN_SILENT, 1}, 1};
-    chain_config.row[2] = (chain_row_t){{1, 1, 0, CHAIN_SILENT}, 1};
-    ui.song_row = 1; ui.song_trk = 0;
+    chain_config.row[0] = (chain_row_t){{0, CHAIN_SILENT, CHAIN_SILENT, 1}, 1};
+    chain_config.row[1] = (chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, 1}, 1};
+    chain_config.row[2] = (chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT}, 1};
+    ui.song_row = 1; ui.song_trk = PROJ_TRACK_RINGS;
     ui_prefs |= PREF_ANIM_OFF;
     go_page(GR_SONG); frames(100);
     song_layout(&L);
-    xb = SG_X0 + L.x[1] - 1;                         /* the boundary between sections 1 and 2 */
-    y0 = SG_LY(0) + SG_LH - 1; y1 = SG_LY(1) + SG_LH - 1; y2 = SG_LY(2) + SG_LH - 1;   /* (under the letters) */
-    ok = sg_px(xb, SG_LY(3) + SG_LH - 1) == T_RAISE;  /* T4: B B -: one block over the boundary */
-    ok &= sg_px(xb, y1) != T_RAISE && sg_px(xb, y1) != T_THEME;   /* T2: A then B: two blocks, the gap */
-    ok &= sg_px(SG_X0 + L.x[0] + 4, y2) != T_RAISE && sg_px(SG_X0 + L.x[0] + 4, y2) != T_THEME;   /* T3 "-": nothing */
-    bad += check("SONG lanes drawn: a run of one slot one block, another slot a new one, \"-\" a gap", ok);
-    ok = sg_px(SG_X0 + L.x[1] + 2, y0) == T_THEME && sg_px(SG_X0 + L.x[0] + 2, y0) == T_RAISE && sg_px(xb, y0) == T_RAISE;
-    bad += check("SONG lanes drawn: the cell (section 2, T1) THEME, the rest of its block RAISE", ok);
-    ui.song_trk = 2; ui.song_row = 0; frames(100);
-    ok = sg_px(SG_X0 + L.x[0] + 4, SG_LY(2)) == T_THEME && sg_px(SG_X0 + L.x[0], SG_LY(2) + 4) == T_THEME &&
-         sg_px(SG_X0 + L.x[0] + 4, SG_LY(2) + 4) != T_THEME;
-    bad += check("SONG lanes drawn: the cursor on a \"-\" cell: its outline only", ok);
+    xb = SG_X0 + L.x[1] - 1;
+    y0 = SG_LY(0) + SG_LH - 1;
+    y1 = SG_LY(1) + SG_LH - 1;
+    ok = sg_px(xb, y1) == T_RAISE;
+    ok &= sg_px(xb, y0) != T_RAISE && sg_px(xb, y0) != T_THEME;
+    bad += check("SONG lanes drawn: Rings A/B separate, Drums B/B one block, retired lanes absent", ok);
+    ok = sg_px(SG_X0 + L.x[1] + 2, y0) == T_THEME &&
+         sg_px(SG_X0 + L.x[0] + 2, y0) == T_RAISE;
+    bad += check("SONG lanes drawn: selected Rings cell THEME, the rest of its block RAISE", ok);
+    ui.song_trk = PROJ_TRACK_DRUMS; ui.song_row = 2; frames(100);
+    ok = sg_px(SG_X0 + L.x[0] + 4, SG_LY(1)) == T_THEME &&
+         sg_px(SG_X0 + L.x[0], SG_LY(1) + 4) == T_THEME &&
+         sg_px(SG_X0 + L.x[0] + 4, SG_LY(1) + 4) != T_THEME;
+    bad += check("SONG lanes drawn: Drums cursor on a silent cell is outline only", ok);
     chain_prepare(); events_block(32);
     for (k = 0; k < 600u; k++) events_block(32);
     ui.song_row = 2; frames(50);
     ok = 1;
     {
         int32_t sp = SG_X0 + song_playx(&L) - sgv.off;
-        for (k = 0; k < NTRK; k++) ok &= sg_px(sp, SG_LY(k) + 1) == T_ACCENT;
+        for (k = 0; k < NPART_LIVE; k++) ok &= sg_px(sp, SG_LY(k) + 1) == T_ACCENT;
         ok &= sp > SG_X0 + 4 && sg_px(sp, SG_Y + SG_H) == T_ACCENT && sg_px(sp, SG_RY + 3) == T_ACCENT;
     }
-    bad += check("SONG lanes drawn: the playhead crosses the four lanes to the ruler (ACCENT)", ok);
+    bad += check("SONG lanes drawn: the playhead crosses both live lanes to the ruler (ACCENT)", ok);
     seq_stop(); frames(50);
     ui_prefs &= ~PREF_ANIM_OFF;
     chain_defaults(&chain_config);
