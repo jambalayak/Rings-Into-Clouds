@@ -1138,8 +1138,14 @@ static __attribute__((noinline)) uint32_t seq_time(track_t *t, uint32_t idx, uin
 /* the automation a track plays: its slot's while a song plays (song_chain.c lanes; 0: a silent lane, none) */
 static const motion_store_t *chain_motion(const track_t *t)
 {
-    uint32_t s = chain.lane[trk_index(t)];
-    return !chain.running ? &motion : s < 4u ? &chain.source[s].motion : 0;
+    uint32_t live, s;
+    if (!chain.running)
+        return &motion;
+    live = project_live_part(trk_index(t));
+    if (live >= NPART_LIVE)
+        return 0;
+    s = chain.lane[live];
+    return s < 4u ? &chain.source[s].motion : 0;
 }
 
 /* step idx plays: its chance (the one roll, as seq_step made it: a step that does not play applies no lock), the
