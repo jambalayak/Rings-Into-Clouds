@@ -238,7 +238,7 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
  * error each step. Separate carries retain polymeter and each ARP rate. */
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
-static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NTRK], midi_click_grid, midi_beat_grid;
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
