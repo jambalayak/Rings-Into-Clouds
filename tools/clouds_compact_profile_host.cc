@@ -245,11 +245,107 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   return true;
 }
 
+static bool RenderInterpolationEndpointCase(float endpoint,
+                                                   std::vector<int16_t>* rendered) {
+  GuardedBuffer large(94320);
+  GuardedBuffer small(40944);
+  alignas(16) uint8_t storage[sizeof(GranularProcessor)];
+  memset(storage, 0, sizeof(storage));
+  GranularProcessor* p = new (storage) GranularProcessor();
+  p->Init(large.data(), 94320, small.data(), 40944);
+  p->set_quality(0);  // stereo full fidelity exercises the LUT envelope path.
+  p->set_playback_mode(clouds::PLAYBACK_MODE_GRANULAR);
+  SetParameters(p->mutable_parameters());
+  Parameters* params = p->mutable_parameters();
+  params->dry_wet = endpoint;
+  params->size = endpoint;
+  params->texture = 1.0f;  // selects the stock window LUT at its peak.
+  params->density = 0.90f;
+  params->feedback = 0.0f;
+  params->reverb = 0.0f;
+  params->granular.use_deterministic_seed = true;
+  p->Prepare();
+  if (!ProcessorReady(p)) {
+    std::cerr << "endpoint test Prepare failed endpoint=" << endpoint << "\\n";
+    p->~GranularProcessor();
+    return false;
+  }
+
+  ShortFrame in[clouds::kMaxBlockSize], out[clouds::kMaxBlockSize];
+  uint64_t offset = 0;
+  // Fill and wrap the recording ring before testing frozen playback.
+  for (int b = 0; b < 2600; ++b) {
+    FillInput(in, clouds::kMaxBlockSize, offset);
+    p->Process(in, out, clouds::kMaxBlockSize);
+    offset += clouds::kMaxBlockSize;
+  }
+  p->set_freeze(true);
+  memset(in, 0, sizeof(in));
+  params->trigger = true;
+  rendered->clear();
+  rendered->reserve(1024 * clouds::kMaxBlockSize * 2);
+  for (int b = 0; b < 1024; ++b) {
+    p->Process(in, out, clouds::kMaxBlockSize);
+    params->trigger = false;
+    for (size_t i = 0; i < clouds::kMaxBlockSize; ++i) {
+      rendered->push_back(out[i].l);
+      rendered->push_back(out[i].r);
+    }
+  }
+  const bool guards_ok = large.intact() && small.intact();
+  p->~GranularProcessor();
+  if (!guards_ok) {
+    std::cerr << "interpolation endpoint damaged recording guards endpoint="
+              << endpoint << "\\n";
+    return false;
+  }
+  int peak = 0;
+  for (size_t i = 0; i < rendered->size(); ++i) {
+    peak = std::max(peak, abs(static_cast<int>((*rendered)[i])));
+  }
+  if (peak == 0) {
+    std::cerr << "endpoint test rendered silence endpoint=" << endpoint << "\\n";
+    return false;
+  }
+  std::cout << "PASS endpoint render endpoint=" << endpoint
+            << " peak=" << peak << "\\n";
+  return true;
+}
+
+static bool RunInterpolationEndpointComparison() {
+  std::vector<int16_t> below;
+  std::vector<int16_t> exact;
+  const float immediately_below_one = 0.99999994f;
+  if (!RenderInterpolationEndpointCase(immediately_below_one, &below) ||
+      !RenderInterpolationEndpointCase(1.0f, &exact)) {
+    return false;
+  }
+  if (below.size() != exact.size()) return false;
+  int max_delta = 0;
+  uint64_t sum_delta = 0;
+  for (size_t i = 0; i < below.size(); ++i) {
+    const int delta = abs(static_cast<int>(below[i]) - static_cast<int>(exact[i]));
+    max_delta = std::max(max_delta, delta);
+    sum_delta += static_cast<uint64_t>(delta);
+  }
+  const double mean_delta = static_cast<double>(sum_delta) /
+      static_cast<double>(std::max<size_t>(1, below.size()));
+  std::cout << "Clouds endpoint audio comparison: max_delta=" << max_delta
+            << " mean_abs_delta=" << mean_delta << "\\n";
+  if (max_delta > 2) {
+    std::cerr << "endpoint clamp changed audio beyond 2 int16 counts\\n";
+    return false;
+  }
+  std::cout << "PASS exact 1.0 vs immediately-below endpoint audio comparison\\n";
+  return true;
+}
+
 static bool RunCompactMatrix() {
 #ifndef RIC_COMPACT_PROFILE
   std::cerr << "matrix must run against compact profile build\n";
   return false;
 #else
+  if (!RunInterpolationEndpointComparison()) return false;
   for (int q = 0; q < 4; ++q) {
     if (!RunRecordingFreezePlaybackAndSwitchTest(q)) return false;
   }
