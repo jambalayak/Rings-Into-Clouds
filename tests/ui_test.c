@@ -9361,7 +9361,7 @@ static int test_fm6_ops(void)
  * still edit the selected track, ALGORITHM moves the selection, HOME's tap still goes HOME > MIXER > CLOCK > HOME;
  * MENU > LARGE: the cards as on a list page, the rows in the panel */
 static uint16_t tr_px(int32_t x, int32_t y) { return swap16(host_screen[(uint32_t)y * 240u + (uint32_t)x]); }
-static int32_t tr_y(uint32_t c) { return Y_GRAPH + (int32_t)c * TR_PITCH; }
+static int32_t tr_y(uint32_t c) { return Y_GRAPH + (int32_t)c * TR_PITCH * 2; }
 static int32_t tr_x(uint32_t i) { return 3 + tr_bx(i) + TR_BW / 2; }   /* a step's bar, its middle column */
 /* 1.5 (#173): the FX map's columns light / dark in turn (ui_layer.c LS_ALT): an idle cell's fill, read inside its top
  * edge, the same in columns 1 and 3 and in 2 and 4 and different between them, every row, FLAT and LINE (LINE: the
@@ -9517,28 +9517,34 @@ static int test_home_tracks(void)
         const param_desc_t *d;
         int16_t *vp;
         for (k = 0; k < NTRK; k++) { lv[k] = trk[k].p[P_LEVEL]; memcpy(e0[k], trk[k].p, sizeof e0[k]); }
-        turn(EN_K2, -5);
+        turn(EN_K1, -5);
+        turn(EN_K2, 3);
+        turn(EN_K3, 3);
         turn(EN_K4, 3);
-        ok = home_tracks() && home_levels() && trk[1].p[P_LEVEL] < lv[1] && trk[3].p[P_LEVEL] > lv[3] &&
-             trk[0].p[P_LEVEL] == lv[0] && trk[2].p[P_LEVEL] == lv[2];
+        ok = home_tracks() && home_levels() && trk[PROJ_TRACK_RINGS].p[P_LEVEL] < lv[PROJ_TRACK_RINGS] &&
+             trk[PROJ_TRACK_DRUMS].p[P_LEVEL] > lv[PROJ_TRACK_DRUMS] &&
+             trk[1].p[P_LEVEL] == lv[1] && trk[2].p[P_LEVEL] == lv[2];
         for (k = 0; k < P_COUNT; k++)                   /* (nothing else of any track) */
             ok &= (k == P_LEVEL || (trk[0].p[k] == e0[0][k] && trk[1].p[k] == e0[1][k] && trk[2].p[k] == e0[2][k] &&
                                     trk[3].p[k] == e0[3][k]));
+        d = home_param(LIVE_PART_DRUMS, &vp);
+        ok &= vp == &trk[PROJ_TRACK_DRUMS].p[P_LEVEL] && d == &TP[P_LEVEL] &&
+              home_trk(LIVE_PART_DRUMS) == &trk[PROJ_TRACK_DRUMS];
         d = home_param(2, &vp);
-        ok &= vp == &trk[2].p[P_LEVEL] && d == &TP[P_LEVEL] && home_trk(2) == &trk[2];
-        bad += check("1.5 HOME LEVELS: KNOB 2 / 4 the LEVEL of T2 / T4, nothing else of any track", ok);
-        k = (uint32_t)trk[2].p[P_LEVEL];
+        ok &= !d && !vp && !home_trk(2);
+        bad += check("1.5 HOME LEVELS: KNOB 1 / 2 Rings / Drums LEVEL; retired knobs 3 / 4 inactive", ok);
+        k = (uint32_t)trk[PROJ_TRACK_DRUMS].p[P_LEVEL];
         btn_down(B_LFO); frame();
-        turn(EN_K3, -6);
-        ok = trk[2].p[P_LEVEL] < (int16_t)k && mom.n == 1u;
+        turn(EN_K2, -6);
+        ok = trk[PROJ_TRACK_DRUMS].p[P_LEVEL] < (int16_t)k && mom.n == 1u;
         btn_up(B_LFO); frame();
-        bad += check("1.5 HOME LEVELS: MOMENTARY (LFO held) on T3's LEVEL, back when LFO is let go",
-                     ok && trk[2].p[P_LEVEL] == (int16_t)k && !mom.n);
+        bad += check("1.5 HOME LEVELS: MOMENTARY (LFO held) on Drums LEVEL, back when LFO is let go",
+                     ok && trk[PROJ_TRACK_DRUMS].p[P_LEVEL] == (int16_t)k && !mom.n);
         menu_put(MI_HOME, HV_TRACKS);
-        lv[1] = trk[1].p[P_LEVEL];
+        lv[0] = trk[PROJ_TRACK_RINGS].p[P_LEVEL];
         turn(EN_K2, 4);
         bad += check("1.5 HOME TRACKS (not LEVELS): KNOB 2 the selected track's engine again, no level",
-                     trk[1].p[P_LEVEL] == lv[1] && !home_levels());
+                     trk[PROJ_TRACK_RINGS].p[P_LEVEL] == lv[0] && !home_levels());
         menu_put(MI_HOME, HV_LEVELS);
         menu_put(MI_ANIM, 1u);
         ok = home_levels() && menu_get(MI_ANIM) == 1u;
@@ -9551,11 +9557,11 @@ static int test_home_tracks(void)
         bad += check("1.5 MENU ANIM leaves HOME as it is (it fell through into HOME up to 1.4.1)", ok);
     }
 
-    /* the rows: T1 (not selected) a line, T2 selected, T3 muted, T4 the DRUM beat */
+    /* the rows: Rings (not selected) and Drums selected; only two live parts */
     ui_power_on();
     ui_home_view = HV_TRACKS;
-    song.sel = 1;
-    t = &trk[0];
+    song.sel = PROJ_TRACK_DRUMS;
+    t = &trk[PROJ_TRACK_RINGS];
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
     for (i = 0; i < NSTEP; i++) step_clear(&t->step[i]);
@@ -9575,7 +9581,7 @@ static int test_home_tracks(void)
              tr_px(3 + tr_bx(4) - 1, y + TR_SB - 3) == T_SURF &&                                     /* (not before its note) */
              tr_px(tr_x(8), y + TR_SB - 9) == T_ACCENT &&                                             /* accented */
              tr_px(tr_x(10), y + TR_SB - 1) == T_MID && tr_px(tr_x(10), y + TR_SB - 3) == T_SURF &&   /* a lone TIE */
-             tr_px(3 + 22, y + 1) == T_SURF && tr_px(3 + 22, tr_y(1) + 1) == T_THEME &&               /* T2 selected */
+             tr_px(3 + 22, y + 1) == T_SURF && tr_px(3 + 22, tr_y(1) + 1) == T_THEME &&               /* Drums selected */
              home_tracks() && large_kind() == LK_OFF;
         bad += check("1.3 HOME > TRACKS: a row's steps: notes, empty stubs, TIEs carried on (joined), accents, a lone TIE", ok);
     }
@@ -9606,7 +9612,7 @@ static int test_home_tracks(void)
     frame();
     ok &= tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_THEME && tr_px(tr_x(4), tr_y(0) + TR_SB - 3) == T_THEME &&
           tr_px(3 + TR_PX + 1, tr_y(0) + TR_SB - 8) == T_THEME;
-    song.sel = 0;                                       /* .. selected: its cursor's page (INK on THEME) */
+    song.sel = PROJ_TRACK_RINGS;                       /* .. selected: its cursor's page (INK on THEME) */
     ui.cursor = 20; ui.bank = 1;
     frame();
     ok &= tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_THEME && tr_px(tr_x(4), tr_y(0) + TR_SB - 3) == T_INK &&
