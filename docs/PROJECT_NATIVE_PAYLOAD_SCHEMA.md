@@ -60,6 +60,25 @@ active gate countdown are transient runtime state and are reset at project
 load, not persisted as part of this first section version. The codec is not
 yet connected to project save/load.
 
+### Clouds section version 1 settings layout
+
+The standalone settings codec is implemented in `firmware/src/clouds_project_codec.h`.
+Its fixed payload is 40 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 36 | Nine IEEE-754 binary32 parameter bit patterns, little-endian, in ABI order: position, size, pitch, density, texture, dry/wet, stereo spread, feedback, reverb |
+| 36 | 1 | Freeze flag (0 or 1) |
+| 37 | 1 | Playback mode: 0 granular, 1 stretch, 2 looping delay, 3 spectral |
+| 38 | 1 | Bypass flag (0 or 1) |
+| 39 | 1 | Quality profile: only 0 is accepted (stereo, normal 16-bit recording) |
+
+The codec rejects non-finite/out-of-range parameter values, unknown modes,
+invalid flags, and every quality profile except full-quality stereo. Decode
+stages all fields and updates the destination only after complete validation.
+The codec persists settings, not the large live recording buffers or internal
+DSP histories; those need a separately specified memory-persistence design.
+
 ## Validation and forward compatibility
 
 - Exactly one of each required section must be present.
