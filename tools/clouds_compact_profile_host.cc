@@ -76,7 +76,7 @@ static void SetParameters(Parameters* p) {
 
 static bool ProcessorReady(GranularProcessor* p) {
 #ifdef RIC_COMPACT_PROFILE
-  return ProcessorReady(p);
+  return p->buffers_ready();
 #else
   (void)p;
   return true;
