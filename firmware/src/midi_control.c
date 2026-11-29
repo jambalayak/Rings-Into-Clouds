@@ -276,8 +276,11 @@ static int __attribute__((noinline)) midi_learned(uint32_t cc, uint32_t value)
     for (i = 0; i < ML_N; i++) {
         e = ml_tab[2u * i] | (uint32_t)ml_tab[2u * i + 1u] << 8;
         if ((e >> 9) && (e & 127u) == cc) {
-            if ((id = ml_id(e >> 9)) < P_COUNT)
-                midi_cc_set(&trk[(e >> 7) & 3u], id, value);
+            if ((id = ml_id(e >> 9)) < P_COUNT) {
+                uint32_t track = (e >> 7) & 3u;
+                if (project_track_is_live(track))
+                    midi_cc_set(&trk[track], id, value);
+            }
             hit = 1;
         }
     }
@@ -395,7 +398,9 @@ static volatile uint8_t *const mpc_io;
  * channel aftertouch, Program Change, so they stay free for other instruments. */
 static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
-    if (song.g[G_ROUTE] != 1 && !midi_in_block(ch))
+    /* SEL follows the selected legacy track only when it is an active live part. */
+    if ((song.g[G_ROUTE] == ROUTE_SEL && !project_track_is_live(song.sel)) ||
+        (song.g[G_ROUTE] != ROUTE_SEL && !midi_in_block(ch)))
         return;
     if (st == 0x90u || st == 0x80u)
         midi_note_event(ch, d1, st == 0x90u ? d2 : 0);
