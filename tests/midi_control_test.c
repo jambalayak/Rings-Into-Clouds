@@ -482,8 +482,14 @@ static int route_track_test(void)
     queued(0x99, 62, 100, 1); queued(0x89, 62, 0, 1); queued(0xE9, 127, 127, 1);
     ok = gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && midi_bend_target[0] == 512;
     tch(0, 10);
+    printf("route-change debug: gates=%d/%d owners=%u pedal=%u bend=%d target=%d slots=%d/%d owners=%d/%d notes=%u/%u\\n",
+           gate_note(&trk[0], 60), gate_note(&trk[0], 62), midi_owners[0],
+           midi_ch[9].pedal, midi_ch[9].bend, midi_bend_target[0],
+           midi_slot(9), midi_slot(10), midi_route_owner[9], midi_route_owner[10],
+           midi_notes[9][60], midi_notes[9][62]);
     ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[0], 62) &&
-          !midi_owners[0] && !midi_ch[9].pedal && !midi_ch[9].bend && !midi_bend_target[0];
+          !midi_owners[0] && !midi_ch[9].pedal && !midi_ch[9].bend && !midi_bend_target[0] &&
+          midi_slot(9) == -1 && midi_slot(10) == 0;
     queued(0x9A, 64, 100, 1); queued(0x99, 65, 100, 1);
     ok &= gate_note(&trk[0], 64) && !gate_note(&trk[0], 65);
     queued(0x8A, 64, 0, 1);
@@ -604,7 +610,7 @@ static int follow_test(void)
     ok &= !ui.menu && song.sel == 3u;
     name_open(NK_USER_SAVE, 5);
     queued(0x93, 50, 100, 1); frame();
-    ok &= name_on() && !midi_seen && midi_lit(1) && song.sel == 3u;
+    ok &= name_on() && !midi_seen && midi_lit(3) && song.sel == 3u;
     frames(300);
     name_close();
     frames(48);
@@ -625,7 +631,7 @@ static int follow_test(void)
         k4 = key_at(0, 4);
         fm1_in.notes |= 1u << k4; host_notes |= 1u << k4; frame();
         ok = grid_on() && lock_held() == (1u << 4);
-        queued(0x93, 60, 100, 1); frame();               /* Rings channel while Drums is selected */
+        queued(0x90, 60, 100, 1); frame();               /* Rings channel while Drums is selected */
         ok &= song.sel == 3u && lock_held() == (1u << 4) && midi_lit(0);
         turn(EN_K1, 3);
         ok &= motion_lock_count(t4) == 1u && !motion_lock_count(&trk[0]);
@@ -820,7 +826,7 @@ static int learn_test(void)
     bad += check("  OCT- keeps CC16 learned on another parameter", ok);
 
     /* full: ML_N; a CC never learned */
-    for (i = 0; i < ML_N - 1u; i++)
+    for (i = 0; i < ML_N; i++)
         ml_learn(40u + i, PROJ_TRACK_DRUMS, P_ATK + i);
     turn(EN_K1, 1);
     queued(0xB0, 90, 5, 1); frame();
@@ -830,9 +836,10 @@ static int learn_test(void)
 
     /* OCT+: done; a CC is no longer taken */
     press(B_OCTUP);
-    ok = !ui.ml.on && msg_is("LEARN DONE") && song.octave == 0 && !ml_arm;
+    ok = !ui.ml.on && msg_is("LEARN DONE") && song.octave == 0 && !ml_arm && ml_count() == ML_N;
+    lvl = trk[3].p[P_LEVEL];
     queued(0xB3, 74, 0, 1);
-    ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].min;
+    ok &= trk[3].p[P_LEVEL] == lvl && ml_count() == ML_N;
     press(B_OCTUP);
     ok &= song.octave == 1;
     song.octave = 0;
@@ -1025,6 +1032,7 @@ static int pc_test(void)
     /* ROUT */
     midi_test_reset();
     set_engine_of(&trk[0], 0); set_engine_of(&trk[1], 0); set_engine_of(&trk[2], 0);
+    set_engine_of(&trk[3], 0);
     pc(4, 3); pc(9, 3);
     ok = !ui.mpc[0] && !ui.mpc[1] && !ui.mpc[2] && !ui.mpc[3];
     frame();
