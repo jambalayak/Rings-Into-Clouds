@@ -1,0 +1,164 @@
+# Native project payload schema (draft contract)
+
+Status: schema contract for implementation; not yet connected to live instrument state or project save/load.
+
+## Envelope
+
+The transport envelope is implemented in `firmware/src/project_native.h`:
+- magic: `RICP` (little-endian integer `0x50434952`)
+- version: 1
+- header size: 16 bytes
+- payload byte count: exact, excluding the envelope
+- CRC-32/IEEE: over the first 12 header bytes followed by the complete payload
+- reject wrong magic/version/header size, zero payload, truncation, trailing bytes, insufficient destination, or checksum mismatch before copying payload data.
+
+## Payload: tagged sections
+
+Payload is a sequence of little-endian section records. Every record has an 8-byte header followed by exactly `length` bytes:
+
+| Offset | Width | Field |
+|---:|---:|---|
+| 0 | 2 | section ID |
+| 2 | 2 | section schema version |
+| 4 | 4 | section payload length |
+| 8 | length | section data |
+
+Section IDs:
+- `0x0001` — Rings instrument state (required)
+- `0x0002` — Marbles sequencing/randomness/modulation state (required)
+- `0x0003` — Clouds processor state, including mode and freeze/buffer controls (required)
+- `0x0004` — Drums kit, lane levels and patterns (required)
+- `0x0005` — Global project state: name, tempo, transport/scale and shared sequencing/modulation assignments (required)
+
+Each known section begins at schema version 1. Section-specific field encoding must use explicit fixed-width little-endian integers or documented byte arrays; never persist native C structs, pointers, padding, enums without fixed widths, or compiler-dependent bitfields.
+
+### Marbles section version 1 field layout
+
+The current standalone Marbles control/generator codec is implemented in
+`firmware/src/marbles_project_codec.h`. Its fixed payload is 88 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 16 | Eight control values, unsigned 16-bit little-endian, in `marbles_control.h` enum order |
+| 16 | 1 | Selected bank (0 CLOCK, 1 RANDOM) |
+| 17 | 1 | Enabled flag (0 or 1) |
+| 18 | 4 | Generator PRNG state, unsigned 32-bit little-endian |
+| 22 | 1 | Generator step index (0..31) |
+| 23 | 1 | Generator memory count (0..32) |
+| 24 | 32 | Remembered MIDI notes (0..127) |
+| 56 | 32 | Remembered gate values (0 or 1) |
+
+The encoder and decoder validate ranges and the exact payload size. Decode
+stages the complete state and only assigns it after every field passes. The
+codec writes fields individually and never serializes native structure layout.
+Its host test covers round-trip, truncation, invalid bank and invalid step.
+
+This codec captures the currently implemented original Marbles-style control
+model and lightweight generator memory; it is not the official Mutable
+Instruments Marbles DSP. Transport countdowns, pending event backlog and
+active gate countdown are transient runtime state and are reset at project
+load, not persisted as part of this first section version. The codec is not
+yet connected to project save/load.
+
+### Clouds section version 1 settings layout
+
+The standalone settings codec is implemented in `firmware/src/clouds_project_codec.h`.
+Its fixed payload is 40 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 36 | Nine IEEE-754 binary32 parameter bit patterns, little-endian, in ABI order: position, size, pitch, density, texture, dry/wet, stereo spread, feedback, reverb |
+| 36 | 1 | Freeze flag (0 or 1) |
+| 37 | 1 | Playback mode: 0 granular, 1 stretch, 2 looping delay, 3 spectral |
+| 38 | 1 | Bypass flag (0 or 1) |
+| 39 | 1 | Quality profile: only 0 is accepted (stereo, normal 16-bit recording) |
+
+The codec rejects non-finite/out-of-range parameter values, unknown modes,
+invalid flags, and every quality profile except full-quality stereo. Decode
+stages all fields and updates the destination only after complete validation.
+The codec persists settings, not the large live recording buffers or internal
+DSP histories; those need a separately specified memory-persistence design.
+
+## Validation and forward compatibility
+
+- Exactly one of each required section must be present.
+- Duplicate required or known section IDs are invalid.
+- The high bit of the 16-bit section ID is the optional flag. Unknown IDs with bit 15 set are skipped; unknown IDs with bit 15 clear are required and rejected. Known IDs are defined with bit 15 clear; setting the optional bit on a known ID is invalid.
+- Unknown section versions are rejected for known required sections. They must not be partially interpreted.
+- Every section length must fit in the remaining payload; integer arithmetic must be checked before advancing.
+- All five sections are validated into staging state before any live state is changed.
+- After full validation, apply the staged state atomically at the project-load boundary. On any failure, leave the currently loaded project unchanged.
+- Missing optional fields inside a known section receive documented defaults; required fields must be present.
+- The schema contains no legacy FUN1..FUNA records, FM6 patches, DIGITAL conversion, SLOOP track arrays, or import path.
+
+## State ownership
+
+- Rings section: exactly one Rings instance and its five supported models.
+- Marbles section: clock, random generators, sequence/gate/CV state, quantization and modulation source configuration; it is not an audio part.
+- Clouds section: one bypassable Rings processor and all four Clouds modes; it is not a separate audio part.
+- Drums section: dedicated eight-lane drum performance state and its kit/pattern data.
+- Global section: project metadata and shared timing/scale/transport settings.
+
+The two audio parts remain Rings (part 0) and Drums (part 1). Marbles and Clouds remain module state, not additional parts.
+
+## Implementation gate
+
+Before this schema is wired to firmware:
+1. Inventory the exact runtime state owners and stable serialization APIs for Rings, Marbles, Clouds and Drums.
+2. Define field-by-field section codecs and defaults, with bounded maximum sizes.
+3. Add section-level encode/decode and malformed-input tests.
+4. Add whole-project round-trip tests that compare every field.
+5. Only then replace the current FUN project implementation as one coherent clean break.
+
+### Rings section version 1 patch layout
+
+The standalone patch codec is implemented in `firmware/src/rings_project_codec.h`.
+Its fixed payload is 19 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 4 | Structure, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 4 | 4 | Brightness, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 8 | 4 | Damping, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 12 | 4 | Position, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 16 | 1 | Resonator model: 0 Modal, 1 Sympathetic String, 2 String, 3 FM Voice, 4 Quantized Sympathetic String |
+| 17 | 1 | Polyphony (1..4) |
+| 18 | 1 | Bypass flag (0 or 1) |
+
+The codec validates finite normalized patch values, the five approved model IDs,
+polyphony and bypass, and uses staged decoding. The upstream sixth
+String-and-Reverb model is deliberately excluded because the approved product
+uses Clouds for its own reverb. The Rings model named FM Voice remains included;
+it is not the separate FM6 six-operator synth engine.
+
+Only stable patch/configuration state is saved. Rings voice buffers, active
+notes, resonator histories, transient performance state and Strummer onset/
+inhibit detector history are not serialized and must be reset/reinitialized
+when loading. This codec is standalone and is not yet connected to live DSP
+state or project save/load.
+
+### Drums section version 1 kit and pattern layout
+
+The standalone codec is implemented in `firmware/src/drum_project_codec.h`.
+Its fixed payload is 720 bytes: 16 bytes of kit/lane settings followed by 64
+steps of 11 bytes each.
+
+The first eight bytes are the DRUM engine parameters in order:
+KIT (0..11), TUNE, TONE, DECY, SNAP, ACC (each 0..127), KICK (0..1),
+and DRV (0..127). The next eight bytes are lane levels KICK through BELL
+(each 0..127).
+
+Each step stores four MIDI note bytes, note count (0..4), time
+(0 NOTE, 1 TIE, 2 REST), flags (preserved as a bitfield, including ratchet
+and nudge), velocity (0..127), eight lane-hit bits, eight accent bits
+(accent must be a subset of hit), and probability/condition (0..112).
+This preserves the complete 64-step pattern including polyphonic notes,
+DRUM lane hits, accents, ratchets, nudges, chance and conditions.
+
+The codec excludes transient drum voice buffers, lane ownership, active
+metal/noise sources, mute performance state, choke state and envelope history;
+these are initialized/reset when a project is loaded. It does not yet persist
+track-wide sequencing timing, MIDI routing, mix/effects or motion automation;
+those belong to the native Global/Rings/Marbles project sections and runtime
+integration work. This is a standalone codec, not connected to live project
+save/load or audio DSP.

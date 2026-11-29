@@ -574,4 +574,10 @@ else
         node web/emu/emu_test.mjs build/emu/felucca.wasm "$OUT/emu_native.f32"
 fi
 
+# Native RINGS INTO CLOUDS project codecs (standalone staging layer; no live save/load wiring).
+for t in project_native_test project_sections_test rings_project_codec_test marbles_project_codec_test clouds_project_codec_test drum_project_codec_test global_project_codec_test project_bundle_test; do
+    $CC -std=c99 -Wextra -Werror -o "$OUT/$t" "tests/$t.c" || fail=1
+    run "native project codec: $t" "$OUT/$t"
+done
+
 [ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }
