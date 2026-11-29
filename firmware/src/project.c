@@ -1271,6 +1271,7 @@ static uint32_t chain_prepare(void)
                     m->event[n++] = *v;
                 }
                 m->count = (uint8_t)n;
+                m->on &= (uint8_t)((1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS));
             }
             for (k = 0; k < NPART_LIVE; k++) {
                 uint32_t project_track = live_project_track(k);
