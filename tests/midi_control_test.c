@@ -670,10 +670,12 @@ static int cc_map_test(void)
     bad += check("CC10 PAN: 0 left, 64 centre, 127 right", ok);
     queued(0xB0, 74, 127, 1); queued(0xB0, 71, 0, 1);
     bad += check("CC74 / CC71 on ANALOG: CUT / RES", trk[0].p[P_E4] == 127 && trk[0].p[P_E5] == 0);
-    queued(0xB1, 74, 64, 1); queued(0xB1, 74, 127, 1);
-    bad += check("CC74 on FM6 (channel 2): MLVL, bipolar (127: +63)", trk[1].p[P_E2] == 63);
-    memcpy(before, trk[1].p, sizeof before); queued(0xB1, 71, 99, 1);
-    bad += check("CC71 on FM6 (no resonance): ignored", !memcmp(before, trk[1].p, sizeof before));
+    set_engine_of(&trk[0], ENGI_FM6); trk[0].engine = trk[0].eng_req;
+    queued(0xB0, 74, 64, 1); queued(0xB0, 74, 127, 1);
+    bad += check("CC74 on FM6 (Rings lane): MLVL, bipolar (127: +63)", trk[0].p[P_E2] == 63);
+    memcpy(before, trk[0].p, sizeof before); queued(0xB0, 71, 99, 1);
+    bad += check("CC71 on FM6 (no resonance): ignored", !memcmp(before, trk[0].p, sizeof before));
+    set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req;
     queued(0xB3, 74, 10, 1);
     bad += check("CC74 on DRUM (channel 4): TONE", trk[3].p[P_E2] == 10);
     for (e = 0, ok = 1; e < NENGINES; e++) {   /* the table names a continuous EDIT value of every engine */
@@ -685,9 +687,10 @@ static int cc_map_test(void)
         }
     }
     bad += check("every engine's CC74 / CC71 target is a continuous EDIT value (or none)", ok);
-    trk[2].eng_req = trk[2].engine = 7u;               /* WHEEL: no brightness, no resonance */
-    memcpy(before, trk[2].p, sizeof before); queued(0xB2, 74, 3, 1); queued(0xB2, 71, 3, 1);
-    bad += check("CC74 / CC71 on WHEEL: ignored", !memcmp(before, trk[2].p, sizeof before));
+    set_engine_of(&trk[0], 7u); trk[0].engine = trk[0].eng_req; /* WHEEL on the live Rings lane */
+    memcpy(before, trk[0].p, sizeof before); queued(0xB0, 74, 3, 1); queued(0xB0, 71, 3, 1);
+    bad += check("CC74 / CC71 on WHEEL: ignored", !memcmp(before, trk[0].p, sizeof before));
+    set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req;
     memcpy(before, trk[0].p, sizeof before);
     queued(0xB0, 121, 0, 1);
     bad += check("CC121 resets no mapped parameter (RP-015)", !memcmp(before, trk[0].p, sizeof before));
@@ -704,12 +707,14 @@ static int cc_map_test(void)
 
     /* AUTOMATION: the selected track armed and playing records the CC as a knob move; else it is the new base */
     midi_test_reset();
+    int16_t retired_e2;
     song.rec = 1; seq_start(); events_block(CTL);
     queued(0xB0, 74, 20, 1);
     bad += check("armed and playing: CC74 records a motion event of CUT on the selected track", motion.count == 1u &&
                  motion.event[0].param == P_E4 && motion.event[0].value == 20 && (motion.event[0].place >> 6) == 0u);
+    retired_e2 = trk[1].p[P_E2];
     queued(0xB1, 74, 20, 1);
-    bad += check("  another track (channel 2, not selected): not recorded", motion.count == 1u && trk[1].p[P_E2] != 0);
+    bad += check("  retired channel 2 is ignored and not recorded", motion.count == 1u && trk[1].p[P_E2] == retired_e2);
     seq_stop(); events_block(CTL);
     bad += check("  stopped: the patch's own CUT comes back", trk[0].p[P_E4] == ANALOG_PRESETS[trk[0].preset].e[4]);
     song.rec = 0;
@@ -768,8 +773,7 @@ static int learn_test(void)
 
     /* the standard map: a learned CC no longer reaches it; GLO's knobs pick a track's LEVEL */
     btn_down(B_GLO); frame();
-    turn(EN_ALGO, 1);                                    /* select the other live part: Drums */
-    turn(EN_K2, 2);
+    turn(EN_K4, 2);                                   /* GLO + the live Drums lane */
     ok = ui.ml.pick && ui.ml.trk == PROJ_TRACK_DRUMS && ui.ml.id == P_LEVEL;
     btn_up(B_GLO); frames(300);
     queued(0xB0, 74, 10, 1); frame();
