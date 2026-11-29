@@ -706,8 +706,8 @@ static int trs_test(void)
     printf("tracks: TRS MIDI IN: only ch 1 (Rings) and ch 4 (Drums) active; retired ch 2/3 ignored %s, ch 10/5 ignored %s; SEL active part %s; note-offs "
            "(running status, vel 0) %s\n", ok_parts ? "ok" : "FAIL", ok_ch10 ? "ok" : "FAIL", ok_sel ? "ok" : "FAIL",
            ok_off ? "ok" : "FAIL");
-    printf("tracks: TRS MIDI IN: note-off after another track was selected reaches the note's track %s; ch 3 records "
-           "into armed Drums part on ch 4 %s\n", ok_hang ? "ok" : "FAIL", ok_rec ? "ok" : "FAIL");
+    printf("tracks: TRS MIDI IN: note-off after another track was selected reaches the note's track %s; ch 4 records "
+           "into armed Drums part %s\n", ok_hang ? "ok" : "FAIL", ok_rec ? "ok" : "FAIL");
     return !ok_parts + !ok_ch10 + !ok_sel + !ok_off + !ok_hang + !ok_rec;
 }
 
