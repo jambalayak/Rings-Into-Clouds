@@ -6721,8 +6721,16 @@ static int test_layer_knob_race(void)
                          !perf_k[0] && !perf_k[1] && !perf_k[2] && !perf_k[3];
                     if (LL[l] == LAYER_FX)                  /* KNOB 3 has no FX macro; KNOB 4 is inverted DEPTH */
                         ok &= a1.k[k] == (k == 2u ? 0 : 3);
-                    else if (LL[l] == LAYER_GLO)
-                        ok &= a1.p[k][P_LEVEL] == lk_p[k][P_LEVEL] - 3;
+                    else if (LL[l] == LAYER_GLO) {
+                        uint32_t t;
+                        if (k < NPART_LIVE) {
+                            t = live_project_track(k);
+                            ok &= a1.p[t][P_LEVEL] == lk_p[t][P_LEVEL] - 3;
+                        } else {
+                            for (t = 0; t < NTRK; t++)
+                                ok &= a1.p[t][P_LEVEL] == lk_p[t][P_LEVEL];
+                        }
+                    }
                     else if (LL[l] == LAYER_SCL)
                         ok &= a1.p[0][LY_SCL.id[k]] != lk_p[0][LY_SCL.id[k]];
                     else if (k < 2u)                        /* (EDIT KNOB 3 FAV: a mark, KNOB 4 nothing) */
@@ -7903,14 +7911,14 @@ static int test_knob_accel(void)
         ok = got[0] >= 35 && got[0] <= 60 && got[1] == 12 && got[2] == 12 && got[3] == 0;
         ui_power_on(); ui_prefs = PREF_ACCEL;
         go_home(); frames(64);
-        trk[1].p[P_LEVEL] = 0;
+        trk[PROJ_TRACK_DRUMS].p[P_LEVEL] = 0;
         btn_down(B_GLO); frames(560);
         for (k = 0; k < 12u; k++) {
             host_enc[panel.enc[EN_K2]] += panel.dir[EN_K2];
             fm1_ms -= 6u;
             frame();
         }
-        g = trk[1].p[P_LEVEL];
+        g = trk[PROJ_TRACK_DRUMS].p[P_LEVEL];
         btn_up(B_GLO); frames(400);
         ok &= g > 12 + 12;
         bad += check("#126 KNOB ACCEL on the FX layer (FILTER: a 12-detent flick >= 35, OFF 12, slow 12) and GLO LEVEL", ok);
