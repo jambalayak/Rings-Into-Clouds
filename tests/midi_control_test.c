@@ -775,7 +775,7 @@ static int learn_test(void)
 
     /* the standard map: a learned CC no longer reaches it; GLO's knobs pick a track's LEVEL */
     btn_down(B_GLO); frame();
-    turn(EN_K4, 2);                                   /* GLO + the live Drums lane */
+    turn(EN_ALGO, 1); turn(EN_K2, 2);                /* select Drums, then pick its LEVEL */
     ok = ui.ml.pick && ui.ml.trk == PROJ_TRACK_DRUMS && ui.ml.id == P_LEVEL;
     btn_up(B_GLO); frames(300);
     queued(0xB3, 74, 10, 1); frame();
