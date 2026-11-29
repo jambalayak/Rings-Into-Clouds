@@ -62,6 +62,7 @@ def main():
     )
     (OUT / "interpolation-endpoint-probe.txt").write_text(report)
     print(report, end="")
+    return profile
 
 if __name__ == "__main__":
     main()
