@@ -2040,7 +2040,7 @@ static void sg_block(const song_lay_t *L, int32_t off, uint32_t row, uint32_t tr
 {
     int32_t hi = SG_X0 + SG_W, y = SG_LY(row), bx = SG_X0 + L->x[i] - off, bw = L->x[j] - L->x[i] - SG_GAP, lx, w;
     int32_t x0 = bx > SG_X0 ? bx : SG_X0, x1 = bx + bw < hi ? bx + bw : hi, skip[4] = {0, 0, 0, 0};
-    int saved = graph_project_used(s), cur = c >= i && c < j;
+    int saved = s != CHAIN_SILENT && graph_project_used(s), cur = c >= i && c < j;
     sg_fill_t F = {0, 0, 0, 0, 0};
     uint32_t p = chain.running && chain.row >= i && chain.row < j ? chain.row : 0xFFu;
     if (x1 <= x0)
