@@ -1,19 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* A song uses the sequences of four saved projects, with the current sounds.
- * Sources are copied in the main loop before PLAY. The ISR changes only their
- * index and five timing parameters; the editable steps stay untouched.
- *
- * Lanes (1.2): a section (a row) names the slot each track plays (core.h chain_row_t). Each track reads its steps (with
- * CHANCE, RATCH, NUDGE), its automation and locks, LEN / DIV / SWING / GATE and QUANTIZE from its own slot's copy for
- * that track only; all four slots in use are copied before PLAY (chain_prepare: the four sources were there already
- * for whole rows, so lanes cost no more RAM). Sections keep one boundary for all four tracks: a section lasts `repeat`
- * loops of its clock track (chain_clock): the first track that is not silent there (track 1 when it plays: every song
- * before lanes counts as it did), or, every track silent, a 4/4 bar (CHAIN_SIL_*). At each section all four tracks
- * start together from their step 1, as rows always did.
- * A silent track ("-", CHAIN_SILENT) plays nothing in that section: at its start the track's sequenced notes are
- * released (seq_release, as at every section) and its automation goes back to the sound's own values (motion_restore);
- * no step, automation or lock of any slot plays there. Live keys and the arp still play it (the sound stays). */
+/* A song reads four saved project slots while its runtime sequence has only two live lanes:
+ * Rings maps to legacy project Track 1 and Drums to legacy project Track 4. The FUN10 four-lane
+ * row remains the serialized format; chain_prepare projects it into two runtime lanes before PLAY.
+ * The ISR changes only lane indices and timing parameters; editable steps stay untouched.
+ * Retired project Tracks 2/3 are never sequenced by the song chain. */
 typedef struct {
     step_t step[NTRK][NSTEP];
     int16_t timing[NTRK][4];
@@ -21,14 +12,18 @@ typedef struct {
     motion_store_t motion;
 } chain_pattern_t;
 static chain_config_t chain_config;
+typedef struct {
+    uint8_t count, rsv[3];
+    chain_live_row_t row[CHAIN_ROWS];
+} chain_runtime_config_t;
 static struct {
     chain_pattern_t source[4];
-    chain_config_t config;
-    int16_t timing[NTRK][4];                 /* the editable LEN DIV SWING GATE and QUANTIZE, back on STOP */
+    chain_runtime_config_t config;
+    int16_t timing[NTRK][4];                 /* legacy editable timing, restored on STOP */
     uint8_t qnt[NTRK];
     volatile uint8_t armed, running, row, remaining;
-    uint8_t lane[NTRK];                      /* the slot each track plays in this section, CHAIN_SILENT none */
-    uint8_t clk;                             /* the track whose loop counts the section (chain_clock) */
+    uint8_t lane[NPART_LIVE];                /* Rings / Drums slot for this section */
+    uint8_t clk;                             /* legacy project track whose loop counts the section */
     uint8_t rec;
     uint32_t carry;
 } chain;
@@ -97,10 +92,13 @@ static uint32_t chain_clock(const chain_row_t *r)
 static int chain_owns(uint32_t id) { return (id >= P_SLEN && id <= P_SGATE) || id == P_SQNT; }
 static const step_t *seq_steps(const track_t *t)
 {
-    uint32_t k = (uint32_t)(t - trk), s;
+    uint32_t k = (uint32_t)(t - trk), live, s;
     if (!chain.running)
         return t->step;
-    s = chain.lane[k];
+    live = project_live_part(k);
+    if (live >= NPART_LIVE)
+        return chain_silent;
+    s = chain.lane[live];
     return s < 4u ? chain.source[s].step[k] : chain_silent;
 }
 static void motion_restore(track_t *t);
@@ -108,14 +106,17 @@ static void motion_restore(track_t *t);
 static __attribute__((noinline)) void chain_apply(void)
 {
     uint32_t i;
-    const chain_row_t *r = &chain.config.row[chain.row];
-    chain.clk = (uint8_t)chain_clock(r);
+    const chain_live_row_t *r = &chain.config.row[chain.row];
+    chain_row_t clock_row;
+    live_chain_row_to_project(r, &clock_row);
+    chain.clk = (uint8_t)chain_clock(&clock_row);
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
-        uint32_t s = r->slot[i];
-        chain.lane[i] = (uint8_t)(s < 4u ? s : CHAIN_SILENT);
+        uint32_t live = project_live_part(i), s = live < NPART_LIVE ? r->slot[live] : CHAIN_SILENT;
         seq_release(t);
         motion_restore(t);
+        if (live < NPART_LIVE)
+            chain.lane[live] = (uint8_t)(s < 4u ? s : CHAIN_SILENT);
         if (s < 4u) {
             memcpy(&t->p[P_SLEN], chain.source[s].timing[i], sizeof chain.timing[i]);
             t->p[P_SQNT] = chain.source[s].qnt[i];
@@ -168,7 +169,7 @@ static void chain_stop(void)
 }
 static void chain_tick(uint32_t n)
 {
-    const track_t *t = &trk[chain.clk % NTRK];
+    const track_t *t = &trk[chain.clk];
     uint32_t length;
     if (!chain.running || t->seq_pos >= 0x7FFFFFFFu || t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return;
