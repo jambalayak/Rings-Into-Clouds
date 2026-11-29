@@ -201,6 +201,8 @@ $CC -o "$OUT/marbles_engine_test" tests/marbles_engine_test.c
 run "Marbles event generator: deterministic notes, gates, clock and jitter bounds" "$OUT/marbles_engine_test"
 $CC -o "$OUT/marbles_transport_test" tests/marbles_transport_test.c
 run "Marbles transport scheduler: RUN/STOP, internal timing and external-clock priority" "$OUT/marbles_transport_test"
+$CC -o "$OUT/marbles_gate_test" tests/marbles_gate_test.c
+run "Marbles gate adapter: half-step duration, retrigger, skip, cancel and edge timing" "$OUT/marbles_gate_test"
 
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
