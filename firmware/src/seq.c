@@ -1280,9 +1280,9 @@ static void seq_tick(track_t *t, uint32_t n)
  * here: midi_event drops them), SEL (1) every channel the selected track; CH5-8 .. CH13-16 (2..4) as CH1-4 on
  * their four channels (midi_base); TRACK (5, 1.5.5) the first track set to the channel, else the first set to OMNI, else
  * none (dropped as a channel outside a block) */
-static uint8_t midi_route;                 /* the G_ROUTE events_block last saw (a change to a block: midi_route_block;
-                                            * MIDI_ROUTE_AGAIN: TRACK's channels changed, the same again) */
-#define MIDI_ROUTE_AGAIN 0xFFu
+/* MIDI routing ownership snapshot. Reconcile per-channel destinations each control block so
+ * changing ROUT, SEL selection, or a TRACK channel assignment releases notes/controllers
+ * from the channel's previous live-part owner. */
 static int32_t midi_slot(uint32_t ch)      /* the active live track channel ch plays; -1 none (and with SEL) */
 {
     int32_t b = midi_base(), omni = -1, slot;
@@ -1440,11 +1440,7 @@ static void events_block(uint32_t n)
         }
         transport_req = 0;
     }
-    if (midi_route != (uint8_t)song.g[G_ROUTE]) {     /* ROUT changed: a block lets go of the other channels */
-        midi_route = (uint8_t)song.g[G_ROUTE];
-        if (midi_route != ROUTE_SEL)
-            midi_route_block();
-    }
+    midi_route_block();                              /* reconcile ROUT / selected part / TRACK channel ownership */
     pr = panic_req;
     panic_req = 0;
     if (midi_in_overflow) {                            /* a lost note-off must never leave a held note */
