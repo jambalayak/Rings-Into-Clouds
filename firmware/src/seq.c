@@ -1280,8 +1280,8 @@ static int32_t midi_slot(uint32_t ch)      /* the active live track channel ch p
     int32_t b = midi_base(), omni = -1, slot;
     uint32_t i;
     if (b != -2) {
-        slot = (int32_t)ch - b;
-        return slot >= 0 && slot < NPART && project_track_is_live((uint32_t)slot) ? slot : -1;
+        slot = (int32_t)project_midi_block_track((uint32_t)b, ch);
+        return slot < (int32_t)NTRK ? slot : -1;
     }
     for (i = 0; i < NPART; i++) {
         uint32_t channel;
