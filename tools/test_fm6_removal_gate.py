@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fm6_removal_gate import inspect_generated, inspect_source, inspect_symbols
+from tools.fm6_removal_gate import inspect_generated, inspect_source, inspect_symbols
 
 
 class RemovalGateTests(unittest.TestCase):
