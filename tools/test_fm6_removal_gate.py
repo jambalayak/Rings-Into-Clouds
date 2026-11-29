@@ -10,6 +10,16 @@ from tools.fm6_removal_gate import inspect_generated, inspect_source, inspect_sy
 
 
 class RemovalGateTests(unittest.TestCase):
+    def test_fm6_is_not_selectable_but_numeric_ids_stay_reserved(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        engines = (root / "firmware/src/engines.c").read_text(encoding="utf-8")
+        core = (root / "firmware/src/core.h").read_text(encoding="utf-8")
+        order = engines.split("static const uint8_t ENGINE_ORDER", 1)[1].split("};", 1)[0]
+        self.assertNotRegex(order, r"(?m)^\\s*12\\s*,")
+        self.assertIn("e != ENGI_FM6", engines)
+        self.assertIn("&ENG_FM6", engines)  # retained temporarily until project/preset callers are removed
+        self.assertIn("#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - 1)", core)
+
     def test_clean_tree_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
