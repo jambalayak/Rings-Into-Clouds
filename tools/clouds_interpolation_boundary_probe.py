@@ -67,29 +67,29 @@ def main(patch_root=None):
     cv_scaler.write_text((upstream / "clouds/cv_scaler.cc").read_text())
     helper = patch_root / "clouds/cv_scaler_endpoint.h"
     helper.write_text(
-        "#ifndef CLOUDS_CV_SCALER_ENDPOINT_H_\\n"
-        "#define CLOUDS_CV_SCALER_ENDPOINT_H_\\n"
-        '#include "stmlib/dsp/dsp.h"\\n'
-        '#include "clouds/resources.h"\\n'
-        "namespace clouds {\\n"
-        "inline float InterpolatePitchCvSafe(float position) {\\n"
-        f"  if (position >= 1.0f) position = {FLOAT_BELOW_ONE};\\n"
-        "  return stmlib::Interpolate(lut_quantized_pitch, position, 1024.0f);\\n"
-        "}\\n"
-        "}  // namespace clouds\\n"
-        "#endif  // CLOUDS_CV_SCALER_ENDPOINT_H_\\n")
+        "#ifndef CLOUDS_CV_SCALER_ENDPOINT_H_\n"
+        "#define CLOUDS_CV_SCALER_ENDPOINT_H_\n"
+        '#include "stmlib/dsp/dsp.h"\n'
+        '#include "clouds/resources.h"\n'
+        "namespace clouds {\n"
+        "inline float InterpolatePitchCvSafe(float position) {\n"
+        f"  if (position >= 1.0f) position = {FLOAT_BELOW_ONE};\n"
+        "  return stmlib::Interpolate(lut_quantized_pitch, position, 1024.0f);\n"
+        "}\n"
+        "}  // namespace clouds\n"
+        "#endif  // CLOUDS_CV_SCALER_ENDPOINT_H_\n")
     replace_once(
         cv_scaler,
-        '#include "clouds/resources.h"\\n',
-        '#include "clouds/resources.h"\\n#include "clouds/cv_scaler_endpoint.h"\\n',
+        '#include "clouds/resources.h"\n',
+        '#include "clouds/resources.h"\n#include "clouds/cv_scaler_endpoint.h"\n',
         "CV scaler endpoint helper include")
     replace_once(
         cv_scaler,
-        "  parameters->pitch = stmlib::Interpolate(\\n"
-        "      lut_quantized_pitch,\\n"
-        "      smoothed_adc_value_[ADC_PITCH_POTENTIOMETER],\\n"
+        "  parameters->pitch = stmlib::Interpolate(\n"
+        "      lut_quantized_pitch,\n"
+        "      smoothed_adc_value_[ADC_PITCH_POTENTIOMETER],\n"
         "      1024.0f);",
-        "  parameters->pitch = InterpolatePitchCvSafe(\\n"
+        "  parameters->pitch = InterpolatePitchCvSafe(\n"
         "      smoothed_adc_value_[ADC_PITCH_POTENTIOMETER]);",
         "CV pitch table upper endpoint")
 
