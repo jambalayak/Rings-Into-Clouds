@@ -37,21 +37,39 @@ unsigned char ric_clouds_small_buffer[32768];
 
 static uint8_t ric_dsp_constructed;
 
-/* Two-slot mailbox: the UI fills the inactive slot, then publishes its index
- * atomically. The audio callback copies one immutable slot and never waits. */
-static ric_clouds_params_t ric_clouds_pending[2] = {
-    {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u},
-    {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u}
-};
-static volatile uint32_t ric_clouds_pending_index;
+/* Atomic parameter mailbox. A sequence counter makes each audio-block read
+ * coherent; the ISR attempts once and skips an update if the UI is writing. */
+static volatile uint32_t ric_clouds_param_seq;
+static volatile uint32_t ric_clouds_param_bits[10];
 static ric_clouds_params_t ric_clouds_applied = {
     0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
 };
 
+static uint32_t ric_float_bits(float value)
+{
+    union { float f; uint32_t u; } bits;
+    bits.f = value;
+    return bits.u;
+}
+static float ric_bits_float(uint32_t value)
+{
+    union { float f; uint32_t u; } bits;
+    bits.u = value;
+    return bits.f;
+}
 static void ric_clouds_apply_pending(void)
 {
-    uint32_t index = __atomic_load_n(&ric_clouds_pending_index, __ATOMIC_ACQUIRE);
-    const ric_clouds_params_t p = ric_clouds_pending[index & 1u];
+    uint32_t before = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
+    if (before & 1u)
+        return;
+    ric_clouds_params_t p;
+    float *v = &p.position;
+    for (uint32_t i = 0; i < 9u; ++i)
+        v[i] = ric_bits_float(__atomic_load_n(&ric_clouds_param_bits[i], __ATOMIC_RELAXED));
+    p.freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
+    uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
+    if (before != after || (after & 1u))
+        return;
     clouds::Parameters *dsp = clouds_processor()->mutable_parameters();
     dsp->position = p.position;
     dsp->size = p.size;
@@ -149,13 +167,17 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
     const float values[] = {params->position, params->size, params->pitch,
         params->density, params->texture, params->dry_wet,
         params->stereo_spread, params->feedback, params->reverb};
-    for (uint32_t i = 0; i < sizeof values / sizeof values[0]; ++i)
+    for (uint32_t i = 0; i < 9u; ++i)
         if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
             return -1;
-    uint32_t current = __atomic_load_n(&ric_clouds_pending_index, __ATOMIC_RELAXED) & 1u;
-    uint32_t next = current ^ 1u;
-    ric_clouds_pending[next] = *params;
-    __atomic_store_n(&ric_clouds_pending_index, next, __ATOMIC_RELEASE);
+    uint32_t seq = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_RELAXED);
+    if (seq & 1u)
+        ++seq;
+    __atomic_store_n(&ric_clouds_param_seq, seq + 1u, __ATOMIC_RELEASE);
+    for (uint32_t i = 0; i < 9u; ++i)
+        __atomic_store_n(&ric_clouds_param_bits[i], ric_float_bits(values[i]), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_bits[9], params->freeze ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_seq, seq + 2u, __ATOMIC_RELEASE);
     return 0;
 }
 
