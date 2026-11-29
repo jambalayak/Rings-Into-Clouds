@@ -8913,7 +8913,7 @@ static int test_song_lanes(void)
         {
             uint32_t silent_result = chain_prepare();
             int silent_armed = chain.armed;
-            ok = empty_result == 3u + PROJ_TRACK_DRUMS && !empty_armed &&
+            ok = empty_result == 5u && !empty_armed &&
                  silent_result == 0u && silent_armed;
             events_block(32);
             {
