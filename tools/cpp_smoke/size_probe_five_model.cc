@@ -6,6 +6,10 @@
 #include "clouds/dsp/granular_processor.h"
 
 static_assert(rings::RESONATOR_MODEL_LAST == 5, "RINGS INTO CLOUDS exposes exactly five original Rings models");
+static_assert(sizeof(rings::String) < 7000,
+              "diagnostic compact Q3.13 String storage must remain below 7 KB");
+static_assert(sizeof(rings::Part) < 70000,
+              "diagnostic compact Rings Part storage must remain below 70 KB");
 static_assert(clouds::PLAYBACK_MODE_GRANULAR == 0 &&
               clouds::PLAYBACK_MODE_STRETCH == 1 &&
               clouds::PLAYBACK_MODE_LOOPING_DELAY == 2 &&
