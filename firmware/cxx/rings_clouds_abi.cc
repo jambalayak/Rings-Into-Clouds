@@ -31,7 +31,9 @@ unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
  * window per channel. Experimental sizing only, not the final quality choice. */
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_large_buffer[86144];
-__attribute__((used, section(".bss.ric_clouds_small"), aligned(16)))
+/* Memory-diagnostic layout only: compact Rings storage makes room for the second
+ * full-quality Clouds recording buffer in the shared pool. This is not the audio graph. */
+__attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_small_buffer[32768];
 }
 
