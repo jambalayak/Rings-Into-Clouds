@@ -15,7 +15,7 @@ class RemovalGateTests(unittest.TestCase):
         engines = (root / "firmware/src/engines.c").read_text(encoding="utf-8")
         core = (root / "firmware/src/core.h").read_text(encoding="utf-8")
         order = engines.split("static const uint8_t ENGINE_ORDER", 1)[1].split("};", 1)[0]
-        self.assertNotRegex(order, r"(?m)^\\s*12\\s*,")
+        self.assertNotRegex(order, r"(?m)^\s*12\s*,)
         self.assertIn("e != ENGI_FM6", engines)
         self.assertIn("&ENG_FM6", engines)  # retained temporarily until project/preset callers are removed
         self.assertIn("#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - 1)", core)
