@@ -888,7 +888,7 @@ static __attribute__((noinline)) void kt_block(void)
         if (kb_chn[k] && kb_trk[k] < NTRK && kt_p[k] > m[kb_trk[k]])
             m[kb_trk[k]] = kt_p[k];
     for (i = 0; i < NTRK; i++)
-        if (m[i] != kt_at[i]) {
+        if (project_track_is_live(i) && m[i] != kt_at[i]) {
             kt_at[i] = m[i];
             trk[i].at = m[i];
             midi_out_event(0x0Du | (0xD0u | trk_midi_ch(i)) << 8 | (uint32_t)m[i] << 16);
