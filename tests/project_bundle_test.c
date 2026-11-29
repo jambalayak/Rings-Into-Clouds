@@ -33,6 +33,7 @@ int main(void)
 {
  ric_project_bundle_state_t a,b,old;uint8_t bytes[RIC_PROJECT_BUNDLE_SIZE],payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE],badbytes[RIC_PROJECT_BUNDLE_SIZE];size_t written=0,payload_size=0;int bad=0;
  init_state(&a);memset(&b,0,sizeof b);
+ bad+=check("payload reserves every section header and all five section bodies",sizeof payload==(RIC_SECTION_COUNT*RIC_SECTION_HEADER_SIZE+RIC_RINGS_PROJECT_CODEC_SIZE+RIC_MARBLES_PROJECT_CODEC_SIZE+RIC_CLOUDS_PROJECT_CODEC_SIZE+RIC_DRUM_PROJECT_CODEC_SIZE+RIC_GLOBAL_PROJECT_CODEC_SIZE));
  bad+=check("complete five-section native project encodes",ric_project_bundle_encode(bytes,sizeof bytes,&a,&written)&&written==sizeof bytes);
  bad+=check("Rings, Marbles, Clouds, Drums and Global all round-trip",ric_project_bundle_decode(bytes,written,&b)&&same(&a,&b));
  old=b;
