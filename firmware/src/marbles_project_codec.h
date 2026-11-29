@@ -8,7 +8,7 @@
 #include "marbles_control.h"
 #include "marbles_engine.h"
 #define RIC_MARBLES_PROJECT_CODEC_VERSION 1u
-#define RIC_MARBLES_PROJECT_CODEC_SIZE 120u
+#define RIC_MARBLES_PROJECT_CODEC_SIZE 88u
 static inline void ric_marbles_put16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 static inline void ric_marbles_put32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
 static inline uint16_t ric_marbles_get16(const uint8_t *p){return (uint16_t)(p[0]|((uint16_t)p[1]<<8));}
