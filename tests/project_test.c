@@ -179,6 +179,10 @@ int main(void)
     bad += check("two-part bridge: old Tracks 2/3 are explicitly inactive, invalid live indices rejected",
                  project_live_part(1u) == NPART_LIVE && project_live_part(2u) == NPART_LIVE &&
                  live_project_track(NPART_LIVE) == NTRK && NTRK == 4u);
+     bad += check("MIDI routing bridge: only legacy Rings and Drums tracks are active",
+                  project_track_is_live(0u) && !project_track_is_live(1u) &&
+                  !project_track_is_live(2u) && project_track_is_live(3u) &&
+                  !project_track_is_live(NTRK));
 
     {
         uint8_t live_place = 0xFFu, project_place = 0xFFu;
