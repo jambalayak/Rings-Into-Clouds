@@ -526,7 +526,7 @@ static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k
     mixsum_t *sm = &mx[1];
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->b[i] = 0;
-    for (i = 0; i < NPART; i++)
+    for (i = 0; i < NTRK; i++)
         if (arg >> i & 1u)
             mix_part(&trk[i], n, sm);
 }
@@ -537,12 +537,12 @@ static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k
 static uint32_t mix_split(void)
 {
     uint32_t m, i, best = 0, all = 0, lo;
-    for (i = 0; i < NPART; i++)
+    for (i = 0; i < NTRK; i++)
         all += part_cost[i];
     lo = all;
-    for (m = 1; m < (1u << NPART) - 1u; m++) {
+    for (m = 1; m < (1u << NTRK) - 1u; m++) {
         uint32_t a = 0, w;
-        for (i = 0; i < NPART; i++)
+        for (i = 0; i < NTRK; i++)
             if (m >> i & 1u)
                 a += part_cost[i];
         w = (a > all - a ? a : all - a) + C1_HAND;
@@ -565,11 +565,11 @@ static void mix_block(int32_t *out, uint32_t n)
     events_block(n);
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
 #if FELUCCA_CPU2
-    uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
+    uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NTRK) - 1u) : 0u;
     if (m && !C1_RUN(c1_parts, m | n << 8))
         m = 0;
     c1_blocks += m != 0;
-    for (i = 0; i < NPART; i++)
+    for (i = 0; i < NTRK; i++)
         if (!(m >> i & 1u))
             mix_part(&trk[i], n, &mx[0]);
     if (m) {
@@ -581,10 +581,10 @@ static void mix_block(int32_t *out, uint32_t n)
             mix_r[i] += sm->r[i];
         }
     }
-    for (i = 0; i < NPART; i++)                         /* the LFOs' blocks, part by part (voice.c) */
+    for (i = 0; i < NTRK; i++)                         /* the LFOs' blocks, part by part (voice.c) */
         track_lfo_end(&trk[i]);
 #else
-    for (i = 0; i < NPART; i++)                         /* (one core: as 1.6) */
+    for (i = 0; i < NTRK; i++)                         /* (one core: as 1.6) */
         mix_part(&trk[i], n);
 #endif
     if (scope_mix)
