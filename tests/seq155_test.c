@@ -225,13 +225,14 @@ static int cond_song(void)
 static uint32_t song_nudge_transition(uint32_t scene, uint8_t *nt, uint32_t *blk, uint32_t nmax, uint32_t *sec, uint32_t *pending)
 {
     uint32_t n = 0, b = 0, k, v0, i, sections = 0;
-    track_t *t = melody(0), *u = &trk[1];
+    track_t *t = melody(0), *u = &trk[PROJ_TRACK_DRUMS];
     for (i = 0; i < NTRK; i++)
         track_defaults_steps(&trk[i]);
     u->p[P_VOICE] = V_POLY;
-    for (i = 0; i < 2u; i++) {                         /* slot 0: the old section */
-        trk[i].p[P_SDIV] = 2; trk[i].p[P_SGATE] = 64; trk[i].p[P_SSWING] = 0;
-    }
+    /* Slot 0: Rings (Track 1) and Drums (legacy Track 4), the two live parts. */
+    t->p[P_SDIV] = u->p[P_SDIV] = 2;
+    t->p[P_SGATE] = u->p[P_SGATE] = 64;
+    t->p[P_SSWING] = u->p[P_SSWING] = 0;
     t->p[P_SQNT] = 1;
     t->p[P_SLEN] = scene == 0u ? 3 : 1;                /* (fired: ends after step 2 plays early, before its start) */
     t->step[0] = (step_t){{50}, 1, ST_NOTE, 0, 0};
@@ -250,17 +251,19 @@ static uint32_t song_nudge_transition(uint32_t scene, uint8_t *nt, uint32_t *blk
         step_set_nudge(&u->step[0], 7);
     }
     project_save(0);
-    for (i = 0; i < 2u; i++) {                         /* slot 1: the new section */
-        trk[i].p[P_SLEN] = 4; trk[i].p[P_SDIV] = 2; trk[i].p[P_SQNT] = 1;
-        track_defaults_steps(&trk[i]);
-    }
+    /* Slot 1: replace both live lanes; the two retired project tracks stay inert. */
+    t->p[P_SLEN] = u->p[P_SLEN] = 4;
+    t->p[P_SDIV] = u->p[P_SDIV] = 2;
+    t->p[P_SQNT] = u->p[P_SQNT] = 1;
+    track_defaults_steps(t);
+    track_defaults_steps(u);
     t->step[0] = (step_t){{51}, 1, ST_NOTE, 0, 0};
     u->step[0] = (step_t){{70}, 1, ST_NOTE, 0, 0};
     u->step[3] = (step_t){{73}, 1, ST_NOTE, 0, 0};
     project_save(1);
     chain_config.count = scene == 3u ? 3 : 2;
     chain_config.row[0] = (chain_row_t){{0, 0, 0, 0}, 1};
-    chain_config.row[1] = (chain_row_t){{1, scene == 3u ? CHAIN_SILENT : 1, 1, 1}, 1};
+    chain_config.row[1] = (chain_row_t){{1, 1, 1, scene == 3u ? CHAIN_SILENT : 1}, 1};
     chain_config.row[2] = (chain_row_t){{1, 1, 1, 1}, 1};
     *sec = 0xFFFFFFFFu;
     *pending = 0;
