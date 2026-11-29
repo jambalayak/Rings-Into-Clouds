@@ -86,7 +86,7 @@ static void eng_mem_claim(const track_t *t)
     uint32_t p = (uint32_t)(t - trk), e, k, n;
     uint32_t *w;
     /* A track must exist in the logical song and have a corresponding memory part.
-     * NTRK and NPART are intentionally independent during the two-track transition. */
+     * NTRK and NENGINE_PARTS are intentionally independent during the two-track transition. */
     if (p >= NTRK || p >= NENGINE_PARTS)
         return;
     e = eng_idx(t->engine);
