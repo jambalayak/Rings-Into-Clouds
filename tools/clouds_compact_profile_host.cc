@@ -144,9 +144,10 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   ShortFrame in[clouds::kMaxBlockSize], out[clouds::kMaxBlockSize];
   uint64_t offset = 0;
   int record_output_peak = 0;
-  // Three seconds covers the 40,944-byte ring at both 16-bit/32 kHz
-  // (0.640 s) and 8-bit/16 kHz low-fidelity (2.559 s).
-  for (int b = 0; b < 750; ++b) {
+  // 2.6 seconds fills and wraps the 40,944-byte ring in every quality:
+  // full fidelity needs ~0.640 s; low fidelity needs ~2.559 s.
+  // Process() downsamples each 32-frame block to 16 frames in low fidelity.
+  for (int b = 0; b < 2600; ++b) {
     FillInput(in, clouds::kMaxBlockSize, offset);
     p->Process(in, out, clouds::kMaxBlockSize);
     for (size_t i = 0; i < clouds::kMaxBlockSize; ++i) {
@@ -205,15 +206,11 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
                                     abs(static_cast<int>(out[i].r))));
     }
   }
-  if (peak == 0 && quality < 2) {
-    std::cerr << "No playback output from frozen full-quality recording quality="
+  if (peak == 0) {
+    std::cerr << "No playback output from full frozen recording quality="
               << quality << "\\n";
     p->~GranularProcessor();
     return false;
-  }
-  if (peak == 0) {
-    std::cout << "NOTE low-fidelity frozen-buffer playback was silent in this "
-              << "synthetic stimulus quality=" << quality << "\\n";
   }
 
   const PlaybackMode modes[] = {
