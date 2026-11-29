@@ -183,6 +183,12 @@ int main(void)
                   project_track_is_live(0u) && !project_track_is_live(1u) &&
                   !project_track_is_live(2u) && project_track_is_live(3u) &&
                   !project_track_is_live(NTRK));
+     bad += check("two-part navigation: forward/backward wraps Rings and Drums only",
+                  project_track_next_live(PROJ_TRACK_RINGS, 1) == PROJ_TRACK_DRUMS &&
+                  project_track_next_live(PROJ_TRACK_DRUMS, 1) == PROJ_TRACK_RINGS &&
+                  project_track_next_live(PROJ_TRACK_DRUMS, -1) == PROJ_TRACK_RINGS &&
+                  project_track_next_live(PROJ_TRACK_RINGS, -1) == PROJ_TRACK_DRUMS &&
+                  project_track_next_live(1u, 1) == PROJ_TRACK_RINGS);
 
     {
         uint8_t live_place = 0xFFu, project_place = 0xFFu;
