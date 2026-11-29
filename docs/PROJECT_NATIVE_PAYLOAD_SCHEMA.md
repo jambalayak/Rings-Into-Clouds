@@ -109,3 +109,30 @@ Before this schema is wired to firmware:
 3. Add section-level encode/decode and malformed-input tests.
 4. Add whole-project round-trip tests that compare every field.
 5. Only then replace the current FUN project implementation as one coherent clean break.
+
+### Rings section version 1 patch layout
+
+The standalone patch codec is implemented in `firmware/src/rings_project_codec.h`.
+Its fixed payload is 19 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 4 | Structure, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 4 | 4 | Brightness, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 8 | 4 | Damping, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 12 | 4 | Position, IEEE-754 binary32 bit pattern, little-endian (0..1) |
+| 16 | 1 | Resonator model: 0 Modal, 1 Sympathetic String, 2 String, 3 FM Voice, 4 Quantized Sympathetic String |
+| 17 | 1 | Polyphony (1..4) |
+| 18 | 1 | Bypass flag (0 or 1) |
+
+The codec validates finite normalized patch values, the five approved model IDs,
+polyphony and bypass, and uses staged decoding. The upstream sixth
+String-and-Reverb model is deliberately excluded because the approved product
+uses Clouds for its own reverb. The Rings model named FM Voice remains included;
+it is not the separate FM6 six-operator synth engine.
+
+Only stable patch/configuration state is saved. Rings voice buffers, active
+notes, resonator histories, transient performance state and Strummer onset/
+inhibit detector history are not serialized and must be reset/reinitialized
+when loading. This codec is standalone and is not yet connected to live DSP
+state or project save/load.
