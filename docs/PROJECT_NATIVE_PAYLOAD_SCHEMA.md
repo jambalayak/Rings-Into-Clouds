@@ -36,7 +36,7 @@ Each known section begins at schema version 1. Section-specific field encoding m
 
 - Exactly one of each required section must be present.
 - Duplicate required or known section IDs are invalid.
-- Unknown section IDs are skipped only when their section flags mark them optional; unknown required sections are rejected.
+- The high bit of the 16-bit section ID is the optional flag. Unknown IDs with bit 15 set are skipped; unknown IDs with bit 15 clear are required and rejected. Known IDs are defined with bit 15 clear; setting the optional bit on a known ID is invalid.
 - Unknown section versions are rejected for known required sections. They must not be partially interpreted.
 - Every section length must fit in the remaining payload; integer arithmetic must be checked before advancing.
 - All five sections are validated into staging state before any live state is changed.
