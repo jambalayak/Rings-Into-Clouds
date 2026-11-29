@@ -1873,6 +1873,7 @@ static void draw_home_tracks(void)
     uint32_t row, c;
     if (ui.force) {                                  /* the BG round the rows only, they cover the rest (#181) */
         lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
+        lcd_fill(3, Y_GRAPH, TR_W, H_GRAPH, T_BG); /* clear the unused panel below the two live rows */
         lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
