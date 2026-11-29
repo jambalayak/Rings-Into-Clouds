@@ -649,13 +649,15 @@ static void layer_key(uint32_t l, uint32_t k)
             lys.fxk = (uint8_t)(k + 1u);                /* (PRESETS assigns it while held) */
     } else if (l == LAYER_GLO) {
         if (key_black(k)) {
-            if (p < NTRK)
-                trk[p].p[P_MUTE] = (int16_t)!trk[p].p[P_MUTE];
-        } else if (p < NTRK) {
-            lys.solo |= 1u << k;                        /* (layer_masks: perf_solo while held) */
+            if (p < NPART_LIVE) {
+                uint32_t t = live_project_track(p);
+                trk[t].p[P_MUTE] = (int16_t)!trk[t].p[P_MUTE];
+            }
+        } else if (p < NPART_LIVE) {
+            lys.solo |= 1u << k;                        /* Rings / Drums SOLO while held */
         } else if (p == 4u) {
-            for (i = 0; i < NTRK; i++)
-                trk[i].p[P_MUTE] = 0;
+            for (i = 0; i < NPART_LIVE; i++)
+                trk[live_project_track(i)].p[P_MUTE] = 0;
         } else if (p == 7u) {
             glo_tap();
         } else if (p == 5u) {
@@ -706,8 +708,11 @@ static void layer_keys(uint32_t keys)
         ui.force = 1;
     }
     for (k = 0; k < 27u; k++)
-        if ((lys.solo >> k) & 1u)
-            s |= 1u << key_place(k);
+        if ((lys.solo >> k) & 1u) {
+            uint32_t slot = key_place(k);
+            if (slot < NPART_LIVE)
+                s |= 1u << live_project_track(slot);
+        }
     perf_solo = (uint8_t)s;
 }
 
@@ -718,12 +723,15 @@ static void layer_knob(uint32_t k, int32_t s)
     if (l == LAYER_FX) {                                /* compact live performance controls */
         if (k != 2u)
             perf_k[k] = (int8_t)clamp(perf_k[k] + accel(EN_K1 + k, k == 3u ? -s : s, k ? 100 : 200), k ? 0 : -100, 100);
-    } else if (l == LAYER_GLO) {                        /* T1..T4 LEVEL, recorded as on MIXER */
-        int16_t *vp = &trk[k].p[P_LEVEL];
-        *vp = (int16_t)clamp(*vp + accel(EN_K1 + k, s, TP[P_LEVEL].max - TP[P_LEVEL].min), TP[P_LEVEL].min,
-                             TP[P_LEVEL].max);
-        motion_capture(&trk[k], P_LEVEL, *vp);
-        ml_knob(&trk[k], P_LEVEL);                      /* (MIDI LEARN: Tk LEVEL picked) */
+    } else if (l == LAYER_GLO) {                        /* KNOB 1 Rings, KNOB 2 Drums */
+        if (k < NPART_LIVE) {
+            track_t *t = &trk[live_project_track(k)];
+            int16_t *vp = &t->p[P_LEVEL];
+            *vp = (int16_t)clamp(*vp + accel(EN_K1 + k, s, TP[P_LEVEL].max - TP[P_LEVEL].min),
+                                 TP[P_LEVEL].min, TP[P_LEVEL].max);
+            motion_capture(t, P_LEVEL, *vp);
+            ml_knob(t, P_LEVEL);                        /* (MIDI LEARN: live part LEVEL picked) */
+        }
     } else if (l == LAYER_EDIT) {                       /* ENG, No., FAV */
         if (k == 0u)
             edit_load(eng_step(TSEL->eng_req, s), 0);
@@ -858,9 +866,9 @@ static uint32_t layer_leds(uint32_t *br)
             can = e < PF_N && ((ok >> e) & 1u);
             on = can && ((held >> e) & 1u);
         } else if (l == LAYER_GLO) {                    /* sounding lit; SOLO held lit, the others, C4, F4 breathe */
-            on = b ? p < NTRK && glo_sounding(p) : (p < NTRK && ((lys.solo >> k) & 1u)) || (p == 5u && ui.ml.on) ||
-                 (p == 6u && seq_fill);
-            can = !b && (p < NTRK || p == 4u || p == 5u || p == 6u || (p == 7u && !song.g[G_CLOCK]));
+            on = b ? p < NPART_LIVE && glo_sounding(live_project_track(p)) :
+                 (p < NPART_LIVE && ((lys.solo >> k) & 1u)) || (p == 5u && ui.ml.on) || (p == 6u && seq_fill);
+            can = !b && (p < NPART_LIVE || p == 4u || p == 5u || p == 6u || (p == 7u && !song.g[G_CLOCK]));
         } else if (l == LAYER_SCL) {                    /* the root lit, the scale's notes breathe */
             e = (k + 5u + 12u - root) % 12u;
             on = e == 0u;
@@ -1189,12 +1197,15 @@ static void layer_cards(uint32_t l)
         draw_column(2, "", "", "", T_DIM, 0, 0);
         fmt_int(val, 100 - perf_k[3]);
         draw_column(3, "DEPTH", val, "%", VAL(3u), (100 - perf_k[3]) * 10, ICON_MIX);
-    } else if (l == LAYER_GLO) {                        /* T1..T4 LEVEL (the track's icon; muted: dim) */
-        for (c = 0; c < NTRK; c++) {
-            param_format(&TP[P_LEVEL], trk[c].p[P_LEVEL], val, &unit);
-            draw_column(c, "LEVEL", val, unit, glo_sounding(c) ? VAL(c) : T_DIM, RATIO(&TP[P_LEVEL], trk[c].p[P_LEVEL]),
-                        trk_icon(c, 1));
+    } else if (l == LAYER_GLO) {                        /* Rings + Drums LEVEL; legacy project slots remain 1 and 4 */
+        for (c = 0; c < NPART_LIVE; c++) {
+            uint32_t t = live_project_track(c);
+            param_format(&TP[P_LEVEL], trk[t].p[P_LEVEL], val, &unit);
+            draw_column(c, c ? "DRUMS" : "RINGS", val, unit, glo_sounding(t) ? VAL(c) : T_DIM,
+                        RATIO(&TP[P_LEVEL], trk[t].p[P_LEVEL]), trk_icon(t, 1));
         }
+        for (; c < 4u; c++)
+            draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
     } else if (l == LAYER_EDIT) {
         engine_columns();
     } else if (l == LAYER_SEQ && eu.on) {               /* EUCLID: HITS STEPS ROT, the lane (DRUM) */
