@@ -107,6 +107,117 @@ static bool ProcessBlocks(GranularProcessor* p, int blocks, bool exercise_limits
   return true;
 }
 
+
+static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
+  GuardedBuffer large(94320);
+  GuardedBuffer small(40944);
+  alignas(16) uint8_t storage[sizeof(GranularProcessor)];
+  memset(storage, 0, sizeof(storage));
+  GranularProcessor* p = new (storage) GranularProcessor();
+  p->Init(large.data(), 94320, small.data(), 40944);
+  p->set_quality(quality);
+  p->set_playback_mode(clouds::PLAYBACK_MODE_GRANULAR);
+  SetParameters(p->mutable_parameters());
+  Parameters* params = p->mutable_parameters();
+  params->dry_wet = 1.0f;
+  params->feedback = 0.0f;
+  params->reverb = 0.0f;
+  params->density = 0.90f;  // schedule grains from the recorded buffer.
+  p->Prepare();
+  if (!p->buffers_ready()) {
+    std::cerr << "recording test Prepare failed quality=" << quality << "\\n";
+    p->~GranularProcessor();
+    return false;
+  }
+
+  ShortFrame in[clouds::kMaxBlockSize], out[clouds::kMaxBlockSize];
+  uint64_t offset = 0;
+  // Three seconds covers the 40,944-byte ring at both 16-bit/32 kHz
+  // (0.640 s) and 8-bit/16 kHz low-fidelity (2.559 s).
+  for (int b = 0; b < 750; ++b) {
+    FillInput(in, clouds::kMaxBlockSize, offset);
+    p->Process(in, out, clouds::kMaxBlockSize);
+    offset += clouds::kMaxBlockSize;
+  }
+
+  const size_t record_bytes = 40944;
+  const size_t channels = (quality & 1) ? 1 : 2;
+  const uint8_t* ch0 = static_cast<const uint8_t*>(large.data());
+  const uint8_t* ch1 = static_cast<const uint8_t*>(small.data());
+  bool recorded = false;
+  for (size_t i = 0; i < record_bytes; ++i) {
+    if (ch0[i] != 0) { recorded = true; break; }
+  }
+  if (!recorded || (channels == 2 &&
+      memcmp(ch0, ch1, record_bytes) == 0)) {
+    std::cerr << "recording buffer did not capture expected channel data quality="
+              << quality << "\\n";
+    p->~GranularProcessor();
+    return false;
+  }
+
+  std::vector<uint8_t> saved0(ch0, ch0 + record_bytes);
+  std::vector<uint8_t> saved1;
+  if (channels == 2) saved1.assign(ch1, ch1 + record_bytes);
+  p->set_freeze(true);
+  for (int b = 0; b < 24; ++b) {
+    FillInput(in, clouds::kMaxBlockSize, offset + b * clouds::kMaxBlockSize);
+    p->Process(in, out, clouds::kMaxBlockSize);
+  }
+  if (!p->frozen() || memcmp(ch0, saved0.data(), record_bytes) != 0 ||
+      (channels == 2 && memcmp(ch1, saved1.data(), record_bytes) != 0)) {
+    std::cerr << "Freeze failed to hold recorded bytes quality=" << quality << "\\n";
+    p->~GranularProcessor();
+    return false;
+  }
+
+  // Stop input and verify the granular player can still read audible material.
+  memset(in, 0, sizeof(in));
+  int peak = 0;
+  for (int b = 0; b < 96; ++b) {
+    p->Process(in, out, clouds::kMaxBlockSize);
+    for (size_t i = 0; i < clouds::kMaxBlockSize; ++i) {
+      peak = std::max(peak, std::max(abs(static_cast<int>(out[i].l)),
+                                    abs(static_cast<int>(out[i].r))));
+    }
+  }
+  if (peak == 0) {
+    std::cerr << "No playback output from frozen recording quality=" << quality << "\\n";
+    p->~GranularProcessor();
+    return false;
+  }
+
+  const PlaybackMode modes[] = {
+    clouds::PLAYBACK_MODE_GRANULAR,
+    clouds::PLAYBACK_MODE_STRETCH,
+    clouds::PLAYBACK_MODE_LOOPING_DELAY,
+    clouds::PLAYBACK_MODE_SPECTRAL
+  };
+  for (int m = 0; m < 4; ++m) {
+    p->set_playback_mode(modes[m]);
+    p->Prepare();
+    if (!p->buffers_ready()) {
+      std::cerr << "recording-to-mode switch failed quality=" << quality
+                << " mode=" << m << "\\n";
+      p->~GranularProcessor();
+      return false;
+    }
+    for (int b = 0; b < 24; ++b) {
+      p->Process(in, out, clouds::kMaxBlockSize);
+    }
+  }
+
+  const bool guards_ok = large.intact() && small.intact();
+  p->~GranularProcessor();
+  if (!guards_ok) {
+    std::cerr << "recording/mode-switch guard damage quality=" << quality << "\\n";
+    return false;
+  }
+  std::cout << "PASS recording boundary, playback, Freeze hold, 4-mode switching quality="
+            << quality << " peak=" << peak << "\\n";
+  return true;
+}
+
 static bool RunCompactMatrix() {
 #ifndef RIC_COMPACT_PROFILE
   std::cerr << "matrix must run against compact profile build\n";
