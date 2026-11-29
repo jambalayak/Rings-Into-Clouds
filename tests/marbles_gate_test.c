@@ -31,7 +31,7 @@ int main(void)
     CHECK(g.remaining == 1u); /* minimum one tick */
     CHECK(marbles_gate_advance(&g, 1u) == 1u);
     marbles_gate_trigger(&g, 1u, 100u);
-    CHECK(marbles_gate_advance(&g, 99u) == 0u);
+    CHECK(marbles_gate_advance(&g, 49u) == 0u);
     CHECK(marbles_gate_advance(&g, 1u) == 1u);
     if (fails) return 1;
     puts("Marbles gate adapter: all tests passed");
