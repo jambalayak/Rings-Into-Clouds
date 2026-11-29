@@ -92,7 +92,7 @@ def main():
     ):
         if line not in clouds_header.splitlines():
             raise SystemExit("expected upstream Clouds granular header line not found: " + line)
-        clouds_header = "\\n".join(x for x in clouds_header.splitlines() if x != line) + "\\n"
+        clouds_header = "\n".join(x for x in clouds_header.splitlines() if x != line) + "\n"
     mode_setter = """  inline void set_playback_mode(PlaybackMode playback_mode) {
     playback_mode_ = playback_mode;
   }"""
@@ -110,7 +110,7 @@ def main():
         end = source.find(end_marker, start + len(start_marker)) if start >= 0 else -1
         if start < 0 or end < 0:
             raise SystemExit("expected upstream Clouds method boundary not found: " + label)
-        return source[:start] + replacement + "\\n\\n" + source[end:]
+        return source[:start] + replacement + "\n\n" + source[end:]
 
     clouds_text = clouds_patched.read_text()
     clouds_text = replace_clouds_method(
