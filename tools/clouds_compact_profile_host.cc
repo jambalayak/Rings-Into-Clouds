@@ -185,8 +185,10 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   // Stop input and verify the granular player can still read audible material.
   memset(in, 0, sizeof(in));
   int peak = 0;
+  params->trigger = true;  // deterministic first grain from the captured buffer.
   for (int b = 0; b < 512; ++b) {
     p->Process(in, out, clouds::kMaxBlockSize);
+    params->trigger = false;
     for (size_t i = 0; i < clouds::kMaxBlockSize; ++i) {
       peak = std::max(peak, std::max(abs(static_cast<int>(out[i].l)),
                                     abs(static_cast<int>(out[i].r))));
