@@ -32,6 +32,34 @@ Section IDs:
 
 Each known section begins at schema version 1. Section-specific field encoding must use explicit fixed-width little-endian integers or documented byte arrays; never persist native C structs, pointers, padding, enums without fixed widths, or compiler-dependent bitfields.
 
+### Marbles section version 1 field layout
+
+The current standalone Marbles control/generator codec is implemented in
+`firmware/src/marbles_project_codec.h`. Its fixed payload is 88 bytes:
+
+| Offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 16 | Eight control values, unsigned 16-bit little-endian, in `marbles_control.h` enum order |
+| 16 | 1 | Selected bank (0 CLOCK, 1 RANDOM) |
+| 17 | 1 | Enabled flag (0 or 1) |
+| 18 | 4 | Generator PRNG state, unsigned 32-bit little-endian |
+| 22 | 1 | Generator step index (0..31) |
+| 23 | 1 | Generator memory count (0..32) |
+| 24 | 32 | Remembered MIDI notes (0..127) |
+| 56 | 32 | Remembered gate values (0 or 1) |
+
+The encoder and decoder validate ranges and the exact payload size. Decode
+stages the complete state and only assigns it after every field passes. The
+codec writes fields individually and never serializes native structure layout.
+Its host test covers round-trip, truncation, invalid bank and invalid step.
+
+This codec captures the currently implemented original Marbles-style control
+model and lightweight generator memory; it is not the official Mutable
+Instruments Marbles DSP. Transport countdowns, pending event backlog and
+active gate countdown are transient runtime state and are reset at project
+load, not persisted as part of this first section version. The codec is not
+yet connected to project save/load.
+
 ## Validation and forward compatibility
 
 - Exactly one of each required section must be present.
