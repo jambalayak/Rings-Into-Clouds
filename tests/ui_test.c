@@ -8871,7 +8871,8 @@ static int test_song_lanes(void)
     while (n < 8000u && chain.running && chain.row == 1u) {
         events_block(32);
         n++;
-        ok &= chain.row != 1u || !trk[PROJ_TRACK_DRUMS].seq_n;
+        if (chain.row == 1u)
+            ok &= !trk[1].seq_n && !trk[2].seq_n; /* Drums is active; only retired lanes must stay silent. */
     }
     if (!(ok && chain.row == 2u && lanes_near(n, 8u * div_samples(2))))
         fprintf(stderr, "SONG DRUM repeat diagnostic: blocks=%u row=%u running=%u remaining=%u clk=%u "
@@ -8909,7 +8910,16 @@ static int test_song_lanes(void)
     memset(proj_slot, 0, sizeof proj_slot);
     ok &= chain_prepare() == 0 && chain.armed;
     events_block(32);
-    ok &= chain.running && seq_steps(&trk[PROJ_TRACK_DRUMS]) == chain_silent;
+    {
+        int started = chain.running;
+        int silent = seq_steps(&trk[PROJ_TRACK_DRUMS]) == chain_silent;
+        ok &= started && silent;
+        if (!ok)
+            fprintf(stderr, "SONG silent diagnostic: prepare=%u armed=%u running=%u row=%u clk=%u "
+                            "drum_lane=%u ptr_silent=%u\\n",
+                    (unsigned)0u, (unsigned)chain.armed, (unsigned)chain.running, (unsigned)chain.row,
+                    (unsigned)chain.clk, (unsigned)chain.lane[1], (unsigned)silent);
+    }
     seq_stop();
     bad += check("SONG lanes: empty Drums slot refuses; a silent two-part song needs no source", ok);
     chain_config.row[0].slot[PROJ_TRACK_RINGS] = 5;
