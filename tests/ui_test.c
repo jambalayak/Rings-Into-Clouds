@@ -4002,34 +4002,34 @@ static int test_quick_layers(void)
                      settings_import(&p, sizeof p) && layer_seen == 0x1Cu);
     }
 
-    /* GLO: mutes latch (lit = sounding), SOLO while held, UNMUTE ALL, TAP, levels, OCT- */
+    /* GLO: the two live parts only (Rings in legacy slot 1, Drums in slot 4) */
     ui_power_on();
     usb.config = 1; mo = mo_w;
     lay_combo(B_GLO, black(1));
-    ok = trk[1].p[P_MUTE] == 1 && ui.layer == LAYER_GLO && !gates() && mo_w == mo;
+    ok = trk[3].p[P_MUTE] == 1 && ui.layer == LAYER_GLO && !gates() && mo_w == mo;
     a = leds_at(0); b2 = leds_at(250);
-    ok &= ((a & b2) >> black(0)) & 1u && !(((a | b2) >> black(1)) & 1u);           /* T1 sounding lit, T2 muted dark */
-    ok &= ((a ^ b2) >> white(0)) & 1u && ((a ^ b2) >> white(7)) & 1u && ((a ^ b2) >> white(5)) & 1u &&   /* (D4: LEARN) */
-          ((a ^ b2) >> white(6)) & 1u && !(((a | b2) >> white(8)) & 1u);   /* (E4: FILL, 1.5.5; G4 none) */
+    ok &= ((a & b2) >> black(0)) & 1u && !(((a | b2) >> black(1)) & 1u);
+    ok &= ((a ^ b2) >> white(0)) & 1u && ((a ^ b2) >> white(7)) & 1u && ((a ^ b2) >> white(5)) & 1u &&
+          ((a ^ b2) >> white(6)) & 1u && !(((a | b2) >> white(8)) & 1u);
     key_up(black(1)); btn_up(B_GLO); frame();
-    bad += check("GLO + black key 2: T2 MUTE latched (SET), silent, no MIDI; LEDs: sounding lit, muted dark", ok &&
-                 trk[1].p[P_MUTE] == 1 && !ui.layer);
+    bad += check("GLO + black key 2: Drums MUTE latched; LEDs show Rings sounding and Drums muted",
+                 ok && trk[3].p[P_MUTE] == 1 && !ui.layer);
     lay_combo(B_GLO, black(1)); key_up(black(1)); frame();
     key_down(white(4)); key_up(white(4)); frame();
     lay_combo(B_GLO, black(2)); key_up(black(2)); frame();
-    ok = trk[1].p[P_MUTE] == 0 && trk[2].p[P_MUTE] == 1;
+    ok = trk[3].p[P_MUTE] == 0 && !trk[1].p[P_MUTE] && !trk[2].p[P_MUTE];
     key_down(white(4)); frame(); key_up(white(4)); frame();
     btn_up(B_GLO); frame();
-    bad += check("  again: unmuted; C4: UNMUTE ALL", ok && !trk[2].p[P_MUTE] && !trk[1].p[P_MUTE]);
-    lay_combo(B_GLO, white(2));
+    bad += check("  again: Drums unmuted; C4: UNMUTE ALL", ok && !trk[3].p[P_MUTE]);
+    lay_combo(B_GLO, white(1));
     perf_begin(CTL);
-    ok = perf_solo == 4u && ((perf_act >> PF_M1) & 15u) == 0xBu;   /* T3 solo: T1 T2 T4 muted */
+    ok = perf_solo == (1u << PROJ_TRACK_DRUMS) && ((perf_act >> PF_M1) & 15u) == 0x7u;
     btn_up(B_GLO); frame();
     perf_begin(CTL);
-    ok &= perf_solo == 4u && ui.layer == LAYER_GLO;                 /* GLO let go first: the solo stays with its key */
-    key_up(white(2)); frame();
+    ok &= perf_solo == (1u << PROJ_TRACK_DRUMS) && ui.layer == LAYER_GLO;
+    key_up(white(1)); frame();
     perf_begin(CTL);
-    bad += check("GLO + A3 held: SOLO T3 (the others muted), lasts while the key is held, not P_MUTE",
+    bad += check("GLO + G3 held: SOLO Drums, lasts while the key is held, not P_MUTE",
                  ok && !perf_solo && !((perf_act >> PF_M1) & 15u) && !trk[0].p[P_MUTE] && !ui.layer);
     song.g[G_BPM] = 100;
     btn_down(B_GLO); frame();
@@ -4042,17 +4042,20 @@ static int test_quick_layers(void)
     btn_up(B_GLO); frame(); song.g[G_CLOCK] = 0;
     bad += check("GLO + F4 x3 at 0.5 s: TAP 120 BPM; with CLK EXT: dimmed, it says why", ok);
     {
-        int16_t l2 = trk[2].p[P_LEVEL], atk = TSEL->p[P_ATK];
+        int16_t l4 = trk[3].p[P_LEVEL], atk = TSEL->p[P_ATK];
+        int16_t retired = trk[2].p[P_LEVEL];
         go_title("ENV");
         btn_down(B_GLO); frame();
-        turn(EN_K3, -10);
-        ok = trk[2].p[P_LEVEL] == l2 - 10 && TSEL->p[P_ATK] == atk && ui.layer == LAYER_GLO;
+        turn(EN_K2, -10);
+        ok = trk[3].p[P_LEVEL] == l4 - 10 && trk[2].p[P_LEVEL] == retired &&
+             TSEL->p[P_ATK] == atk && ui.layer == LAYER_GLO;
         key_down(black(0)); frame(); key_up(black(0)); frame();
         ok &= trk[0].p[P_MUTE] == 1 && song.octave == 0;
         oct_back();
-        ok &= trk[2].p[P_LEVEL] == l2 && !trk[0].p[P_MUTE] && song.octave == 0 && ui.layer == LAYER_GLO;
+        ok &= trk[3].p[P_LEVEL] == l4 && trk[2].p[P_LEVEL] == retired &&
+              !trk[0].p[P_MUTE] && song.octave == 0 && ui.layer == LAYER_GLO;
         btn_up(B_GLO); frame();
-        bad += check("GLO KNOB 3: T3 LEVEL from any page; OCT-: mutes and levels as it opened, no octave", ok &&
+        bad += check("GLO KNOB 2: Drums LEVEL; retired Knob 3 is inactive; OCT- restores levels and mutes", ok &&
                      str_eq(cur_page()->title, "ENV"));
     }
     song.playing = 1; transport_req = 0;
