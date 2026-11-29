@@ -25,6 +25,8 @@ jobs:
           sudo apt-get install -y g++ python3
       - name: Apply isolated 40,944-byte recording-capacity profile
         run: python3 tools/clouds_recording_capacity_probe.py
+      - name: Apply isolated Clouds interpolation endpoint safety probe
+        run: python3 tools/clouds_endpoint_safety_probe.py
       - name: Run Clouds ASan/UBSan lifecycle matrix and WAV comparison
         run: python3 tools/clouds_compact_profile_test.py
       - name: Upload host test report and same-gain WAVs
