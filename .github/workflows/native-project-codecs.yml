@@ -1,0 +1,26 @@
+name: Native project codec tests
+
+on:
+  push:
+    branches:
+      - rings-clouds-no-fm6-probe
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-project-codecs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Compile and run standalone native project codec tests
+        run: |
+          set -eu
+          mkdir -p build/host/native-codecs
+          for test in project_native_test project_sections_test rings_project_codec_test marbles_project_codec_test clouds_project_codec_test drum_project_codec_test global_project_codec_test project_bundle_test; do
+            cc -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "build/host/native-codecs/$test" "tests/$test.c"
+            "build/host/native-codecs/$test"
+          done
