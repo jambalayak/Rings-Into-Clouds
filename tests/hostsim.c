@@ -212,6 +212,7 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
     host_tracks_init();
     song.g[G_BPM] = 120;
     host_preset(t1, 0, 4);
+    t1->p[P_VOICE] = V_POLY;                   /* the keyboard-recording check below expects a two-note chord */
     host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]);
     host_preset(t3, 3, 0);
     host_drums(td);                                /* DRUM KIT (SAMPLE PERC until 1.0.2) */
