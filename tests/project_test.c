@@ -169,7 +169,7 @@ int main(void)
         project_v2_t v2;
         project_v1_t v1;
     } buf;
-    uint32_t i, t;
+    uint32_t i, t, pt, step, mask, rings_slot, drums_slot;
     int bad = 0, ok;
 
     bad += check("two-part bridge: Rings reads old Track 1 and Drums reads old Track 4",
@@ -216,6 +216,59 @@ int main(void)
                      restored_row.slot[0] == 0u && restored_row.slot[3] == 3u &&
                      restored_row.slot[1] == CHAIN_SILENT &&
                      restored_row.slot[2] == CHAIN_SILENT && restored_row.repeat == 7u);
+    }
+    /* Exhaust the bridge's compact domains: all serialized track/step identities, all
+     * four-bit motion enable masks, and every active song-chain lane combination. */
+    {
+        int map_ok = 1, mask_ok = 1, chain_ok = 1;
+        for (pt = 0; pt < NTRK; pt++) {
+            for (step = 0; step < NSTEP; step++) {
+                uint8_t live_place = 0xFFu, project_place = 0xFFu;
+                int active = pt == PROJ_TRACK_RINGS || pt == PROJ_TRACK_DRUMS;
+                int accepted = project_motion_place_to_live((uint8_t)((pt << 6) | step), &live_place);
+                map_ok &= accepted == active;
+                if (active) {
+                    uint32_t live = project_live_part(pt);
+                    map_ok &= live_place == (uint8_t)((live << 6) | step);
+                    map_ok &= live_motion_place_to_project(live_place, &project_place);
+                    map_ok &= project_place == (uint8_t)((pt << 6) | step);
+                }
+            }
+        }
+        bad += check("motion bridge: exhaustive 4-track x 64-step mapping and round-trip", map_ok);
+        for (mask = 0; mask < 16u; mask++) {
+            uint8_t expected = (uint8_t)(((mask >> PROJ_TRACK_RINGS) & 1u) |
+                                         (((mask >> PROJ_TRACK_DRUMS) & 1u) << LIVE_PART_DRUMS));
+            mask_ok &= project_motion_mask_to_live((uint8_t)mask) == expected;
+            mask_ok &= live_motion_mask_to_project(expected) ==
+                       (uint8_t)(((expected & (1u << LIVE_PART_RINGS)) ? (1u << PROJ_TRACK_RINGS) : 0u) |
+                                 ((expected & (1u << LIVE_PART_DRUMS)) ? (1u << PROJ_TRACK_DRUMS) : 0u));
+        }
+        bad += check("motion bridge: exhaustive 16 enable masks never alias retired tracks", mask_ok);
+        for (rings_slot = 0; rings_slot <= CHAIN_SILENT; rings_slot++) {
+            for (drums_slot = 0; drums_slot <= CHAIN_SILENT; drums_slot++) {
+                chain_row_t project_row, restored_row;
+                chain_live_row_t live_row;
+                project_row.slot[0] = 1u;
+                project_row.slot[1] = 2u;
+                project_row.slot[2] = 3u;
+                project_row.slot[3] = 0u;
+                project_row.slot[PROJ_TRACK_RINGS] = (uint8_t)rings_slot;
+                project_row.slot[PROJ_TRACK_DRUMS] = (uint8_t)drums_slot;
+                project_row.repeat = 9u;
+                project_chain_row_to_live(&project_row, &live_row);
+                chain_ok &= live_row.slot[LIVE_PART_RINGS] == rings_slot;
+                chain_ok &= live_row.slot[LIVE_PART_DRUMS] == drums_slot;
+                chain_ok &= live_row.repeat == 9u;
+                live_chain_row_to_project(&live_row, &restored_row);
+                chain_ok &= restored_row.slot[PROJ_TRACK_RINGS] == rings_slot;
+                chain_ok &= restored_row.slot[PROJ_TRACK_DRUMS] == drums_slot;
+                chain_ok &= restored_row.slot[1] == CHAIN_SILENT;
+                chain_ok &= restored_row.slot[2] == CHAIN_SILENT;
+                chain_ok &= restored_row.repeat == 9u;
+            }
+        }
+        bad += check("song-chain bridge: all 25 Rings/Drums lane combinations preserve silence and repeat", chain_ok);
     }
     bad += check("layout: SLICER after DETUNE, then the matrix just before P_E0",
                  P_SLCR == P_DETUNE + 1 && P_SLDEPTH + 1 == P_M1SRC && P_M4AMT + 1 == P_FM1_ATK && P_FM4_LEVEL + 1 == P_CHRD && P_VOIC + 1 == P_LN0 &&
