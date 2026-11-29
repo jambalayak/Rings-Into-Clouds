@@ -35,6 +35,8 @@ static inline int ric_global_project_decode(const uint8_t *in,size_t n,ric_globa
  ric_global_project_state_t staged;unsigned i;if(!in||!s||n!=RIC_GLOBAL_PROJECT_CODEC_SIZE)return 0;
  for(i=0;i<RIC_GLOBAL_PROJECT_NAME_SIZE;i++)staged.name[i]=in[i];
  staged.bpm=ric_global_get16(in+12);staged.swing=in[14];staged.clock=in[15];staged.tune=(int16_t)ric_global_get16(in+16);staged.midi_route=in[18];staged.reserved=in[19];
- if(!ric_global_project_valid(&staged))return 0;*s=staged;return 1;
+ if(!ric_global_project_valid(&staged)) return 0;
+ *s=staged;
+ return 1;
 }
 #endif
