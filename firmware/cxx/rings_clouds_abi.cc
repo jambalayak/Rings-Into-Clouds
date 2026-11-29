@@ -216,7 +216,7 @@ extern "C" void ric_rings_strummer_process(const float *exciter, uint32_t frames
 extern "C" void ric_rings_process(const void *performance_state, const void *patch,
                                   const float *input, float *out, float *aux, uint32_t frames)
 {
-    if (!ric_dsp_constructed || !performance_state || !patch ||
+    if (!ric_dsp_constructed || !performance_state ||
         !out || !aux || frames > rings::kMaxBlockSize)
         return;
     ric_rings_apply_pending();
