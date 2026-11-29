@@ -91,11 +91,7 @@ static int chain_from_v9(chain_config_t *c, const chain_v9_t *o)
 /* the track whose loops count section r's length: the first one not silent; every track silent: track 1 (a bar) */
 static uint32_t chain_clock(const chain_row_t *r)
 {
-    uint32_t k;
-    for (k = 0; k < NTRK; k++)
-        if (r->slot[k] < CHAIN_SILENT)
-            return k;
-    return 0;
+    return project_chain_clock(r);
 }
 /* a track parameter a playing song sets from its slots (the editor and the pages leave it alone meanwhile) */
 static int chain_owns(uint32_t id) { return (id >= P_SLEN && id <= P_SGATE) || id == P_SQNT; }
