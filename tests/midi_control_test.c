@@ -787,6 +787,7 @@ static int learn_test(void)
 
     /* one CC one parameter, a parameter one CC */
     go_title("EDIT 2");
+    turn(EN_ALGO, 1);                                  /* return to Rings for its CUT / RES mapping */
     turn(EN_K1, 1);
     queued(0xB0, 21, 0, 1); frame();
     ok = ml_count() == 2u && ml_entry(21, 0, P_E4) && !ml_entry(20, 0, P_E4);
