@@ -189,6 +189,13 @@ int main(void)
                   project_track_next_live(PROJ_TRACK_DRUMS, -1) == PROJ_TRACK_RINGS &&
                   project_track_next_live(PROJ_TRACK_RINGS, -1) == PROJ_TRACK_DRUMS &&
                   project_track_next_live(1u, 1) == PROJ_TRACK_RINGS);
+      bad += check("legacy project selection: Rings/Drums retained, retired/invalid selections reopen on Rings",
+                   project_selected_live_track(PROJ_TRACK_RINGS) == PROJ_TRACK_RINGS &&
+                   project_selected_live_track(PROJ_TRACK_DRUMS) == PROJ_TRACK_DRUMS &&
+                   project_selected_live_track(1u) == PROJ_TRACK_RINGS &&
+                   project_selected_live_track(2u) == PROJ_TRACK_RINGS &&
+                   project_selected_live_track(NTRK) == PROJ_TRACK_RINGS &&
+                   project_selected_live_track(255u) == PROJ_TRACK_RINGS);
      {
          uint32_t block, channel, slot, midi_ok = 1u;
          for (block = 0; block < 4u; block++)
