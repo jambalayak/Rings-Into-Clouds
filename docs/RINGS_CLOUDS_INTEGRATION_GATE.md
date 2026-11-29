@@ -282,3 +282,19 @@ These historical test changes are recorded as limitations in the current regress
 - **`2e49d44` — replaced exact engine-memory output goldens with differential isolated-control comparisons.** The matched control comparison is useful for detecting cross-part state contamination, but it no longer checks output against the former exact sound reference. Gap: exact sound compatibility is not covered by that replacement test.
 
 These are coverage gaps, not assertions that the current DSP is wrong. Do not regenerate or weaken more goldens to clear them. Resolve them only in a separately scoped sound-review task with explicit expected behaviour, upstream/reference renders where applicable, and listening on the intended hardware.
+
+
+## Build and linker checkpoint — Run 196 (2026-11-26)
+
+Run 196 (`45807899582`, commit `e72b91d3b34a5271cf7bb4a1246053bd9aa127ba`) completed with **failure**, but the failure is now isolated to the deliberate Rings/Clouds C ABI memory-link diagnostic:
+
+- Target C/C++ ABI smoke, pinned DSP compile-only checks, compact Rings delay-line host comparison, normal FM-1 build, and the complete host regression suite passed.
+- The render regression reports 91 golden renders unchanged, zero health failures, zero voice/routing failures, zero CPU-budget violations and zero crashes.
+- Strict ASan/UBSan runs passed at 44.1, 48 and 96 kHz.
+- The normal development `.fwsc` artifact was uploaded, but it is the ordinary firmware build without the diagnostic Rings/Clouds objects. It is **not** a Rings/Clouds firmware release.
+- The separate diagnostic link failed with the target linker's exact region errors: XIP overflow by 14,372 bytes, RAM overflow by 49,748 bytes, and POOL overflow by 15,472 bytes.
+- The diagnostic map/symbol artifacts were uploaded as artifact `15112651092`; the normal development build artifact is `15112895679`; the golden review artifact is `15113045463`.
+
+This supersedes the earlier statement that the host regression failures were still blocking the next gate: the current run's regression suite is green. It does **not** supersede the memory-fit blocker. The current diagnostic wrapper still places the 65,408-byte Clouds small buffer in ordinary `.bss`, in addition to the existing firmware RAM use, and the full C++ DSP code increases XIP. The exact section-level contribution must be read from the uploaded map before changing placement or reducing any DSP buffers.
+
+**Next gate:** inspect the Run 196 linker map and symbols by region; identify which code sections account for the XIP excess and which data sections account for RAM/POOL excess. Then propose an explicit, measured placement/resource profile that preserves the five retained Rings models, original Clouds algorithms, and minimum 4 KiB RAM / 8 KiB POOL headroom. Do not attach the audio route, alter golden renders, or publish the ordinary `.fwsc` as an integrated build until that gate passes.
