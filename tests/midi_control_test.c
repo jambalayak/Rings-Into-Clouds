@@ -483,6 +483,7 @@ static int route_track_test(void)
     queued(0x99, 62, 100, 1); queued(0x89, 62, 0, 1); queued(0xE9, 127, 127, 1);
     ok = gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && midi_bend_target[0] == 512;
     tch(0, 10);
+    events_block(CTL);                                    /* apply TRACK's new destination before checking note cleanup */
     ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[0], 62) &&
           !midi_owners[0] && !midi_ch[9].pedal && !midi_ch[9].bend && !midi_bend_target[0] &&
           midi_slot(9) == -1 && midi_slot(10) == 0;
