@@ -223,6 +223,9 @@ static bool RunCompactMatrix() {
   std::cerr << "matrix must run against compact profile build\n";
   return false;
 #else
+  for (int q = 0; q < 4; ++q) {
+    if (!RunRecordingFreezePlaybackAndSwitchTest(q)) return false;
+  }
   const PlaybackMode modes[] = {
     clouds::PLAYBACK_MODE_GRANULAR,
     clouds::PLAYBACK_MODE_STRETCH,
