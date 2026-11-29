@@ -300,6 +300,16 @@ _Static_assert(sizeof(motion_store_t) == 388u, "motion disk layout (FUN10)");
 #define CHAIN_SILENT 4u
 typedef struct { uint8_t slot[NTRK], repeat; } chain_row_t;
 
+/* SONG timing follows the active Rings lane first, then drums. Retired project lanes never drive the live section clock. */
+static inline uint32_t project_chain_clock(const chain_row_t *project_row)
+{
+    if (project_row->slot[PROJ_TRACK_RINGS] < CHAIN_SILENT)
+        return PROJ_TRACK_RINGS;
+    if (project_row->slot[PROJ_TRACK_DRUMS] < CHAIN_SILENT)
+        return PROJ_TRACK_DRUMS;
+    return PROJ_TRACK_RINGS;
+}
+
 /* Runtime chain rows have exactly two lanes; the FUN10 chain_row_t above remains four-lane. */
 typedef struct { uint8_t slot[NPART_LIVE], repeat; } chain_live_row_t;
 /* Convert a frozen FUN10 four-lane row to the two active runtime lanes.
