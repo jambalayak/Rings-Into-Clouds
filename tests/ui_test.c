@@ -2422,11 +2422,11 @@ static int test_chain(void)
         memcpy(timing[i], &trk[i].p[P_SLEN], sizeof timing[i]);
     }
     chain_config.count = 2;
-    chain_config.row[0] = chain_row_of(0, 2);
-    chain_config.row[1] = chain_row_of(3, 1);
+    chain_config.row[0] = (chain_row_t){{0, CHAIN_SILENT, CHAIN_SILENT, 0}, 2};
+    chain_config.row[1] = (chain_row_t){{3, CHAIN_SILENT, CHAIN_SILENT, 3}, 1};
     bad += check("SONG missing source: refuses before changing any track", chain_prepare() == 6 && !chain.armed &&
         !memcmp(trk[0].step, before[0], sizeof before[0]));
-    chain_config.row[1] = chain_row_of(1, 1);
+    chain_config.row[1] = (chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, 1}, 1};
     project_save(2);
     chain_defaults(&chain_config);
     project_load(2);
@@ -2435,12 +2435,15 @@ static int test_chain(void)
     for (i = 0; i < NTRK; i++)
         memcpy(sounds[i], trk[i].p, sizeof sounds[i]);
     bad += check("SONG rows saved and loaded with their project", chain_config.count == 2 &&
-        chain_config.row[0].repeat == 2 && !memcmp(&chain_config.row[1], &(chain_row_t){{1, 1, 1, 1}, 1}, sizeof(chain_row_t)));
-    song.rec = 3;
+        chain_config.row[0].repeat == 2 && !memcmp(&chain_config.row[1], &(chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, 1}, 1}, sizeof(chain_row_t)));
+    song.rec = (uint8_t)((1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS));
     bad += check("SONG prepares while stopped, no starts over a pending start", chain_prepare() == 0 && chain_prepare() == 2);
     events_block(n);
-    bad += check("SONG starts all tracks at source step 0, recording paused", chain.running && song.playing &&
-        !song.rec && trk[0].seq_idx == 0 && seq_steps(&trk[0])[0].note[0] == 60 && trk[0].seq_notes[0] == 60);
+    bad += check("SONG starts Rings and Drums at source step 0; retired lanes stay silent, recording paused",
+        chain.running && song.playing && !song.rec && trk[0].seq_idx == 0 && trk[3].seq_idx == 0 &&
+        seq_steps(&trk[0])[0].note[0] == 60 && trk[0].seq_notes[0] == 60 &&
+        seq_steps(&trk[3])[0].note[0] == 60 && trk[3].seq_notes[0] == 60 &&
+        seq_steps(&trk[1]) == chain_silent && seq_steps(&trk[2]) == chain_silent);
     period = div_samples((uint32_t)trk[0].p[P_SDIV]);
     events_block(period);
     events_block(period);
@@ -2449,7 +2452,10 @@ static int test_chain(void)
     events_block(period);
     ok = chain.row == 1 && chain.remaining == 1;
     for (i = 0; i < NTRK; i++) {
-        ok &= trk[i].seq_idx == 0 && trk[i].p[P_SLEN] == 3 && seq_steps(&trk[i])[0].note[0] == 65;
+        if (project_track_is_live(i))
+            ok &= trk[i].seq_idx == 0 && trk[i].p[P_SLEN] == 3 && seq_steps(&trk[i])[0].note[0] == 65;
+        else
+            ok &= !trk[i].seq_n && seq_steps(&trk[i]) == chain_silent;
         for (k = 0; k < P_COUNT; k++)
             if (k < P_SLEN || k > P_SGATE) {
                 if (trk[i].p[k] != sounds[i][k])
@@ -2459,7 +2465,7 @@ static int test_chain(void)
             }
     }
     if (!ok) printf("SONG row state: row=%u rem=%u clk=%u carry=%u\n", chain.row, chain.remaining, chain.clk, chain.carry);
-    bad += check("SONG row change: four tracks together, sounds unchanged", ok);
+    bad += check("SONG row change: Rings and Drums together, retired lanes silent, sounds unchanged", ok);
     open_family(FAM_SEQ);
     for (k = 0; k < NPAGES && cur_page()->scope != SC_STEP; k++) open_family(FAM_SEQ);
     turn(EN_K2, 1); press(B_EDIT); hold(B_REC); hold(B_SAVE);
@@ -2467,7 +2473,7 @@ static int test_chain(void)
     events_block(period);
     events_block(period);
     events_block(period);
-    ok = !song.playing && !chain.running && song.rec == 3;
+    ok = !song.playing && !chain.running && song.rec == ((1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS));
     for (i = 0; i < NTRK; i++) ok &= !trk[i].seq_n && !memcmp(trk[i].step, before[i], sizeof before[i]) &&
         !memcmp(&trk[i].p[P_SLEN], timing[i], sizeof timing[i]);
     bad += check("SONG end: stops and restores editable patterns, timing and record arms", ok);
@@ -2479,7 +2485,9 @@ static int test_chain(void)
     trk[0].seq_pos = last - n + 19u;
     events_block(n);
     ok = chain.row == 1;
-    for (i = 0; i < NTRK; i++) ok &= trk[i].seq_pos == 19u && trk[i].seq_idx == 0;
+    for (i = 0; i < NTRK; i++)
+        if (project_track_is_live(i)) ok &= trk[i].seq_pos == 19u && trk[i].seq_idx == 0;
+        else ok &= !trk[i].seq_n;
     bad += check("SONG transition preserves fractional block time on all tracks", ok);
     transport_req = 2; events_block(n);
     bad += check("SONG manual STOP restores the previous pattern", !chain.running && !song.playing && !memcmp(trk[0].step, before[0], sizeof before[0]));
@@ -2494,40 +2502,41 @@ static int test_chain(void)
     bad += check("SONG page (GLO's, 1.2) empty PLAY explains how to start", msg_is("ADD A SECTION") && !transport_req &&
                  cur_page()->fam == FAM_GLO);
     turn(EN_K3, 1);
-    bad += check("SONG PAT knob (K3) on + ADD adds the first section: every track on A, one repeat",
-                 chain_config.count == 1 && !memcmp(&chain_config.row[0], &(chain_row_t){{0, 0, 0, 0}, 1}, sizeof(chain_row_t)));
+    bad += check("SONG PAT knob (K3) on + ADD adds the first section: Rings and Drums on A",
+                 chain_config.count == 1 && !memcmp(&chain_config.row[0],
+                 &(chain_row_t){{0, CHAIN_SILENT, CHAIN_SILENT, 0}, 1}, sizeof(chain_row_t)));
     turn(EN_K1, 1); turn(EN_K3, 1); turn(EN_K3, 1); turn(EN_K4, 2);
-    bad += check("SONG section, pat and repeat knobs build a chain (the new section a copy, T1 B)",
-                 chain_config.count == 2 && ui.song_row == 1 && !ui.song_trk &&
-                 !memcmp(&chain_config.row[1], &(chain_row_t){{1, 0, 0, 0}, 3}, sizeof(chain_row_t)));
-    turn(EN_K2, 2); turn(EN_K3, 9);
-    bad += check("SONG K2 picks the lane (T3), K3 runs A..D then - (silent)", ui.song_trk == 2 &&
-                 !memcmp(&chain_config.row[1], &(chain_row_t){{1, 0, CHAIN_SILENT, 0}, 3}, sizeof(chain_row_t)));
-    turn(EN_K2, 9); turn(EN_K3, -2);
-    bad += check("SONG K2 stays in T1..T4, K3 back from - to C", ui.song_trk == 3 && chain_config.row[1].slot[3] == 0 &&
+    bad += check("SONG section, pat and repeat knobs build a chain (the new section a copy, Rings B)",
+                 chain_config.count == 2 && ui.song_row == 1 && ui.song_trk == PROJ_TRACK_RINGS &&
+                 !memcmp(&chain_config.row[1], &(chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, 0}, 3}, sizeof(chain_row_t)));
+    turn(EN_K2, 1); turn(EN_K3, 9);
+    bad += check("SONG K2 selects Drums; K3 runs A..D then - (silent)", ui.song_trk == PROJ_TRACK_DRUMS &&
+                 chain_config.row[1].slot[3] == CHAIN_SILENT && chain_config.row[1].slot[1] == CHAIN_SILENT &&
                  chain_config.row[1].slot[2] == CHAIN_SILENT);
-    turn(EN_K3, 2);
-    bad += check("  .. on T4: C", chain_config.row[1].slot[3] == 2);
-    ui.song_trk = 1;
+    turn(EN_K3, -2);
+    bad += check("SONG K3 returns Drums from - to C", chain_config.row[1].slot[3] == 2);
+    turn(EN_K2, 1);
+    bad += check("SONG K2 returns to Rings", ui.song_trk == PROJ_TRACK_RINGS);
+    ui.song_trk = PROJ_TRACK_DRUMS;
     k = key_at(0, 3);                                /* B3: the white key place 3, slot B; held over an audio block */
     fm1_in.notes |= 1u << k; host_notes |= 1u << k; frame(); events_block(32);
     ok = kb_note[k] == KB_SILENT && song.grid == 3u;
     fm1_in.notes &= ~(1u << k); frame(); events_block(32);
-    bad += check("SONG white key B (B3) sets the cell's slot, silently; its LED lit", ok && chain_config.row[1].slot[1] == 1 &&
+    bad += check("SONG white key B (B3) sets the Drums cell's slot, silently; its LED lit", ok && chain_config.row[1].slot[3] == 1 &&
                  (key_leds(0) >> k & 1u));
     k = key_at(0, 1);                                /* G3: not one of A..D, it plays */
     fm1_in.notes |= 1u << k; host_notes |= 1u << k; frame(); events_block(32);
     ok = kb_note[k] != KB_SILENT;
     fm1_in.notes &= ~(1u << k); frame(); events_block(32);
-    bad += check("SONG: the other keys play as anywhere", ok && chain_config.row[1].slot[1] == 1);
+    bad += check("SONG: the other keys play as anywhere", ok && chain_config.row[1].slot[3] == 1);
     turn(EN_K1, 1); tap_key(key_at(0, 4));           /* (C4 on + ADD: a copy of section 2, its T2 on C) */
-    bad += check("SONG white key C (C4) on + ADD adds a section, a copy with the cell on C", chain_config.count == 3 &&
-                 !memcmp(&chain_config.row[2], &(chain_row_t){{1, 2, CHAIN_SILENT, 2}, 3}, sizeof(chain_row_t)));
+    bad += check("SONG white key C (C4) on + ADD adds a section, a copy with Drums on C", chain_config.count == 3 &&
+                 !memcmp(&chain_config.row[2], &(chain_row_t){{1, CHAIN_SILENT, CHAIN_SILENT, 2}, 3}, sizeof(chain_row_t)));
     chain_config.count = 2; ui.song_row = 1; ui.song_trk = 0;
     turn(EN_K4, 30);
     project_save(0);
     chain_config.count = 1;
-    chain_config.row[0] = chain_row_of(0, 1);
+    chain_config.row[0] = (chain_row_t){{0, CHAIN_SILENT, CHAIN_SILENT, 0}, 1};
     fm1_in.buttons |= (1u << panel.btn[B_OCTUP]) | (1u << panel.btn[B_OCTDN]);
     host_pressed |= fm1_in.buttons; frame();
     fm1_in.buttons = 0; frame();
