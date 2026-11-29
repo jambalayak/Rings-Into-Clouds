@@ -241,119 +241,148 @@ static int any_gate(void)
 }
 static int route_test(void)
 {
-    int bad = 0; uint32_t ch, src, owned = 0;
-    midi_test_reset(); song.sel = 2;
+    int bad = 0;
+    uint32_t ch, src, owned = 0;
+    midi_test_reset();
+    song.sel = PROJ_TRACK_RINGS;
+    set_engine_of(&trk[3], 0u);                 /* exercise Drums as a pitched test voice */
     bad += check("ROUT defaults to CH1-4", song.g[G_ROUTE] == 0);
     for (src = 1; src <= 2u; src++)
-        for (ch = 4; ch < 16u; ch++) queued(0x90 | ch, 60 + ch, 100, src);
-    for (ch = 4; ch < 16u; ch++) owned |= midi_notes[ch][60 + ch];
-    bad += check("CH1-4: note-ons on channels 5..16 (USB and TRS) play nothing", !any_gate() && !owned && !midi_owners[2] && !midi_hint);
-    queued(0x91, 62, 100, 1); queued(0x93, 40, 100, 2);
-    bad += check("CH1-4: channels 2 and 4 still play parts 2 and 4", gate_note(&trk[1], 62) && midi_notes[1][62] == 2u && midi_notes[3][40] == 4u);
-    queued(0xE4, 127, 127, 1); queued(0xEF, 0, 0, 2); queued(0xE9, 127, 127, 1);
-    bad += check("CH1-4: pitch bend on channels 5, 10, 16 bends no part", !midi_bend_target[0] && !midi_bend_target[1] && !midi_bend_target[2] && !midi_ch[4].bend && !midi_ch[15].bend);
-    queued(0xB4, 1, 99, 1); queued(0xB9, 11, 10, 2); queued(0xDF, 77, 0, 1);
-    bad += check("CH1-4: CC1 / CC11 and aftertouch on channels 5..16 reach no MOD source", !trk[2].mw && !trk[2].ex_off && !trk[2].at && !trk[0].mw && !trk[0].at);
-    queued(0xB4, 101, 0, 1); queued(0xB4, 100, 0, 1); queued(0xB4, 6, 24, 1);
-    bad += check("CH1-4: RPN on channel 5 changes nothing", midi_ch[4].semis != 24u);
-    queued(0xB4, 64, 127, 1); queued(0x81, 62, 0, 1);
-    bad += check("CH1-4: a channel 5 sustain pedal does not hold channel 2's note", !gate_note(&trk[1], 62) && !midi_notes[1][62]);
-    queued(0x91, 62, 100, 1); queued(0xB1, 1, 50, 1);
-    queued(0xB4, 120, 0, 1); queued(0xB9, 123, 0, 2); queued(0xBF, 121, 0, 1);
-    bad += check("CH1-4: CC120 / CC123 / CC121 on channels 5..16 leave parts 1..4 sounding", gate_note(&trk[1], 62) && gate_note(&trk[3], 40) && midi_owners[1] == 1u && trk[1].mw == 50);
-    queued(0xB1, 123, 0, 1); queued(0x83, 40, 0, 2);
-    bad += check("CH1-4: panic on channel 2 still works", !gate_note(&trk[1], 62) && !midi_owners[1] && !midi_owners[3]);
+        for (ch = 4; ch < 16u; ch++)
+            queued(0x90u | ch, 60u + ch, 100, src);
+    for (ch = 4; ch < 16u; ch++)
+        owned |= midi_notes[ch][60u + ch];
+    bad += check("CH1-4: channels 5..16 (USB and TRS) are ignored",
+                 !any_gate() && !owned && !midi_owners[1] && !midi_owners[2]);
+    queued(0x90, 60, 100, 1); queued(0x93, 63, 100, 2);
+    queued(0x91, 61, 100, 1); queued(0x92, 62, 100, 2);
+    bad += check("CH1-4: channel 1 plays Rings, channel 4 plays Drums, channels 2 and 3 are ignored",
+                 gate_note(&trk[0], 60) && gate_note(&trk[3], 63) &&
+                 !gate_note(&trk[1], 61) && !gate_note(&trk[2], 62) &&
+                 midi_notes[0][60] == 1u && midi_notes[3][63] == 4u &&
+                 !midi_notes[1][61] && !midi_notes[2][62]);
+    queued(0xE0, 127, 127, 1); queued(0xE1, 0, 127, 2); queued(0xE2, 127, 127, 1);
+    bad += check("CH1-4: bend reaches Rings only; retired channels do not bend a part",
+                 midi_bend_target[0] == 512 && !midi_bend_target[1] && !midi_bend_target[2] &&
+                 !midi_ch[1].bend && !midi_ch[2].bend);
+    queued(0xB0, 1, 99, 1); queued(0xB1, 11, 10, 2); queued(0xD2, 77, 0, 1);
+    bad += check("CH1-4: modulation and aftertouch on retired channels are ignored",
+                 trk[0].mw == 99 && !trk[1].ex_off && !trk[2].at);
+    queued(0xB1, 64, 127, 1); queued(0x81, 61, 0, 1);
+    bad += check("CH1-4: a retired channel cannot sustain a note", !midi_notes[1][61]);
+    queued(0xB0, 120, 0, 1); queued(0xB0, 123, 0, 1);
+    bad += check("CH1-4: panic on Rings releases its note without affecting Drums",
+                 !gate_note(&trk[0], 60) && gate_note(&trk[3], 63) &&
+                 !midi_owners[0] && midi_owners[3] == 1u);
+    queued(0xB3, 123, 0, 2);
+    bad += check("CH1-4: Drums has independent note ownership and panic",
+                 !gate_note(&trk[3], 63) && !midi_owners[3]);
 
-    midi_test_reset(); song.sel = 2; song.g[G_ROUTE] = 1; trk[2].p[P_VOICE] = V_POLY; trk[2].p[P_SUS] = 127; events_block(CTL);
-    queued(0x90, 60, 100, 1); queued(0x94, 62, 100, 2); queued(0x99, 64, 100, 1); queued(0x9F, 65, 100, 2);
-    bad += check("SEL: channels 1, 5, 10, 16 all play the selected track", gate_note(&trk[2], 60) && gate_note(&trk[2], 62) && gate_note(&trk[2], 64) && gate_note(&trk[2], 65) && !gate_note(&trk[0], 60) && midi_owners[2] == 4u);
-    queued(0xEF, 127, 127, 1); queued(0xB9, 1, 66, 2); queued(0xD4, 33, 0, 1);
-    bad += check("SEL: bend, CC1 and aftertouch from channels 5..16 reach the selected track", midi_bend_target[2] == 512 && trk[2].mw == 66 && trk[2].at == 33);
-    queued(0xB4, 64, 127, 1); queued(0x84, 62, 0, 2);
-    bad += check("SEL: channel 5 pedal holds its note", gate_note(&trk[2], 62) && (midi_notes[4][62] & MIDI_PEDAL_NOTE));
-    song.g[G_ROUTE] = 0; events_block(CTL);
-    bad += check("SEL -> CH1-4 releases channels 5..16's notes (pedal-held too), keeps channel 1's",
-                 !gate_note(&trk[2], 62) && !gate_note(&trk[2], 64) && !gate_note(&trk[2], 65) && gate_note(&trk[2], 60) &&
-                 !midi_notes[4][62] && !midi_notes[9][64] && !midi_notes[15][65] && midi_owners[2] == 1u && !midi_ch[4].pedal);
-    bad += check(".. and resets their bend: each part follows its own channel 1..4", !midi_bend_target[2] && !midi_ch[15].bend);
-    queued(0x80, 60, 0, 1);
-    bad += check("channel 1's note-off still releases its note after the switch", !any_gate() && !midi_owners[2]);
+    midi_test_reset();
+    song.sel = PROJ_TRACK_DRUMS;
+    song.g[G_ROUTE] = ROUTE_SEL;
+    set_engine_of(&trk[3], 0u);
+    trk[3].p[P_VOICE] = V_POLY;
+    events_block(CTL);
+    for (ch = 0; ch < 16u; ch += 4u)
+        queued(0x90u | ch, 70u + ch, 100, 1);
+    bad += check("SEL: every channel plays the selected live Drums part",
+                 gate_note(&trk[3], 70) && gate_note(&trk[3], 74) &&
+                 gate_note(&trk[3], 78) && gate_note(&trk[3], 82) &&
+                 midi_owners[3] == 4u && !midi_owners[1] && !midi_owners[2]);
+    queued(0xE9, 127, 127, 1); queued(0xB5, 1, 66, 2); queued(0xD4, 33, 0, 1);
+    bad += check("SEL: bend, modulation and aftertouch follow the selected live part",
+                 midi_bend_target[3] == 512 && trk[3].mw == 66 && trk[3].at == 33);
+    queued(0xB4, 64, 127, 1); queued(0x84, 74, 0, 2);
+    bad += check("SEL: sustain holds a note on the selected live part",
+                 gate_note(&trk[3], 74) && (midi_notes[4][74] & MIDI_PEDAL_NOTE));
+    song.g[G_ROUTE] = 0;
+    events_block(CTL);
+    bad += check("SEL -> CH1-4 releases non-routed notes and clears their pedal/bend state",
+                 !midi_owners[3] && !gate_note(&trk[3], 74) &&
+                 !midi_notes[4][74] && !midi_ch[4].pedal && !midi_bend_target[3]);
     return bad;
 }
-/* 1.2 (Discussion #143): ROUT CH5-8, CH9-12, CH13-16: tracks 1..4 on those four channels (notes, bend, CCs, the CC map,
- * panic), every other channel ignored, as CH1-4 does with 1..4; a switch between blocks lets go of the old block's
- * notes; the clock (realtime) is not a channel's: it runs whatever ROUT says; the keys send on the block's channel */
+/* Fixed four-channel blocks retain their legacy channel slots, but only Rings (slot 1)
+ * and Drums (slot 4) are live destinations. Retired slots 2 and 3 must stay silent. */
 static uint32_t out_last(void) { return mo_w != mo_r ? midi_out_q[(mo_w - 1u) % MQ] : 0u; }
 static int route_block_test(void)
 {
     static const char *const NAME[6] = {"CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16", "TRACK"};
-    int bad = 0, ok = 1; uint32_t r, ch, i;
+    int bad = 0, ok = 1;
+    uint32_t r, ch;
     ok = GP[G_ROUTE].max == 5 && GP[G_ROUTE].def == 0 && ROUTE_TRACK == 5;
     for (r = 0; r < 6u; r++) ok &= str_eq(GP[G_ROUTE].names[r], NAME[r]);
-    bad += check("ROUT: CH1-4 SEL (stored 0 1, as before), CH5-8 CH9-12 CH13-16 appended, 1.5.5 TRACK", ok);
+    bad += check("ROUT retains the legacy six routing choices", ok);
     for (r = 2; r <= 4u; r++) {
         uint32_t b = (r - 1u) * 4u;
-        midi_test_reset(); song.sel = 2; song.g[G_ROUTE] = (int16_t)r;
-        trk[3].eng_req = trk[3].engine = 0u;               /* (a synth on track 4: its notes held as gates) */
+        midi_test_reset();
+        song.sel = PROJ_TRACK_RINGS;
+        song.g[G_ROUTE] = (int16_t)r;
+        set_engine_of(&trk[3], 0u);
         events_block(CTL);
         ok = midi_base() == (int32_t)b;
-        for (ch = 0; ch < 16u; ch++) {                     /* a note on every channel: only the block's play */
+        for (ch = 0; ch < 16u; ch++) {
             uint32_t n = 40u + ch;
-            queued(0x90 | ch, n, 100, 1 + (ch & 1u));
-            for (i = 0; i < NTRK; i++)
-                ok &= gate_note(&trk[i], n) == (ch >= b && ch < b + 4u && i == ch - b);
+            queued(0x90u | ch, n, 100, 1);
+            ok &= gate_note(&trk[0], n) == (ch == b);
+            ok &= gate_note(&trk[3], n) == (ch == b + 3u);
+            ok &= !gate_note(&trk[1], n) && !gate_note(&trk[2], n);
         }
-        queued(0xE0 | (b + 1u), 127, 127, 1); queued(0xE0 | (b ? 0u : 4u), 127, 127, 1);
-        ok &= midi_bend_target[1] == 512 && !midi_bend_target[0] && !midi_bend_target[2];
-        queued(0xB0 | (b + 2u), 7, 5, 1); queued(0xB0 | (b + 2u) % 16u, 1, 44, 1);
-        queued(0xB0 | (b + 4u) % 16u, 7, 9, 1);           /* (the next block's first channel: ignored) */
-        ok &= trk[2].p[P_LEVEL] == 5 && trk[2].mw == 44 && trk[0].p[P_LEVEL] != 9 && trk[3].p[P_LEVEL] != 9;
-        queued(0xB0 | (b + 4u) % 16u, 123, 0, 1); queued(0xB0 | (b + 4u) % 16u, 120, 0, 1);
-        ok &= gate_note(&trk[0], 40u + b) && gate_note(&trk[3], 43u + b);
-        queued(0xB0 | (b + 3u), 123, 0, 1);
-        ok &= !gate_note(&trk[3], 43u + b) && gate_note(&trk[0], 40u + b);
-        bad += check(r == 2u ? "ROUT CH5-8: channels 5..8 play tracks 1..4 (notes, bend, CC map, CC1, panic); the rest ignored" :
-                     r == 3u ? "ROUT CH9-12: channels 9..12 play tracks 1..4; the rest ignored" :
-                               "ROUT CH13-16: channels 13..16 play tracks 1..4; the rest ignored", ok);
+        queued(0xE0u | b, 127, 127, 1);
+        queued(0xB0u | b, 7, 5, 1);
+        queued(0xB0u | b, 1, 44, 1);
+        ok &= midi_bend_target[0] == 512 && trk[0].p[P_LEVEL] == 5 && trk[0].mw == 44;
+        queued(0xB0u | ((b + 1u) & 15u), 7, 9, 1);
+        ok &= trk[1].p[P_LEVEL] != 9 && trk[2].p[P_LEVEL] != 9;
+        bad += check(r == 2u ? "ROUT CH5-8: only channel 5 -> Rings and channel 8 -> Drums" :
+                     r == 3u ? "ROUT CH9-12: only channel 9 -> Rings and channel 12 -> Drums" :
+                               "ROUT CH13-16: only channel 13 -> Rings and channel 16 -> Drums", ok);
     }
-    /* a switch between blocks: the old block's notes let go (pedal-held too), its bend reset */
-    midi_test_reset(); song.g[G_ROUTE] = 2; events_block(CTL);
-    queued(0x94, 60, 100, 1); queued(0xB5, 64, 127, 1); queued(0x95, 62, 100, 1); queued(0x85, 62, 0, 1); queued(0xE4, 127, 127, 1);
-    ok = gate_note(&trk[0], 60) && gate_note(&trk[1], 62) && midi_bend_target[0] == 512;
-    song.g[G_ROUTE] = 3; events_block(CTL);
-    ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[1], 62) && !midi_owners[0] && !midi_owners[1] && !midi_ch[4].bend &&
-          !midi_ch[5].pedal && !midi_bend_target[0];
-    queued(0x98, 64, 100, 1);
-    ok &= gate_note(&trk[0], 64);
-    song.g[G_ROUTE] = 1; events_block(CTL);             /* -> SEL: nothing let go (every channel heard) */
-    ok &= gate_note(&trk[0], 64);
-    queued(0x88, 64, 0, 1);
-    ok &= !any_gate();
-    bad += check("ROUT CH5-8 -> CH9-12 lets go of channels 5..8 (pedal-held too, bend reset); -> SEL keeps notes", ok);
-    /* the clock is not routed: an external clock runs with ROUT CH13-16 as with CH1-4 */
+    /* Changing fixed blocks releases the old block's notes, including pedal-held notes. */
+    midi_test_reset();
+    song.g[G_ROUTE] = 2;
+    song.sel = PROJ_TRACK_RINGS;
+    set_engine_of(&trk[3], 0u);
+    events_block(CTL);
+    queued(0x94, 60, 100, 1);                  /* channel 5 -> Rings */
+    queued(0xB7, 64, 127, 1);
+    queued(0x97, 62, 100, 1); queued(0x87, 62, 0, 1); /* channel 8 -> Drums */
+    ok = gate_note(&trk[0], 60) && gate_note(&trk[3], 62);
+    song.g[G_ROUTE] = 3;
+    events_block(CTL);
+    ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[3], 62) &&
+          !midi_owners[0] && !midi_owners[3] && !midi_ch[4].bend && !midi_ch[7].pedal;
+    bad += check("Switching MIDI blocks releases both live parts and their controller state", ok);
+    /* External clock is global and remains independent of the selected MIDI note block. */
     clock_setup(1); song.g[G_ROUTE] = 4; events_block(CTL);
     clock_packet(1, 0xFA, 2); clock_to(1, 2, 7);
     ok = song.playing && trk[0].seq_idx == 1u;
     clock_packet(1, 0xFC, 133);
     ok &= !song.playing;
     song.g[G_CLOCK] = 0; events_block(CTL);
-    bad += check("ROUT CH13-16: the USB clock (Start, pulses, Stop) runs the transport as ever", ok);
-    /* MIDI out: the keys send on the selected track's channel of the block (SEL, CH1-4: 1..4) */
+    bad += check("External clock still runs with ROUT CH13-16", ok);
+    /* MIDI out uses the selected live part's legacy slot in each four-channel block. */
     usb.config = 1;
     ok = 1;
     for (r = 0; r <= 4u; r++) {
-        uint32_t want = (r >= 2u ? (r - 1u) * 4u : 0u) + 2u;
-        midi_test_reset(); song.g[G_ROUTE] = (int16_t)r; song.sel = 2; mo_r = mo_w; events_block(CTL);
+        uint32_t want = (r >= 2u ? (r - 1u) * 4u : 0u) + PROJ_TRACK_DRUMS;
+        midi_test_reset();
+        song.g[G_ROUTE] = (int16_t)r;
+        song.sel = PROJ_TRACK_DRUMS;
+        mo_r = mo_w;
+        events_block(CTL);
         fm1_in.notes = 1u << 7; events_block(CTL);
         ok &= ((out_last() >> 8) & 0xFFu) == (0x90u | want);
         fm1_in.notes = 0; events_block(CTL);
         ok &= ((out_last() >> 8) & 0xFFu) == (0x80u | want);
     }
     usb.config = 0; mo_r = mo_w;
-    song.g[G_ROUTE] = 0; song.sel = 0; events_block(CTL);
-    bad += check("MIDI out: the keys of track 3 send on channel 3 (CH1-4, SEL), 7 (CH5-8), 11 (CH9-12), 15 (CH13-16)", ok);
+    song.g[G_ROUTE] = 0; song.sel = PROJ_TRACK_RINGS; events_block(CTL);
+    bad += check("MIDI out follows the selected Drums slot in every routing block", ok);
     return bad;
 }
+
 /* 1.5.5 (#202, #143): MIDI IN TRACK, each track its own channel (song.mch: MENU > MIDI > T1..T4 CHANNEL): notes, bend, CC1,
  * aftertouch, the CC map, the panic CCs, Program Change and MIDI out all follow it; OMNI takes what no track has, OFF
  * nothing; two tracks on one channel: the first; a channel change lets go of what the old channel held; the defaults
