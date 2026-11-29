@@ -1,6 +1,6 @@
 # Two-part runtime migration — source inventory
 
-Status: source audit only. No runtime constants or DSP paths have been changed by this document.
+Status: source audit plus persistence-seam analysis. Native five-section codecs and bundle tests pass their focused CI stage; live runtime and persistence remain on the legacy implementation.
 
 Audit basis: branch `rings-remove-fm6`, commit `9a0ecc420b45a36248f12a66bfb43aa2bdeec471`.
 
@@ -12,7 +12,7 @@ Audit basis: branch `rings-remove-fm6`, commit `9a0ecc420b45a36248f12a66bfb43aa2
 - Keep all five Rings resonator models and all four Clouds modes.
 - No SLOOP/Felucca FUN project migration, old four-track layout, FM6 patch persistence, DIGITAL conversion, or legacy engine-ID compatibility.
 - Do not alter audio DSP connections in this migration.
-- Do not create or publish installable firmware without separate approval.
+- Experimental installable firmware may be built for Harbor testing when useful; do not release or merge it. Audio DSP routing remains gated until integration and memory checks are satisfied.
 
 ## Confirmed four-part assumptions
 
@@ -33,15 +33,26 @@ Audit basis: branch `rings-remove-fm6`, commit `9a0ecc420b45a36248f12a66bfb43aa2
 
 ## Safe implementation order
 
-1. Freeze this audit against a passing CI baseline. A running or cancelled workflow is not a passing baseline.
-2. Define native project structures and pure encode/decode validation tests independently of live state. Explicit magic, schema version, payload size and integrity check; reject malformed/unknown data before applying any state.
-3. Implement native project save/load for Rings, Marbles, Clouds, Drums, tempo/transport/scale, sequencing, modulation assignments and project name. Round-trip every field; reset absent optional fields to documented defaults.
-4. Migrate song-chain and editor protocol to two parts; add focused host tests for every exposed slot, silent lane, step recording, MIDI route and section transition.
-5. Migrate runtime arrays and loops in sequencing, voice, modulation, FX, UI and boot. Change shared part-count constants only after all consumers are migrated and tests pass.
-6. Remove FM6 engine, runtime, UI, editor, preset and flash-storage paths; remove DIGITAL-to-FM6 conversion and its generated assets.
-7. Remove SLICE engine, storage, UI and optional build paths separately, without deleting unrelated sample or ADPCM functionality.
-8. Search the entire repository for stale FM6/MSFA, SLICE, FUN1..FUNA and four-part bridge references. Distinguish the retained Rings FM Voice model from the separate FM6 engine.
-9. Run full host regressions, target build, DSP compile checks, linker/memory diagnostics and native project tests. Keep this branch isolated.
+1. Keep the existing four-part runtime and legacy persistence intact while the native replacement is built alongside them; do not change NPART in isolation.
+2. Native project envelope, all five section codecs and bundle round-trip tests are implemented. Focused CI now passes this stage (943-byte envelope, 927-byte payload).
+3. Replace the live persistence seam in project.c: project_capture() snapshots all four legacy tracks and FM6 patches; project_restore_runtime() applies them under IRQ exclusion; project_save_as() and project_load() call the legacy FUN pack/import path; proj_fetch() and persist_boot() refill the four .noinit slots through st_load() / st_save(). Replace these as one coordinated change with native Rings/Marbles/Clouds/Drums/Global capture, staged decode, and A/B flash storage. The native 943-byte envelope fits the existing 3840-byte per-object ceiling, but the current slot and flash API do not make it a native format by themselves.
+4. Before switching the live save/load path, write explicit adapters from actual runtime state into each codec state. Persist only user project state: exclude voices, active gates, DSP buffers/history, transport countdowns and other transient runtime state. Reset transient state safely after load.
+5. Migrate song-chain and editor protocol to two parts; add focused host tests for every exposed slot, silent lane, step recording, MIDI route and section transition.
+6. Migrate runtime arrays and loops in sequencing, voice, modulation, FX, UI and boot. Change shared part-count constants only after all consumers are migrated and tests pass.
+7. Remove FM6 engine, runtime, UI, editor, preset and flash-storage paths; remove DIGITAL-to-FM6 conversion and its generated assets.
+8. Remove SLICE engine, storage, UI and optional build paths separately, without deleting unrelated sample or ADPCM functionality.
+9. Search the entire repository for stale FM6/MSFA, SLICE, FUN1..FUNA and four-part bridge references. Distinguish the retained Rings FM Voice model from the separate FM6 engine.
+10. Run focused native persistence tests, full host regressions, target build, DSP compile checks, linker/memory diagnostics and (when meaningful) an experimental Harbor firmware build. Keep this branch isolated.
+
+## Persistence seam findings (verified in project.c / storage.c)
+
+- project_capture() currently snapshots song.g[], all NTRK parameter/step arrays, all four FM6 packed patches, motion state, MIDI channel map and legacy chain state.
+- project_save_as() serializes that snapshot through proj_pack() into the FUN10-sized 3840-byte project_store_t, then calls st_save(OBJ_PROJECT0 + slot, ...) when flash is available.
+- project_load() and proj_fetch() use proj_import() / proj_unpack() and old-format conversions before project_restore_runtime() mutates live state.
+- project_restore_runtime() stops transport and applies globals, MIDI routing, all four tracks, FM6 patches and legacy defaults while the audio IRQ is excluded. The native replacement must preserve this atomic-apply discipline without importing old formats.
+- persist_boot() currently fills four .noinit project slots from flash via st_load(). storage.c uses A/B 4 KiB sectors with a 256-byte header area and a 3840-byte maximum payload; the 943-byte native envelope fits comfortably.
+- The existing A/B storage layer can remain as a low-level flash primitive, but the object payload and every capture/load/boot path must change together. Reusing OBJ_PROJECT0..3 is safe only as a deliberate clean break: old FUN payloads must be rejected, never imported or silently converted.
+- Native codec tests are green, but they do not yet prove runtime adapters, flash slot behaviour, or load-time reset of transient DSP/transport state.
 
 ## Guardrails
 
