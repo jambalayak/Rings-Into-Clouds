@@ -777,7 +777,7 @@ static int learn_test(void)
 
     /* the standard map: a learned CC no longer reaches it; GLO's knobs pick a track's LEVEL */
     btn_down(B_GLO); frame();
-    turn(EN_K4, 2);                                   /* GLO KNOB 4 picks Drums LEVEL (legacy slot 4) */
+    turn(EN_K2, 2);                                   /* GLO KNOB 2 picks Drums LEVEL (live part 2) */
     ok = ui.ml.pick && ui.ml.trk == PROJ_TRACK_DRUMS && ui.ml.id == P_LEVEL;
     btn_up(B_GLO); frames(300);
     queued(0xB3, 74, 10, 1); frame();
@@ -785,7 +785,7 @@ static int learn_test(void)
     cut = trk[0].p[P_E4];
     queued(0xB3, 74, 127, 1);
     ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].max && trk[0].p[P_E4] == cut;
-    bad += check("  GLO + KNOB 4 picks Drums LEVEL; CC74 learned: T4 LEVEL, no more Rings CUT (the standard map)", ok);
+    bad += check("  GLO + KNOB 2 picks Drums LEVEL; CC74 learned: T4 LEVEL, no more Rings CUT (the standard map)", ok);
 
     /* one CC one parameter, a parameter one CC */
     go_title("EDIT 2");
