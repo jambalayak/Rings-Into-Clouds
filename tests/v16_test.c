@@ -207,9 +207,9 @@ static int resets(void)
     t = pattern(40, 0, 0);
     kt(EN_K1, 1);
     song.playing = 1;
-    track_select(1);
-    trk[1] = *t;
-    trk[1].seq_idx = 36;
+    track_select(PROJ_TRACK_DRUMS);                    /* the second live part is legacy Track 4 */
+    trk[PROJ_TRACK_DRUMS] = *t;
+    trk[PROJ_TRACK_DRUMS].seq_idx = 36;
     frame();
     ok = ui.bank == 2u;
     bad += check("another track: the hold is gone (the roll follows that track's playhead)", ok);
