@@ -8,6 +8,7 @@ on:
       - rings-single-rings-oz-memory-exp
       - rings-single-rings-oz-clouds-buf-exp
       - rings-two-part-rings-drums-exp
+      - rings-remove-fm6
   workflow_dispatch:
 
 permissions:
