@@ -46,7 +46,8 @@ static void midi_expression(track_t *t, const midi_channel_t *c)
 static void midi_expression_channel(uint32_t ch)
 {
     uint32_t i, mask = midi_targets(ch);
-    for (i = 0; i < NPART; i++)
+    /* MIDI targets are logical tracks, not engine-memory parts. */
+    for (i = 0; i < NTRK; i++)
         if (mask & (1u << i))
             midi_expression(&trk[i], midi_channel(ch));
 }
@@ -276,8 +277,12 @@ static int __attribute__((noinline)) midi_learned(uint32_t cc, uint32_t value)
     for (i = 0; i < ML_N; i++) {
         e = ml_tab[2u * i] | (uint32_t)ml_tab[2u * i + 1u] << 8;
         if ((e >> 9) && (e & 127u) == cc) {
-            if ((id = ml_id(e >> 9)) < P_COUNT)
-                midi_cc_set(&trk[(e >> 7) & 3u], id, value);
+            if ((id = ml_id(e >> 9)) < P_COUNT) {
+                uint32_t track = (e >> 7) & 3u;
+                /* Old learned maps may name retired tracks; never index beyond NTRK. */
+                if (track < NTRK)
+                    midi_cc_set(&trk[track], id, value);
+            }
             hit = 1;
         }
     }
