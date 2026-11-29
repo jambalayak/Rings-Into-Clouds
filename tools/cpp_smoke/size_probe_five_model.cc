@@ -6,6 +6,15 @@
 #include "clouds/dsp/granular_processor.h"
 
 static_assert(rings::RESONATOR_MODEL_LAST == 5, "RINGS INTO CLOUDS exposes exactly five original Rings models");
+static_assert(clouds::PLAYBACK_MODE_GRANULAR == 0 &&
+              clouds::PLAYBACK_MODE_STRETCH == 1 &&
+              clouds::PLAYBACK_MODE_LOOPING_DELAY == 2 &&
+              clouds::PLAYBACK_MODE_SPECTRAL == 3 &&
+              clouds::PLAYBACK_MODE_LAST == 4,
+              "RINGS INTO CLOUDS retains all four original Clouds playback modes");
+typedef void (clouds::GranularProcessor::*CloudsModeSetter)(clouds::PlaybackMode);
+__attribute__((used)) static CloudsModeSetter const ric_five_clouds_mode_setter =
+    &clouds::GranularProcessor::set_playback_mode;
 
 extern "C" {
 __attribute__((used)) unsigned char ric_five_size_rings_part[sizeof(rings::Part)];
