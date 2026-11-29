@@ -697,9 +697,9 @@ static int cc_map_test(void)
     queued(0xB4, 7, 5, 1); queued(0xB9, 74, 5, 2); queued(0xBF, 91, 5, 1);
     ok = !memcmp(before, trk[2].p, sizeof before) && trk[0].p[P_LEVEL] != 5 && trk[3].p[P_LEVEL] != 5;
     bad += check("ROUT CH1-4: mapped CCs on channels 5..16 reach no part", ok);
-    song.g[G_ROUTE] = 1; song.sel = 2; events_block(CTL);
+    song.g[G_ROUTE] = 1; song.sel = PROJ_TRACK_DRUMS; events_block(CTL);
     queued(0xB9, 7, 5, 2);
-    bad += check("ROUT SEL: channel 10's CC7 sets the selected track's LEVEL", trk[2].p[P_LEVEL] == 5 && trk[0].p[P_LEVEL] != 5);
+    bad += check("ROUT SEL: channel 10's CC7 sets the selected live part's LEVEL", trk[3].p[P_LEVEL] == 5 && trk[0].p[P_LEVEL] != 5);
     song.g[G_ROUTE] = 0; song.sel = 0; events_block(CTL);
 
     /* AUTOMATION: the selected track armed and playing records the CC as a knob move; else it is the new base */
@@ -768,14 +768,15 @@ static int learn_test(void)
 
     /* the standard map: a learned CC no longer reaches it; GLO's knobs pick a track's LEVEL */
     btn_down(B_GLO); frame();
+    turn(EN_ALGO, 1);                                    /* select the other live part: Drums */
     turn(EN_K2, 2);
-    ok = ui.ml.pick && ui.ml.trk == 1u && ui.ml.id == P_LEVEL;
+    ok = ui.ml.pick && ui.ml.trk == PROJ_TRACK_DRUMS && ui.ml.id == P_LEVEL;
     btn_up(B_GLO); frames(300);
     queued(0xB0, 74, 10, 1); frame();
-    ok &= ml_entry(74, 1, P_LEVEL) && msg_is("CC74 -> T2 LVL");
+    ok &= ml_entry(74, PROJ_TRACK_DRUMS, P_LEVEL) && msg_is("CC74 -> T4 LVL");
     cut = trk[0].p[P_E4];
     queued(0xB0, 74, 127, 1);
-    ok &= trk[1].p[P_LEVEL] == TP[P_LEVEL].max && trk[0].p[P_E4] == cut;
+    ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].max && trk[0].p[P_E4] == cut;
     bad += check("  GLO + KNOB 2 picks T2 LEVEL; CC74 learned: T2 LEVEL, no more T1 CUT (the standard map)", ok);
 
     /* one CC one parameter, a parameter one CC */
@@ -802,19 +803,19 @@ static int learn_test(void)
     bad += check("  OCT- clears the picked parameter's CC (OCT- again: none), no octave", ok);
 
     /* review 1.5: OCT- on one parameter keeps CC16 learned elsewhere (16 = ML_N was the "no CC" mark) */
-    ml_learn(16, 2, P_LEVEL);
+    ml_learn(16, PROJ_TRACK_DRUMS, P_LEVEL);
     ml_learn(30, 0, P_E5);
     turn(EN_K2, -1);                                                   /* T1 RES picked again */
     press(B_OCTDN);                                                    /* T1 RES picked: drops CC30 only */
-    ok = ml_entry(16, 2, P_LEVEL) && !ml_cc_of(0, P_E5) && msg_is("T1 RES CC CLEARED");
+    ok = ml_entry(16, PROJ_TRACK_DRUMS, P_LEVEL) && !ml_cc_of(0, P_E5) && msg_is("T1 RES CC CLEARED");
     press(B_OCTDN);
-    ok &= ml_entry(16, 2, P_LEVEL) && msg_is("NO CC TO CLEAR");
-    ml_drop(16, NTRK, P_COUNT);
+    ok &= ml_entry(16, PROJ_TRACK_DRUMS, P_LEVEL) && msg_is("NO CC TO CLEAR");
+    ml_drop(16, PROJ_TRACK_DRUMS, P_COUNT);
     bad += check("  OCT- keeps CC16 learned on another parameter", ok);
 
     /* full: ML_N; a CC never learned */
     for (i = 0; i < ML_N - 1u; i++)
-        ml_learn(40u + i, 2, P_ATK + i);
+        ml_learn(40u + i, PROJ_TRACK_DRUMS, P_ATK + i);
     turn(EN_K1, 1);
     queued(0xB0, 90, 5, 1); frame();
     ok = msg_is("LEARN FULL") && ml_count() == ML_N && !ml_cc_of(0, P_E4);
@@ -825,7 +826,7 @@ static int learn_test(void)
     press(B_OCTUP);
     ok = !ui.ml.on && msg_is("LEARN DONE") && song.octave == 0 && !ml_arm;
     queued(0xB0, 74, 0, 1);
-    ok &= trk[1].p[P_LEVEL] == TP[P_LEVEL].min;
+    ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].min;
     press(B_OCTUP);
     ok &= song.octave == 1;
     song.octave = 0;
