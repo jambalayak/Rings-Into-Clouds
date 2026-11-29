@@ -34,7 +34,7 @@ Keep live performance architecture distinct from serialized data. Live audio par
 
 ## Required validation
 
-1. Host project round-trip tests for FUN1..FUN10, including old Track 4 drum projects.
+1. Native RINGS INTO CLOUDS project round-trip tests only; include Rings, Marbles, Clouds and dedicated Drums state. Reject FUN1..FUNA inputs safely.
 2. Song-chain tests for all slot/silent-lane combinations and section transitions.
 3. MIDI input/output routing tests, including old channel assignments and drum-grid input.
 4. Sequencer, recording, probability, conditions, ratchets, nudges, automation and parameter-lock regression tests.
@@ -44,4 +44,4 @@ Keep live performance architecture distinct from serialized data. Live audio par
 
 ## Current status
 
-This branch is an architecture checkpoint only. No runtime code or project format has been changed yet. The main risks identified are the shared four-track live/storage constant and the historical Track 4 drum migration.
+This branch is an architecture checkpoint only. No runtime code or project format has been changed yet. The main risks are the shared four-track live/storage constant, the legacy FUN serialization coupling and ensuring the new two-part format preserves all Rings/Marbles/Clouds/Drums state.

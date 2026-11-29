@@ -11,7 +11,7 @@ Default patch: `Exciter / Oscillator → Resonator → Granular Processor → St
 Use exactly one original Mutable Instruments Rings DSP instance, identified internally as `rings_main`, feeding the shared Clouds processor. Keep one `rings::Part`, one `rings::Strummer` and one set of model/parameter state. The five supported models are Modal, Sympathetic Strings, String, FM Voice and Quantized Sympathetic Strings. Exclude the String-and-Reverb model; Clouds retains its own native reverb. Do not expose or allocate a second Rings instance. See `docs/DUAL_RINGS_REQUIREMENTS.md` (now the single-instance decision record).
 
 ### Resonator
-Develop a Rings-inspired resonator with Modal, Sympathetic and Inharmonic models, plus pluck, strike, bow and noise excitation. Keep a Rings-derived FM voice distinct from a separate six-operator DX-style FM synthesizer. Investigate the Disastrous Peace Easter-egg engine separately, subject to source and implementation verification.
+Use the authentic single Rings instance and its five supported models: Modal, Sympathetic Strings, String, FM Voice and Quantized Sympathetic Strings. Do not add a second resonator engine or a separate FM synthesizer.
 
 ### Granular processor
 Develop a Clouds-inspired processor with granular/texture modes, buffer position and size, density, overlap, pitch, stereo spread, freeze and controlled feedback. Verify RAM and CPU cost before deciding how many simultaneous instances are practical.
