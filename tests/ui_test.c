@@ -847,16 +847,16 @@ static int test_midi(void)
         ok = (TSEL->eng_req != e3 || TSEL->preset != p3) && trk[0].eng_req == e1 && trk[0].preset == p1;
         song.g[G_ROUTE] = 1;                             /* SEL */
         midi_event(0x90, 0, 60, 100);
-        ok &= gated_notes(&trk[2]) == 1u && !gated_notes(&trk[0]) && midi_sel_on[0][60] == 3u;
+        ok &= gated_notes(&trk[3]) == 1u && !gated_notes(&trk[0]) && midi_sel_on[0][60] == 4u;
         midi_event(0x80, 0, 60, 0);
         song.g[G_ROUTE] = 0;                             /* CH1-4 */
         midi_event(0x90, 0, 60, 100);
-        ok &= gated_notes(&trk[0]) == 1u && !gated_notes(&trk[2]) && midi_sel_on[0][60] == 1u;
+        ok &= gated_notes(&trk[0]) == 1u && !gated_notes(&trk[3]) && midi_sel_on[0][60] == 1u;
         midi_event(0x80, 0, 60, 0);
-        midi_event(0x90, 2, 62, 100);                    /* (CH1-4: channel 3 is T3's) */
-        ok &= gated_notes(&trk[2]) == 1u && midi_sel_on[2][62] == 3u;
+        midi_event(0x90, 2, 62, 100);                    /* CH1-4: retired channel 3 is ignored */
+        ok &= !gated_notes(&trk[1]) && !gated_notes(&trk[2]) && !midi_sel_on[2][62];
         midi_event(0x80, 2, 62, 0);
-        bad += check("#192 PRESETS on T3: MIDI IN SEL plays the loaded sound, CH1-4 channel 1 stays T1 (channel 3 T3)", ok);
+        bad += check("#192 PRESETS on Drums: SEL plays the loaded sound, CH1-4 channel 1 stays Rings and retired channel 3 is ignored", ok);
     }
     return bad;
 }
