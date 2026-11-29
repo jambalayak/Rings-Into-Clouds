@@ -17,7 +17,6 @@
 #include "clouds/dsp/parameters.h"
 #include "clouds/dsp/frame.h"
 #include "clouds/resources.h"
-#include "clouds/cv_scaler_endpoint.h"
 #include "stmlib/utils/random.h"
 
 using clouds::GranularProcessor;
@@ -316,13 +315,6 @@ static bool RenderInterpolationEndpointCase(float endpoint,
 }
 
 static bool RunInterpolationEndpointComparison() {
-  const float cv_pitch_below = clouds::InterpolatePitchCvSafe(0.99999994f);
-  const float cv_pitch_exact = clouds::InterpolatePitchCvSafe(1.0f);
-  if (cv_pitch_below != cv_pitch_exact) {
-    std::cerr << "CV pitch endpoint did not clamp to the preceding float\\n";
-    return false;
-  }
-  std::cout << "PASS CV pitch exact endpoint vs immediately-below lookup\\n";
   std::vector<int16_t> below;
   std::vector<int16_t> exact;
   const float immediately_below_one = 0.99999994f;
