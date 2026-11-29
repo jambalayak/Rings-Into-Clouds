@@ -399,8 +399,10 @@ def check(img, syms, dis, rt):
                 "Clouds small buffer": symbol_size("ric_clouds_small_buffer"),
             }
             notes.append("Rings/Clouds C ABI retained symbols: " + ", ".join(f"{k} {v} B" for k, v in measured.items()))
+            # Rings uses the five-model FM-1 overlay measured by check_upstream_dsp_compile.py,
+            # not the untouched upstream six-model Part (110452 B).
             expected = {
-                "Rings Part": 110384, "Rings Strummer": 524, "Clouds processor": 8684,
+                "Rings Part": 61296, "Rings Strummer": 524, "Clouds processor": 8684,
                 "Clouds large buffer": 86144, "Clouds small buffer": 32768,
             }
             for name, size in expected.items():
