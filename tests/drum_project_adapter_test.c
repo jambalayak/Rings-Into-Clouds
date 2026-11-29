@@ -16,6 +16,7 @@ static void defaults(int16_t p[P_COUNT], step_t s[NSTEP])
 
 int main(void)
 {
+    (void)trk; /* core.h exposes this static runtime table in host tests. */
     int16_t source_p[P_COUNT], target_p[P_COUNT];
     step_t source_s[NSTEP], target_s[NSTEP];
     ric_drum_project_state_t state, before;
