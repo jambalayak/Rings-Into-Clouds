@@ -22,18 +22,19 @@ def replace_once(path, old, new, label):
         raise SystemExit(f"{label}: expected one match in {path}, found {count}")
     path.write_text(text.replace(old, new, 1))
 
-def main():
-    profile = apply_compact_profile(ROOT, OUT)
+def main(patch_root=None):
+    patch_root = Path(patch_root) if patch_root is not None else OUT
+    profile = apply_compact_profile(ROOT, patch_root)
 
     # Headers not otherwise rewritten by the compact-profile overlay must be
     # copied into its include-precedence directory before applying the guards.
     upstream = ROOT / "third_party/eurorack"
     for relative in ("clouds/dsp/granular_sample_player.h", "clouds/dsp/grain.h"):
-        target = OUT / relative
+        target = patch_root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((upstream / relative).read_text())
 
-    gp = OUT / "clouds/dsp/granular_processor.cc"
+    gp = patch_root / "clouds/dsp/granular_processor.cc"
     replace_once(
         gp,
         "    float dry_wet = dry_wet_mod.Next();\n",
@@ -41,7 +42,7 @@ def main():
         f"    if (dry_wet >= 1.0f) dry_wet = {FLOAT_BELOW_ONE};\n",
         "dry/wet crossfade upper endpoint")
 
-    player = OUT / "clouds/dsp/granular_sample_player.h"
+    player = patch_root / "clouds/dsp/granular_sample_player.h"
     replace_once(
         player,
         "    float grain_size = Interpolate(lut_grain_size, parameters.size, 256.0f);\n",
@@ -50,7 +51,7 @@ def main():
         "    float grain_size = Interpolate(lut_grain_size, safe_grain_size, 256.0f);\n",
         "grain-size lookup upper endpoint")
 
-    grain = OUT / "clouds/dsp/grain.h"
+    grain = patch_root / "clouds/dsp/grain.h"
     replace_once(
         grain,
         "          window = stmlib::Interpolate(lut_window, gain, 4096.0f);\n",
@@ -68,7 +69,7 @@ def main():
         "Scope: generated compact-patch only; no submodule or firmware source changes.\n"
         "Tests: exact 1.0 and immediately-below endpoint audio comparison under ASan/UBSan.\n"
     )
-    (OUT / "interpolation-endpoint-probe.txt").write_text(report)
+    (patch_root / "interpolation-endpoint-probe.txt").write_text(report)
     print(report, end="")
     return profile
 
