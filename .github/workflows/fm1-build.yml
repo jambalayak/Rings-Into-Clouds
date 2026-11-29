@@ -78,6 +78,14 @@ jobs:
       - name: Build FM-1 firmware for regression tests
         run: ./build.sh
 
+      - name: Verify native project codecs (focused host tests)
+        run: |
+          mkdir -p build/host/native-codecs
+          for test in project_native_test project_sections_test rings_project_codec_test marbles_project_codec_test clouds_project_codec_test drum_project_codec_test global_project_codec_test project_bundle_test; do
+            cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -Ifirmware/src -o "build/host/native-codecs/$test" "tests/$test.c"
+            "build/host/native-codecs/$test"
+          done
+
       - name: Run host regression suite
         run: tests/run_tests.sh
 
