@@ -17,6 +17,7 @@
 #include "clouds/dsp/parameters.h"
 #include "clouds/dsp/frame.h"
 #include "clouds/resources.h"
+#include "stmlib/utils/random.h"
 
 using clouds::GranularProcessor;
 using clouds::PlaybackMode;
@@ -253,6 +254,7 @@ static bool RenderInterpolationEndpointCase(float endpoint,
   memset(storage, 0, sizeof(storage));
   GranularProcessor* p = new (storage) GranularProcessor();
   p->Init(large.data(), 94320, small.data(), 40944);
+  stmlib::Random::Seed(0x12345678u);  // identical grain-pan sequence for A/B.
   p->set_quality(0);  // stereo full fidelity exercises the LUT envelope path.
   p->set_playback_mode(clouds::PLAYBACK_MODE_GRANULAR);
   SetParameters(p->mutable_parameters());
