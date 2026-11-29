@@ -1735,14 +1735,22 @@ static uint32_t preset_visible(uint32_t cur, uint32_t total, uint32_t row)
     return first + row < total ? first + row : total;
 }
 
-/* HOME: the track KNOB k edits (MENU > HOME LEVELS, 1.5: track k; else the selected one) and what: the engine's four
- * main parameters, or (LEVELS) the track's LEVEL, as the GLO layer's knobs */
-static track_t *home_trk(uint32_t k) { return home_levels() ? &trk[k & 3u] : TSEL; }
+/* HOME: the track KNOB k edits (MENU > HOME LEVELS: Rings / Drums on knobs 1 / 2; else selected) and what:
+ * the engine's four main parameters, or (LEVELS) the live part's LEVEL, as the GLO layer's knobs */
+static track_t *home_trk(uint32_t k)
+{
+    return home_levels() ? (k < NPART_LIVE ? &trk[live_project_track(k)] : 0) : TSEL;
+}
 static const param_desc_t *home_param(uint32_t k, int16_t **vp)
 {
-    uint32_t id = home_levels() ? (uint32_t)P_LEVEL : ENGINES[TSEL->eng_req % NENGINES]->knob[k & 3u];
-    *vp = &home_trk(k)->p[id];
-    return track_desc(home_trk(k), id);
+    uint32_t id;
+    track_t *t = home_trk(k);
+    *vp = 0;
+    if (!t)
+        return 0;
+    id = home_levels() ? (uint32_t)P_LEVEL : ENGINES[TSEL->eng_req % NENGINES]->knob[k & 3u];
+    *vp = &t->p[id];
+    return track_desc(t, id);
 }
 
 /* select track i (KNOB 1 on TRACKS, the editor): its sound, pages and pattern from now on */
