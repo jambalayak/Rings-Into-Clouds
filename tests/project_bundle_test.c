@@ -21,7 +21,12 @@ static int same(const ric_project_bundle_state_t *a,const ric_project_bundle_sta
 {
  unsigned i;
  if(ric_rings_float_bits(a->rings.structure)!=ric_rings_float_bits(b->rings.structure)||ric_rings_float_bits(a->rings.brightness)!=ric_rings_float_bits(b->rings.brightness)||ric_rings_float_bits(a->rings.damping)!=ric_rings_float_bits(b->rings.damping)||ric_rings_float_bits(a->rings.position)!=ric_rings_float_bits(b->rings.position)||a->rings.model!=b->rings.model||a->rings.polyphony!=b->rings.polyphony||a->rings.bypass!=b->rings.bypass)return 0;
- if(memcmp(&a->marbles,&b->marbles,sizeof a->marbles))return 0;
+ if(memcmp(a->marbles.control,b->marbles.control,sizeof a->marbles.control)||
+    a->marbles.bank!=b->marbles.bank||a->marbles.enabled!=b->marbles.enabled||
+    a->marbles.rng!=b->marbles.rng||a->marbles.step!=b->marbles.step||
+    a->marbles.memory_count!=b->marbles.memory_count||
+    memcmp(a->marbles.memory_note,b->marbles.memory_note,sizeof a->marbles.memory_note)||
+    memcmp(a->marbles.memory_gate,b->marbles.memory_gate,sizeof a->marbles.memory_gate))return 0;
  if(!ric_clouds_project_valid(&a->clouds)||!ric_clouds_project_valid(&b->clouds))return 0;
  {const float *x=&a->clouds.params.position,*y=&b->clouds.params.position;for(i=0;i<9;i++)if(ric_clouds_float_bits(x[i])!=ric_clouds_float_bits(y[i]))return 0;}
  if(a->clouds.params.freeze!=b->clouds.params.freeze||a->clouds.mode!=b->clouds.mode||a->clouds.bypass!=b->clouds.bypass||a->clouds.quality!=b->clouds.quality)return 0;
