@@ -763,8 +763,10 @@ static int learn_test(void)
     bad += check("  EDIT 2 KNOB 1 picks T1 CUT; CC1 / CC64 / CC0 are passed over; CC20 is learned", ok);
     queued(0xB0, 20, 127, 1);
     ok = trk[0].p[P_E4] == 127;
-    queued(0xB2, 20, 0, 1);                                          /* (channel 3: track 3's, still T1 CUT) */
+    song.g[G_ROUTE] = ROUTE_SEL; events_block(CTL);                   /* SEL keeps all channels on the selected Rings lane */
+    queued(0xB2, 20, 0, 1);
     ok &= trk[0].p[P_E4] == 0;
+    song.g[G_ROUTE] = 0; events_block(CTL);
     turn(EN_K1, 1);
     { char b[24]; ml_line(b); ok &= str_eq(b, "T1 CUT = CC20"); }
     bad += check("  CC20 sets T1 CUT on any channel ROUT hears; the knob again shows its CC", ok);
@@ -776,10 +778,10 @@ static int learn_test(void)
     turn(EN_K4, 2);                                   /* GLO + the live Drums lane */
     ok = ui.ml.pick && ui.ml.trk == PROJ_TRACK_DRUMS && ui.ml.id == P_LEVEL;
     btn_up(B_GLO); frames(300);
-    queued(0xB0, 74, 10, 1); frame();
+    queued(0xB3, 74, 10, 1); frame();
     ok &= ml_entry(74, PROJ_TRACK_DRUMS, P_LEVEL) && msg_is("CC74 -> T4 LVL");
     cut = trk[0].p[P_E4];
-    queued(0xB0, 74, 127, 1);
+    queued(0xB3, 74, 127, 1);
     ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].max && trk[0].p[P_E4] == cut;
     bad += check("  GLO + KNOB 2 picks T2 LEVEL; CC74 learned: T2 LEVEL, no more T1 CUT (the standard map)", ok);
 
@@ -829,7 +831,7 @@ static int learn_test(void)
     /* OCT+: done; a CC is no longer taken */
     press(B_OCTUP);
     ok = !ui.ml.on && msg_is("LEARN DONE") && song.octave == 0 && !ml_arm;
-    queued(0xB0, 74, 0, 1);
+    queued(0xB3, 74, 0, 1);
     ok &= trk[3].p[P_LEVEL] == TP[P_LEVEL].min;
     press(B_OCTUP);
     ok &= song.octave == 1;
@@ -854,9 +856,9 @@ static int learn_test(void)
     ok &= ui.menu == 1 && ui.menu_sel == MI_LCLEAR;
     press(B_OCTUP); press(B_OCTUP);
     ok &= !ml_count() && msg_is("LEARN CLEARED") && !ui.menu && !ui.confirm && song.octave == 0;
-    memcpy(before, trk[1].p, sizeof before);
+    memcpy(before, trk[3].p, sizeof before);
     queued(0xB0, 74, 3, 1);
-    ok &= !memcmp(before, trk[1].p, sizeof before) && trk[0].p[P_E4] == 3;   /* (CC74: the standard map again) */
+    ok &= !memcmp(before, trk[3].p, sizeof before) && trk[0].p[P_E4] == 3;   /* (CC74: the standard map again) */
     hold(B_HOME); press(B_OCTUP);
     ok &= msg_is("NOTHING LEARNED") && ui.menu_sel == MI_LCLEAR;
     press(B_HOME);
@@ -869,13 +871,17 @@ static int learn_test(void)
         ok &= ml_id(ml_code(i)) == i && (i < P_E0 ? ml_code(i) == i + 1u && ml_code(i) < ML_E0 : ml_code(i) == ML_E0 + i - P_E0);
     ok &= ml_id(0) == P_COUNT && ml_id(P_E0 + 1u) == P_COUNT && ml_id(ML_E0 - 1u) == P_COUNT;   /* (no such parameter) */
     memset(favorites.factory[14], 0, 32);
-    ok &= ml_learn(30, 1, P_IMIX) == 1u && ml_learn(31, 2, P_ESYNC) == 1u && ml_learn(33, 3, P_E0 + 3u) == 1u;
-    ok &= ml_get(0) == (30u | 1u << 7 | (P_IMIX + 1u) << 9) && ml_get(1) == (31u | 2u << 7 | (P_ESYNC + 1u) << 9) &&
-          ml_get(2) == (33u | 3u << 7 | (ML_E0 + 3u) << 9);
+    ok &= ml_learn(30, PROJ_TRACK_RINGS, P_IMIX) == 1u &&
+          ml_learn(31, PROJ_TRACK_DRUMS, P_ESYNC) == 1u &&
+          ml_learn(33, PROJ_TRACK_DRUMS, P_E0 + 3u) == 1u;
+    ok &= ml_get(0) == (30u | PROJ_TRACK_RINGS << 7 | (P_IMIX + 1u) << 9) &&
+          ml_get(1) == (31u | PROJ_TRACK_DRUMS << 7 | (P_ESYNC + 1u) << 9) &&
+          ml_get(2) == (33u | PROJ_TRACK_DRUMS << 7 | (ML_E0 + 3u) << 9);
     queued(0xB0, 30, 0, 1);
-    queued(0xB0, 31, 127, 1);
-    queued(0xB0, 33, 127, 1);
-    ok &= trk[1].p[P_IMIX] == 0 && trk[2].p[P_ESYNC] == 1 && trk[3].p[P_E0 + 3u] == param_desc_of(eng_idx(trk[3].eng_req), P_E0 + 3u)->max;
+    queued(0xB3, 31, 127, 1);
+    queued(0xB3, 33, 127, 1);
+    ok &= trk[0].p[P_IMIX] == 0 && trk[3].p[P_ESYNC] == 1 &&
+          trk[3].p[P_E0 + 3u] == param_desc_of(eng_idx(trk[3].eng_req), P_E0 + 3u)->max;
     bad += check("MIDI LEARN codes with 1.5's P_E0 103: common ids + 1 (INSERT MIX, ESYNC), engine ML_E0 + k; all ids round trip", ok);
     memset(favorites.factory[14], 0, 32);
     return bad;
@@ -932,11 +938,11 @@ static int pc_test(void)
     ok &= same_sound(t, &was) && msg_is("UNDO/REDO T1 SOUND");
     bad += check("  two before a frame: the last loads; a run of PCs is one undo (SAVE held: the sound before)", ok);
 
-    /* the editor: a RELOAD for the selected track only */
-    set_engine_of(&trk[1], 0);
+    /* the editor: a RELOAD for the selected Rings part only */
+    set_engine_of(&trk[3], 0);
     sync_reload = 0;
-    pc(1, 2); frame();
-    ok = trk[1].preset == 2 && !sync_reload;
+    pc(3, 2); frame();
+    ok = trk[3].preset == 2 && !sync_reload;
     pc(0, 2); frame();
     ok &= sync_reload;
     bad += check("  a RELOAD to the editor for the selected track's load, none for another's", ok);
@@ -989,28 +995,28 @@ static int pc_test(void)
 
     /* FM6: its presets, then the bank's voices */
     {
-        track_t *f = &trk[1];
+        track_t *f = &trk[0];
         uint8_t v[FP_SIZE + 1u];
         set_engine_of(f, ENGI_FM6);
-        pc(1, 4); frame();
-        ok = f->preset == 4 && f->p[P_E7] == 4 && fm6_slot[1] == 4u && f->p[P_E6] == 30;   /* PAD: F5, DTUN 30 */
+        pc(0, 4); frame();
+        ok = f->preset == 4 && f->p[P_E7] == 4 && fm6_slot[0] == 4u && f->p[P_E6] == 30;   /* PAD: F5, DTUN 30 */
         bad += check("  FM6: 0..7 its presets (PC 4: PAD, SLOT F5, its DTUN)", ok);
-        pc(1, 8); frame();
-        ok = f->p[P_E7] == 4 && fm6_slot[1] == 4u;
+        pc(0, 8); frame();
+        ok = f->p[P_E7] == 4 && fm6_slot[0] == 4u;
         fm6_bank_used = 1u | 1u << 5;
         fm6_bank_read = pc_bank_read;
-        pc(1, 8); frame();
+        pc(0, 8); frame();
         fm6_unpack(FM6_FACTORY[2], v);
-        ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 1u) && fm6_slot[1] == FM6_OWN + 1u && pc_bank_k == 0u &&
-              !memcmp(v, fm6_patch[1], FP_SIZE) && f->p[P_E6] == 30 && f->preset == 4;
-        pc(1, 9); frame();
+        ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 1u) && fm6_slot[0] == FM6_OWN + 1u && pc_bank_k == 0u &&
+              !memcmp(v, fm6_patch[0], FP_SIZE) && f->p[P_E6] == 30 && f->preset == 4;
+        pc(0, 9); frame();
         ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 1u);
-        pc(1, 13); frame();
+        pc(0, 13); frame();
         ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 6u) && pc_bank_k == 5u;
-        pc(1, 8u + FM6_NBANK); frame();
+        pc(0, 8u + FM6_NBANK); frame();
         ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 6u);
-        pc(1, 0); frame();
-        ok &= f->p[P_E7] == 0 && fm6_slot[1] == 0u && f->p[P_E6] == 0;
+        pc(0, 0); frame();
+        ok &= f->p[P_E7] == 0 && fm6_slot[0] == 0u && f->p[P_E6] == 0;
         fm6_bank_used = 0;
         fm6_bank_read = 0;
         bad += check("  FM6: 8.. the voice bank B1..B32 through SLOT (the rest stays), an empty or no bank ignored", ok);
@@ -1024,26 +1030,26 @@ static int pc_test(void)
     frame();
     ok &= trk[0].preset == 0;
     bad += check("  ROUT CH1-4: a PC on channels 5..16 is ignored", ok);
-    song.g[G_ROUTE] = 1;
-    song.sel = 2;
+    song.g[G_ROUTE] = ROUTE_SEL;
+    song.sel = PROJ_TRACK_DRUMS;
     pc(9, 3); frame();
-    ok = trk[2].preset == 3 && trk[0].preset == 0;
+    ok = trk[3].preset == 3 && trk[0].preset == 0;
     song.g[G_ROUTE] = 2;
-    song.sel = 0;
+    song.sel = PROJ_TRACK_RINGS;
     events_block(CTL);
-    pc(5, 1); pc(0, 2); frame();
-    ok &= trk[1].preset == 1 && trk[0].preset == 0;
+    pc(7, 1); pc(5, 2); pc(0, 2); frame();
+    ok &= trk[3].preset == 1 && trk[0].preset == 0 && !ui.mpc[1] && !ui.mpc[2];
     song.g[G_ROUTE] = 0;
     events_block(CTL);
-    bad += check("  ROUT SEL: any channel the selected track; CH5-8: channel 6 track 2, channel 1 ignored", ok);
+    bad += check("  ROUT SEL: any channel selects Drums; CH5-8: channel 8 -> Drums, retired channels ignored", ok);
 
-    /* TRS: one data byte, running status */
-    um_byte(0xC1); um_byte(2); events_block(CTL);
-    ok = ui.mpc[1] == (0x80u | 2u);
+    /* TRS: one data byte, running status on Rings' default channel */
+    um_byte(0xC0); um_byte(2); events_block(CTL);
+    ok = ui.mpc[0] == (0x80u | 2u);
     frame();
-    ok &= trk[1].preset == 2;
+    ok &= trk[0].preset == 2;
     um_byte(3); events_block(CTL); frame();
-    ok &= trk[1].preset == 3;
+    ok &= trk[0].preset == 3;
     bad += check("  TRS MIDI IN: a PC (one data byte) and the next under running status", ok);
 
     /* MIDI LEARN waiting for a CC: a PC is no CC */
