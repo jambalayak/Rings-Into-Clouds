@@ -737,7 +737,7 @@ static int midi_track_fmt(void)
     bad += check("  another MIDI IN keeps the channels (no TRACK bit); a field past OFF reads as the track's own channel", ok);
 
     song.g[G_ROUTE] = ROUTE_TRACK;
-    mch_set(0, 9); mch_set(1, 1); mch_set(2, MCH_OMNI); mch_set(3, MCH_OFF);
+    mch_set(0, 9); mch_set(1, 1); mch_set(2, MCH_OMNI); mch_set(3, 1);
     project_save(3);
     /* A live Rings note on the old custom channel must not survive loading the
      * saved channel map (Rings on 10, Drums on 2). */
@@ -748,7 +748,7 @@ static int midi_track_fmt(void)
     project_load(3);
     events_block(CTL);
     ok &= song.g[G_ROUTE] == ROUTE_TRACK && mch_get(0) == 9u && mch_get(1) == 1u &&
-          mch_get(2) == MCH_OMNI && mch_get(3) == MCH_OFF &&
+          mch_get(2) == MCH_OMNI && mch_get(3) == 1u &&
           !midi_owners[PROJ_TRACK_RINGS] && !midi_notes[7][60] &&
           midi_route_valid && midi_route_owner[9] == (int8_t)PROJ_TRACK_RINGS &&
           midi_route_owner[1] == (int8_t)PROJ_TRACK_DRUMS &&
