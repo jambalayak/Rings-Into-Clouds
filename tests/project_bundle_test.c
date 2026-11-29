@@ -17,9 +17,13 @@ static int same(const ric_project_bundle_state_t*a,const ric_project_bundle_stat
  if(ric_rings_float_bits(a->rings.structure)!=ric_rings_float_bits(b->rings.structure)||ric_rings_float_bits(a->rings.brightness)!=ric_rings_float_bits(b->rings.brightness)||ric_rings_float_bits(a->rings.damping)!=ric_rings_float_bits(b->rings.damping)||ric_rings_float_bits(a->rings.position)!=ric_rings_float_bits(b->rings.position)||a->rings.model!=b->rings.model||a->rings.polyphony!=b->rings.polyphony||a->rings.bypass!=b->rings.bypass)return 0;
  if(memcmp(a->marbles_control.value,b->marbles_control.value,sizeof a->marbles_control.value)||a->marbles_control.bank!=b->marbles_control.bank||a->marbles_control.enabled!=b->marbles_control.enabled||a->marbles_engine.rng!=b->marbles_engine.rng||a->marbles_engine.step!=b->marbles_engine.step||a->marbles_engine.memory_count!=b->marbles_engine.memory_count||memcmp(a->marbles_engine.memory_note,b->marbles_engine.memory_note,sizeof a->marbles_engine.memory_note)||memcmp(a->marbles_engine.memory_gate,b->marbles_engine.memory_gate,sizeof a->marbles_engine.memory_gate))return 0;
  if(!ric_clouds_project_valid(&a->clouds)||!ric_clouds_project_valid(&b->clouds))return 0;
- {const float*x=&a->clouds.params.position,*y=&b->clouds.params.position;for(i=0;i<9;i++)if(ric_clouds_float_bits(x[i])!=ric_clouds_float_bits(y[i]))return 0;}
+ {const float x[9]={a->clouds.params.position,a->clouds.params.size,a->clouds.params.pitch,a->clouds.params.density,a->clouds.params.texture,a->clouds.params.dry_wet,a->clouds.params.stereo_spread,a->clouds.params.feedback,a->clouds.params.reverb};
+  const float y[9]={b->clouds.params.position,b->clouds.params.size,b->clouds.params.pitch,b->clouds.params.density,b->clouds.params.texture,b->clouds.params.dry_wet,b->clouds.params.stereo_spread,b->clouds.params.feedback,b->clouds.params.reverb};
+  for(i=0;i<9;i++)if(ric_clouds_float_bits(x[i])!=ric_clouds_float_bits(y[i]))return 0;}
  if(a->clouds.params.freeze!=b->clouds.params.freeze||a->clouds.mode!=b->clouds.mode||a->clouds.bypass!=b->clouds.bypass||a->clouds.quality!=b->clouds.quality)return 0;
- if(memcmp(&a->drums,&b->drums,sizeof a->drums)||memcmp(&a->global,&b->global,sizeof a->global))return 0;return 1;}
+ if(memcmp(&a->drums,&b->drums,sizeof a->drums)||memcmp(&a->global,&b->global,sizeof a->global)) return 0;
+ return 1;
+}
 int main(void){ric_project_bundle_state_t a,b,old;uint8_t bytes[RIC_PROJECT_BUNDLE_SIZE],payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE],badbytes[RIC_PROJECT_BUNDLE_SIZE];size_t written=0,payload_size=0;int bad=0;
  init_state(&a);memset(&b,0,sizeof b);
  bad+=check("complete five-section native project encodes",ric_project_bundle_encode(bytes,sizeof bytes,&a,&written)&&written==sizeof bytes);
