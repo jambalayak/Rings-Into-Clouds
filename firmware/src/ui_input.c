@@ -550,6 +550,8 @@ static void song_add(void)
     if (n >= CHAIN_ROWS)
         return;
     chain_config.row[n] = n ? chain_config.row[n - 1u] : chain_row_of(0, 1);
+    chain_config.row[n].slot[1] = CHAIN_SILENT;
+    chain_config.row[n].slot[2] = CHAIN_SILENT;
     chain_config.count = (uint8_t)(n + 1u);
     ui.song_row = (uint8_t)n;
 }
@@ -1012,7 +1014,13 @@ static void edit_param(uint32_t slot, int32_t steps)
             return;
         }
         if (slot == 1u) {
-            ui.song_trk = (uint8_t)clamp((int32_t)ui.song_trk + steps, 0, NTRK - 1);
+            {
+                int32_t live = (int32_t)project_live_part(ui.song_trk);
+                if (live < 0 || live >= (int32_t)NPART_LIVE) live = LIVE_PART_RINGS;
+                live = (live + steps) % (int32_t)NPART_LIVE;
+                if (live < 0) live += NPART_LIVE;
+                ui.song_trk = (uint8_t)live_project_track((uint32_t)live);
+            }
             return;
         }
         if (chain_busy()) { ui_message("STOP TO EDIT"); return; }
