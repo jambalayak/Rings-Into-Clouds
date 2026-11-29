@@ -3,11 +3,13 @@
 /* Keyboard, scale, arpeggiator, sequencer and transport.
  * Everything here runs in the audio ISR, once per CTL-sample block, and
  * ends in trk_note_on / trk_note_off: engines never see where a note came from.
- * Four tracks, one transport: every track's pattern loops on its own LEN / DIV /
- * SWING / GATE (polymeter). The keys play the selected track; MIDI IN by MENU > MIDI > MIDI IN (G_ROUTE):
- * CH1-4 (0) channels 1..4 play parts 1..4, channels 5..16 are ignored (midi_control.c midi_event); SEL (1)
- * every channel the selected track; 1.2: CH5-8, CH9-12, CH13-16 as CH1-4 on those four channels (midi_base). Their CC1 (mod wheel), CC11 (expression) and channel aftertouch go to
- * the same track's modulation matrix (mod.c; the selected track: the one selected then).
+ * Four legacy runtime tracks, one transport: every stored pattern retains its own LEN / DIV /
+ * SWING / GATE (polymeter). The keys play the selected active part; MIDI IN by MENU > MIDI > MIDI IN (G_ROUTE):
+ * CH1-4 (0) retains the legacy channel block, but only channel 1 (Rings / project Track 1) and channel 4
+ * (Drums / project Track 4) are live destinations. Retired Tracks 2/3 and channels 5..16 are ignored.
+ * SEL (1) routes every channel to the selected active part. Extended fixed-channel blocks retain these
+ * legacy slot identities. CC1 (mod wheel), CC11 (expression) and channel aftertouch go to the destination
+ * track's modulation matrix (mod.c).
  * A note into an armed track (song.rec) while
  * the transport runs is recorded into its pattern, quantised to its (swung) steps, with its
  * held length as TIE steps (rec_note, rec_hold, rec_release). With the ARP on, the notes the arp
