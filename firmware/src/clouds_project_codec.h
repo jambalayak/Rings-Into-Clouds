@@ -1,17 +1,23 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Explicit project codec for the four stock Clouds modes and full-quality
- * stereo configuration. Runtime audio buffers are deliberately not copied. */
+ * stereo configuration. Runtime audio buffers are deliberately not copied.
+ * The project-state type is firmware-owned: the public DSP ABI intentionally
+ * keeps Mutable Instruments C++ parameter types private. */
 #ifndef RIC_CLOUDS_PROJECT_CODEC_H
 #define RIC_CLOUDS_PROJECT_CODEC_H
 #include <stdint.h>
 #include <stddef.h>
-#include "rings_clouds_abi.h"
 #define RIC_CLOUDS_PROJECT_CODEC_VERSION 1u
 typedef char ric_clouds_float_must_be_32_bits[(sizeof(float)==4u)?1:-1];
 #define RIC_CLOUDS_PROJECT_CODEC_SIZE 40u
 #define RIC_CLOUDS_MODE_COUNT 4u
 typedef struct {
-    ric_clouds_params_t params;
+    float position, size, pitch, density, texture;
+    float dry_wet, stereo_spread, feedback, reverb;
+    uint8_t freeze;
+} ric_clouds_project_params_t;
+typedef struct {
+    ric_clouds_project_params_t params;
     uint8_t mode;       /* 0 granular, 1 stretch, 2 looping delay, 3 spectral */
     uint8_t bypass;     /* 0 active, 1 bypassed */
     uint8_t quality;    /* 0 is mandatory: stereo, normal 16-bit recording */
