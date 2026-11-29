@@ -185,7 +185,7 @@ static bool RunRecordingFreezePlaybackAndSwitchTest(int quality) {
   // Stop input and verify the granular player can still read audible material.
   memset(in, 0, sizeof(in));
   int peak = 0;
-  for (int b = 0; b < 96; ++b) {
+  for (int b = 0; b < 512; ++b) {
     p->Process(in, out, clouds::kMaxBlockSize);
     for (size_t i = 0; i < clouds::kMaxBlockSize; ++i) {
       peak = std::max(peak, std::max(abs(static_cast<int>(out[i].l)),
