@@ -1380,7 +1380,7 @@ static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
-static uint16_t marbles_due_pending; /* bounded per-block drain; retain events across blocks */
+static marbles_event_queue_t marbles_due_queue;
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
 
@@ -1514,12 +1514,12 @@ static void events_block(uint32_t n)
     if (!song.playing || !marbles_ui.enabled) {
         if (marbles_runtime_playing)
             marbles_transport_stop(&marbles_transport);
-        marbles_due_pending = 0u;
+        marbles_event_queue_init(&marbles_due_queue);
         marbles_runtime_playing = 0u;
     } else {
         if (!marbles_runtime_playing || marbles_restart) {
             marbles_transport_start(&marbles_transport);
-            marbles_due_pending = 0u;
+            marbles_event_queue_init(&marbles_due_queue);
             marbles_engine_init(&marbles_engine, 0x52494331u);
             marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
             marbles_interval_samples = marbles_pending_event.interval_samples;
@@ -1528,12 +1528,10 @@ static void events_block(uint32_t n)
         {
             uint8_t due = marbles_transport_advance(&marbles_transport,
                 clock_mode ? 0u : n, marbles_interval_samples, marbles_external_pulses);
-            uint32_t queued = (uint32_t)marbles_due_pending + due;
-            marbles_due_pending = (uint16_t)(queued > 65535u ? 65535u : queued);
+            marbles_event_queue_add(&marbles_due_queue, due);
             /* One generator advance per audio block: never let a clock burst
              * create an unbounded loop in the audio interrupt. Keep backlog. */
-            if (marbles_due_pending) {
-                marbles_due_pending--;
+            if (marbles_event_queue_take(&marbles_due_queue)) {
                 marbles_event_note = marbles_pending_event.note;
                 marbles_event_gate = marbles_pending_event.gate;
                 marbles_event_pulse = marbles_pending_event.pulse;
