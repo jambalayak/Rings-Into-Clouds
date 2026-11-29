@@ -1,0 +1,25 @@
+name: FM6 removal gate tests
+
+on:
+  push:
+    branches:
+      - rings-clouds-no-fm6-probe
+    paths:
+      - "tools/fm6_removal_gate.py"
+      - "tools/test_fm6_removal_gate.py"
+      - ".github/workflows/fm6-removal-gate-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test FM6 removal gate
+        run: python -m unittest tools.test_fm6_removal_gate -v
