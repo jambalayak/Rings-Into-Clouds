@@ -545,24 +545,24 @@ static int follow_test(void)
     midi_test_reset(); fm1_ms = 1000; frame();
     ok = menu_get(MI_MFOLLOW) == 0u && !(ui_rec_prefs & 0x80u) && str_eq(MI_NAME[MI_MFOLLOW], "AUTO SELECT") &&
          MI_TAB[MI_MFOLLOW] == MTAB_MIDI && !MI_PROJECT(MI_MFOLLOW) && PREF_MIDI_FOLLOW == (0x80u << 8);
-    queued(0x91, 60, 100, 1);
+    queued(0x93, 60, 100, 1);
     ok &= midi_seen == 2u;
     frame();
-    ok &= !midi_seen && song.sel == 0u && midi_lit(1) && !midi_lit(0) && msg_is("MIDI IN -> T2");
+    ok &= !midi_seen && song.sel == PROJ_TRACK_RINGS && midi_lit(3) && !midi_lit(0) && msg_is("MIDI IN -> T4");
     frames(160);
-    ok &= !midi_lit(1);
-    bad += check("AUTO SELECT OFF (the default): a note into T2 lights its cushion ~90 ms, says MIDI IN -> T2, T1 stays", ok);
+    ok &= !midi_lit(3);
+    bad += check("AUTO SELECT OFF (the default): a note into Drums lights its cushion, says MIDI IN -> T4, Rings stays", ok);
 
     menu_put(MI_MFOLLOW, 1);
     ok = (ui_rec_prefs & 0x80u) && menu_get(MI_MFOLLOW) == 1u && click_mode == CLICK_OFF;   /* (its own bit) */
-    queued(0x81, 60, 0, 1); queued(0x92, 61, 100, 1); frame();
-    ok &= song.sel == 2u && midi_lit(2) && !msg_is("MIDI IN -> T3");
-    queued(0x91, 62, 100, 1); frame();
-    ok &= song.sel == 2u;                                /* (T3 just played: held off) */
+    queued(0x83, 60, 0, 1); queued(0x90, 61, 100, 1); frame();
+    ok &= song.sel == PROJ_TRACK_DRUMS && midi_lit(0) && !msg_is("MIDI IN -> T1");
+    queued(0x93, 62, 100, 1); frame();
+    ok &= song.sel == PROJ_TRACK_DRUMS;                  /* (Drums just played: held off) */
     frames(300);
-    queued(0x91, 63, 100, 1); frame();
-    ok &= song.sel == 1u;
-    bad += check("AUTO SELECT ON: a note into T3 selects it; T2 right after does not (hold-off), 300 ms later it does", ok);
+    queued(0x90, 63, 100, 1); frame();
+    ok &= song.sel == PROJ_TRACK_RINGS;
+    bad += check("AUTO SELECT ON: Rings/Drums select; the other live part respects hold-off", ok);
 
     frames(300);                                         /* a chord across T1 and T4, T2 selected and quiet */
     queued(0x93, 36, 100, 1); queued(0x90, 64, 100, 1); frame();
@@ -572,13 +572,13 @@ static int follow_test(void)
     queued(0x93, 40, 100, 1); queued(0x90, 67, 100, 1); frame();
     ok &= song.sel == 0u;
     frames(300);                                         /* T1 (selected) and T3 in one frame: the selection stays */
-    queued(0x90, 69, 100, 1); queued(0x92, 69, 100, 1); frame();
+    queued(0x90, 69, 100, 1); queued(0x93, 69, 100, 1); frame();
     ok &= song.sel == 0u;
     bad += check("  a chord across T1 and T4: the lower selected once, no flicker; the selected track with another: stays", ok);
 
     frames(300);
     song.g[G_ROUTE] = ROUTE_SEL; events_block(CTL);
-    queued(0x92, 50, 100, 1); frame();
+    queued(0x93, 50, 100, 1); frame();
     ok = song.sel == 0u && midi_lit(0);
     song.g[G_ROUTE] = ROUTE_TRACK; events_block(CTL);
     tch(3, 9);
@@ -587,7 +587,7 @@ static int follow_test(void)
     ok &= song.sel == 3u;
     frames(300);
     hold(B_HOME);                                        /* (the menu up: no switch) */
-    queued(0x90, 48, 100, 1); frame();
+    queued(0x93, 48, 100, 1); frame();
     ok &= ui.menu && song.sel == 3u;
     press(B_HOME);
     menu_put(MI_MFOLLOW, 0);
@@ -603,7 +603,7 @@ static int follow_test(void)
     frames(48);
     ok &= !ui.menu && song.sel == 3u;
     name_open(NK_USER_SAVE, 5);
-    queued(0x91, 50, 100, 1); frame();
+    queued(0x93, 50, 100, 1); frame();
     ok &= name_on() && !midi_seen && midi_lit(1) && song.sel == 3u;
     frames(300);
     name_close();
@@ -625,7 +625,7 @@ static int follow_test(void)
         k4 = key_at(0, 4);
         fm1_in.notes |= 1u << k4; host_notes |= 1u << k4; frame();
         ok = grid_on() && lock_held() == (1u << 4);
-        queued(0x90, 60, 100, 1); frame();               /* T1's channel */
+        queued(0x93, 60, 100, 1); frame();               /* Rings channel while Drums is selected */
         ok &= song.sel == 3u && lock_held() == (1u << 4) && midi_lit(0);
         turn(EN_K1, 3);
         ok &= motion_lock_count(t4) == 1u && !motion_lock_count(&trk[0]);
