@@ -935,7 +935,7 @@ static void seq_stop(void)
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
     if (song.g[G_CLOCK])                           /* external clock: the arp stops with the transport, */
-        for (i = 0; i < NPART; i++)                /* its sounding note too (HOLD keeps the latched chord) */
+        for (i = 0; i < NTRK; i++)                 /* its sounding note too (HOLD keeps the latched chord) */
             if (trk[i].arp_note)
                 arp_off(&trk[i]);
     for (i = 0; i < NTRK; i++) {
@@ -1276,8 +1276,8 @@ static int32_t midi_slot(uint32_t ch)      /* the track channel ch plays, -1 non
     int32_t b = midi_base(), omni = -1;
     uint32_t i;
     if (b != -2)
-        return b >= 0 && ch - (uint32_t)b < NPART ? (int32_t)(ch - (uint32_t)b) : -1;
-    for (i = 0; i < NPART; i++) {
+        return b >= 0 && ch - (uint32_t)b < NTRK ? (int32_t)(ch - (uint32_t)b) : -1;
+    for (i = 0; i < NTRK; i++) {
         uint32_t c = mch_get(i);
         if (c == ch)
             return (int32_t)i;
@@ -1485,7 +1485,7 @@ static void events_block(uint32_t n)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
-    for (i = 0; i < NPART; i++) {
+    for (i = 0; i < NTRK; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
         arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
