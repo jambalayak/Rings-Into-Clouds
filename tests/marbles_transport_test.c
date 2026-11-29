@@ -33,6 +33,29 @@ int main(void)
     marbles_transport_start(&t);
     CHECK(marbles_transport_advance(&t, 0u, 100u, 0u) == 0u);
     CHECK(marbles_transport_advance(&t, 100u, 100u, 0u) == 1u);
+    /* Due events are retained, saturated, and drained one per block. */
+    {
+        marbles_event_queue_t q;
+        marbles_event_queue_init(&q);
+        CHECK(marbles_event_queue_take(&q) == 0u);
+        marbles_event_queue_add(&q, 3u);
+        CHECK(q.pending == 3u);
+        CHECK(marbles_event_queue_take(&q) == 1u);
+        CHECK(q.pending == 2u);
+        marbles_event_queue_add(&q, 255u);
+        CHECK(q.pending == 256u);
+        CHECK(marbles_event_queue_take(&q) == 1u);
+        CHECK(q.pending == 255u);
+        marbles_event_queue_add(&q, 255u);
+        CHECK(q.pending == 510u);
+        q.pending = 65530u;
+        marbles_event_queue_add(&q, 255u);
+        CHECK(q.pending == 65535u);
+        marbles_event_queue_add(&q, 1u);
+        CHECK(q.pending == 65535u);
+        marbles_event_queue_init(&q);
+        CHECK(q.pending == 0u);
+    }
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
