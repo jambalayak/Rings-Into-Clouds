@@ -478,15 +478,11 @@ static int route_track_test(void)
     song.g[G_ROUTE] = ROUTE_TRACK;
     events_block(CTL);
     tch(0, 9);
+    trk[0].p[P_VOICE] = V_POLY;                       /* keep both held Rings notes sounding in this fixture */
     queued(0x99, 60, 100, 1); queued(0xB9, 64, 127, 1);
     queued(0x99, 62, 100, 1); queued(0x89, 62, 0, 1); queued(0xE9, 127, 127, 1);
     ok = gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && midi_bend_target[0] == 512;
     tch(0, 10);
-    printf("route-change debug: gates=%d/%d owners=%u pedal=%u bend=%d target=%d slots=%d/%d owners=%d/%d notes=%u/%u\\n",
-           gate_note(&trk[0], 60), gate_note(&trk[0], 62), midi_owners[0],
-           midi_ch[9].pedal, midi_ch[9].bend, midi_bend_target[0],
-           midi_slot(9), midi_slot(10), midi_route_owner[9], midi_route_owner[10],
-           midi_notes[9][60], midi_notes[9][62]);
     ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[0], 62) &&
           !midi_owners[0] && !midi_ch[9].pedal && !midi_ch[9].bend && !midi_bend_target[0] &&
           midi_slot(9) == -1 && midi_slot(10) == 0;
@@ -609,7 +605,7 @@ static int follow_test(void)
     frames(48);
     ok &= !ui.menu && song.sel == 3u;
     name_open(NK_USER_SAVE, 5);
-    queued(0x93, 50, 100, 1); frame();
+    queued(0x99, 50, 100, 1); frame();              /* Drums is still assigned to MIDI channel 10 in TRACK mode */
     ok &= name_on() && !midi_seen && midi_lit(3) && song.sel == 3u;
     frames(300);
     name_close();
