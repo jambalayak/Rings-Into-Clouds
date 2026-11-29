@@ -38,7 +38,9 @@ static inline void marbles_engine_init(marbles_engine_t *e, uint32_t seed)
  * RATE scales it 1/4x..4x; JITTER is bounded to half an interval.
  * DEJA VU probabilistically replays a complete prior loop; SPREAD / BIAS
  * shape MIDI pitch around 60; t sets the gate probability. */
-static inline marbles_event_t marbles_engine_next(marbles_engine_t *e,
+/* Keep control-rate random generation out of the audio ISR's hot instruction
+ * loop. The scheduler calls this only when a Marbles event is due. */
+static __attribute__((noinline)) marbles_event_t marbles_engine_next(marbles_engine_t *e,
                                                    const marbles_control_t *c,
                                                    uint32_t base_samples)
 {
