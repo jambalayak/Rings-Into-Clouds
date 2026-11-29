@@ -136,3 +136,29 @@ notes, resonator histories, transient performance state and Strummer onset/
 inhibit detector history are not serialized and must be reset/reinitialized
 when loading. This codec is standalone and is not yet connected to live DSP
 state or project save/load.
+
+### Drums section version 1 kit and pattern layout
+
+The standalone codec is implemented in `firmware/src/drum_project_codec.h`.
+Its fixed payload is 720 bytes: 16 bytes of kit/lane settings followed by 64
+steps of 11 bytes each.
+
+The first eight bytes are the DRUM engine parameters in order:
+KIT (0..11), TUNE, TONE, DECY, SNAP, ACC (each 0..127), KICK (0..1),
+and DRV (0..127). The next eight bytes are lane levels KICK through BELL
+(each 0..127).
+
+Each step stores four MIDI note bytes, note count (0..4), time
+(0 NOTE, 1 TIE, 2 REST), flags (preserved as a bitfield, including ratchet
+and nudge), velocity (0..127), eight lane-hit bits, eight accent bits
+(accent must be a subset of hit), and probability/condition (0..112).
+This preserves the complete 64-step pattern including polyphonic notes,
+DRUM lane hits, accents, ratchets, nudges, chance and conditions.
+
+The codec excludes transient drum voice buffers, lane ownership, active
+metal/noise sources, mute performance state, choke state and envelope history;
+these are initialized/reset when a project is loaded. It does not yet persist
+track-wide sequencing timing, MIDI routing, mix/effects or motion automation;
+those belong to the native Global/Rings/Marbles project sections and runtime
+integration work. This is a standalone codec, not connected to live project
+save/load or audio DSP.
