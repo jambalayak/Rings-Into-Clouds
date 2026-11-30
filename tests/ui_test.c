@@ -4282,9 +4282,7 @@ static int test_bughunt_ui(void)
         fm6_set_patch(PROJ_TRACK_DRUMS, ed);                           /* the editor's FM6_PUT */
         memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         turn(EN_PRESET, 1); frame();                    /* load 2 */
-        printf("    UNDO snapshot diagnostic: expected=%u saved=%u live=%u trk=%u eng=%u slot=%u saved_slot=%u keep=%u what=%u\\n", (unsigned)ed[0], (unsigned)undo.fm6[0], (unsigned)fm6_patch[PROJ_TRACK_DRUMS][0], (unsigned)undo.trk, (unsigned)TSEL->eng_req, (unsigned)fm6_slot[PROJ_TRACK_DRUMS], (unsigned)undo.fm6_slot, (unsigned)undo.keep, (unsigned)undo.what);
         hold(B_SAVE); frame();                          /* UNDO */
-        if (memcmp(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE)) { uint32_t z, n = 0, first = FP_SIZE; for (z = 0; z < FP_SIZE; z++) if (ed[z] != fm6_patch[PROJ_TRACK_DRUMS][z]) { if (first == FP_SIZE) first = z; n++; } printf("    UNDO editor diagnostic: mismatches=%u first=%u expected=%u actual=%u engine=%u preset=%u undo=%u\n", (unsigned)n, (unsigned)first, (unsigned)ed[first], (unsigned)fm6_patch[PROJ_TRACK_DRUMS][first], (unsigned)TSEL->eng_req, (unsigned)TSEL->preset, (unsigned)undo.trk); }
         bad += check("UNDO after load, editor patch, load: the editor's patch back",
                      !memcmp(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
     }
