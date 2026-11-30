@@ -346,3 +346,8 @@ The fixed-memory scheduler is implemented in `firmware/src/rings_clouds_pipeline
 - Host simulation runs 750 consecutive 128-frame halves with passthrough Clouds processing, checks the occupancy envelope (input <=124 of 128; output <=192 of 256), and verifies explicit overflow/underflow detection.
 
 The scheduler's state and FIFO storage are approximately 2.1 KiB, excluding caller-owned 24/32/128-frame working blocks. This is a host-verified scheduling primitive only. It does not yet call Rings or Clouds, convert Rings float output to the signed 16-bit feed, compensate combined filter/processor latency, or demonstrate target CPU deadlines. Live audio remains disconnected.
+
+
+### Resampler and scheduler storage accounting
+
+The two coefficient banks contain 20,736 signed 16-bit taps in total (41,472 bytes of read-only program data). The `ric_clouds_pipeline_t` object is 2,076 bytes; its caller-owned 24-frame Rings chunk, 32-frame Clouds block and 128-frame master half add 736 bytes when all three are simultaneously resident. These figures exclude the already-audited Rings/Clouds DSP workspaces and still require confirmation in the target linker map.
