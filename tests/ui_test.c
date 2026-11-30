@@ -9707,13 +9707,12 @@ static int test_home_tracks(void)
     for (i = 0; i < NSTEP; i++) step_clear(&t->step[i]);
     t->p[P_SLEN] = 16;
     t->step[0].time = t->step[2].time = t->step[4].time = ST_NOTE;
-    t->step[0].time = t->step[2].time = t->step[4].time = ST_NOTE;
     t->step[0].hit = 1; t->step[2].hit = 1 | 8; t->step[4].hit = 2; t->step[4].acc = 2;
     t->p[P_MUTE] = 0;
     frame();
     {
         int32_t y = tr_y(1);
-        ok &= tr_px(tr_x(0) + 1, y + TR_SB - 2) == T_INK && tr_px(tr_x(0) + 1, y + TR_SB - 7) == T_SURF &&
+        ok &= tr_px(tr_x(0) + 1, y + TR_SB - 2) == T_INK && tr_px(tr_x(0) + 1, y + TR_SB - 7) == T_THEME &&
               tr_px(tr_x(2) + 1, y + TR_SB - 2) == T_INK && tr_px(tr_x(2) + 1, y + TR_SB - 7) == T_INK &&
               tr_px(tr_x(4) + 1, y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1) + 1, y + TR_SB - 1) == ux_mix(T_THEME, T_INK, 35);
     }
