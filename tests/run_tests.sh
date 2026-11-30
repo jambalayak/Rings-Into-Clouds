@@ -204,6 +204,9 @@ run "Marbles transport scheduler: RUN/STOP, internal timing and external-clock p
 $CC -o "$OUT/marbles_gate_test" tests/marbles_gate_test.c
 run "Marbles gate adapter: half-step duration, retrigger, skip, cancel and edge timing" "$OUT/marbles_gate_test"
 
+$CC -Ifirmware/src -o "$OUT/rings_clouds_rate_test" tests/rings_clouds_rate_test.c
+run "Rings-to-Clouds exact 272/375 frame clock and drift" "$OUT/rings_clouds_rate_test"
+
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
 
