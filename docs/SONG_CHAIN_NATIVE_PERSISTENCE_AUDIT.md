@@ -52,3 +52,23 @@ A complete migration must also ensure each native project slot preserves the sou
 - Verify `chain_prepare()` rebuilds its RAM cache from the correct referenced native project slots and rejects missing slots before arming.
 - Prove retired project Tracks 2/3 are neither serialized nor restored as live lanes.
 - Verify save, load, rename, erase, autosave, and boot restore preserve the arrangement and all source-slot performance data.
+
+## First native codec implementation
+
+`firmware/src/song_chain_project_codec.h` now defines a standalone, field-wise
+arrangement codec. Its version-1 data record is variable length: one count byte
+followed by three bytes per used row (Rings slot, Drums slot, repeat). Maximum
+size is 49 bytes. It validates count 0..16, slot values 0..4 and repeat values
+1..16. Decode stages and validates all rows before publishing the destination,
+and clears unused rows deterministically.
+
+`tests/song_chain_project_codec_test.c` covers a full 16-row round trip,
+silent slots, repeat values 1..16, empty arrangements, truncation, invalid
+count/slot/repeat values, insufficient output capacity, and destination
+failure-atomicity. The test is registered in `tests/run_tests.sh`.
+
+This is only the arrangement codec. The five-section bundle, section validator,
+native project slot store, live runtime capture/apply, project save/load,
+autosave and boot restore have not yet been extended to include this section.
+Do not treat native song-chain persistence as complete until that integration
+and the four referenced project slots' native performance data are verified.
