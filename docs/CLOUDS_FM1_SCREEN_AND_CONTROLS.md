@@ -29,13 +29,13 @@ The Clouds page must be genuinely interactive. The four hardware encoders map to
 
 ## Parameter intent
 
-Expose the granular Clouds controls needed for the intended instrument: POSITION, SIZE, PITCH, IN GAIN, DENSITY, TEXTURE, BLEND, FREEZE, plus mode/quality and playback controls as available in the retained granular-only processor.
+Expose the Clouds controls needed for the instrument: POSITION, SIZE, PITCH, IN GAIN, DENSITY, TEXTURE, BLEND, FREEZE, and the four playback modes (Granular, Stretch, Looping Delay, Spectral). Keep the stock full-quality stereo profile fixed; do not expose a quality selector or external-input controls.
 
-Map each UI control to a named DSP parameter through one authoritative parameter table. Do not implement decorative knobs disconnected from DSP state. Do not expose removed Stretch, Looping Delay, or Spectral playback modes in the granular-only experiment.
+Map each UI control to a named DSP parameter through one authoritative parameter table. Do not implement decorative knobs disconnected from DSP state. All four stock playback modes remain in scope; none is removed because the external input is unused.
 
 ## Audio and safety requirements
 
-- Keep the existing full-quality stereo, 16-bit granular path and recording-buffer allocation unchanged while implementing the UI.
+- Keep the full-quality stereo, 16-bit path and required recording-buffer allocation unchanged while implementing the UI. Rings is the fixed internal source.
 - Do not call allocation, constructors, blocking operations, or expensive drawing from the audio interrupt.
 - Parameter updates must be transferred safely to the audio thread (bounded lock-free/atomic or existing project parameter handoff).
 - FREEZE must reach the real Clouds processor freeze state, not just change a UI icon.
@@ -51,4 +51,4 @@ Map each UI control to a named DSP parameter through one authoritative parameter
 4. UI values survive page changes and patch save/load.
 5. Encoder acceleration, min/max clamping, and parameter readback are tested.
 6. Audio-thread safety is verified; no UI drawing or blocking work occurs in the audio callback.
-7. Existing Rings, Marbles, Drums, sequencing, and full-quality stereo granular regression tests remain passing.
+7. Existing Rings, Marbles, Drums, sequencing, and full-quality stereo Clouds regression tests remain passing.
