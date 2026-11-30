@@ -245,7 +245,7 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
  * error each step. Separate carries retain polymeter and each ARP rate. */
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
-static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART_LIVE], midi_click_grid, midi_beat_grid;
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
@@ -1583,9 +1583,10 @@ static void events_block(uint32_t n)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
-    for (i = 0; i < NPART; i++) {
-        uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+    for (i = 0; i < NPART_LIVE; i++) {
+        uint32_t track = live_project_track(i);
+        uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[track].p[P_ARATE]) : n;
+        arp_step(&trk[track], arp_n, clock_mode && song.playing ? arp_n : n);
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
