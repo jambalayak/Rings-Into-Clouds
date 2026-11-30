@@ -52,7 +52,6 @@ static inline int ric_rings_ui_control_get(uint32_t control, uint8_t *value)
 static inline int ric_rings_ui_control_set(uint32_t control, uint8_t value)
 {
     ric_rings_project_state_t state;
-    float v;
     if (value > RIC_RINGS_UI_KNOB_MAX ||
         control >= RIC_RINGS_UI_CONTROL_COUNT ||
         !ric_rings_project_capture(&state))
@@ -76,7 +75,6 @@ static inline int ric_rings_ui_control_set(uint32_t control, uint8_t value)
         break;
     default: return 0;
     }
-    (void)v;
     return ric_rings_project_apply(&state);
 }
 
