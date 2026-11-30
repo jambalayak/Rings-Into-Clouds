@@ -165,6 +165,27 @@ def main():
     fx_text = fx_text.replace(fx_start_old, fx_start_new)
     fx_patched.write_text(fx_text)
 
+    # Confirm the actual Diffuser initialisation call and its backing pointer.
+    diffuser_original = eur / "clouds/dsp/fx/diffuser.h"
+    diffuser_patched = patch_root / "clouds/dsp/fx/diffuser.h"
+    diffuser_text = diffuser_original.read_text()
+    diffuser_text = diffuser_text.replace(
+        '#include "clouds/dsp/fx/fx_engine.h"',
+        '#include "clouds/dsp/fx/fx_engine.h"\\n#ifdef TEST\\n#include <cstdio>\\n#endif')
+    diffuser_init_old = """  void Init(float* buffer) {
+    engine_.Init(buffer);
+  }"""
+    diffuser_init_new = """  void Init(float* buffer) {
+#ifdef TEST
+    fprintf(stderr, "Diffuser::Init this=%p buffer=%p\\n", this, buffer);
+#endif
+    engine_.Init(buffer);
+  }"""
+    if diffuser_init_old not in diffuser_text:
+        raise SystemExit("expected upstream Diffuser Init was not found")
+    diffuser_patched.parent.mkdir(parents=True, exist_ok=True)
+    diffuser_patched.write_text(diffuser_text)
+
     # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
     # and Spectral playback modes, including their filters, pitch shifting, and persistent
     # state. Remove any stale granular-only header overlay from earlier experimental builds.
