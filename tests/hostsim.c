@@ -631,9 +631,16 @@ static int rec_test(void)
              rec_step_is(rings, 3, ST_TIE, 0, 0) &&
              rec_step_is(rings, 0, ST_TIE, 0, 0);
 
-    /* (f) SWING 50%: 0.55 into a long step stays; 0.42 into a short step advances. */
+    /* (f) SWING 50%: isolate this timing case on a fresh Rings transport,
+     * just as the former fixture used a separately advancing test track. */
+    host_tracks_init();
+    rings = &trk[PROJ_TRACK_RINGS];
+    host_preset(rings, 0, 1);
+    rings->p[P_VOICE] = V_POLY;
     rings->p[P_SLEN] = 16;
     rings->p[P_SSWING] = 50;
+    song.rec = (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS);
+    transport_req = 1;
     rec_run_to(rings, 4, 46);                    /* 0.46 x 1.2 = 0.55 period */
     input_on(rings, 72, 100);
     input_off(rings, 72);
@@ -645,8 +652,15 @@ static int rec_test(void)
                rec_step_is(rings, 8, ST_NOTE, 1, 74) &&
                rings->step[7].n == 0u;
 
-    /* (g) MONO legato: A, TIE, B, TIE; only Rings is a melodic track. */
+    /* (g) MONO legato: isolate on a fresh Rings transport; no retired track
+     * is used as a hidden second sequencer clock. */
+    host_tracks_init();
+    rings = &trk[PROJ_TRACK_RINGS];
+    host_preset(rings, 0, 0);
     rings->p[P_VOICE] = V_MONO;
+    rings->p[P_SLEN] = 16;
+    song.rec = (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS);
+    transport_req = 1;
     rec_run_to(rings, 10, 10);
     input_on(rings, 60, 100);
     rec_run_to(rings, 12, 10);
