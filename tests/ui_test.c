@@ -5373,11 +5373,17 @@ static int test_midi_leds(void)
     bad += check("#81 USB MIDI C4 into the selected track lights key 8 (C4)", midi_sel_on[0][60] == 1u &&
                  key_leds(0) == 1u << 7 && play_leds() == 1u << 7);
     usb_note(3, 67, 100);                              /* channel 4 -> Drums: not the selected part */
-    ok = key_leds(0) == 1u << 7;
-    song.sel = PROJ_TRACK_DRUMS;
-    ok &= key_leds(0) == 1u << 14;
-    song.sel = 0;
-    if (!ok) printf("    MIDI Drums diagnostic: ch4-note=%u keyled=%08lx selected=%u route=%d\n", (unsigned)midi_sel_on[3][67], (unsigned long)key_leds(0), (unsigned)song.sel, (int)song.g[G_ROUTE]);
+    {
+        uint32_t drum_leds;
+        ok = key_leds(0) == 1u << 7;
+        song.sel = PROJ_TRACK_DRUMS;
+        drum_leds = key_leds(0);
+        ok &= drum_leds == 1u << 14;
+        if (!ok) printf("    MIDI Drums diagnostic: ch4-note=%u owners=%u drum-keyled=%08lx selected=%u route=%d engine=%u\n",
+                        (unsigned)midi_sel_on[3][67], (unsigned)midi_owners[PROJ_TRACK_DRUMS], (unsigned long)drum_leds,
+                        (unsigned)song.sel, (int)song.g[G_ROUTE], (unsigned)trk[PROJ_TRACK_DRUMS].eng_req);
+        song.sel = 0;
+    }
     bad += check("  Drums MIDI notes light nothing until Drums is selected; then G4 lights key 15", ok);
     usb_note(3, 67, 0);
     usb_note(0, 60, 0);
@@ -5389,11 +5395,16 @@ static int test_midi_leds(void)
     song.g[G_ROUTE] = ROUTE_SEL;                      /* ROUT SEL: every channel to the selected live part */
     song.sel = PROJ_TRACK_DRUMS;
     usb_note(9, 62, 100);
-    ok = midi_sel_on[9][62] == 4u && key_leds(0) == 1u << 9;
+    {
+        uint32_t sel_leds = key_leds(0);
+        ok = midi_sel_on[9][62] == 4u && sel_leds == 1u << 9;
+        if (!ok) printf("    MIDI SEL diagnostic: ch10-note=%u owners=%u keyled=%08lx selected=%u route=%d engine=%u\n",
+                        (unsigned)midi_sel_on[9][62], (unsigned)midi_owners[PROJ_TRACK_DRUMS], (unsigned long)sel_leds,
+                        (unsigned)song.sel, (int)song.g[G_ROUTE], (unsigned)trk[PROJ_TRACK_DRUMS].eng_req);
+    }
     usb_note(9, 62, 0);
     song.g[G_ROUTE] = 0;
     song.sel = 0;
-    if (!ok) printf("    MIDI SEL diagnostic: ch10-note=%u keyled=%08lx selected=%u route=%d\n", (unsigned)midi_sel_on[9][62], (unsigned long)key_leds(0), (unsigned)song.sel, (int)song.g[G_ROUTE]);
     bad += check("  ROUT SEL: channel 10 into the selected track lights its key", ok && key_leds(0) == 0u);
     usb_note(0, 60, 100);
     song.octave = -1;
@@ -9487,6 +9498,7 @@ static int test_help(void)
     uint8_t before[32];
     uint32_t i, l;
     ui_power_on();
+    seq_stop();                                      /* this view is the live pattern, never a prior SONG lane */
     memcpy(before, favorites.factory[15], 32);
     ok = !help_on() && menu_get(MI_HELP) == 0u && str_eq(MI_NAME[MI_HELP], "HELP") && MI_TAB[MI_HELP] == MTAB_SYSTEM &&
          MI_HELP < MI_VALUES && str_eq(menu_vname(MI_HELP, 1), "ON");
@@ -9776,6 +9788,7 @@ static int test_no_flash(void)
             for (lg = 0; lg < 2u; lg++)
                 for (k = 0; k < 2u; k++) {
                     ui_power_on();
+                    seq_stop();                       /* isolate redraw coverage from a previous SONG playback */
                     ui_style = st ? ST_LINE : ST_FLAT;
                     ui_prefs = lg ? PREF_LARGE : 0u;
                     ui_home_view = v == 2u;
