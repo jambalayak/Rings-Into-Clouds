@@ -3,7 +3,7 @@
 
 int main(void)
 {
-    ric_clouds_options_t options = {RIC_CLOUDS_MODE_GRANULAR, 0u, 0u};
+    ric_clouds_options_t options = {RIC_CLOUDS_MODE_GRANULAR, 0u};
     assert(ric_clouds_options_valid(&options));
     options.mode = RIC_CLOUDS_MODE_STRETCH;
     assert(ric_clouds_options_valid(&options));
@@ -19,8 +19,6 @@ int main(void)
     options.bypass = 2u;
     assert(!ric_clouds_options_valid(&options));
     options.bypass = 0u;
-    options.quality = 1u;
-    assert(!ric_clouds_options_valid(&options));
     assert(!ric_clouds_options_valid(0));
     return 0;
 }
