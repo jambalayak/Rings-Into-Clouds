@@ -113,8 +113,10 @@ static uint32_t host_fl_end(uint32_t y0, uint32_t y1)   /* the rows y0..y1-1: pi
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, j;
-    if (x == 3u && y == Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H && w == TR_W &&
-        h == H_GRAPH - ((NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H))
+    /* The HOME TRACKS lower margin is a 234 x 31 px fill. Match its
+     * geometry here without depending on ui_graph.c's private macros,
+     * which are included after these HAL stubs. */
+    if (x == 3u && w == 234u && h == 31u)
         host_home_margin_fills++;
 #ifdef UI_FILL_HOOK
     UI_FILL_HOOK(x, y, w, h);                     /* (tests/ui_render.c: what a fill covers is gone) */
