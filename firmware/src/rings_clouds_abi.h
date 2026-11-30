@@ -79,8 +79,11 @@ int32_t ric_rings_get_project_state(ric_rings_project_state_t *state);
 void ric_rings_strummer_process(const float *exciter, uint32_t frames, void *performance_state);
 void ric_rings_process(const void *performance_state, const void *patch,
                        const float *input, float *out, float *aux, uint32_t frames);
+/* Main-loop only: applies pending controls/mode and performs upstream Prepare.
+ * Call with audio processing excluded, before the next Clouds process block. */
 void ric_clouds_prepare(void);
-/* input_interleaved is the internal stereo Rings signal, not an external input. */
+/* input_interleaved is the internal stereo Rings signal, not an external input.
+ * Bounded audio-block operation; does not allocate or call Prepare. */
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
 /* Single UI/main-loop writer; audio-block reader applies a coherent snapshot.
  * Returns 0 on acceptance, -1 for a null pointer or invalid value. */
