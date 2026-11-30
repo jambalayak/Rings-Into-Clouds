@@ -70,7 +70,7 @@ def main():
     clouds_text = "\n".join(line.rstrip() for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n"
     clouds_text = clouds_text.replace(
         '#include "clouds/dsp/granular_processor.h"',
-        '#include "clouds/dsp/granular_processor.h"\\n#ifdef TEST\\n#include <cstdio>\\n#endif')
+        '#include "clouds/dsp/granular_processor.h"\n#ifdef TEST\n#include <cstdio>\n#endif')
 
     # The stereo spectral phase vocoder needs 49,088 B per channel, while the
     # normal granular/stretch/looper path needs 32,768 B per channel plus
