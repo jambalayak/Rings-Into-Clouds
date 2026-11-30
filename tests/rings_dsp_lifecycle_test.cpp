@@ -44,13 +44,14 @@ int main() {
         ric_clouds_set_options(&options) != 0) return 6;
     int16_t cloud_in[64] = {};
     int16_t cloud_out[64] = {};
-    ric_clouds_prepare();
-    ric_clouds_process(cloud_in, cloud_out, 32u);
-
-    options.mode = RIC_CLOUDS_MODE_STRETCH;
-    if (ric_clouds_set_options(&options) != 0) return 7;
-    ric_clouds_prepare();
-    ric_clouds_process(cloud_in, cloud_out, 32u);
+    for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
+        options.mode = mode;
+        if (ric_clouds_set_options(&options) != 0) return 7;
+        /* Two blocks per mode ensure the first block performs any required
+         * buffer/filter transition and the next exercises steady processing. */
+        ric_clouds_process(cloud_in, cloud_out, 32u);
+        ric_clouds_process(cloud_in, cloud_out, 32u);
+    }
 
     puts("PASS: linked Rings/Clouds DSP construct, init, five-model processing, and Clouds mode processing");
     return 0;

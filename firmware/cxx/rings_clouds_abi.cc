@@ -243,6 +243,10 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
         frames > clouds::kMaxBlockSize)
         return;
     ric_clouds_apply_pending();
+    /* Upstream Clouds requires Prepare after parameter/mode changes and before
+     * every Process block. Apply the mailbox first so mode transitions are not
+     * observed one block late. */
+    clouds_processor()->Prepare();
     clouds_processor()->Process(
         reinterpret_cast<clouds::ShortFrame *>(input_interleaved),
         reinterpret_cast<clouds::ShortFrame *>(output_interleaved), frames);
