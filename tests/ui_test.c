@@ -8969,9 +8969,9 @@ static int test_song_lanes_drawn(void)
          sg_px(SG_X0 + L.x[0] + 2, y0) == T_RAISE;
     bad += check("SONG lanes drawn: selected Rings cell THEME, the rest of its block RAISE", ok);
     ui.song_trk = PROJ_TRACK_DRUMS; ui.song_row = 2; frames(100);
-    ok = sg_px(SG_X0 + L.x[0] + 4, SG_LY(1)) == T_THEME &&
-         sg_px(SG_X0 + L.x[0], SG_LY(1) + 4) == T_THEME &&
-         sg_px(SG_X0 + L.x[0] + 4, SG_LY(1) + 4) != T_THEME;
+    ok = sg_px(SG_X0 + L.x[2] + 4, SG_LY(1)) == T_THEME &&
+         sg_px(SG_X0 + L.x[2], SG_LY(1) + 4) == T_THEME &&
+         sg_px(SG_X0 + L.x[2] + 12, SG_LY(1) + 12) != T_THEME;
     if (!ok)
         fprintf(stderr, "SONG silent outline: sel=%u lane=%u x0=%d x1=%d width=%d pixels=%04x,%04x,%04x slot=%u cur=%u\\n",
                 (unsigned)ui.song_row, (unsigned)ui.song_trk, (int)(SG_X0 + L.x[0]),
@@ -9036,8 +9036,7 @@ static int test_song_pictures(void)
     go_page(GR_SONG); frames(100);
     lv[5] = 3; lv[6] = 1; lv[8] = 2; lv[12] = 2;
     for (want = 0, i = 0; i < 16u; i++) want |= lv[i] << (2u * i);
-    ok = graph_pcell[1][PROJ_TRACK_DRUMS] == 16u && graph_pden[1][PROJ_TRACK_DRUMS] == want && graph_pden[1][0] == 2u && !graph_pden[1][1] &&
-         !graph_pden[1][3];
+    ok = graph_pcell[1][PROJ_TRACK_DRUMS] == 16u && graph_pden[1][PROJ_TRACK_DRUMS] == want && graph_pden[1][0] == 2u && !graph_pden[1][1] && !graph_pden[1][2];
     if (!ok)
         fprintf(stderr, "SONG density: cell=%u want=%08x drums=%08x rings=%08x marbles=%08x global=%08x\\n",
                 (unsigned)graph_pcell[1][PROJ_TRACK_DRUMS], (unsigned)want,
@@ -9066,7 +9065,7 @@ static int test_song_pictures(void)
     ui.song_trk = 0; frames(100);
     song_layout(&L);
     sx = SG_X0 + L.x[0]; wt = L.x[1] - L.x[0] - SG_GAP;
-    ok = sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 2) == SG_PH &&
+    ok = sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 1) == SG_PH &&
          sg_px(sx + wt / 2, SG_LY(1) + SG_PAD + 1) == T_SURF && sg_px(sx + wt / 2, SG_LY(1) + 1) == T_RAISE;
     if (!ok)
         fprintf(stderr, "SONG repeat: sx=%d wt=%d bar=%u notch=%04x top=%04x reps=%u unit=%u plen=%u cells=%u den=%08x\\n",
