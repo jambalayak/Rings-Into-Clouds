@@ -565,7 +565,10 @@ static int rec_test(void)
      * 2 and 3 must not be used as independent sequencer clocks here. */
     track_t *rings = &trk[PROJ_TRACK_RINGS];
     uint32_t i;
+    int32_t reset_out[2 * CTL];
     int ok_len, ok_short, ok_half, ok_cap, ok_swing, ok_mono, ok_chord, fail;
+    transport_req = 2;
+    mix_block(reset_out, CTL);
     host_tracks_init();
     song.g[G_BPM] = 120;
     host_preset(rings, 0, 1);                     /* POLY pad */
@@ -633,6 +636,8 @@ static int rec_test(void)
 
     /* (f) SWING 50%: isolate this timing case on a fresh Rings transport,
      * just as the former fixture used a separately advancing test track. */
+    transport_req = 2;
+    mix_block(reset_out, CTL);
     host_tracks_init();
     rings = &trk[PROJ_TRACK_RINGS];
     host_preset(rings, 0, 1);
@@ -654,6 +659,8 @@ static int rec_test(void)
 
     /* (g) MONO legato: isolate on a fresh Rings transport; no retired track
      * is used as a hidden second sequencer clock. */
+    transport_req = 2;
+    mix_block(reset_out, CTL);
     host_tracks_init();
     rings = &trk[PROJ_TRACK_RINGS];
     host_preset(rings, 0, 0);
