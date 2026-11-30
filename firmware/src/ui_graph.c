@@ -1875,9 +1875,8 @@ static void draw_home_tracks(void)
     uint32_t row, c;
     if (ui.force) {                                  /* the BG round the rows only, they cover the rest (#181) */
         lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
-        if (!home_tracks_ready)
-            lcd_fill(3, Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H, TR_W,
-                     H_GRAPH - ((NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H), T_BG); /* clear below live rows on entry */
+        lcd_fill(3, Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H, TR_W,
+                 H_GRAPH - ((NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H), T_BG); /* the static lower margin stays background on every full redraw */
         lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;

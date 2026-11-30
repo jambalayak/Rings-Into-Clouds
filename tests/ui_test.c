@@ -669,13 +669,13 @@ static int test_rec(void)
     uint32_t k;
     for (k = 0; k < 3u; k++) {
         ui_power_on();
-        track_select(PROJ_TRACK_DRUMS);
+        track_select(k == 1u ? PROJ_TRACK_RINGS : PROJ_TRACK_DRUMS);
         open_family(FAMS[k]);
         press(B_REC);
         bad += check(k == 0 ? "REC on TRACKS: arms the selected track, PLAY starts" :
                      k == 1 ? "#133 REC on SEQ > STEP: arms the selected track for step recording, PLAY does not start" :
                      "REC on ARP: arms the selected track, PLAY starts",
-                     song.rec == (1u << PROJ_TRACK_DRUMS) && (k == 1u ? transport_req == 0u && msg_is("KEYS WRITE STEPS") : transport_req == 1u));
+                     song.rec == (1u << (k == 1u ? PROJ_TRACK_RINGS : PROJ_TRACK_DRUMS)) && (k == 1u ? transport_req == 0u && msg_is("KEYS WRITE STEPS") : transport_req == 1u));
         song.playing = 1;
         transport_req = 0;
         frames(400);                                   /* (not a double tap: that locks the REC layer) */
@@ -4273,6 +4273,7 @@ static int test_bughunt_ui(void)
         memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         turn(EN_PRESET, 1); frame();                    /* load 2 */
         hold(B_SAVE); frame();                          /* UNDO */
+        if (memcmp(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE)) { uint32_t z, n = 0, first = FP_SIZE; for (z = 0; z < FP_SIZE; z++) if (ed[z] != fm6_patch[PROJ_TRACK_DRUMS][z]) { if (first == FP_SIZE) first = z; n++; } printf("    UNDO editor diagnostic: mismatches=%u first=%u expected=%u actual=%u engine=%u preset=%u undo=%u\n", (unsigned)n, (unsigned)first, (unsigned)ed[first], (unsigned)fm6_patch[PROJ_TRACK_DRUMS][first], (unsigned)TSEL->eng_req, (unsigned)TSEL->preset, (unsigned)undo.trk); }
         bad += check("UNDO after load, editor patch, load: the editor's patch back",
                      !memcmp(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
     }
@@ -5376,6 +5377,7 @@ static int test_midi_leds(void)
     song.sel = PROJ_TRACK_DRUMS;
     ok &= key_leds(0) == 1u << 14;
     song.sel = 0;
+    if (!ok) printf("    MIDI Drums diagnostic: ch4-note=%u keyled=%08lx selected=%u route=%d\n", (unsigned)midi_sel_on[3][67], (unsigned long)key_leds(0), (unsigned)song.sel, (int)song.g[G_ROUTE]);
     bad += check("  Drums MIDI notes light nothing until Drums is selected; then G4 lights key 15", ok);
     usb_note(3, 67, 0);
     usb_note(0, 60, 0);
@@ -5391,6 +5393,7 @@ static int test_midi_leds(void)
     usb_note(9, 62, 0);
     song.g[G_ROUTE] = 0;
     song.sel = 0;
+    if (!ok) printf("    MIDI SEL diagnostic: ch10-note=%u keyled=%08lx selected=%u route=%d\n", (unsigned)midi_sel_on[9][62], (unsigned long)key_leds(0), (unsigned)song.sel, (int)song.g[G_ROUTE]);
     bad += check("  ROUT SEL: channel 10 into the selected track lights its key", ok && key_leds(0) == 0u);
     usb_note(0, 60, 100);
     song.octave = -1;
@@ -9701,6 +9704,7 @@ static int test_home_tracks(void)
               tr_px(tr_x(2), y + TR_SB - 2) == T_THEME && tr_px(tr_x(2), y + TR_SB - 7) == T_THEME &&
               tr_px(tr_x(4), y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1), y + TR_SB - 1) == T_RAISE;
     }
+    if (!ok) printf("    HOME drums diagnostic: pixels=%04x,%04x,%04x,%04x hit=%u acc=%u time=%u selected=%u rowy=%d\n", tr_px(tr_x(0), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 7), tr_px(tr_x(4), tr_y(1) + TR_SB - 2), (unsigned)t->step[4].hit, (unsigned)t->step[4].acc, (unsigned)t->step[4].time, (unsigned)song.sel, tr_y(1));
     bad += check("1.3 HOME > TRACKS: DRUM hits as pads (two for two hits or more), an accented hit the accent", ok);
 
     t = &trk[PROJ_TRACK_RINGS];                       /* Rings muted: the MUTE badge, its steps DIM, no meter */
@@ -9716,6 +9720,7 @@ static int test_home_tracks(void)
     t->p[P_MUTE] = 0;
     frame();
     ok &= tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_THEME && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4) != T_KEY;
+    if (!ok) printf("    HOME mute diagnostic: step=%04x meterR=%04x meterD=%04x ringMute=%u ringPeak=%d drumPeak=%d\n", tr_px(tr_x(0), tr_y(0) + TR_SB - 3), tr_px(3 + TR_MX + 1, tr_y(0) + TR_MY + TR_MH - 2), tr_px(3 + TR_MX + 1, tr_y(1) + TR_MY + TR_MH - 2), (unsigned)t->p[P_MUTE], (int)trk[PROJ_TRACK_RINGS].peak, (int)trk[PROJ_TRACK_DRUMS].peak);
     bad += check("1.3 HOME > TRACKS: MUTE: its badge, the steps DIM; unmuted again: as before; the output meter", ok);
 
     /* HOME's knobs: the selected track's; ALGORITHM moves the selection; HOME tapped: MIXER, CLOCK, HOME */
