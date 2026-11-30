@@ -19,6 +19,13 @@ Status: verified source audit plus initial Rings UI-control adapter groundwork o
 - Added `tests/rings_ui_control_test.c` and registered it in `tests/run_tests.sh`. It covers mapping, preservation of untouched fields and invalid-value rejection. The test passed in workflow `46472823360` (`Rings FM-1 UI control mapping and validation`). The workflow initially failed because the host test script was invoked directly without its executable bit; the workflow now invokes it as `bash tests/run_tests.sh`.
 - The adapter is not yet called by `ui_input.c`, and no Rings graph/page has been added. Clouds still has no corresponding front-panel adapter.
 
+### Clouds front-panel adapter groundwork
+
+- Added `firmware/src/clouds_ui_control.h` as a bounded UI/main-loop adapter over the coherent Clouds project snapshot. It covers POSITION, SIZE, PITCH, DENSITY, TEXTURE, BLEND, SPREAD, FEEDBACK, REVERB, FREEZE, all four modes and BYPASS.
+- Continuous controls other than PITCH map to 0..1. PITCH maps explicitly to -48..+48 semitones, matching the pinned upstream processor's `SemitonesToRatio(parameters_.pitch)` use. FREEZE and BYPASS are binary; MODE is four-position. IN GAIN is intentionally absent because its internal Rings-feed stage has not been implemented.
+- Added `tests/clouds_ui_control_test.c` for mappings, mode selection, freeze/bypass, preservation of unrelated parameters and null/invalid control handling. Registered it alongside the Rings control adapter test in `tests/run_tests.sh`.
+- These adapters operate on coherent project-facing state and do not write upstream processor memory directly. Neither adapter is yet wired into a screen page or encoder handler. No DSP routing is enabled.
+
 ### The ordinary audio path does not invoke the Rings/Clouds lifecycle
 
 - `firmware/src/audio.c::audio_block()` calls `mix_block()` and then the existing USB/scope/click/output stages.
