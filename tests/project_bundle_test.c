@@ -11,7 +11,7 @@ static void init_state(ric_project_bundle_state_t *s){unsigned i,j;memset(s,0,si
  s->drums.engine_params[0]=2u;s->drums.engine_params[1]=64u;s->drums.engine_params[2]=70u;s->drums.engine_params[3]=50u;s->drums.engine_params[4]=60u;s->drums.engine_params[5]=80u;s->drums.engine_params[6]=1u;s->drums.engine_params[7]=90u;
  for(i=0;i<8;i++)s->drums.lane_level[i]=(uint8_t)(80u+i);
  for(i=0;i<64;i++){s->drums.step[i].n=(uint8_t)(i%5u);s->drums.step[i].time=(uint8_t)(i%3u);s->drums.step[i].velocity=100u;s->drums.step[i].hit=(uint8_t)(i*3u);s->drums.step[i].accent=(uint8_t)(s->drums.step[i].hit&0x55u);s->drums.step[i].probability=(uint8_t)(i%113u);for(j=0;j<4;j++)s->drums.step[i].note[j]=(uint8_t)(36u+j);}
- memcpy(s->global.name,"RIC SONG 01",11u);s->global.bpm=128u;s->global.swing=12u;s->global.clock=0u;s->global.tune=0;s->global.midi_route=0u;s->global.reserved=0u;
+ memcpy(s->global.name,"RIC SONG 01",11u);s->global.bpm=128u;s->global.swing=12u;s->global.clock=0u;s->global.tune=0;s->global.midi_route=5u;s->global.track_channel[0]=2u;s->global.track_channel[1]=17u;
 }
 static int same(const ric_project_bundle_state_t*a,const ric_project_bundle_state_t*b){unsigned i;
  if(ric_rings_float_bits(a->rings.structure)!=ric_rings_float_bits(b->rings.structure)||ric_rings_float_bits(a->rings.brightness)!=ric_rings_float_bits(b->rings.brightness)||ric_rings_float_bits(a->rings.damping)!=ric_rings_float_bits(b->rings.damping)||ric_rings_float_bits(a->rings.position)!=ric_rings_float_bits(b->rings.position)||a->rings.model!=b->rings.model||a->rings.polyphony!=b->rings.polyphony||a->rings.bypass!=b->rings.bypass)return 0;

@@ -82,7 +82,7 @@ DSP histories; those need a separately specified memory-persistence design.
 ### Global section version 1 metadata and active settings layout
 
 The native global codec is implemented in `firmware/src/global_project_codec.h`.
-Its fixed payload is 20 bytes:
+Its fixed payload is 21 bytes:
 
 | Offset | Bytes | Field |
 |---:|---:|---|
@@ -92,7 +92,8 @@ Its fixed payload is 20 bytes:
 | 15 | 1 | Clock source: 0 internal, 1 USB, 2 TRS |
 | 16 | 2 | Master tuning, signed little-endian cents (-50..50) |
 | 18 | 1 | MIDI input route: 0 CH1-4, 1 selected track, 2 CH5-8, 3 CH9-12, 4 CH13-16, 5 per-track |
-| 19 | 1 | Reserved; must be zero in version 1 |
+| 19 | 1 | Rings part MIDI channel offset (0..15), OMNI (16), or OFF (17) |
+| 20 | 1 | Drums part MIDI channel offset (0..15), OMNI (16), or OFF (17) |
 
 The layout follows the active global parameters in `core.h` and `params.c`.
 Retired `G_MIDI` and placeholder `G_SYNC` values are not serialized because
@@ -187,4 +188,4 @@ save/load or audio DSP.
 
 ## Global runtime adapter
 
-`firmware/src/global_project_adapter.h` is the field-wise boundary between the live global song values and the 20-byte Global section. It captures the 12-byte project name and active BPM, swing, clock source, tuning and MIDI input route. Retired global effect/MIDI placeholders and UI-only fields are deliberately excluded. Capture stages and validates the entire section before publishing it; apply validates the complete section before writing any destination. The caller must perform apply inside the project's stopped-transport/audio-IRQ-excluded restore transaction. The focused host test covers live-value mapping, name padding, codec round-trip, invalid route rejection and failure atomicity.
+`firmware/src/global_project_adapter.h` is the field-wise boundary between the live global song values and the 20-byte Global section. It captures the 12-byte project name and active BPM, swing, clock source, tuning, MIDI input route, and the independent channel offsets for the two live parts (Rings and Drums). Retired global effect/MIDI placeholders and UI-only fields are deliberately excluded. Capture stages and validates the entire section before publishing it; apply validates the complete section before writing any destination. The caller must perform apply inside the project's stopped-transport/audio-IRQ-excluded restore transaction. The focused host test covers live-value mapping, name padding, codec round-trip, invalid route/channel rejection and failure atomicity.

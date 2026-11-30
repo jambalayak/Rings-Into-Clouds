@@ -17,13 +17,15 @@
 static inline int ric_global_project_capture(
     ric_global_project_state_t *out,
     const char *name,
-    int16_t bpm, int16_t swing, int16_t clock, int16_t tune, int16_t midi_route)
+    int16_t bpm, int16_t swing, int16_t clock, int16_t tune, int16_t midi_route,
+    int16_t rings_channel, int16_t drums_channel)
 {
     ric_global_project_state_t staged;
     unsigned i;
     if (!out || !name || bpm < 0 || bpm > 240 || swing < 0 || swing > 100 ||
         clock < 0 || clock > 2 || tune < -50 || tune > 50 ||
-        midi_route < 0 || midi_route > 5)
+        midi_route < 0 || midi_route > 5 || rings_channel < 0 || rings_channel > 17 ||
+        drums_channel < 0 || drums_channel > 17)
         return 0;
     for (i = 0; i < RIC_GLOBAL_PROJECT_NAME_SIZE; ++i) {
         uint8_t c = (uint8_t)name[i];
@@ -38,7 +40,8 @@ static inline int ric_global_project_capture(
     staged.clock = (uint8_t)clock;
     staged.tune = tune;
     staged.midi_route = (uint8_t)midi_route;
-    staged.reserved = 0u;
+    staged.track_channel[0] = (uint8_t)rings_channel;
+    staged.track_channel[1] = (uint8_t)drums_channel;
     if (!ric_global_project_valid(&staged))
         return 0;
     *out = staged;
@@ -50,11 +53,12 @@ static inline int ric_global_project_capture(
 static inline int ric_global_project_apply(
     const ric_global_project_state_t *state,
     char name[RIC_GLOBAL_PROJECT_NAME_SIZE + 1u],
-    int16_t *bpm, int16_t *swing, int16_t *clock, int16_t *tune, int16_t *midi_route)
+    int16_t *bpm, int16_t *swing, int16_t *clock, int16_t *tune, int16_t *midi_route,
+    int16_t *rings_channel, int16_t *drums_channel)
 {
     char staged_name[RIC_GLOBAL_PROJECT_NAME_SIZE + 1u];
     unsigned i;
-    if (!name || !bpm || !swing || !clock || !tune || !midi_route ||
+    if (!name || !bpm || !swing || !clock || !tune || !midi_route || !rings_channel || !drums_channel ||
         !ric_global_project_valid(state))
         return 0;
     for (i = 0; i < RIC_GLOBAL_PROJECT_NAME_SIZE; ++i)
@@ -66,6 +70,8 @@ static inline int ric_global_project_apply(
     *clock = (int16_t)state->clock;
     *tune = state->tune;
     *midi_route = (int16_t)state->midi_route;
+    *rings_channel = (int16_t)state->track_channel[0];
+    *drums_channel = (int16_t)state->track_channel[1];
     return 1;
 }
 #endif
