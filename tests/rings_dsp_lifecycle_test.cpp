@@ -55,14 +55,22 @@ int main() {
     for (uint32_t i = 0; i < 64u; ++i)
         cloud_in[i] = (int16_t)(((int32_t)(i & 15u) - 8) * 1200);
     for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
-        std::fprintf(stderr, "lifecycle: Clouds mode %u\n", (unsigned)mode); std::fflush(stderr);
+        std::fprintf(stderr, "lifecycle: Clouds mode %u\\n", (unsigned)mode); std::fflush(stderr);
         options.mode = mode;
         if (ric_clouds_set_options(&options) != 0) return 7;
-        /* Two blocks per mode ensure the first block performs any required
-         * buffer/filter transition and the next exercises steady processing. */
-        ric_clouds_process(cloud_in, cloud_out, 32u);
-        ric_clouds_process(cloud_in, cloud_out, 32u);
+        /* Spectral mode needs 1024 samples to complete its first STFT hop.
+         * Run enough 32-frame blocks to execute the FFT/overlap-add path, not
+         * merely initialise the phase vocoder. Other modes get two blocks. */
+        const uint32_t blocks = mode == RIC_CLOUDS_MODE_SPECTRAL ? 40u : 2u;
+        for (uint32_t block = 0; block < blocks; ++block)
+            ric_clouds_process(cloud_in, cloud_out, 32u);
     }
+
+    /* Exercise the non-spectral reinitialisation path after spectral mode. */
+    options.mode = RIC_CLOUDS_MODE_GRANULAR;
+    if (ric_clouds_set_options(&options) != 0) return 8;
+    ric_clouds_process(cloud_in, cloud_out, 32u);
+    ric_clouds_process(cloud_in, cloud_out, 32u);
 
     puts("PASS: linked Rings/Clouds DSP construct, init, five-model processing, and Clouds mode processing");
     return 0;
