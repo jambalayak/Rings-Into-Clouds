@@ -236,8 +236,13 @@ extern "C" void ric_rings_process(const void *performance_state, const void *pat
 
 extern "C" void ric_clouds_prepare(void)
 {
-    if (ric_dsp_constructed)
+    if (ric_dsp_constructed) {
+        /* Parameter and mode changes may rebuild substantial Clouds state.
+         * Apply them and prepare here, from the main loop with audio stopped
+         * or otherwise excluded; never do this work in the audio interrupt. */
+        ric_clouds_apply_pending();
         clouds_processor()->Prepare();
+    }
 }
 
 extern "C" void ric_clouds_process(int16_t *input_interleaved,
@@ -246,11 +251,8 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
     if (!ric_dsp_constructed || !input_interleaved || !output_interleaved ||
         frames > clouds::kMaxBlockSize)
         return;
-    ric_clouds_apply_pending();
-    /* Upstream Clouds requires Prepare after parameter/mode changes and before
-     * every Process block. Apply the mailbox first so mode transitions are not
-     * observed one block late. */
-    clouds_processor()->Prepare();
+    /* The caller must have applied pending controls and called
+     * ric_clouds_prepare() outside the audio interrupt before this bounded block. */
     clouds_processor()->Process(
         reinterpret_cast<clouds::ShortFrame *>(input_interleaved),
         reinterpret_cast<clouds::ShortFrame *>(output_interleaved), frames);

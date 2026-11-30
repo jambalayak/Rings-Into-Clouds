@@ -75,14 +75,19 @@ int main() {
          * Run enough 32-frame blocks to execute the FFT/overlap-add path, not
          * merely initialise the phase vocoder. Other modes get two blocks. */
         const uint32_t blocks = mode == RIC_CLOUDS_MODE_SPECTRAL ? 40u : 2u;
-        for (uint32_t block = 0; block < blocks; ++block)
+        for (uint32_t block = 0; block < blocks; ++block) {
+            /* Mirrors the required main-loop preparation boundary. */
+            ric_clouds_prepare();
             ric_clouds_process(cloud_in, cloud_out, 32u);
+        }
     }
 
     /* Exercise the non-spectral reinitialisation path after spectral mode. */
     options.mode = RIC_CLOUDS_MODE_GRANULAR;
     if (ric_clouds_set_options(&options) != 0) return 8;
+    ric_clouds_prepare();
     ric_clouds_process(cloud_in, cloud_out, 32u);
+    ric_clouds_prepare();
     ric_clouds_process(cloud_in, cloud_out, 32u);
 
     puts("PASS: linked Rings/Clouds DSP construct, init, five-model processing, and Clouds mode processing");
