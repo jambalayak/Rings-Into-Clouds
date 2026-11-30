@@ -68,3 +68,12 @@ Keep the 32 kHz / 16-bit stereo source behaviour as the fidelity reference. Do n
 - Verify all Clouds modes, freeze, stereo separation, recording duration, and reset/prepare transitions.
 - Profile worst-case audio processing and sample-rate conversion.
 - Test on Harbor only after a verified package exists; test physical codec timing on FM-1 hardware when available.
+
+
+## RINGS INTO CLOUDS product decision (2026-11-30)
+
+Clouds receives the internal stereo output of Rings. There is no external audio jack/source selector, external-input monitor, or mono-input product mode. The two supplied recording buffers are still essential: they are Clouds' internal capture/loop memory for the Rings signal, not evidence of an external input feature.
+
+The product retains all four stock playback modes (Granular, Stretch, Looping Delay and Spectral), freeze, and the stock full-quality 32 kHz / 16-bit stereo profile. Low-fidelity quality switching is not exposed; the wrapper enforces the fixed profile. Do not remove recording buffers or mode-specific DSP workspace on the assumption that external audio is unused.
+
+This decision supersedes any earlier granular-only or user-selectable quality wording in the screen/API notes. Buffer sizing remains a separate measured memory decision; it must preserve enough memory for the selected mode's workspace and recording duration.
