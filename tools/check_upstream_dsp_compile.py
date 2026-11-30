@@ -133,6 +133,38 @@ def main():
     clouds_text = clouds_text.replace(workspace_old, workspace_new)
     clouds_patched.write_text(clouds_text)
 
+    # Host-only diagnostics for the shared Diffuser delay-line allocation.
+    fx_original = eur / "clouds/dsp/fx/fx_engine.h"
+    fx_patched = patch_root / "clouds/dsp/fx/fx_engine.h"
+    fx_patched.parent.mkdir(parents=True, exist_ok=True)
+    fx_text = fx_original.read_text()
+    fx_text = fx_text.replace(
+        '#include "stmlib/stmlib.h"',
+        '#include "stmlib/stmlib.h"\\n#ifdef TEST\\n#include <cstdio>\\n#endif')
+    fx_init_old = """  void Init(T* buffer) {
+    buffer_ = buffer;
+    Clear();
+  }"""
+    fx_init_new = """  void Init(T* buffer) {
+#ifdef TEST
+    if (size == 2048) fprintf(stderr, "FxEngine Init this=%p buffer=%p\\n", this, buffer);
+#endif
+    buffer_ = buffer;
+    Clear();
+  }"""
+    fx_start_old = """  inline void Start(Context* c) {
+    --write_ptr_;"""
+    fx_start_new = """  inline void Start(Context* c) {
+#ifdef TEST
+    if (size == 2048) fprintf(stderr, "FxEngine Start this=%p buffer=%p\\n", this, buffer_);
+#endif
+    --write_ptr_;"""
+    if fx_init_old not in fx_text or fx_start_old not in fx_text:
+        raise SystemExit("expected upstream FxEngine init/start methods were not found")
+    fx_text = fx_text.replace(fx_init_old, fx_init_new)
+    fx_text = fx_text.replace(fx_start_old, fx_start_new)
+    fx_patched.write_text(fx_text)
+
     # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
     # and Spectral playback modes, including their filters, pitch shifting, and persistent
     # state. Remove any stale granular-only header overlay from earlier experimental builds.
