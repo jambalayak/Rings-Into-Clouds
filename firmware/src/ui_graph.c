@@ -1868,8 +1868,6 @@ static void home_track_row(uint32_t row, uint32_t c)
     tr_meter(TR_MX, TR_MY, c, cs, sel ? T_INK : T_MID, bg);
     cv_blit(3, (uint32_t)y);
 }
-static uint8_t home_tracks_ready;               /* clear the unused graph area only on entry, not on every forced redraw */
-
 static void draw_home_tracks(void)
 {
     uint32_t row, c;
@@ -1891,7 +1889,6 @@ static void draw_home_tracks(void)
     }
     for (row = 0; row < NPART_LIVE; row++)
         home_track_row(row, live_project_track(row));
-    home_tracks_ready = 1u;
 }
 /* oscilloscope of the output, triggered on a rising zero crossing: a RAISE centre line, the trace 2 px (in silence
  * a flat line on it; MENU > SCREEN OFF keeps it from staying on the panel for hours) */
@@ -2253,7 +2250,6 @@ static void draw_graph(void)
         draw_home_tracks();
         return;
     }
-    home_tracks_ready = 0u;                           /* a later entry must clear the old graph below its rows */
     if (!ui.home && pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) sample_wave_tick(t);
     sig = graph_signature();
     if (!ui.force && sig == ui.graph_sig)
