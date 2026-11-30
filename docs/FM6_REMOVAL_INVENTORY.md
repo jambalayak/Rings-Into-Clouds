@@ -126,3 +126,7 @@ The following references were rechecked against the current source tree after th
 7. Run the complete default and alternate-configuration host suites, target firmware build, memory diagnostics and final source-tree reference scan.
 
 No FM6 implementation or assertion is deleted by this audit-only update. The two known UI failures remain intentionally visible until the corresponding features and legacy persistence paths are actually removed.
+
+## Latest CI confirmation — 2026-11-30
+
+Workflow `46430737219` (commit `bc378e5951254b6005c13d89b3ca4e6e69a9d7c1`) confirms the migration-aligned timer5 phase assertion passes: Rings and Drums retain matching sequencer phase under saturated learned-CC load. The long-run external-clock suite and the full MIDI control/clock integration suite also pass. The host UI regression now reports exactly the two known FM6-only failures listed above; no other host UI assertion failed in that run. The ASan/UBSan UI rerun passed, and target memory diagnostics passed their configured limits (RAM free 15,424 B; POOL free 9,456 B in the retained-DSP diagnostic image). This does not establish production audio timing or authorize live DSP routing.
