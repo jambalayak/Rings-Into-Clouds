@@ -7,6 +7,10 @@
 #include <stdint.h>
 #include "rings_clouds_fir.h"
 
+#if (RIC_CLOUDS_FIR_TAPS == 0u) || ((RIC_CLOUDS_FIR_TAPS & (RIC_CLOUDS_FIR_TAPS - 1u)) != 0u)
+#error "RIC_CLOUDS_FIR_TAPS must be a non-zero power of two"
+#endif
+
 typedef struct {
     int16_t history[RIC_CLOUDS_FIR_TAPS][2];
     uint16_t write_index;

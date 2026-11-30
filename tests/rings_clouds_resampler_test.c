@@ -22,7 +22,44 @@ static double up_amplitude(double fi,double fo) {
         for(uint32_t j=0;j<count;++j) if(i>1000u) { double a=2*PI*fo*n/44117.64705882353; re+=out[j].left*cos(a); im-=out[j].left*sin(a); ++n; } }
     return 2*hypot(re,im)/n/20000.;
 }
+static int16_t reference_convolve(const ric_clouds_resampler_t *state, uint16_t newest,
+                                    const int16_t *coefficients, int reverse, uint32_t channel) {
+    int64_t accumulator = 0;
+    for (uint32_t tap = 0; tap < RIC_CLOUDS_FIR_TAPS; ++tap) {
+        uint32_t index = ((uint32_t)newest + 1u + tap) % RIC_CLOUDS_FIR_TAPS;
+        uint32_t coefficient = reverse ? RIC_CLOUDS_FIR_TAPS - 1u - tap : tap;
+        accumulator += (int32_t)state->history[index][channel] * coefficients[coefficient];
+    }
+    return ric_clouds_resampler_saturate_q15(accumulator);
+}
+static int test_convolution_reference(void) {
+    ric_clouds_resampler_t state;
+    ric_clouds_resampler_reset(&state);
+    for (uint32_t i = 0; i < RIC_CLOUDS_FIR_TAPS; ++i) {
+        state.history[i][0] = (int16_t)((i * 1877u + 7919u) & 0xffffu);
+        state.history[i][1] = (int16_t)(-state.history[i][0]);
+    }
+    for (uint32_t newest = 0; newest < RIC_CLOUDS_FIR_TAPS; ++newest) {
+        for (uint32_t row = 0; row < RIC_CLOUDS_DOWN_PHASES; ++row) {
+            for (int reverse = 0; reverse <= 1; ++reverse) {
+                for (uint32_t channel = 0; channel < 2u; ++channel) {
+                    int16_t actual = ric_clouds_resampler_convolve(
+                        &state, (uint16_t)newest, RIC_CLOUDS_DOWN_FIR[row], reverse, channel);
+                    int16_t expected = reference_convolve(
+                        &state, (uint16_t)newest, RIC_CLOUDS_DOWN_FIR[row], reverse, channel);
+                    if (actual != expected) {
+                        fprintf(stderr, "FAIL: FIR reference mismatch (newest=%u row=%u reverse=%d channel=%u)\\n",
+                                newest, row, reverse, channel);
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
 int main(void) {
+    CHECK(test_convolution_reference(), "optimized FIR matches modulo reference sample-for-sample");
     ric_clouds_resampler_t down,up; ric_clouds_stereo_frame_t out[2]; uint32_t nd=0,nu=0;
     ric_clouds_resampler_reset(&down); ric_clouds_resampler_reset(&up);
     for(uint32_t block=0;block<10000u;++block) for(uint32_t i=0;i<128u;++i) {
