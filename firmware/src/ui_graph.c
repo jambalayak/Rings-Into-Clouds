@@ -1878,11 +1878,19 @@ static void draw_home_tracks(void)
             ts.meter[c] = 0;
         for (row = 1; row < NPART_LIVE; row++) {  /* the gap between Rings and Drums; LINE: a rule */
             uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)row * TR_PITCH * 2 - 2);
+            uint32_t gap_y = (uint32_t)(Y_GRAPH + (int32_t)(row - 1u) * TR_PITCH * 2 + TR_H);
+            /* Repaint the full 33 px inter-row gap, not just its 2 px divider.
+             * A forced redraw can follow a page whose canvas did not cover this
+             * area; leaving it untouched exposes stale pixels on the HOME graph. */
             if (ux.style) {
+                if (y > gap_y)
+                    lcd_fill(3, gap_y, TR_W, y - gap_y, T_BG);
                 lcd_fill(3, y, TR_W, 1, T_RULE);
                 GFX_HOOK_RULE(3, y, TR_W, 1);
+                lcd_fill(3, y + 1u, TR_W, 1u, T_BG);
+            } else {
+                lcd_fill(3, gap_y, TR_W, y + 2u - gap_y, T_BG);
             }
-            lcd_fill(3, ux.style ? y + 1u : y, TR_W, ux.style ? 1u : 2u, T_BG);
         }
     }
     /* The panel below the final row is not part of either row blit. Keep it painted even when a page-level
