@@ -68,6 +68,9 @@ def main():
     if debug_include not in clouds_text:
         raise SystemExit("expected upstream Clouds debug-pin include was not found")
     clouds_text = "\n".join(line.rstrip() for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n"
+    clouds_text = clouds_text.replace(
+        '#include "clouds/dsp/granular_processor.h"',
+        '#include "clouds/dsp/granular_processor.h"\\n#ifdef TEST\\n#include <cstdio>\\n#endif')
 
     # The stereo spectral phase vocoder needs 49,088 B per channel, while the
     # normal granular/stretch/looper path needs 32,768 B per channel plus
@@ -106,12 +109,20 @@ def main():
     pitch_shifter_.Init((uint16_t*)correlator_data);"""
     workspace_new = """    if (playback_mode_ != PLAYBACK_MODE_SPECTRAL) {
       BufferAllocator allocator(workspace, workspace_size);
-      diffuser_.Init(allocator.Allocate<float>(2048));
-      reverb_.Init(allocator.Allocate<uint16_t>(16384));
+      float* diffuser_memory = allocator.Allocate<float>(2048);
+      uint16_t* reverb_memory = allocator.Allocate<uint16_t>(16384);
 
       size_t correlator_block_size = (kMaxWSOLASize / 32) + 2;
       uint32_t* correlator_data = allocator.Allocate<uint32_t>(
           correlator_block_size * 3);
+#ifdef TEST
+      fprintf(stderr, "Clouds workspace mode=%d large=%p small=%p workspace=%p bytes=%u diffuser=%p reverb=%p corr=%p free=%u\\n",
+          static_cast<int>(playback_mode_), buffer_[0], buffer_[1], workspace,
+          static_cast<unsigned>(workspace_size), diffuser_memory, reverb_memory,
+          correlator_data, static_cast<unsigned>(allocator.free()));
+#endif
+      diffuser_.Init(diffuser_memory);
+      reverb_.Init(reverb_memory);
       correlator_.Init(
           &correlator_data[0],
           &correlator_data[correlator_block_size]);
