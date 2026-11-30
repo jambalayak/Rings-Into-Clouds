@@ -24,9 +24,31 @@ static inline void ric_clouds_rate_clock_reset(ric_clouds_rate_clock_t *clock)
     clock->output_frames = 0u;
 }
 
-/* Advance by source frames and return the number of destination instants due.
+#define RIC_CLOUDS_RATE_NO_OUTPUT 0xffffu
+
+/* Advance one source frame. On an output instant, return the exact polyphase
+ * index in [0, NUM); otherwise return RIC_CLOUDS_RATE_NO_OUTPUT.
+ * The phase is suitable for selecting the downsampling FIR row.
+ */
+static inline uint16_t ric_clouds_rate_clock_step(ric_clouds_rate_clock_t *clock)
+{
+    uint32_t phase;
+    if (!clock || clock->phase >= RIC_CLOUDS_RATE_DEN)
+        return RIC_CLOUDS_RATE_NO_OUTPUT;
+    phase = (uint32_t)clock->phase + RIC_CLOUDS_RATE_NUM;
+    ++clock->input_frames;
+    if (phase < RIC_CLOUDS_RATE_DEN) {
+        clock->phase = (uint16_t)phase;
+        return RIC_CLOUDS_RATE_NO_OUTPUT;
+    }
+    phase -= RIC_CLOUDS_RATE_DEN;
+    clock->phase = (uint16_t)phase;
+    ++clock->output_frames;
+    return (uint16_t)((RIC_CLOUDS_RATE_NUM - phase) % RIC_CLOUDS_RATE_NUM);
+}
+
+/* Advance a bounded block and return the number of destination instants due.
  * Since NUM < DEN, each source frame schedules zero or one destination frame.
- * The caller still needs a band-limited polyphase FIR at the returned phases.
  */
 static inline uint32_t ric_clouds_rate_clock_advance(
     ric_clouds_rate_clock_t *clock, uint32_t source_frames)
@@ -34,16 +56,8 @@ static inline uint32_t ric_clouds_rate_clock_advance(
     uint32_t produced = 0u;
     if (!clock || clock->phase >= RIC_CLOUDS_RATE_DEN)
         return 0u;
-    for (uint32_t i = 0u; i < source_frames; ++i) {
-        uint32_t phase = (uint32_t)clock->phase + RIC_CLOUDS_RATE_NUM;
-        if (phase >= RIC_CLOUDS_RATE_DEN) {
-            phase -= RIC_CLOUDS_RATE_DEN;
-            ++produced;
-        }
-        clock->phase = (uint16_t)phase;
-    }
-    clock->input_frames += source_frames;
-    clock->output_frames += produced;
+    for (uint32_t i = 0u; i < source_frames; ++i)
+        produced += ric_clouds_rate_clock_step(clock) != RIC_CLOUDS_RATE_NO_OUTPUT;
     return produced;
 }
 

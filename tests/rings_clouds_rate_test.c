@@ -22,12 +22,17 @@ int main(void)
           "whole-period counters");
 
     uint32_t total = 0u;
+    uint16_t first_phase = RIC_CLOUDS_RATE_NO_OUTPUT;
     for (uint32_t i = 0u; i < 375u; ++i) {
-        uint32_t n = ric_clouds_rate_clock_advance(&chunked, 1u);
-        CHECK(n <= 1u, "at most one destination frame per source frame");
-        total += n;
+        uint16_t phase = ric_clouds_rate_clock_step(&chunked);
+        if (phase != RIC_CLOUDS_RATE_NO_OUTPUT) {
+            if (first_phase == RIC_CLOUDS_RATE_NO_OUTPUT)
+                first_phase = phase;
+            ++total;
+        }
     }
     CHECK(total == 272u, "single-frame stepping has exact ratio");
+    CHECK(first_phase == 103u, "first output selects the exact polyphase row");
     CHECK(chunked.phase == whole.phase &&
           chunked.output_frames == whole.output_frames,
           "chunking does not change rational phase");
