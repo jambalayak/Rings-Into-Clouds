@@ -207,6 +207,9 @@ run "Marbles gate adapter: half-step duration, retrigger, skip, cancel and edge 
 $CC -Ifirmware/src -o "$OUT/rings_clouds_rate_test" tests/rings_clouds_rate_test.c
 run "Rings-to-Clouds exact 272/375 frame clock and drift" "$OUT/rings_clouds_rate_test"
 
+$CC -Ifirmware/src -o "$OUT/rings_clouds_resampler_test" tests/rings_clouds_resampler_test.c -lm
+run "Rings/Clouds stereo polyphase FIR: both directions, alias rejection and 128-frame schedule" "$OUT/rings_clouds_resampler_test"
+
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
 

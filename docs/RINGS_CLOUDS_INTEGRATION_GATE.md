@@ -318,3 +318,17 @@ This diagnostic meets the stated minimum 4 KiB ordinary-RAM and 8 KiB POOL reser
 2. Integrate the selected C++ object list and linked C ABI into the production build without relying on the diagnostic-only link path.
 3. Implement and verify the exact 272/375 Rings-to-Clouds rate conversion, bounded FIFO and deterministic 128-frame scheduling, then measure worst-case CPU time with CPU2 enabled and disabled.
 4. Only after those gates pass, enable the native live project bridge and replace FUN10 persistence transactionally. Keep the old import/migration path excluded, per the clean-break project decision.
+
+
+## Fixed-point Rings <-> Clouds resampler prototype — 2026-11-30
+
+The isolated resampler primitive is implemented in `firmware/src/rings_clouds_resampler.h`, with reproducible coefficients from `tools/gen_rings_clouds_fir.py` and generated tables in `firmware/src/rings_clouds_fir.h`.
+
+- Down-conversion: exact 272/375, 44,117.6470588 Hz to 32 kHz.
+- Up-conversion: exact 375/272, 32 kHz to 44,117.6470588 Hz.
+- Both directions use stereo, 64-tap Kaiser-windowed polyphase FIRs, Q15 coefficients and signed 64-bit accumulators; each phase is normalized to unity DC gain.
+- The prototype uses a 13.5 kHz cutoff and tests a flat passband through 12 kHz with strong rejection by 16 kHz. The up-converter also checks suppression of the 20 kHz image generated from a 12 kHz input.
+- Each input step has bounded work. Down-conversion emits zero or one frame; up-conversion emits zero, one or two. The caller provides two output slots. No heap allocation or floating-point arithmetic occurs in the processing primitive.
+- The host test runs both ratios over repeated 128-frame half boundaries, checks exact frame counts and phase, stereo polarity, passband gain, downsample alias rejection and upsample image rejection.
+
+**Scope gate:** this is an isolated DSP primitive, not a connected Rings -> Clouds -> master path. It does not yet provide the bounded inter-stage FIFO, align end-to-end group delay, split Rings/Clouds DSP blocks, or establish FM-1 target CPU deadlines. Those remain mandatory before any live route is enabled. Coefficient storage is read-only program data; runtime history state is 260 bytes per converter. The target-linked memory and cycle cost must still be measured.
