@@ -56,11 +56,11 @@ static clouds::GranularProcessor *clouds_processor();
 /* Atomic parameter mailbox. A sequence counter makes each audio-block read
  * coherent; the ISR attempts once and skips an update if the UI is writing. */
 static volatile uint32_t ric_clouds_param_seq;
-static volatile uint32_t ric_clouds_param_bits[13];
-/* mode, bypass and quality share the same sequence counter as continuous
- * controls, so one audio block observes one complete project-state snapshot. */
+static volatile uint32_t ric_clouds_param_bits[12];
+/* mode and bypass share the sequence counter with continuous controls, so one
+ * audio block observes one complete project-state snapshot. Quality is fixed. */
 static ric_clouds_options_t ric_clouds_applied_options = {
-    RIC_CLOUDS_MODE_GRANULAR, 0u, 0u
+    RIC_CLOUDS_MODE_GRANULAR, 0u
 };
 static ric_clouds_params_t ric_clouds_applied = {
     0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
@@ -92,7 +92,6 @@ static void ric_clouds_apply_pending(void)
     ric_clouds_options_t options;
     options.mode = __atomic_load_n(&ric_clouds_param_bits[10], __ATOMIC_RELAXED);
     options.bypass = __atomic_load_n(&ric_clouds_param_bits[11], __ATOMIC_RELAXED);
-    options.quality = __atomic_load_n(&ric_clouds_param_bits[12], __ATOMIC_RELAXED);
     uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
     if (before != after || (after & 1u) || !ric_clouds_options_valid(&options))
         return;
@@ -109,9 +108,8 @@ static void ric_clouds_apply_pending(void)
     clouds_processor()->set_freeze(p.freeze != 0u);
     clouds_processor()->set_playback_mode(static_cast<clouds::PlaybackMode>(options.mode));
     clouds_processor()->set_bypass(options.bypass != 0u);
-    /* quality is validated as zero; this call documents and enforces the
-     * stereo, normal-fidelity project profile without reallocating buffers. */
-    clouds_processor()->set_quality(static_cast<int32_t>(options.quality));
+    /* Fixed product profile: stock full-quality stereo, 16-bit recording. */
+    clouds_processor()->set_quality(0);
     ric_clouds_applied = p;
     ric_clouds_applied_options = options;
 }
@@ -311,7 +309,6 @@ extern "C" int32_t ric_clouds_set_options(const ric_clouds_options_t *options)
     __atomic_store_n(&ric_clouds_param_seq, seq + 1u, __ATOMIC_RELEASE);
     __atomic_store_n(&ric_clouds_param_bits[10], options->mode, __ATOMIC_RELAXED);
     __atomic_store_n(&ric_clouds_param_bits[11], options->bypass, __ATOMIC_RELAXED);
-    __atomic_store_n(&ric_clouds_param_bits[12], options->quality, __ATOMIC_RELAXED);
     __atomic_store_n(&ric_clouds_param_seq, seq + 2u, __ATOMIC_RELEASE);
     return 0;
 }
@@ -326,7 +323,6 @@ extern "C" int32_t ric_clouds_get_options(ric_clouds_options_t *options)
     ric_clouds_options_t staged;
     staged.mode = __atomic_load_n(&ric_clouds_param_bits[10], __ATOMIC_RELAXED);
     staged.bypass = __atomic_load_n(&ric_clouds_param_bits[11], __ATOMIC_RELAXED);
-    staged.quality = __atomic_load_n(&ric_clouds_param_bits[12], __ATOMIC_RELAXED);
     uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
     if (before != after || (after & 1u) || !ric_clouds_options_valid(&staged))
         return -1;
