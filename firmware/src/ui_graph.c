@@ -1853,7 +1853,7 @@ static void home_track_row(uint32_t row, uint32_t c)
             carry = 1;
             continue;
         } else if (st->time == ST_NOTE && st->hit) { /* DRUM hits: a pad, two for two hits or more */
-            uint16_t pc = i == ph ? cpl : sel ? T_INK : mute ? T_DIM : (st->acc & st->hit) ? T_ACCENT : T_THEME;
+            uint16_t pc = i == ph ? cpl : mute ? T_DIM : (st->acc & st->hit) ? T_ACCENT : sel ? T_INK : T_THEME;
             cv_rrect(bx, TR_SB - 4, TR_BW, 4, 1, pc, under);
             if (st->hit & (st->hit - 1u))
                 cv_rrect(bx, TR_SB - 9, TR_BW, 4, 1, pc, under);
