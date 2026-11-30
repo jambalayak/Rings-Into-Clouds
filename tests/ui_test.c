@@ -83,7 +83,7 @@ static void fm1_irq_off(void) {}
 static void fm1_irq_on(void) {}
 #endif
 static uint16_t host_screen[240 * 240];
-static uint32_t host_home_margin_fills;
+static uint32_t host_home_margin_fills, host_home_margin_fill_y;
 /* #181 a blank frame: while host_fl_on, every write of a frame is watched (host_fl_begin .. host_fl_end); a pixel that
  * shows, between two writes, a value that is neither the one before the frame nor the one after (a fill of the
  * background before a canvas lands over it) flashed */
@@ -116,8 +116,10 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
     /* The HOME TRACKS lower margin is a 234 x 31 px fill. Match its
      * geometry here without depending on ui_graph.c's private macros,
      * which are included after these HAL stubs. */
-    if (x == 3u && w == 234u && h == 31u)
+    if (x == 3u && w == 234u && h == 31u) {
         host_home_margin_fills++;
+        host_home_margin_fill_y = y;
+    }
 #ifdef UI_FILL_HOOK
     UI_FILL_HOOK(x, y, w, h);                     /* (tests/ui_render.c: what a fill covers is gone) */
 #endif
@@ -9817,6 +9819,7 @@ static int test_no_flash(void)
                     for (n = 0; n < 240u * 240u; n++)    /* and the redraw still covers the whole screen */
                         host_screen[n] = 0x5A5A;
                     host_home_margin_fills = 0;
+                    host_home_margin_fill_y = 0xFFFFFFFFu;
                     ui.force = 1;
                     frame();
                     for (n = miss = 0; n < 240u * 240u; n++)
