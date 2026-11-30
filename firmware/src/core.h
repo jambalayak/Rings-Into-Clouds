@@ -5,6 +5,9 @@
  * pattern. The parts share one budget of NVOICE sounding voices (voice.c). Drums are the DRUM
  * engine (General MIDI map) on any part; the SAMPLE engine's PERC set is retired (drum_from_perc).
  * Sections: sizes, parameters, voices and engines, tracks and the song, system. */
+#ifndef FELUCCA_CORE_H
+#define FELUCCA_CORE_H
+
 #include <stdint.h>
 
 /* ------------------------------------------------------------ sizes --- */
@@ -508,3 +511,5 @@ static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIME
 /* boot-loop guard (main.c): two boots in a row that die in the first 30 s -> UBOOT */
 #define BOOTGUARD_MAGIC 0x42475244u
 struct { uint32_t magic, failed, pending; } bootguard __attribute__((section(".noinit")));
+
+#endif /* FELUCCA_CORE_H */
