@@ -42,6 +42,7 @@ static inline int ric_global_project_capture(
     staged.midi_route = (uint8_t)midi_route;
     staged.track_channel[0] = (uint8_t)rings_channel;
     staged.track_channel[1] = (uint8_t)drums_channel;
+    staged.reserved = 0u;
     if (!ric_global_project_valid(&staged))
         return 0;
     *out = staged;
