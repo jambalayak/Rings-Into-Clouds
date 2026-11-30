@@ -40,17 +40,23 @@ static int test_convolution_reference(void) {
         state.history[i][1] = (int16_t)(-state.history[i][0]);
     }
     for (uint32_t newest = 0; newest < RIC_CLOUDS_FIR_TAPS; ++newest) {
-        for (uint32_t bank = 0; bank < 2u; ++bank) {\n          uint32_t rows = bank ? RIC_CLOUDS_UP_PHASES : RIC_CLOUDS_DOWN_PHASES;\n          const int16_t (*fir)[RIC_CLOUDS_FIR_TAPS] = bank ? RIC_CLOUDS_UP_FIR : RIC_CLOUDS_DOWN_FIR;\n          for (uint32_t row = 0; row < rows; ++row) {
-            for (int reverse = 0; reverse <= 1; ++reverse) {
-                for (uint32_t channel = 0; channel < 2u; ++channel) {
-                    int16_t actual = ric_clouds_resampler_convolve(
-                        &state, (uint16_t)newest, fir[row], reverse, channel);
-                    int16_t expected = reference_convolve(
-                        &state, (uint16_t)newest, fir[row], reverse, channel);
-                    if (actual != expected) {
-                        fprintf(stderr, "FAIL: FIR reference mismatch (newest=%u row=%u reverse=%d channel=%u)\n",
+        for (uint32_t bank = 0; bank < 2u; ++bank) {
+            uint32_t rows = bank ? RIC_CLOUDS_UP_PHASES : RIC_CLOUDS_DOWN_PHASES;
+            const int16_t (*fir)[RIC_CLOUDS_FIR_TAPS] =
+                bank ? RIC_CLOUDS_UP_FIR : RIC_CLOUDS_DOWN_FIR;
+            for (uint32_t row = 0; row < rows; ++row) {
+                for (int reverse = 0; reverse <= 1; ++reverse) {
+                    for (uint32_t channel = 0; channel < 2u; ++channel) {
+                        int16_t actual = ric_clouds_resampler_convolve(
+                            &state, (uint16_t)newest, fir[row], reverse, channel);
+                        int16_t expected = reference_convolve(
+                            &state, (uint16_t)newest, fir[row], reverse, channel);
+                        if (actual != expected) {
+                            fprintf(stderr,
+                                "FAIL: FIR reference mismatch (newest=%u row=%u reverse=%d channel=%u)\\n",
                                 newest, row, reverse, channel);
-                        return 0;
+                            return 0;
+                        }
                     }
                 }
             }
