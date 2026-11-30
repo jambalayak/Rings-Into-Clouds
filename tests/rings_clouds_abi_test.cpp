@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "rings_project_adapter.h"
 #include "clouds_project_adapter.h"
+extern "C" int ric_project_runtime_adapter_test(void);
 
 static int same(const ric_rings_project_state_t *a, const ric_rings_project_state_t *b)
 {
@@ -70,6 +71,8 @@ int main(void)
     if (ric_clouds_project_capture(NULL) || ric_clouds_project_apply(NULL) ||
         ric_clouds_get_state(NULL) == 0 || ric_clouds_set_state(NULL) == 0) return 19;
 
+    if (ric_project_runtime_adapter_test() != 0) return 20;
+    puts("PASS: complete native project runtime adapter capture/apply and failure atomicity");
     puts("PASS: linked Rings and Clouds C ABI mailboxes, validation, and failure atomicity");
     return 0;
 }

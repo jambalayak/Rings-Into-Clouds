@@ -193,3 +193,8 @@ save/load or audio DSP.
 
 
 The current five-section bundle is 929 bytes of payload (40 bytes of section headers plus 889 bytes of section data), or 945 bytes including the 16-byte envelope. The Global section includes both live-part MIDI channel assignments; the codec rejects channel values outside 0..17 and requires its final reserved byte to remain zero.
+
+
+## Complete runtime adapter boundary
+
+`firmware/src/project_runtime_adapter.h` composes the Rings, Clouds, Drums and Global adapters with the live Marbles control/generator structs into one complete five-section bundle. Capture requires a caller-owned scratch bundle (so firmware does not put the roughly 1 KB bundle on the stack) and publishes the output only after every module capture validates. Apply validates all five sections before writing runtime destinations. Its caller must stop transport and exclude the audio IRQ; it must also reset Marbles' transient transport/event scheduler state, which is intentionally not serialized. The linked host ABI test now exercises whole-bundle capture, mutation, restore, recapture, invalid-bundle rejection and capture failure atomicity. This boundary is tested but is not yet wired to the legacy project save/load or flash path.
