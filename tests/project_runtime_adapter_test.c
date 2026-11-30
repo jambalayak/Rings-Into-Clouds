@@ -7,6 +7,7 @@
 static ric_project_bundle_state_t captured, scratch, expected;
 static int16_t drum_params[P_COUNT], bpm, swing, clock_source, tune, route, rings_channel, drums_channel;
 static step_t drum_steps[NSTEP];
+static uint32_t drum_engine = ENGI_DRUM;
 static marbles_control_t marbles_control;
 static marbles_engine_t marbles_engine;
 static char project_name[RIC_GLOBAL_PROJECT_NAME_SIZE + 1u];
@@ -14,12 +15,12 @@ static char project_name[RIC_GLOBAL_PROJECT_NAME_SIZE + 1u];
 static int capture(void)
 {
     return ric_project_runtime_capture(&captured, &scratch, drum_params, drum_steps,
-        project_name, bpm, swing, clock_source, tune, route, rings_channel, drums_channel,
+        drum_engine, project_name, bpm, swing, clock_source, tune, route, rings_channel, drums_channel,
         &marbles_control, &marbles_engine);
 }
 static int apply(const ric_project_bundle_state_t *s)
 {
-    return ric_project_runtime_apply(s, drum_params, drum_steps, project_name,
+    return ric_project_runtime_apply(s, drum_params, drum_steps, drum_engine, project_name,
         &bpm, &swing, &clock_source, &tune, &route, &rings_channel, &drums_channel,
         &marbles_control, &marbles_engine);
 }
@@ -92,7 +93,7 @@ int ric_project_runtime_adapter_test(void)
     if(capture() || !equal_bundle(&expected,&captured))return 9;
     /* Caller-provided scratch/output must be distinct. */
     if(ric_project_runtime_capture(&captured,&captured,drum_params,drum_steps,
-       project_name,bpm,swing,clock_source,tune,route,rings_channel,drums_channel,
+       drum_engine,project_name,bpm,swing,clock_source,tune,route,rings_channel,drums_channel,
        &marbles_control,&marbles_engine))return 10;
     return 0;
 }

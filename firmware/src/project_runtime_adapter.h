@@ -22,6 +22,7 @@ static inline int ric_project_runtime_capture(
     ric_project_bundle_state_t *scratch,
     const int16_t drum_params[P_COUNT],
     const step_t drum_steps[NSTEP],
+    uint32_t drum_engine,
     const char *project_name,
     int16_t bpm, int16_t swing, int16_t clock, int16_t tune, int16_t midi_route,
     int16_t rings_channel, int16_t drums_channel,
@@ -29,7 +30,7 @@ static inline int ric_project_runtime_capture(
     const marbles_engine_t *marbles_engine)
 {
     uint8_t marbles_wire[RIC_MARBLES_PROJECT_CODEC_SIZE];
-    if (!out || !scratch || out == scratch || !drum_params || !drum_steps ||
+    if (!out || !scratch || out == scratch || !drum_params || !drum_steps || drum_engine != ENGI_DRUM ||
         !marbles_control || !marbles_engine)
         return 0;
     if (!ric_rings_project_capture(&scratch->rings) ||
@@ -53,6 +54,7 @@ static inline int ric_project_runtime_apply(
     const ric_project_bundle_state_t *state,
     int16_t drum_params[P_COUNT],
     step_t drum_steps[NSTEP],
+    uint32_t drum_engine,
     char project_name[RIC_GLOBAL_PROJECT_NAME_SIZE + 1u],
     int16_t *bpm, int16_t *swing, int16_t *clock, int16_t *tune, int16_t *midi_route,
     int16_t *rings_channel, int16_t *drums_channel,
@@ -60,7 +62,7 @@ static inline int ric_project_runtime_apply(
     marbles_engine_t *marbles_engine)
 {
     uint8_t marbles_wire[RIC_MARBLES_PROJECT_CODEC_SIZE];
-    if (!state || !drum_params || !drum_steps || !project_name ||
+    if (!state || !drum_params || !drum_steps || drum_engine != ENGI_DRUM || !project_name ||
         !bpm || !swing || !clock || !tune || !midi_route ||
         !rings_channel || !drums_channel || !marbles_control || !marbles_engine)
         return 0;
