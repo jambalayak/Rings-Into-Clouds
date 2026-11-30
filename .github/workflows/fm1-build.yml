@@ -86,6 +86,16 @@ jobs:
       - name: Verify linked Rings and Clouds DSP lifecycle (host)
         run: python3 tools/check_rings_dsp_host.py
 
+      - name: Verify Rings to Clouds rate, FIR and bounded pipeline (host)
+        run: |
+          mkdir -p build/host/rings-clouds
+          cc -std=c99 -O2 -Wall -Wextra -Werror -Ifirmware/src -o build/host/rings-clouds/rate tests/rings_clouds_rate_test.c
+          build/host/rings-clouds/rate
+          cc -std=c99 -O2 -Wall -Wextra -Werror -Ifirmware/src -lm -o build/host/rings-clouds/resampler tests/rings_clouds_resampler_test.c
+          build/host/rings-clouds/resampler
+          cc -std=c99 -O2 -Wall -Wextra -Werror -Ifirmware/src -o build/host/rings-clouds/pipeline tests/rings_clouds_pipeline_test.c
+          build/host/rings-clouds/pipeline
+
       - name: Evaluate compact Rings delay-line prototype (host)
         run: |
           mkdir -p build/host
