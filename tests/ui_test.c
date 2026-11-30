@@ -5238,16 +5238,16 @@ static int test_play_leds(void)
     song.sel = 0;
     t->step[0] = (step_t){.note = {60, 64}, .n = 2, .time = ST_NOTE};
     t->step[1] = (step_t){.note = {100}, .n = 1, .time = ST_NOTE};
-    trk[1].step[0] = (step_t){.note = {67}, .n = 1, .time = ST_NOTE};
-    t->seq_active = trk[1].seq_active = 1;
+    trk[PROJ_TRACK_DRUMS].step[0] = (step_t){.note = {43}, .n = 1, .time = ST_NOTE};
+    t->seq_active = trk[PROJ_TRACK_DRUMS].seq_active = 1;
     bad += check("stopped, nothing held: no key lit", key_leds(0) == 0u && play_leds() == 0u);
     seq_start();
     events_block(CTL);
-    bad += check("playing: C4 and E4 of step 1 light keys 8 and 12 (from F3), track 2's G4 does not",
-                 t->seq_n == 2u && trk[1].seq_n == 1u && key_leds(0) == (1u << 7 | 1u << 11));
-    song.sel = 1;
-    bad += check("the selected track's notes: track 2's G4 on key 15", play_leds() == 1u << 14);
-    song.sel = 0;
+    bad += check("playing: Rings C4 and E4 light keys 8 and 12; retired Track 2 is silent",
+                 t->seq_n == 2u && trk[1].seq_n == 0u && key_leds(0) == (1u << 7 | 1u << 11));
+    song.sel = PROJ_TRACK_DRUMS;
+    bad += check("the selected Drums track's GM note 43 lights its drum key", play_leds() == 1u << 14);
+    song.sel = PROJ_TRACK_RINGS;
     fm1_in.notes = 1u << 0;
     bad += check("a key held still lights with them", key_leds(0) == (1u << 0 | 1u << 7 | 1u << 11));
     fm1_in.notes = 0;
