@@ -110,16 +110,16 @@ static __attribute__((noinline)) void chain_apply(void)
     chain_row_t clock_row;
     live_chain_row_to_project(r, &clock_row);
     chain.clk = (uint8_t)chain_clock(&clock_row);
-    for (i = 0; i < NTRK; i++) {
-        track_t *t = &trk[i];
-        uint32_t live = project_live_part(i), s = live < NPART_LIVE ? r->slot[live] : CHAIN_SILENT;
+    for (i = 0; i < NPART_LIVE; i++) {
+        uint32_t track = live_project_track(i);
+        uint32_t slot = r->slot[i];
+        track_t *t = &trk[track];
         seq_release(t);
         motion_restore(t);
-        if (live < NPART_LIVE)
-            chain.lane[live] = (uint8_t)(s < 4u ? s : CHAIN_SILENT);
-        if (s < 4u) {
-            memcpy(&t->p[P_SLEN], chain.source[s].timing[i], sizeof chain.timing[i]);
-            t->p[P_SQNT] = chain.source[s].qnt[i];
+        chain.lane[i] = (uint8_t)(slot < 4u ? slot : CHAIN_SILENT);
+        if (slot < 4u) {
+            memcpy(&t->p[P_SLEN], chain.source[slot].timing[track], sizeof chain.timing[track]);
+            t->p[P_SQNT] = chain.source[slot].qnt[track];
         } else {
             t->p[P_SLEN] = CHAIN_SIL_LEN;
             t->p[P_SDIV] = CHAIN_SIL_DIV;
@@ -129,9 +129,7 @@ static __attribute__((noinline)) void chain_apply(void)
         t->seq_idx = (uint16_t)(t->p[P_SLEN] - 1);
         t->seq_pos = 0x7FFFFFFFu;
         t->rh_n = t->rskip_n = 0;
-        /* The old lane's delayed plays (NUDGE / TIME late, an early one latched or fired) end with it: only the clock
-         * track is at a step boundary here, and a late one would see the sentinel as past its time and play the new
-         * lane's last step before its first. (A note already sounding was released above.) */
+        /* Retire pending delayed plays at a section boundary; sounding notes were released above. */
         t->nd_late = t->nd_early = ND_NONE;
         t->nd_fired = 0;
     }
@@ -143,9 +141,10 @@ static void chain_start(void)
         return;
     chain.rec = song.rec;
     song.rec = 0;
-    for (i = 0; i < NTRK; i++) {
-        memcpy(chain.timing[i], &trk[i].p[P_SLEN], sizeof chain.timing[i]);
-        chain.qnt[i] = (uint8_t)trk[i].p[P_SQNT];
+    for (i = 0; i < NPART_LIVE; i++) {
+        uint32_t track = live_project_track(i);
+        memcpy(chain.timing[track], &trk[track].p[P_SLEN], sizeof chain.timing[track]);
+        chain.qnt[track] = (uint8_t)trk[track].p[P_SQNT];
     }
     chain.row = 0;
     chain.remaining = chain.config.row[0].repeat;
@@ -160,9 +159,10 @@ static void chain_stop(void)
     chain.armed = 0;
     if (!chain.running)
         return;
-    for (i = 0; i < NTRK; i++) {
-        memcpy(&trk[i].p[P_SLEN], chain.timing[i], sizeof chain.timing[i]);
-        trk[i].p[P_SQNT] = chain.qnt[i];
+    for (i = 0; i < NPART_LIVE; i++) {
+        uint32_t track = live_project_track(i);
+        memcpy(&trk[track].p[P_SLEN], chain.timing[track], sizeof chain.timing[track]);
+        trk[track].p[P_SQNT] = chain.qnt[track];
     }
     song.rec = chain.rec;
     chain.running = 0;
