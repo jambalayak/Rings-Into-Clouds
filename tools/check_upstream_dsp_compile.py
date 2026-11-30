@@ -172,9 +172,7 @@ def main():
   }"""
     fx_start_old = """  inline void Start(Context* c) {
     --write_ptr_;"""
-    fx_start_new = """#ifdef TEST
-  T* debug_buffer() const { return buffer_; }
-#endif
+    fx_start_new = """  T* debug_buffer() const { return buffer_; }
 
   inline void Start(Context* c) {
 #ifdef TEST
@@ -203,9 +201,7 @@ def main():
 #endif
     engine_.Init(buffer);
   }
-#ifdef TEST
-  float* debug_buffer() const { return engine_.debug_buffer(); }
-#endif"""
+  float* debug_buffer() const { return engine_.debug_buffer(); }"""
     if diffuser_init_old not in diffuser_text:
         raise SystemExit("expected upstream Diffuser Init was not found")
     diffuser_patched.parent.mkdir(parents=True, exist_ok=True)
