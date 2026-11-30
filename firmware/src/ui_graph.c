@@ -1873,8 +1873,6 @@ static void draw_home_tracks(void)
     uint32_t row, c;
     if (ui.force) {                                  /* the BG round the rows only, they cover the rest (#181) */
         lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
-        lcd_fill(3, Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H, TR_W,
-                 H_GRAPH - ((NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H), T_BG); /* the static lower margin stays background on every full redraw */
         lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
@@ -1887,6 +1885,10 @@ static void draw_home_tracks(void)
             lcd_fill(3, ux.style ? y + 1u : y, TR_W, ux.style ? 1u : 2u, T_BG);
         }
     }
+    /* The panel below the final row is not part of either row blit. Keep it painted even when a page-level
+     * redraw flag was consumed by another UI layer before draw_graph(). */
+    lcd_fill(3, Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H, TR_W,
+             H_GRAPH - ((NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H), T_BG);
     for (row = 0; row < NPART_LIVE; row++)
         home_track_row(row, live_project_track(row));
 }
