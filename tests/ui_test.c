@@ -9792,7 +9792,7 @@ static int test_no_flash(void)
     static const char *const VIEW[4] = {"MIXER", "HOME", "HOME TRACKS", "ENV"};
     static const uint8_t KN[2] = {EN_PRESET, EN_ALGO};
     int bad = 0, ok = 1;
-    uint32_t v, st, lg, k, n, miss;
+    uint32_t v, st, lg, k, n, miss, margin_miss, outside_miss, first_miss;
     for (v = 0; v < 4u; v++)
         for (st = 0; st < 2u; st++)
             for (lg = 0; lg < 2u; lg++)
@@ -9827,10 +9827,22 @@ static int test_no_flash(void)
                     ui.force = 1;
                     frame();
                     host_home_margin_post_px = host_screen[167u * 240u + 3u];
-                    for (n = miss = 0; n < 240u * 240u; n++)
-                        miss += host_screen[n] == 0x5A5A;
+                    margin_miss = outside_miss = 0;
+                    first_miss = 0xFFFFFFFFu;
+                    for (n = miss = 0; n < 240u * 240u; n++) {
+                        if (host_screen[n] == 0x5A5A) {
+                            miss++;
+                            if ((n / 240u) >= 167u && (n / 240u) < 198u &&
+                                (n % 240u) >= 3u && (n % 240u) < 237u)
+                                margin_miss++;
+                            else {
+                                outside_miss++;
+                                if (first_miss == 0xFFFFFFFFu) first_miss = n;
+                            }
+                        }
+                    }
                     if (miss)
-                        printf("    #181 %s %s%s: %u pixels not drawn (fills=%u y=%u c=%04x px=%04x expected_y=%u)\\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, (unsigned)host_home_margin_fills, (unsigned)host_home_margin_fill_y, host_home_margin_fill_c, host_home_margin_post_px, (unsigned)(Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H));
+                        printf("    #181 %s %s%s: %u pixels not drawn (margin=%u outside=%u first=%u fills=%u y=%u c=%04x px=%04x expected_y=%u)\\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, margin_miss, outside_miss, first_miss, (unsigned)host_home_margin_fills, (unsigned)host_home_margin_fill_y, host_home_margin_fill_c, host_home_margin_post_px, (unsigned)(Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H));
                     ok &= miss == 0u;
                 }
     ui_style = ST_FLAT;
