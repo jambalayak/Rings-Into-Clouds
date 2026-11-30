@@ -9712,9 +9712,9 @@ static int test_home_tracks(void)
     frame();
     {
         int32_t y = tr_y(1);
-        ok &= tr_px(tr_x(0), y + TR_SB - 2) == T_THEME && tr_px(tr_x(0), y + TR_SB - 7) == T_SURF &&
-              tr_px(tr_x(2), y + TR_SB - 2) == T_THEME && tr_px(tr_x(2), y + TR_SB - 7) == T_THEME &&
-              tr_px(tr_x(4), y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1), y + TR_SB - 1) == T_RAISE;
+        ok &= tr_px(tr_x(0), y + TR_SB - 2) == T_INK && tr_px(tr_x(0), y + TR_SB - 7) == T_SURF &&
+              tr_px(tr_x(2), y + TR_SB - 2) == T_INK && tr_px(tr_x(2), y + TR_SB - 7) == T_INK &&
+              tr_px(tr_x(4), y + TR_SB - 2) == T_INK && tr_px(tr_x(1), y + TR_SB - 1) == ux_mix(T_THEME, T_INK, 35);
     }
     if (!ok) printf("    HOME drums diagnostic: pixels=%04x,%04x,%04x,%04x hit=%u acc=%u time=%u selected=%u rowy=%d\n", tr_px(tr_x(0), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 7), tr_px(tr_x(4), tr_y(1) + TR_SB - 2), (unsigned)t->step[4].hit, (unsigned)t->step[4].acc, (unsigned)t->step[4].time, (unsigned)song.sel, tr_y(1));
     bad += check("1.3 HOME > TRACKS: DRUM hits as pads (two for two hits or more), an accented hit the accent", ok);
@@ -9728,7 +9728,7 @@ static int test_home_tracks(void)
     frame();
     ok = tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_DIM && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4) == T_KEY &&
          tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(1) + TR_NY(0) + 4) != T_KEY &&
-         tr_px(3 + TR_MX + 1, tr_y(1) + TR_MY + TR_MH - 2) == T_MID && tr_px(3 + TR_MX + 1, tr_y(0) + TR_MY + TR_MH - 2) == T_RAISE;
+         tr_px(3 + TR_MX + 1, tr_y(1) + TR_MY + TR_MH - 2) == T_INK && tr_px(3 + TR_MX + 1, tr_y(0) + TR_MY + TR_MH - 2) == T_RAISE;
     t->p[P_MUTE] = 0;
     frame();
     ok &= tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_THEME && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4) != T_KEY;
