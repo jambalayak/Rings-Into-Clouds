@@ -140,7 +140,7 @@ def main():
     fx_text = fx_original.read_text()
     fx_text = fx_text.replace(
         '#include "stmlib/stmlib.h"',
-        '#include "stmlib/stmlib.h"\\n#ifdef TEST\\n#include <cstdio>\\n#endif')
+        '#include "stmlib/stmlib.h"\n#ifdef TEST\n#include <cstdio>\n#endif')
     fx_init_old = """  void Init(T* buffer) {
     buffer_ = buffer;
     Clear();
