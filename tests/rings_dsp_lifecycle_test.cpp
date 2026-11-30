@@ -44,6 +44,8 @@ int main() {
         ric_clouds_set_options(&options) != 0) return 6;
     int16_t cloud_in[64] = {};
     int16_t cloud_out[64] = {};
+    for (uint32_t i = 0; i < 64u; ++i)
+        cloud_in[i] = (int16_t)(((int32_t)(i & 15u) - 8) * 1200);
     for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
         options.mode = mode;
         if (ric_clouds_set_options(&options) != 0) return 7;

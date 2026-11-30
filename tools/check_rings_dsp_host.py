@@ -23,6 +23,16 @@ sources = sorted(set(p for p in sources if "string_synth" not in p.name))
 if not sources:
     raise SystemExit("no pinned Rings/Clouds/stmlib sources found")
 
+# Compile the same reviewed source overlays as the target compile check. Headers
+# alone are insufficient: part.cc, string.cc and granular_processor.cc also have
+# FM-1-specific source changes in the overlay directory.
+overrides = {
+    eur / "rings/dsp/part.cc": PATCHES / "rings/dsp/part.cc",
+    eur / "rings/dsp/string.cc": PATCHES / "rings/dsp/string.cc",
+    eur / "clouds/dsp/granular_processor.cc": PATCHES / "clouds/dsp/granular_processor.cc",
+}
+sources = [overrides.get(src, src) for src in sources]
+
 build = ROOT / "build/host/rings-dsp-lifecycle"
 objdir = build / "objects"
 objdir.mkdir(parents=True, exist_ok=True)
