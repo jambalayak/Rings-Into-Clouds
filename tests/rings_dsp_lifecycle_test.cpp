@@ -60,7 +60,7 @@ int main() {
     ric_clouds_params_t params = {
         0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
     };
-    ric_clouds_options_t options = {RIC_CLOUDS_MODE_GRANULAR, 0u, 0u};
+    ric_clouds_options_t options = {RIC_CLOUDS_MODE_GRANULAR, 0u};
     if (ric_clouds_set_params(&params) != 0 ||
         ric_clouds_set_options(&options) != 0) return 6;
     int16_t cloud_in[64] = {};
