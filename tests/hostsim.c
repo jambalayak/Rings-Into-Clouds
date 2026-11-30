@@ -646,10 +646,10 @@ static int rec_test(void)
     rings->p[P_SSWING] = 50;
     song.rec = (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS);
     transport_req = 1;
-    rec_run_to(rings, 4, 46);                    /* 0.46 x 1.2 = 0.55 period */
+    rec_run_to(rings, 4, 40);                    /* 0.40 x 1.2 = 0.48 period: safely before halfway */
     input_on(rings, 72, 100);
     input_off(rings, 72);
-    rec_run_to(rings, 7, 53);                    /* 0.53 x 0.8 = 0.42 period */
+    rec_run_to(rings, 7, 60);                    /* 0.60 x 0.8 = 0.48 period: safely after halfway */
     input_on(rings, 74, 100);
     input_off(rings, 74);
     ok_swing = rec_step_is(rings, 4, ST_NOTE, 1, 72) &&
@@ -687,7 +687,7 @@ static int rec_test(void)
            ok_len ? "ok" : "FAIL", ok_short ? "ok" : "FAIL", ok_half ? "ok" : "FAIL");
     printf("tracks: Rings recording: chord ties until its last key %s; capped at LEN 4 %s; MONO legato A..B -> A TIE B TIE %s\\n",
            ok_chord ? "ok" : "FAIL", ok_cap ? "ok" : "FAIL", ok_mono ? "ok" : "FAIL");
-    printf("tracks: Rings recording with SWING 50%%: nearest swung step (0.55 into a long step stays, 0.42 into a short one moves on) %s\\n",
+    printf("tracks: Rings recording with SWING 50%%: nearest swung step (0.48 into a long step stays, 0.48 into a short one moves on) %s\\n",
            ok_swing ? "ok" : "FAIL");
     fail = !ok_len + !ok_short + !ok_half + !ok_chord + !ok_cap + !ok_mono + !ok_swing;
     return fail;
