@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Ordinary-firmware authoritative Rings/Clouds front-panel state.
- * UI and project transactions are main-loop writers. Sequence counters make
- * snapshots coherent for readers without tying this state to DSP construction.
+ * UI and project transactions are main-loop only; project transactions exclude
+ * the audio IRQ. No atomic runtime helpers or concurrent access are required.
  */
 #include "rings_clouds_control_state.h"
 
-static volatile ric_rings_project_state_t rings_state = {
+static ric_rings_project_state_t rings_state = {
     0.5f, 0.5f, 0.5f, 0.5f, 0u, 4u, 0u
 };
-static volatile ric_clouds_project_state_t clouds_state = {
+static ric_clouds_project_state_t clouds_state = {
     {0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u},
     0u, 0u, 0u
 };
