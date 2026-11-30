@@ -67,7 +67,60 @@ def main():
     debug_include = '#include "clouds/drivers/debug_pin.h"'
     if debug_include not in clouds_text:
         raise SystemExit("expected upstream Clouds debug-pin include was not found")
-    clouds_patched.write_text("\n".join(line for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n")
+    clouds_text = "\n".join(line for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n"
+
+    # The stereo spectral phase vocoder needs 49,088 B per channel, while the
+    # normal granular/stretch/looper path needs 32,768 B per channel plus
+    # 53,376 B of shared effects/WSOLA workspace. The two workspaces are never
+    # used simultaneously. Reuse the large buffer tail for normal-mode effects,
+    # and skip those allocations in spectral mode.
+    stereo_layout_old = """      buffer_size[0] = buffer_size[1] = buffer_size_[1];
+      buffer[0] = buffer_[0];
+      buffer[1] = buffer_[1];
+
+      workspace_size = buffer_size_[0] - buffer_size_[1];
+      workspace = static_cast<uint8_t*>(buffer[0]) + buffer_size[0];"""
+    stereo_layout_new = """      const size_t normal_channel_bytes = buffer_size_[0] - 53376;
+      const size_t channel_bytes = playback_mode_ == PLAYBACK_MODE_SPECTRAL
+          ? buffer_size_[1] : normal_channel_bytes;
+      buffer_size[0] = buffer_size[1] = channel_bytes;
+      buffer[0] = buffer_[0];
+      buffer[1] = buffer_[1];
+
+      workspace_size = buffer_size_[0] - channel_bytes;
+      workspace = static_cast<uint8_t*>(buffer[0]) + channel_bytes;"""
+    if stereo_layout_old not in clouds_text:
+        raise SystemExit("expected upstream Clouds stereo workspace layout was not found")
+    clouds_text = clouds_text.replace(stereo_layout_old, stereo_layout_new)
+
+    workspace_old = """    BufferAllocator allocator(workspace, workspace_size);
+    diffuser_.Init(allocator.Allocate<float>(2048));
+    reverb_.Init(allocator.Allocate<uint16_t>(16384));
+
+    size_t correlator_block_size = (kMaxWSOLASize / 32) + 2;
+    uint32_t* correlator_data = allocator.Allocate<uint32_t>(
+        correlator_block_size * 3);
+    correlator_.Init(
+        &correlator_data[0],
+        &correlator_data[correlator_block_size]);
+    pitch_shifter_.Init((uint16_t*)correlator_data);"""
+    workspace_new = """    if (playback_mode_ != PLAYBACK_MODE_SPECTRAL) {
+      BufferAllocator allocator(workspace, workspace_size);
+      diffuser_.Init(allocator.Allocate<float>(2048));
+      reverb_.Init(allocator.Allocate<uint16_t>(16384));
+
+      size_t correlator_block_size = (kMaxWSOLASize / 32) + 2;
+      uint32_t* correlator_data = allocator.Allocate<uint32_t>(
+          correlator_block_size * 3);
+      correlator_.Init(
+          &correlator_data[0],
+          &correlator_data[correlator_block_size]);
+      pitch_shifter_.Init((uint16_t*)correlator_data);
+    }"""
+    if workspace_old not in clouds_text:
+        raise SystemExit("expected upstream Clouds shared workspace initialisation was not found")
+    clouds_text = clouds_text.replace(workspace_old, workspace_new)
+    clouds_patched.write_text(clouds_text)
 
     # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
     # and Spectral playback modes, including their filters, pitch shifting, and persistent

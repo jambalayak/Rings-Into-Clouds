@@ -24,21 +24,22 @@ unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
-/* Full-quality stereo Clouds allocation. Each spectral channel needs:
+/* Mode-specific Clouds workspace sharing. Normal modes use 32,768 B per
+ * recording channel plus 53,376 B of shared diffuser/reverb/WSOLA workspace
+ * in the large buffer. Spectral mode instead uses 49,088 B per channel:
  * 16,384 B FFT scratch + 24,576 B STFT analysis/synthesis + 8,128 B
- * phase/texture storage = 49,088 B. The large buffer additionally reserves
- * 53,376 B for diffuser, reverb and WSOLA/correlator workspace. Keeping the
- * second channel equally sized is required by the stereo phase vocoder.
- * This preserves 32 kHz processing and 16-bit samples; recording capacity is
- * consequently larger than the earlier 32 KiB/channel prototype. */
-#define RIC_CLOUDS_CHANNEL_BUFFER_BYTES 49088u
-#define RIC_CLOUDS_CLOUD_WORKSPACE_BYTES 53376u
+ * phase/texture storage. The spectral phase vocoder does not use the normal
+ * effects/WSOLA workspace, so the large-buffer tail is safely reused for its
+ * second channel's spectral scratch. The upstream overlay enforces this split. */
+#define RIC_CLOUDS_NORMAL_CHANNEL_BYTES 32768u
+#define RIC_CLOUDS_SPECTRAL_CHANNEL_BYTES 49088u
+#define RIC_CLOUDS_NORMAL_WORKSPACE_BYTES 53376u
 #define RIC_CLOUDS_LARGE_BUFFER_BYTES \
-    (RIC_CLOUDS_CHANNEL_BUFFER_BYTES + RIC_CLOUDS_CLOUD_WORKSPACE_BYTES)
+    (RIC_CLOUDS_NORMAL_CHANNEL_BYTES + RIC_CLOUDS_NORMAL_WORKSPACE_BYTES)
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_large_buffer[RIC_CLOUDS_LARGE_BUFFER_BYTES];
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_small_buffer[RIC_CLOUDS_CHANNEL_BUFFER_BYTES];
+unsigned char ric_clouds_small_buffer[RIC_CLOUDS_SPECTRAL_CHANNEL_BYTES];
 }
 
 static uint8_t ric_dsp_constructed;
