@@ -1,6 +1,6 @@
 # Rings and Clouds Control-Surface Integration Gap
 
-Status: verified source audit on `rings-remove-fm6`. This is an implementation inventory, not a claim that the native DSP is running.
+Status: verified source audit plus initial Rings UI-control adapter groundwork on `rings-remove-fm6`. This is not a claim that the normal UI or native DSP is running.
 
 ## Findings
 
@@ -11,6 +11,13 @@ Status: verified source audit on `rings-remove-fm6`. This is an implementation i
 - The same input handler has no corresponding Rings or Clouds graph branches, parameter setters, mode selectors or bypass handlers.
 - `firmware/src/ui_layer.c` presents the two live parts as RINGS and DRUMS and provides their level/mute/solo affordances. This is not a Rings model/parameter editor or a Clouds processor editor.
 - Therefore Rings/Clouds integration is not merely missing a mailbox synchronization callback: the user-facing edit surface and authoritative control models are not implemented in the normal UI path.
+
+### Initial Rings control adapter groundwork
+
+- Added `firmware/src/rings_ui_control.h`, a bounded front-panel adapter over the existing Rings project/ABI mailbox. It exposes structure, brightness, damping and position as 0..127 controls, all five Rings models, polyphony 1..4 and bypass.
+- The adapter stages a complete project-facing snapshot, changes one field, then validates/applies the whole state. It does not keep a duplicate state copy, construct DSP, or process audio.
+- Added `tests/rings_ui_control_test.c` and registered it in `tests/run_tests.sh`. It covers mapping, preservation of untouched fields and invalid-value rejection. The GitHub connector has not supplied a CI result for these commits yet, so this test is committed but not reported as passing.
+- The adapter is not yet called by `ui_input.c`, and no Rings graph/page has been added. Clouds still has no corresponding front-panel adapter.
 
 ### The ordinary audio path does not invoke the Rings/Clouds lifecycle
 
@@ -28,12 +35,11 @@ Status: verified source audit on `rings-remove-fm6`. This is an implementation i
 
 ## Required implementation sequence
 
-1. Define explicit Rings and Clouds control-state structs as the single source of truth for UI, project codecs and DSP parameter submission.
-2. Add the Rings model selector and parameter editing for the five retained models; map the controls to the pinned Rings API with range validation.
-3. Add Clouds mode, bypass, freeze and retained parameter editing; keep the internal stereo Rings source and full-quality recording profile.
-4. Make UI edits update the shared state model. Capture must read it without mutation; load must validate and stage it before committing.
-5. Add host tests that exercise the same state setter used by UI and verify the DSP submission snapshot, plus invalid-state atomicity.
-6. Only after production construction, memory and measured audio timing pass, add the Rings/Clouds calls to the real audio pipeline. Clouds Prepare remains a main-loop/pre-audio operation; never move it into the ISR.
-7. Migrate native project slots, autosave and boot restore only after the live DSP and persistence acceptance tests pass.
+1. Finish the Rings page/encoder integration by calling the new adapter from the normal UI path, and render its values using the existing page graph conventions.
+2. Add an equivalent Clouds UI adapter with explicit ranges/units derived from the pinned upstream parameter API, then add mode, bypass and freeze controls without reintroducing external-input options.
+3. Add host tests that exercise the same setters called by the UI and verify project capture/load sees those exact values, including invalid-state atomicity.
+4. Keep UI control state single-sourced through the existing ABI/project-facing snapshots; do not add a second independently mutable copy.
+5. Only after production construction, memory and measured audio timing pass, add the Rings/Clouds calls to the real audio pipeline. Clouds Prepare remains a main-loop/pre-audio operation; never move it into the ISR.
+6. Migrate native project slots, autosave and boot restore only after the live DSP and persistence acceptance tests pass.
 
 No source code, DSP routing, project format, flash path or firmware release was changed by this audit.
