@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "rings_project_adapter.h"
+#include "clouds_project_adapter.h"
 
 static int same(const ric_rings_project_state_t *a, const ric_rings_project_state_t *b)
 {
@@ -48,6 +49,27 @@ int main(void)
         co_get.mode != co.mode || co_get.bypass != co.bypass) return 14;
     co.mode = RIC_CLOUDS_MODE_COUNT;
     if (ric_clouds_set_options(&co) == 0) return 15;
+    ric_clouds_project_state_t cps = {};
+    ric_clouds_project_state_t cgot = {};
+    cps.params = cp;
+    cps.params.position = 0.31f; cps.params.size = 0.42f; cps.params.pitch = -7.0f;
+    cps.params.density = 0.53f; cps.params.texture = 0.64f; cps.params.dry_wet = 0.75f;
+    cps.params.stereo_spread = 0.86f; cps.params.feedback = 0.27f; cps.params.reverb = 0.38f;
+    cps.params.freeze = 1u; cps.mode = RIC_CLOUDS_MODE_LOOPING_DELAY; cps.bypass = 1u; cps.quality = 0u;
+    if (!ric_clouds_project_apply(&cps) || !ric_clouds_project_capture(&cgot)) return 16;
+    if (cgot.params.position != cps.params.position || cgot.params.size != cps.params.size ||
+        cgot.params.pitch != cps.params.pitch || cgot.params.density != cps.params.density ||
+        cgot.params.texture != cps.params.texture || cgot.params.dry_wet != cps.params.dry_wet ||
+        cgot.params.stereo_spread != cps.params.stereo_spread || cgot.params.feedback != cps.params.feedback ||
+        cgot.params.reverb != cps.params.reverb || cgot.params.freeze != cps.params.freeze ||
+        cgot.mode != cps.mode || cgot.bypass != cps.bypass || cgot.quality != 0u) return 17;
+    ric_clouds_project_state_t invalid_clouds = cps;
+    invalid_clouds.quality = 1u;
+    if (ric_clouds_project_apply(&invalid_clouds) || !ric_clouds_project_capture(&cgot) ||
+        cgot.mode != cps.mode || cgot.bypass != cps.bypass || cgot.params.position != cps.params.position) return 18;
+    if (ric_clouds_project_capture(NULL) || ric_clouds_project_apply(NULL) ||
+        ric_clouds_get_state(NULL) == 0 || ric_clouds_set_state(NULL) == 0) return 19;
+
     puts("PASS: linked Rings and Clouds C ABI mailboxes, validation, and failure atomicity");
     return 0;
 }

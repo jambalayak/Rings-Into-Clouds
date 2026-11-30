@@ -330,6 +330,56 @@ extern "C" int32_t ric_clouds_get_options(ric_clouds_options_t *options)
     return 0;
 }
 
+extern "C" int32_t ric_clouds_set_state(const ric_clouds_state_t *state)
+{
+    if (!state || !ric_clouds_options_valid(&state->options))
+        return -1;
+    const float values[] = {state->params.position, state->params.size, state->params.pitch,
+        state->params.density, state->params.texture, state->params.dry_wet,
+        state->params.stereo_spread, state->params.feedback, state->params.reverb};
+    for (uint32_t i = 0; i < 9u; ++i)
+        if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
+            return -1;
+    if (state->params.freeze > 1u)
+        return -1;
+    uint32_t seq = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_RELAXED);
+    if (seq & 1u)
+        ++seq;
+    __atomic_store_n(&ric_clouds_param_seq, seq + 1u, __ATOMIC_RELEASE);
+    for (uint32_t i = 0; i < 9u; ++i)
+        __atomic_store_n(&ric_clouds_param_bits[i], ric_float_bits(values[i]), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_bits[9], state->params.freeze ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_bits[10], state->options.mode, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_bits[11], state->options.bypass, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_seq, seq + 2u, __ATOMIC_RELEASE);
+    return 0;
+}
+
+extern "C" int32_t ric_clouds_get_state(ric_clouds_state_t *state)
+{
+    if (!state)
+        return -1;
+    uint32_t before = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
+    if (before & 1u)
+        return -1;
+    ric_clouds_state_t staged;
+    float *v = &staged.params.position;
+    for (uint32_t i = 0; i < 9u; ++i)
+        v[i] = ric_bits_float(__atomic_load_n(&ric_clouds_param_bits[i], __ATOMIC_RELAXED));
+    staged.params.freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
+    staged.options.mode = __atomic_load_n(&ric_clouds_param_bits[10], __ATOMIC_RELAXED);
+    staged.options.bypass = __atomic_load_n(&ric_clouds_param_bits[11], __ATOMIC_RELAXED);
+    uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
+    if (before != after || (after & 1u) || staged.params.freeze > 1u ||
+        !ric_clouds_options_valid(&staged.options))
+        return -1;
+    for (uint32_t i = 0; i < 9u; ++i)
+        if (!(v[i] == v[i]) || v[i] > 1000000.0f || v[i] < -1000000.0f)
+            return -1;
+    *state = staged;
+    return 0;
+}
+
 extern "C" uint32_t ric_dsp_abi_version(void)
 {
     return 0x00010000u;
@@ -361,6 +411,8 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_clouds_process),
         reinterpret_cast<ric_root_fn>(&ric_clouds_set_params),
         reinterpret_cast<ric_root_fn>(&ric_clouds_get_params),
+        reinterpret_cast<ric_root_fn>(&ric_clouds_set_state),
+        reinterpret_cast<ric_root_fn>(&ric_clouds_get_state),
         reinterpret_cast<ric_root_fn>(&ric_dsp_get_sizes)
     };
 

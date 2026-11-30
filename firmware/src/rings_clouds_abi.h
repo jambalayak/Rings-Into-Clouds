@@ -32,6 +32,12 @@ typedef struct {
     uint32_t bypass;
 } ric_clouds_options_t;
 
+/* One coherent snapshot of all Clouds project-facing controls. */
+typedef struct {
+    ric_clouds_params_t params;
+    ric_clouds_options_t options;
+} ric_clouds_state_t;
+
 static inline int ric_clouds_options_valid(const ric_clouds_options_t *options)
 {
     return options && options->mode < RIC_CLOUDS_MODE_COUNT &&
@@ -73,6 +79,9 @@ int32_t ric_clouds_get_params(ric_clouds_params_t *params);
  * 32 kHz / 16-bit stereo and is not a user-selectable option. */
 int32_t ric_clouds_set_options(const ric_clouds_options_t *options);
 int32_t ric_clouds_get_options(ric_clouds_options_t *options);
+/* Project capture/apply uses one sequence lock for params, mode and bypass. */
+int32_t ric_clouds_set_state(const ric_clouds_state_t *state);
+int32_t ric_clouds_get_state(ric_clouds_state_t *state);
 
 #ifdef __cplusplus
 }
