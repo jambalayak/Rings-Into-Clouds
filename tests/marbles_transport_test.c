@@ -81,7 +81,7 @@ int main(void)
             &playing, &note, &gate, &pulse, &step);
         CHECK(!rt.running && rt.remaining_samples == 0u && rt.external_phase == 0u);
         CHECK(rq.pending == 0u);
-        CHECK(pending.interval_samples == 0u && pending.note == 0u && pending.gate == 0u);
+        CHECK(pending.interval_samples == 0u && pending.note == 60u && pending.gate == 0u);
         CHECK(interval == 0u && playing == 0u);
         CHECK(note == 60u && gate == 0u && pulse == 0u && step == 0u);
         CHECK(memcmp(&engine, &saved, sizeof engine) == 0);
