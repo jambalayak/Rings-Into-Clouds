@@ -25,7 +25,7 @@ The `Parameters` structure has continuous fields `position`, `size`, `pitch`, `d
 | TEXTURE | `Parameters::texture` | Grain envelope and diffusion meta-parameter |
 | BLEND | `Parameters::dry_wet` | Dry/wet blend in the main granular output |
 | FREEZE | `GranularProcessor::set_freeze(bool)` | Must reflect `frozen()` readback |
-| IN GAIN | No matching `Parameters` field | Requires a separately designed pre-gain stage before the processor input; do not alias it to feedback or output gain |
+| IN GAIN | Internal pre-gain stage before Clouds capture | Controls the level of Rings sent into Clouds; it is not an external-input gain or source selector. Implement as an explicit wrapper stage with defined range and clipping behaviour |
 
 The original Clouds BLEND control is a multi-function control: dry/wet, stereo spread, feedback, and reverb are separate fields selected by the original blend-function state. The FM-1's dedicated BLEND knob should initially control `dry_wet`; expose stereo spread, feedback and reverb as additional named controls/bank entries only if the screen design has room and their UI state is explicit. Do not make one knob silently change among them.
 
@@ -35,11 +35,11 @@ The original Clouds BLEND control is a multi-function control: dry/wet, stereo s
 - `texture` is translated into grain window shape and, above the granular threshold, diffuser amount.
 - `freeze` prevents new input from being written into the recording buffers. It is not a UI-only latch.
 - `dry_wet` is interpolated sample-by-sample for the output crossfade.
-- The stock processor supports granular, stretch, looping-delay and spectral playback modes. The product decision for this FM-1 build remains granular-only; do not expose the other modes.
+- The stock processor supports granular, stretch, looping-delay and spectral playback modes. The product decision for RINGS INTO CLOUDS is to retain all four modes: granular, stretch, looping delay and spectral. These modes process the internal Rings stereo signal; they do not require an external input.
 
 ## Input gain decision required
 
-The supplied reference includes IN GAIN, but the pinned `Parameters` structure has no input-gain field. Implementing it requires an explicit gain stage in the FM-1 wrapper/audio path, with defined gain units/range and clipping behaviour. It must be placed deliberately so that the intended captured signal and dry path behave correctly. Until that is implemented and tested, render IN GAIN as unavailable/disabled rather than a fake parameter.
+The supplied reference includes IN GAIN, but the pinned `Parameters` structure has no input-gain field. Implementing it requires an explicit gain stage in the FM-1 wrapper/audio path, with defined gain units/range and clipping behaviour. It controls the internal Rings feed before capture; it does not imply an external audio input. Until that internal Rings-feed stage is implemented and tested, render IN GAIN as unavailable/disabled rather than a fake parameter. No external audio input, source selector, or input-monitor path is part of the product.
 
 ## Threading and lifecycle gate
 
@@ -52,4 +52,4 @@ The upstream accessor returns a mutable pointer to internal processor state. Do 
 3. Add a dedicated pre-gain stage for IN GAIN, or mark it unavailable until that stage exists.
 4. Connect the actual FM-1 Clouds screen and four-encoder bank to that API.
 5. Test all controls against the processor's parameter readback and rendered audio; test FREEZE against `frozen()`.
-6. Preserve the current granular-only product scope and existing stereo/16-bit quality policy. Do not change buffer lengths as part of this UI task.
+6. Preserve all four playback modes and the fixed stock stereo/16-bit quality policy. Clouds' recording buffers remain necessary because they capture the internal Rings signal. Do not change buffer lengths as part of this UI task.
