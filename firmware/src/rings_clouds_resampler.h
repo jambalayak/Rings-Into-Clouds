@@ -45,12 +45,17 @@ static inline int16_t ric_clouds_resampler_convolve(
      * in the innermost FIR loop; reverse the coefficient pointer for the
      * mirrored polyphase rows without changing sample chronology. */
     uint32_t index = ((uint32_t)newest + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u);
-    const int16_t *coefficient = reverse
-        ? coefficients + RIC_CLOUDS_FIR_TAPS - 1u : coefficients;
-    for (uint32_t tap = 0; tap < RIC_CLOUDS_FIR_TAPS; ++tap) {
-        accumulator += (int32_t)state->history[index][channel] * *coefficient;
-        index = (index + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u);
-        coefficient += reverse ? -1 : 1;
+    if (reverse) {
+        for (uint32_t tap = 0; tap < RIC_CLOUDS_FIR_TAPS; ++tap) {
+            accumulator += (int32_t)state->history[index][channel] *
+                           coefficients[RIC_CLOUDS_FIR_TAPS - 1u - tap];
+            index = (index + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u);
+        }
+    } else {
+        for (uint32_t tap = 0; tap < RIC_CLOUDS_FIR_TAPS; ++tap) {
+            accumulator += (int32_t)state->history[index][channel] * coefficients[tap];
+            index = (index + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u);
+        }
     }
     return ric_clouds_resampler_saturate_q15(accumulator);
 }
