@@ -30,6 +30,17 @@ The production-facing code in `firmware/src/project.c` still uses the old projec
 
 The old format must not be retained as a hidden fallback. On the clean-break migration, old FUN records should be reported empty/invalid and must never be converted into native projects.
 
+
+### Additional blocker found: song-chain configuration is absent from RICP
+
+The five-section bundle does not yet preserve the project's song-chain arrangement. The live project model has a 16-row chain (chain_config_t, 84 bytes) whose rows select independent saved-project slots for the Rings and Drums lanes and specify repeat counts. The runtime projection is two-lane (chain_live_row_t), while the legacy FUN10 storage row remains four-lane for historical format reasons.
+
+The native bundle currently contains no chain section and therefore cannot round-trip the song arrangement. This is a data-loss blocker, not an optional UI detail. Before production persistence migration, add a versioned native Song Chain section that stores only the two live lanes plus row count/repeats, validates slot references and silent-lane values, and maps explicitly to/from the legacy four-lane in-memory representation. Update the bundle size, section count, schema documentation, runtime capture/apply transaction and tests together. Do not silently drop the chain or copy the retired Tracks 2/3 lanes into the native format.
+
+### Ordinary-firmware control state boundary
+
+The Rings/Clouds project adapters now read and write a C-only control-state module included in the ordinary firmware. This state is main-loop-only; project capture/apply still requires stopped transport and audio-IRQ exclusion. It is deliberately not a concurrent ISR mailbox and does not make the DSP audio route active. The linked DSP ABI mailbox and the ordinary project-facing control state are separate boundaries; tests must exercise each explicitly.
+
 ## Production-link blocker
 
 The native live bridge in `project.c` is conditional on `RIC_DSP_LINKED`. Without that define, both live capture and live apply are explicit stubs that return failure.
