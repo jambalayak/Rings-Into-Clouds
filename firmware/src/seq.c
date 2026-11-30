@@ -909,8 +909,8 @@ static void seq_start(void)
     midi_grid_reset();
     motion_begin();
     chain_start();
-    for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
-        track_t *t = &trk[i];
+    for (i = 0; i < NPART_LIVE; i++) {            /* Rings and Drums start together */
+        track_t *t = &trk[live_project_track(i)];
         t->seq_idx = (uint16_t)(t->p[P_SLEN] - 1);
         t->seq_pos = 0x7FFFFFFF;                   /* step 0 fires on the first block */
         t->rskip_n = 0;
@@ -945,16 +945,19 @@ static void seq_stop(void)
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
-    if (song.g[G_CLOCK])                           /* external clock: the arp stops with the transport, */
-        for (i = 0; i < NPART; i++)                /* its sounding note too (HOLD keeps the latched chord) */
-            if (trk[i].arp_note)
-                arp_off(&trk[i]);
-    for (i = 0; i < NTRK; i++) {
-        seq_release(&trk[i]);
-        trk[i].rh_n = 0;                           /* a recorded note held over the stop: as far as it got */
-        trk[i].rat_left = 0;
-        trk[i].nd_late = trk[i].nd_early = ND_NONE;   /* (a nudged step not played yet: not after the stop) */
-        trk[i].nd_fired = 0;
+    if (song.g[G_CLOCK])                           /* external clock: stop the live arpeggiators */
+        for (i = 0; i < NPART_LIVE; i++) {
+            track_t *t = &trk[live_project_track(i)];
+            if (t->arp_note)
+                arp_off(t);
+        }
+    for (i = 0; i < NPART_LIVE; i++) {
+        track_t *t = &trk[live_project_track(i)];
+        seq_release(t);
+        t->rh_n = 0;
+        t->rat_left = 0;
+        t->nd_late = t->nd_early = ND_NONE;
+        t->nd_fired = 0;
     }
     chain_stop();
     motion_end();
@@ -1347,15 +1350,16 @@ static __attribute__((noinline)) void cin_record(void)
 {
     uint32_t i, k;
     cin_flush = 0;
-    for (i = 0; i < NTRK; i++) {
-        track_t *t = &trk[i];
-        for (k = 0; k < cin_n[i]; k++)
+    for (i = 0; i < NPART_LIVE; i++) {
+        uint32_t track = live_project_track(i);
+        track_t *t = &trk[track];
+        for (k = 0; k < cin_n[track]; k++)
             if (rec_on(t)) {
-                rec_note(t, cin_note[i][k], cin_vel[i][k]);
-                if ((cin_up[i] >> k) & 1u)
-                    rec_release(t, cin_note[i][k]);
+                rec_note(t, cin_note[track][k], cin_vel[track][k]);
+                if ((cin_up[track] >> k) & 1u)
+                    rec_release(t, cin_note[track][k]);
             }
-        cin_n[i] = 0;
+        cin_n[track] = 0;
     }
 }
 /* the metronome's beat: adv samples on while the transport runs (click.c sounds it in this block) */
@@ -1581,8 +1585,8 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
-    for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], seq_n);
+    for (i = 0; i < NPART_LIVE; i++)
+        seq_tick(&trk[live_project_track(i)], seq_n);
     if (cin_flush)
         cin_record();
     if (song.playing)
