@@ -9707,6 +9707,7 @@ static int test_home_tracks(void)
     for (i = 0; i < NSTEP; i++) step_clear(&t->step[i]);
     t->p[P_SLEN] = 16;
     t->step[0].time = t->step[2].time = t->step[4].time = ST_NOTE;
+    t->step[0].time = t->step[2].time = t->step[4].time = ST_NOTE;
     t->step[0].hit = 1; t->step[2].hit = 1 | 8; t->step[4].hit = 2; t->step[4].acc = 2;
     t->p[P_MUTE] = 0;
     frame();
