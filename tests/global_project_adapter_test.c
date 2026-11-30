@@ -35,7 +35,7 @@ int main(void)
         clock == 2 && tune == -12 && route == 5 && rings_ch == 4 && drums_ch == 17);
     before = state;
     bad += check("invalid live routing rejected without changing capture output",
-        !ric_global_project_capture(&state, "BAD", 120, 0, 0, 0, 6) &&
+        !ric_global_project_capture(&state, "BAD", 120, 0, 0, 0, 6, 0, 0) &&
         memcmp(&state, &before, sizeof state) == 0);
     decoded.midi_route = 6u;
     bpm = 91; swing = 7; clock = 1; tune = 4; route = 2;
@@ -45,7 +45,7 @@ int main(void)
         strcmp(name, "UNCHANGED") == 0 && bpm == 91 && swing == 7 &&
         clock == 1 && tune == 4 && route == 2);
     bad += check("null destinations rejected",
-        !ric_global_project_capture(NULL, name, 120, 0, 0, 0, 0) &&
+        !ric_global_project_capture(NULL, name, 120, 0, 0, 0, 0, 0, 0) &&
         !ric_global_project_apply(&before, NULL, &bpm, &swing, &clock, &tune, &route, &rings_ch, &drums_ch));
     return bad ? 1 : 0;
 }

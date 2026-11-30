@@ -82,7 +82,7 @@ DSP histories; those need a separately specified memory-persistence design.
 ### Global section version 1 metadata and active settings layout
 
 The native global codec is implemented in `firmware/src/global_project_codec.h`.
-Its fixed payload is 21 bytes:
+Its fixed payload is 22 bytes:
 
 | Offset | Bytes | Field |
 |---:|---:|---|
@@ -94,6 +94,7 @@ Its fixed payload is 21 bytes:
 | 18 | 1 | MIDI input route: 0 CH1-4, 1 selected track, 2 CH5-8, 3 CH9-12, 4 CH13-16, 5 per-track |
 | 19 | 1 | Rings part MIDI channel offset (0..15), OMNI (16), or OFF (17) |
 | 20 | 1 | Drums part MIDI channel offset (0..15), OMNI (16), or OFF (17) |
+| 21 | 1 | Reserved; must be zero in version 1 |
 
 The layout follows the active global parameters in `core.h` and `params.c`.
 Retired `G_MIDI` and placeholder `G_SYNC` values are not serialized because
