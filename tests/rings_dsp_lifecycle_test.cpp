@@ -8,8 +8,8 @@
 #include "rings_clouds_abi.h"
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/dsp.h"
-#include "clouds/dsp/fx/diffuser.h"
 #include "clouds/dsp/frame.h"
+#include "clouds/dsp/fx/diffuser.h"
 
 static const uint32_t kTestFrames = 24u; /* pinned Rings kMaxBlockSize */
 
