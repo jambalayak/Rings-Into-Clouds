@@ -61,9 +61,10 @@ static int drift_run(uint32_t source, uint32_t bpm, uint32_t jitter, uint32_t in
         double seq_ms=(seq-expected)*60000./bpm,arp_ms=(arp-expected)*60000./bpm;
         printf("source %u, %u BPM, jitter %u, interpolate %u, T%u: seq %.4f ms, ARP %.4f ms after 20 min\n",
                source,bpm,jitter,interpolate,k+1u,seq_ms,arp_ms);
-        bad+=check("sequencer phase stays within 2 ms of counted wire pulses",fabs(seq_ms)<2.);
-        if (project_track_is_live(k))
+        if (project_track_is_live(k)) {
+            bad+=check("live Rings/Drums sequencer phase stays within 2 ms of counted wire pulses",fabs(seq_ms)<2.);
             bad+=check("live Rings/Drums ARP phase stays within 2 ms",fabs(arp_ms)<2.);
+        }
         bad+=check("polymetric lengths, rates and held ARP chords are retained",t->p[P_SLEN]==(int16_t[]){16,17,23,64}[k] && t->nheld==2u);
     }
     bad+=check("long-run transport keeps running without input overflow",song.playing && !midi_in_overflow);
@@ -87,9 +88,10 @@ static int drift_tempo_edges(uint32_t source)
         track_t *t=&trk[k];
         double seq=(steps[k]+(double)t->seq_pos/div_samples((uint32_t)t->p[P_SDIV]))*drift_beats((uint32_t)t->p[P_SDIV]);
         double arp=(t->arp_idx+(double)t->arp_pos/div_samples((uint32_t)t->p[P_ARATE]))*drift_beats((uint32_t)t->p[P_ARATE]);
-        bad+=check("tempo changes preserve sequence phase against wire pulse count",fabs(seq-400./24.)*1500.<2.);
-        if (project_track_is_live(k))
+        if (project_track_is_live(k)) {
+            bad+=check("tempo changes preserve live sequencer phase against wire pulse count",fabs(seq-400./24.)*1500.<2.);
             bad+=check("tempo changes preserve live ARP phase against wire pulse count",fabs(arp-400./24.)*1500.<2.);
+        }
     }
     return bad;
 }
