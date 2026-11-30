@@ -55,7 +55,7 @@ int main() {
     for (uint32_t i = 0; i < 64u; ++i)
         cloud_in[i] = (int16_t)(((int32_t)(i & 15u) - 8) * 1200);
     for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
-        std::fprintf(stderr, "lifecycle: Clouds mode %u\\n", (unsigned)mode); std::fflush(stderr);
+        std::fprintf(stderr, "lifecycle: Clouds mode %u\n", (unsigned)mode); std::fflush(stderr);
         options.mode = mode;
         if (ric_clouds_set_options(&options) != 0) return 7;
         /* Spectral mode needs 1024 samples to complete its first STFT hop.
