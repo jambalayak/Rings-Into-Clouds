@@ -310,6 +310,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "native RINGS INTO CLOUDS project envelope validation" "$OUT/project_native_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_slot_store_test" tests/project_slot_store_test.c
     run "native project slot: full schema validation and legacy FUN rejection over A/B flash" "$OUT/project_slot_store_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/song_chain_project_codec_test" tests/song_chain_project_codec_test.c
+    run "native song chain: two-lane arrangement round trip and malformed-input atomicity" "$OUT/song_chain_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
     run "native RINGS INTO CLOUDS required section validation" "$OUT/project_sections_test"
     $CC -std=c99 -Wall -Wextra -Werror -Wno-unused-variable -Ifirmware/src -o "$OUT/two_part_boundary_test" tests/two_part_boundary_test.c
