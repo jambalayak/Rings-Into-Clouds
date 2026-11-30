@@ -4250,7 +4250,7 @@ static int test_bughunt_ui(void)
         frame();
         memcpy(mine, fm6_patch[PROJ_TRACK_DRUMS], sizeof mine);
         mine[0] ^= 0x15; mine[5] ^= 0x22; mine[40] ^= 0x07;   /* an edited patch (the editor, a project) */
-        fm6_set_patch(1, mine);
+        fm6_set_patch(PROJ_TRACK_DRUMS, mine);
         memcpy(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         turn(EN_PRESET, 1);                             /* browse one sound */
         memcpy(next, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
@@ -4279,7 +4279,7 @@ static int test_bughunt_ui(void)
         turn(EN_PRESET, 1); frame();                    /* load 1 */
         memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], sizeof ed);
         ed[0] ^= 0x15; ed[40] ^= 0x07;
-        fm6_set_patch(1, ed);                           /* the editor's FM6_PUT */
+        fm6_set_patch(PROJ_TRACK_DRUMS, ed);                           /* the editor's FM6_PUT */
         memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
         turn(EN_PRESET, 1); frame();                    /* load 2 */
         printf("    UNDO snapshot diagnostic: expected=%u saved=%u live=%u trk=%u eng=%u slot=%u saved_slot=%u keep=%u what=%u\\n", (unsigned)ed[0], (unsigned)undo.fm6[0], (unsigned)fm6_patch[PROJ_TRACK_DRUMS][0], (unsigned)undo.trk, (unsigned)TSEL->eng_req, (unsigned)fm6_slot[PROJ_TRACK_DRUMS], (unsigned)undo.fm6_slot, (unsigned)undo.keep, (unsigned)undo.what);
