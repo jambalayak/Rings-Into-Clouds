@@ -65,3 +65,13 @@ The FM6 source files and references listed above still exist. Previous commits c
 - Workflow `46356085946` passed the target ABI probe, pinned DSP compile, linked Rings/Clouds ABI and lifecycle tests, full FM-1 build, all focused native project codec/adapter tests, ASan/UBSan diagnostic, and lean memory-diagnostic build.
 - The host UI regression suite reports exactly two failures: `FM6 ops: the edited patch round-trips through a project and a user preset` and `FM6 ops: the pages on FM6 only; a turn while recording writes no automation`. The editor UNDO-after-load test passes. These two tests are FM6-specific legacy coverage and will be removed/replaced with FM6 removal.
 - No legacy project persistence replacement, live DSP route activation, or Harbor-ready firmware artifact is claimed.
+
+
+## Whole-project runtime adapter verification — 2026-11-30
+
+- Commit `2b43006` composes the Rings, Clouds, Drums and Global runtime adapters with the live Marbles control/generator state in `project_runtime_adapter.h`.
+- The adapter captures into caller-owned scratch storage to avoid a large firmware stack frame, validates all five sections before applying, requires the dedicated DRUM engine target, and documents the stopped-transport/audio-IRQ exclusion and transient Marbles scheduler reset requirements.
+- The linked host test proves full bundle capture, mutation, restore, recapture equivalence, invalid-bundle rejection, invalid-engine rejection and capture failure atomicity.
+- Workflow `46357266627` passed the linked runtime adapter test, all native project codec tests, target ABI/DSP checks, FM-1 firmware build, ASan/UBSan diagnostic and lean memory-diagnostic build.
+- The only failing step is the host UI regression suite, with exactly the two FM6-only legacy tests recorded above. The selected-track editor UNDO test passes.
+- The adapter is not yet wired into `project.c` or flash storage. Legacy project persistence remains unchanged until the live Rings/Clouds control and audio integration boundaries are ready.
