@@ -95,5 +95,7 @@ int ric_project_runtime_adapter_test(void)
     if(ric_project_runtime_capture(&captured,&captured,drum_params,drum_steps,
        drum_engine,project_name,bpm,swing,clock_source,tune,route,rings_channel,drums_channel,
        &marbles_control,&marbles_engine))return 10;
+    drum_engine=0u; captured=expected;
+    if(capture() || !equal_bundle(&expected,&captured) || apply(&expected))return 11;
     return 0;
 }

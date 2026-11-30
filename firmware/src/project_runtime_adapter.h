@@ -3,14 +3,13 @@
  *
  * This composes the independently tested module adapters. Capture uses a
  * caller-owned scratch bundle to avoid a ~1 KB firmware stack allocation.
- * Apply requires stopped transport and audio-IRQ exclusion. Marbles transport
+ * Capture and apply both require stopped transport and audio-IRQ exclusion. Marbles transport
  * countdowns/event backlog are transient and must be reset by the caller.
  * This is not yet wired into the legacy project flash/save path.
  */
 #ifndef RIC_PROJECT_RUNTIME_ADAPTER_H
 #define RIC_PROJECT_RUNTIME_ADAPTER_H
 #include <stdint.h>
-#include "core.h"
 #include "project_bundle.h"
 #include "rings_project_adapter.h"
 #include "clouds_project_adapter.h"
