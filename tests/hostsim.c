@@ -644,22 +644,22 @@ static int rec_test(void)
     rings->p[P_VOICE] = V_POLY;
     rings->p[P_SLEN] = 16;
     rings->p[P_SSWING] = 50;
+    /* host_tracks_init resets the step time but deliberately leaves other
+     * step fields untouched; clear the reused fixture's pattern completely. */
+    for (i = 0; i < NSTEP; i++) {
+        memset(&rings->step[i], 0, sizeof rings->step[i]);
+        rings->step[i].time = ST_REST;
+    }
     song.rec = (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS);
     transport_req = 1;
     rec_run_to(rings, 4, 40);                    /* 0.40 x 1.2 = 0.48 period: safely before halfway */
     input_on(rings, 72, 100);
     rec_run_to(rings, 4, 40);                    /* process the key-down before key-up */
     input_off(rings, 72);
-    printf("tracks: swing diagnostic long: seq=%u pos=%u step4=%u/%u step5=%u/%u swing=%d\\n",
-           rings->seq_idx, rings->seq_pos, rings->step[4].time, rings->step[4].n,
-           rings->step[5].time, rings->step[5].n, track_swing(rings));
     rec_run_to(rings, 7, 60);                    /* 0.60 x 0.8 = 0.48 period: safely after halfway */
     input_on(rings, 74, 100);
     rec_run_to(rings, 7, 60);                    /* process the key-down before key-up */
     input_off(rings, 74);
-    printf("tracks: swing diagnostic short: seq=%u pos=%u step7=%u/%u step8=%u/%u swing=%d\\n",
-           rings->seq_idx, rings->seq_pos, rings->step[7].time, rings->step[7].n,
-           rings->step[8].time, rings->step[8].n, track_swing(rings));
     ok_swing = rec_step_is(rings, 4, ST_NOTE, 1, 72) &&
                rings->step[5].n == 0u &&
                rec_step_is(rings, 8, ST_NOTE, 1, 74) &&
