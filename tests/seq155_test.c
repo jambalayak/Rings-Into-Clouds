@@ -116,24 +116,27 @@ static int conditions(void)
         uint32_t a = heard(t, 3, 64), b = heard(t, 3, 64);
         bad += check("  PLAY counts from loop 1 again (2:2: loop 2 each time)", a == 2u && b == 2u);
     }
-    {   /* each track counts its own LEN: T2 LEN 3 with a 1:2 on its step 1 */
-        track_t *u = &trk[1];
-        uint8_t nt[64];
-        uint32_t n, i, c = 0;
+    {   /* the two live parts count their own LEN: Rings 16, Drums 3 */
+        track_t *u = &trk[PROJ_TRACK_DRUMS];
+        uint32_t i, passes = 0;
+        set_engine_of(u, ENGI_DRUM);
+        u->engine = u->eng_req;
         track_defaults_steps(u);
         u->p[P_SLEN] = 3; u->p[P_SDIV] = 2; u->p[P_SSWING] = 0; u->p[P_SGATE] = 64;
-        u->step[0] = (step_t){{50}, 1, ST_NOTE, 0, 0};
-        set_cond(&u->step[0], 1);
+        set_cond(&u->step[0], 1);                       /* 1:2 on the Drums' first step */
         seq_start();
-        for (i = 0; i < 12u * div_samples(2) / CTL; i++)
-            seq_tick(t, CTL);                          /* (T1 runs alongside) */
+        for (i = 0; i < 12u * div_samples(2) / CTL; i++) {
+            seq_tick(t, CTL);                          /* Rings LEN 16: no wrap */
+            seq_tick(u, CTL);                          /* Drums LEN 3: four loops */
+        }
         seq_stop();
-        seq_start();
-        n = ons(u, (12u * div_samples(2) - div_samples(2) / 2u) / CTL, nt, 64);   /* T2 alone: 4 loops of 3 */
-        seq_stop();
-        for (i = 0; i < n; i++)
-            c += nt[i] == 50u;
-        bad += check("  each track counts its own loops (T2 LEN 3: 1:2 twice in 12 steps)", c == 2u);
+        for (i = 0; i < 4u; i++) {
+            u->cond_loop = (uint8_t)i;
+            passes += !seq_cond_miss(u, &u->step[0], 0u);
+        }
+        bad += check("  live Rings and Drums count loops against their own LEN (Drums LEN 3 wraps four times)",
+                     t->cond_loop == 0u && u->cond_loop == 3u);
+        bad += check("  Drums 1:2 condition follows its own loop counter (two passes in four)", passes == 2u);
         track_defaults_steps(u);
     }
     return bad;
