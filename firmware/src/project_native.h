@@ -4,7 +4,6 @@
 #define RIC_PROJECT_NATIVE_H
 #include <stdint.h>
 #include <stddef.h>
-#include <string.h>
 
 /* Native RINGS INTO CLOUDS envelope. Payload schema is separate from transport. */
 #define RIC_PROJECT_MAGIC       0x50434952u /* "RICP", little-endian */

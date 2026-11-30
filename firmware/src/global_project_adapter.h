@@ -8,7 +8,6 @@
 #ifndef RIC_GLOBAL_PROJECT_ADAPTER_H
 #define RIC_GLOBAL_PROJECT_ADAPTER_H
 #include <stdint.h>
-#include <string.h>
 #include "global_project_codec.h"
 
 /* name points to the runtime's 13-byte, NUL-terminated project name.
