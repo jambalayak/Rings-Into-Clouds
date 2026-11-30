@@ -282,3 +282,39 @@ These historical test changes are recorded as limitations in the current regress
 - **`2e49d44` — replaced exact engine-memory output goldens with differential isolated-control comparisons.** The matched control comparison is useful for detecting cross-part state contamination, but it no longer checks output against the former exact sound reference. Gap: exact sound compatibility is not covered by that replacement test.
 
 These are coverage gaps, not assertions that the current DSP is wrong. Do not regenerate or weaken more goldens to clear them. Resolve them only in a separately scoped sound-review task with explicit expected behaviour, upstream/reference renders where applicable, and listening on the intended hardware.
+
+
+## Regression and linked-memory checkpoint — 2026-11-30
+
+Workflow run [46369275554](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/46369275554), commit `89ff22079eb6df0baf619f0e5836acabf8408e4c`, completed with **failure** only at the host UI regression step. The following stages passed:
+
+- Target C/C++ ABI smoke probe.
+- Pinned Rings and Clouds DSP target compile-only check.
+- Linked Rings C ABI mailbox host test.
+- Linked Rings + Clouds DSP lifecycle host test, including the earlier Diffuser/Pitch Shifter memory fix.
+- Compact Rings delay-line prototype comparison.
+- Normal FM-1 firmware build.
+- Focused native project codec and runtime-adapter tests.
+- ASan/UBSan rerun of the UI suite completed without a sanitizer crash; it reproduced the same two assertion failures.
+- Engine-switch diagnostic and the linked-DSP target memory-diagnostic build.
+
+The only two host UI assertions still failing are legacy FM6-only tests: FM6 patch round-trip through a legacy project/user preset, and FM6-only operator-page visibility/recording automation. Other UI assertions in that run pass. These are obsolete coverage to replace as FM6 is removed; do not restore FM6 or suppress the failures without replacement coverage. The normal build remains successful, but the native live project bridge is deliberately gated off unless `RIC_DSP_LINKED` is defined. The legacy FUN10 save/load path is still active and has not been replaced.
+
+### Actual linked-DSP memory diagnostic
+
+The linked C ABI diagnostic target image retained one Rings Part (61,296 B), one Rings Strummer (524 B), one Clouds processor (8,684 B), and the full two Clouds buffers (75,776 B + 65,344 B). Its linker report measured:
+
+- Ordinary `.data + .bss`: 58,304 B of 73,728 B; 15,424 B free.
+- `.pool`: 357,360 B of 368,640 B; 11,280 B free.
+- App image: 577,836 B.
+
+This diagnostic meets the stated minimum 4 KiB ordinary-RAM and 8 KiB POOL reserves. It is the first actual target link/placement evidence for the selected single-Rings/full-stereo-Clouds allocation. A separate `FELUCCA_SLICE=0` lean build reports 56,180 B ordinary RAM and 145,720 B POOL, but that lean build excludes the linked DSP allocations and is not the memory-fit evidence.
+
+**Scope limitation:** the linked-DSP image is a memory-diagnostic build, not the production audio firmware. It does not establish real Rings-to-Clouds audio routing, sample-rate conversion, real-time deadline compliance, or Harbor/device readiness. No test firmware artifact was published from this failed regression run. The UI layout report path was absent, so no UI report artifact was produced. The `main` branch remains untouched.
+
+### Next work
+
+1. Replace the two obsolete FM6 UI assertions with focused Rings/Drums UI coverage when those controls are implemented; retain strict regression gating for all remaining UI behaviour.
+2. Integrate the selected C++ object list and linked C ABI into the production build without relying on the diagnostic-only link path.
+3. Implement and verify the exact 272/375 Rings-to-Clouds rate conversion, bounded FIFO and deterministic 128-frame scheduling, then measure worst-case CPU time with CPU2 enabled and disabled.
+4. Only after those gates pass, enable the native live project bridge and replace FUN10 persistence transactionally. Keep the old import/migration path excluded, per the clean-break project decision.
