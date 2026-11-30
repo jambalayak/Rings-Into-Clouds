@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "rings_clouds_pipeline.h"
-#define CHECK(x,label) do { if(!(x)){fprintf(stderr,"FAIL %s line %d\\n",label,__LINE__);return 1;} } while(0)
+#define CHECK(x,label) do { if(!(x)){fprintf(stderr,"FAIL %s line %d\n",label,__LINE__);return 1;} } while(0)
 int main(void) {
     ric_clouds_pipeline_t p;
     ric_clouds_stereo_frame_t rings[RIC_RINGS_HALF_FRAMES];

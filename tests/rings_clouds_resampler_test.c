@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include "rings_clouds_resampler.h"
 #define PI 3.14159265358979323846
-#define CHECK(x, label) do { if (!(x)) { fprintf(stderr,"FAIL: %s (line %d)\\n",label,__LINE__); return 1; } } while (0)
+#define CHECK(x, label) do { if (!(x)) { fprintf(stderr,"FAIL: %s (line %d)\n",label,__LINE__); return 1; } } while (0)
 static double down_amplitude(double f) {
     ric_clouds_resampler_t s; ric_clouds_stereo_frame_t out[2]; double re=0,im=0; uint32_t n=0;
     ric_clouds_resampler_reset(&s);
@@ -41,6 +41,7 @@ int main(void) {
     CHECK(fabs(20*log10(down_amplitude(1000)))<0.05,"downsample 1 kHz gain");
     CHECK(fabs(20*log10(down_amplitude(12000)))<0.2,"downsample 12 kHz passband");
     CHECK(20*log10(down_amplitude(16000))< -65,"downsample alias rejection at 16 kHz");
+    CHECK(20*log10(down_amplitude(17000))< -65,"downsample 17 kHz alias folds to 15 kHz");
     CHECK(fabs(20*log10(up_amplitude(12000,12000)))<0.2,"upsample 12 kHz passband");
     CHECK(20*log10(up_amplitude(12000,20000))< -65,"upsample 20 kHz image rejection");
     puts("PASS: stereo Q15 FIRs, both exact ratios, 128-frame schedule, passband and stopband"); return 0;
