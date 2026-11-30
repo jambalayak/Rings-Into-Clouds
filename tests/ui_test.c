@@ -9826,6 +9826,7 @@ static int test_no_flash(void)
                     host_home_margin_post_px = 0;
                     ui.force = 1;
                     frame();
+                    host_home_margin_post_px = host_screen[167u * 240u + 3u];
                     for (n = miss = 0; n < 240u * 240u; n++)
                         miss += host_screen[n] == 0x5A5A;
                     if (miss)
