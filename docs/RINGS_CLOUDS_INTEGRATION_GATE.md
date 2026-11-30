@@ -332,3 +332,17 @@ The isolated resampler primitive is implemented in `firmware/src/rings_clouds_re
 - The host test runs both ratios over repeated 128-frame half boundaries, checks exact frame counts and phase, stereo polarity, passband gain, downsample alias rejection and upsample image rejection.
 
 **Scope gate:** this is an isolated DSP primitive, not a connected Rings -> Clouds -> master path. It does not yet provide the bounded inter-stage FIFO, align end-to-end group delay, split Rings/Clouds DSP blocks, or establish FM-1 target CPU deadlines. Those remain mandatory before any live route is enabled. Coefficient storage is read-only program data; runtime history state is 260 bytes per converter. The target-linked memory and cycle cost must still be measured.
+
+
+## Bounded Rings / Clouds FIFO scheduler — 2026-11-30
+
+The fixed-memory scheduler is implemented in `firmware/src/rings_clouds_pipeline.h`. It composes the two FIR resamplers with a 128-frame stereo Rings-to-Clouds FIFO and a 256-frame stereo Clouds-to-master FIFO.
+
+- Accepts Rings chunks of 1–24 frames (pinned Rings maximum: 24).
+- Clouds input is exposed only in complete 32-frame blocks.
+- Master output is consumed in exact 128-frame halves.
+- The output FIFO is primed with 64 zero frames to cover the first half, where only two complete Clouds blocks are initially available.
+- FIFO indices use power-of-two wrap; all pushes and pops are bounded and allocation-free. Input/output overflow and master underflow latch distinct sticky fault bits. A failed master pop does not consume a partial half.
+- Host simulation runs 750 consecutive 128-frame halves with passthrough Clouds processing, checks the occupancy envelope (input <=124 of 128; output <=192 of 256), and verifies explicit overflow/underflow detection.
+
+The scheduler's state and FIFO storage are approximately 2.1 KiB, excluding caller-owned 24/32/128-frame working blocks. This is a host-verified scheduling primitive only. It does not yet call Rings or Clouds, convert Rings float output to the signed 16-bit feed, compensate combined filter/processor latency, or demonstrate target CPU deadlines. Live audio remains disconnected.
