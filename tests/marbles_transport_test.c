@@ -2,6 +2,7 @@
  * Host tests for the Marbles transport/event scheduler. */
 #include <stdio.h>
 #include "../firmware/src/marbles_transport.h"
+#include "../firmware/src/marbles_runtime_resume.h"
 static int fails;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); ++fails; } } while (0)
 int main(void)
@@ -56,7 +57,35 @@ int main(void)
         marbles_event_queue_init(&q);
         CHECK(q.pending == 0u);
     }
+    /* A project resume clears scheduler transients but leaves the saved
+     * generator state untouched for its first post-load PLAY. */
+    {
+        marbles_transport_t rt;
+        marbles_event_queue_t rq;
+        marbles_event_t pending = {123u, 72u, 1u, 1u, 9u};
+        marbles_engine_t engine, saved;
+        uint32_t interval = 456u;
+        uint8_t playing = 1u, note = 72u, gate = 1u, pulse = 1u, step = 9u;
+        marbles_transport_init(&rt);
+        marbles_transport_start(&rt);
+        marbles_event_queue_init(&rq);
+        marbles_event_queue_add(&rq, 4u);
+        marbles_engine_init(&engine, 0x12345678u);
+        engine.step = 7u;
+        engine.memory_count = 3u;
+        engine.memory_note[0] = 64u;
+        engine.memory_gate[0] = 1u;
+        saved = engine;
+        marbles_runtime_resume_reset(&rt, &rq, &pending, &interval,
+            &playing, &note, &gate, &pulse, &step);
+        CHECK(!rt.running && rt.remaining_samples == 0u && rt.external_phase == 0u);
+        CHECK(rq.pending == 0u);
+        CHECK(pending.interval_samples == 0u && pending.note == 0u && pending.gate == 0u);
+        CHECK(interval == 0u && playing == 0u);
+        CHECK(note == 60u && gate == 0u && pulse == 0u && step == 0u);
+        CHECK(memcmp(&engine, &saved, sizeof engine) == 0);
+    }
     if (fails) return 1;
-    puts("Marbles transport scheduler: all tests passed");
+    puts("Marbles transport scheduler and project resume: all tests passed");
     return 0;
 }

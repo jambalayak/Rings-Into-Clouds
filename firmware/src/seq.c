@@ -19,6 +19,7 @@
 /* Marbles control-rate generator and shared transport adapters. */
 #include "marbles_engine.h"
 #include "marbles_transport.h"
+#include "marbles_runtime_resume.h"
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
     (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
@@ -1395,6 +1396,7 @@ static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
 static marbles_event_queue_t marbles_due_queue;
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
+static uint8_t marbles_project_resume_pending;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
 
 static void marbles_runtime_init(void)
@@ -1404,6 +1406,20 @@ static void marbles_runtime_init(void)
     marbles_transport_init(&marbles_transport);
     marbles_engine_init(&marbles_engine, 0x52494331u);
     marbles_runtime_ready = 1u;
+}
+
+/* Called by the native project-load transaction while transport is stopped
+ * and the audio IRQ is excluded. Initialise defaults before the adapter
+ * applies the saved control and engine state, then discard only transient
+ * scheduler state. The generator state itself must survive the next PLAY. */
+void marbles_project_resume_after_load(void)
+{
+    marbles_runtime_init();
+    marbles_runtime_resume_reset(&marbles_transport, &marbles_due_queue,
+        &marbles_pending_event, &marbles_interval_samples,
+        &marbles_runtime_playing, &marbles_event_note, &marbles_event_gate,
+        &marbles_event_pulse, &marbles_event_step);
+    marbles_project_resume_pending = 1u;
 }
 
 /* everything that happens between two rendered blocks */
@@ -1529,7 +1545,10 @@ static void events_block(uint32_t n)
         if (!marbles_runtime_playing || marbles_restart) {
             marbles_transport_start(&marbles_transport);
             marbles_event_queue_init(&marbles_due_queue);
-            marbles_engine_init(&marbles_engine, 0x52494331u);
+            if (marbles_project_resume_pending)
+                marbles_project_resume_pending = 0u;  /* preserve the loaded RNG / sequence memory once */
+            else
+                marbles_engine_init(&marbles_engine, 0x52494331u);
             marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
             marbles_interval_samples = marbles_pending_event.interval_samples;
             marbles_runtime_playing = 1u;
