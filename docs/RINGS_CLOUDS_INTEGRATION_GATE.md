@@ -351,3 +351,16 @@ The scheduler's state and FIFO storage are approximately 2.1 KiB, excluding call
 ### Resampler and scheduler storage accounting
 
 The two coefficient banks contain 20,736 signed 16-bit taps in total (41,472 bytes of read-only program data). The `ric_clouds_pipeline_t` object is 2,076 bytes; its caller-owned 24-frame Rings chunk, 32-frame Clouds block and 128-frame master half add 736 bytes when all three are simultaneously resident. These figures exclude the already-audited Rings/Clouds DSP workspaces and still require confirmation in the target linker map.
+
+
+### Resampler and scheduler storage accounting
+
+The two coefficient banks contain 20,736 signed 16-bit taps in total (41,472 bytes of read-only program data). The `ric_clouds_pipeline_t` object is 2,076 bytes; its caller-owned 24-frame Rings chunk, 32-frame Clouds block and 128-frame master half add 736 bytes when all three are simultaneously resident. These figures exclude the already-audited Rings/Clouds DSP workspaces and still require confirmation in the target linker map.
+
+### Audio-half deadline reference
+
+The FM-1 TIMER4 timebase is 24 MHz. A 128-frame half at 24 MHz / 544 = 44,117.6470588 Hz spans exactly 69,632 TIMER4 ticks (2.901333 ms). This is the hard wall-clock budget for the complete half, not a measured resampler cost. The target compile probe does not execute the pipeline; a worst-case on-target timing measurement with margin is still required before any live route is enabled.
+
+### Per-half FIR operation bound
+
+Across the repeating 375-half rational schedule, a 128-frame input half produces at most 93 downsampled frames, schedules at most three 32-frame Clouds blocks, and those blocks produce at most 133 upsampled frames. At 64 taps and two channels, the resamplers therefore perform at most 28,928 scalar multiply-accumulates per half (down + up). This is a deterministic workload bound, not a cycle-time result; Rings rendering, Clouds processing, IRQ overhead and other audio work are additional.
