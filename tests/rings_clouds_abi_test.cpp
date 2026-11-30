@@ -27,15 +27,16 @@ int main(void)
     if (!ric_rings_control_state_set(&next)) { puts("FAIL: Rings state set"); return 81; }
     if (!ric_rings_project_capture(&got)) { puts("FAIL: Rings project capture"); return 82; }
     if (!same(&next,&got)) { printf("FAIL: Rings mismatch got %.8f %.8f %.8f %.8f model %u poly %u bypass %u\\n", got.structure, got.brightness, got.damping, got.position, got.model, got.polyphony, got.bypass); return 83; }
-    before = next; before.structure=0.25f; before.model=4u; before.polyphony=3u; before.bypass=0u;
-    if (!ric_rings_project_apply(&before) || !ric_rings_project_capture(&got) || !same(&before,&got)) return 9;
-    next = before;
     invalid=next; invalid.model=5u;
     if (ric_rings_set_project_state(&invalid)==0 || ric_rings_get_project_state(&got)!=0 || !same(&next,&got)) return 3;
     invalid=next; invalid.polyphony=0u; if (ric_rings_set_project_state(&invalid)==0) return 4;
     invalid=next; invalid.structure=NAN; if (ric_rings_set_project_state(&invalid)==0) return 5;
     invalid=next; invalid.bypass=2u; if (ric_rings_set_project_state(&invalid)==0) return 6;
     if (ric_rings_set_project_state(NULL)==0 || ric_rings_get_project_state(NULL)==0) return 7;
+
+    before = next; before.structure=0.25f; before.model=4u; before.polyphony=3u; before.bypass=0u;
+    if (!ric_rings_project_apply(&before) || !ric_rings_project_capture(&got) || !same(&before,&got)) return 9;
+    next = before;
 
     ric_clouds_params_t cp = {0.1f, 0.2f, -12.0f, 0.4f, 0.5f, 0.6f, 0.7f, 0.2f, 0.3f, 1u};
     ric_clouds_params_t cg = {};
