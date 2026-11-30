@@ -82,3 +82,16 @@ The native codecs are serialization components, not runtime engines. A field-nam
 5. Keep the old runtime and save/load paths intact until the complete replacement passes host regressions and target memory checks. No partial `NPART` reduction or fake adapter.
 
 This gate intentionally prevents a misleading milestone: passing codec tests and compiling upstream DSP sources is not yet a working Rings/Marbles/Clouds instrument.
+
+### Rings project adapter — linked ABI verification (2026-11-30)
+
+- The adapter is now exercised against the actual linked `rings_clouds_abi.cc` implementation and pinned upstream Rings sources, not only a mock ABI.
+- The host test verifies default capture, direct ABI set/get, adapter capture/apply round-trips, invalid model/polyphony/non-finite parameter/bypass rejection, null pointers, and failure atomicity.
+- CI run `46341099266` reached the host regression stage and printed `PASS: linked Rings C ABI capture/apply, validation, and failure atomicity`. The overall run still failed in unrelated legacy UI/editor regression checks; this does not validate live audio routing or a hardware audio path.
+- Therefore the narrow Rings project-state adapter is verified against the real linked ABI. The next step is to inspect and document the actual Rings runtime ownership/lifecycle boundary before introducing any two-part snapshot or audio integration.
+
+### HOME TRACKS forced-redraw correction (2026-11-30)
+
+- CI run `46341099266` showed 7,254 sentinel pixels left untouched at the inter-row gap between the Rings and Drums rows. The lower-margin fill itself was present; the diagnostic's first untouched pixel was outside that margin.
+- The forced HOME graph redraw previously repainted only the 2 px divider at the bottom of the 33 px inter-row gap. The remaining 31 px could retain stale framebuffer contents.
+- Commit `e5ce21e` now repaints the full inter-row gap in both FLAT and LINE styles, retaining the divider/rule placement. This is a source change awaiting CI verification; do not mark the redraw regression fixed until the new run passes.
