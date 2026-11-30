@@ -84,6 +84,7 @@ static void fm1_irq_on(void) {}
 #endif
 static uint16_t host_screen[240 * 240];
 static uint32_t host_home_margin_fills, host_home_margin_fill_y;
+static uint16_t host_home_margin_fill_c, host_home_margin_post_px;
 /* #181 a blank frame: while host_fl_on, every write of a frame is watched (host_fl_begin .. host_fl_end); a pixel that
  * shows, between two writes, a value that is neither the one before the frame nor the one after (a fill of the
  * background before a canvas lands over it) flashed */
@@ -119,6 +120,7 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
     if (x == 3u && w == 234u && h == 31u) {
         host_home_margin_fills++;
         host_home_margin_fill_y = y;
+        host_home_margin_fill_c = c;
     }
 #ifdef UI_FILL_HOOK
     UI_FILL_HOOK(x, y, w, h);                     /* (tests/ui_render.c: what a fill covers is gone) */
@@ -9820,12 +9822,14 @@ static int test_no_flash(void)
                         host_screen[n] = 0x5A5A;
                     host_home_margin_fills = 0;
                     host_home_margin_fill_y = 0xFFFFFFFFu;
+                    host_home_margin_fill_c = 0;
+                    host_home_margin_post_px = 0;
                     ui.force = 1;
                     frame();
                     for (n = miss = 0; n < 240u * 240u; n++)
                         miss += host_screen[n] == 0x5A5A;
                     if (miss)
-                        printf("    #181 %s %s%s: %u pixels not drawn (home=%u view=%u tracks=%u margin_fills=%u fill_y=%u expected_y=%u)\\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, (unsigned)ui.home, (unsigned)ui_home_view, (unsigned)home_tracks(), (unsigned)host_home_margin_fills, (unsigned)host_home_margin_fill_y, (unsigned)(Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H));
+                        printf("    #181 %s %s%s: %u pixels not drawn (fills=%u y=%u c=%04x px=%04x expected_y=%u)\\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, (unsigned)host_home_margin_fills, (unsigned)host_home_margin_fill_y, host_home_margin_fill_c, host_home_margin_post_px, (unsigned)(Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H));
                     ok &= miss == 0u;
                 }
     ui_style = ST_FLAT;
