@@ -815,9 +815,8 @@ static union {                               /* serialized main-loop work; no re
 #define proj_wire (proj_wire_u.s)
 static uint8_t proj_wire_gen;
 
-/* The native runtime adapter calls the Rings/Clouds C++ ABI. Keep the
- * boundary dormant in the legacy firmware link until that DSP object is
- * deliberately linked into the target image. */
+/* The native runtime adapter uses the ordinary-firmware C control state.
+ * DSP mailbox submission remains separate and is not enabled by this bridge. */
 #include "project_runtime_live.h"
 #include "project_runtime_adapter.h"
 /* Staging arrays live in the firmware pool, not on the audio/main stack. The
