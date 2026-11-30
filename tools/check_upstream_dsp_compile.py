@@ -122,11 +122,23 @@ def main():
           correlator_data, static_cast<unsigned>(allocator.free()));
 #endif
       diffuser_.Init(diffuser_memory);
+#ifdef TEST
+      fprintf(stderr, "Prepare after diffuser this=%p diffuser=%p engine_buffer=%p\\n", this, &diffuser_, diffuser_.debug_buffer());
+#endif
       reverb_.Init(reverb_memory);
+#ifdef TEST
+      fprintf(stderr, "Prepare after reverb engine_buffer=%p\\n", diffuser_.debug_buffer());
+#endif
       correlator_.Init(
           &correlator_data[0],
           &correlator_data[correlator_block_size]);
+#ifdef TEST
+      fprintf(stderr, "Prepare after correlator engine_buffer=%p\\n", diffuser_.debug_buffer());
+#endif
       pitch_shifter_.Init((uint16_t*)correlator_data);
+#ifdef TEST
+      fprintf(stderr, "Prepare after pitch engine_buffer=%p\\n", diffuser_.debug_buffer());
+#endif
     }"""
     if workspace_old not in clouds_text:
         raise SystemExit("expected upstream Clouds shared workspace initialisation was not found")
@@ -154,7 +166,11 @@ def main():
   }"""
     fx_start_old = """  inline void Start(Context* c) {
     --write_ptr_;"""
-    fx_start_new = """  inline void Start(Context* c) {
+    fx_start_new = """#ifdef TEST
+  T* debug_buffer() const { return buffer_; }
+#endif
+
+  inline void Start(Context* c) {
 #ifdef TEST
     if (size == 2048) fprintf(stderr, "FxEngine Start this=%p buffer=%p\\n", this, buffer_);
 #endif
@@ -180,7 +196,10 @@ def main():
     fprintf(stderr, "Diffuser::Init this=%p buffer=%p\\n", this, buffer);
 #endif
     engine_.Init(buffer);
-  }"""
+  }
+#ifdef TEST
+  float* debug_buffer() const { return engine_.debug_buffer(); }
+#endif"""
     if diffuser_init_old not in diffuser_text:
         raise SystemExit("expected upstream Diffuser Init was not found")
     diffuser_patched.parent.mkdir(parents=True, exist_ok=True)
