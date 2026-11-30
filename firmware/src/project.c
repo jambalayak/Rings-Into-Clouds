@@ -903,6 +903,7 @@ int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
 int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
 {
     int ok;
+    int16_t rings_channel, drums_channel;
     if (!state || song.playing || transport_req != 0u ||
         trk[PROJ_TRACK_DRUMS].eng_req != ENGI_DRUM)
         return 0;
@@ -912,13 +913,17 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
     seq_stop();
     transport_req = 0u;
     marbles_project_prepare_load();
+    rings_channel = song.mch[PROJ_TRACK_RINGS];
+    drums_channel = song.mch[PROJ_TRACK_DRUMS];
     ok = ric_project_runtime_apply(state,
         trk[PROJ_TRACK_DRUMS].p, trk[PROJ_TRACK_DRUMS].step,
         trk[PROJ_TRACK_DRUMS].eng_req, proj_name,
         &song.g[G_BPM], &song.g[G_SWING], &song.g[G_CLOCK], &song.g[G_TUNE],
-        &song.g[G_ROUTE], (int16_t *)&song.mch[PROJ_TRACK_RINGS],
-        (int16_t *)&song.mch[PROJ_TRACK_DRUMS], &marbles_ui, &marbles_engine);
+        &song.g[G_ROUTE], &rings_channel, &drums_channel,
+        &marbles_ui, &marbles_engine);
     if (ok) {
+        song.mch[PROJ_TRACK_RINGS] = (uint8_t)rings_channel;
+        song.mch[PROJ_TRACK_DRUMS] = (uint8_t)drums_channel;
         marbles_project_resume_after_load();
         pat_sig[PROJ_TRACK_DRUMS] = ~steps_sig(&trk[PROJ_TRACK_DRUMS]);
         sync_reload = 1u;
