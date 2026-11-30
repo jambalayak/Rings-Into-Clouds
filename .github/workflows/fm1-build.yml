@@ -114,7 +114,7 @@ jobs:
           done
 
       - name: Run host regression suite
-        run: tests/run_tests.sh
+        run: bash tests/run_tests.sh
       - name: Diagnose host UI regression crash with ASan/UBSan
         if: failure()
         continue-on-error: true
