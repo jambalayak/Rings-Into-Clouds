@@ -20,7 +20,7 @@ int main(void)
     CHECK(!project_track_is_live(2u) && project_track_is_live(3u));
     CHECK(project_track_next_live(0u, 1) == 3u);
     CHECK(project_track_next_live(3u, 1) == 0u);
-    CHECK(project_track_next_live(0u, -1) == 0u);
+    CHECK(project_track_next_live(0u, -1) == 3u);
     CHECK(project_track_next_live(3u, -1) == 0u);
     CHECK(project_selected_live_track(0u) == 0u && project_selected_live_track(3u) == 3u);
     CHECK(project_selected_live_track(1u) == 0u && project_selected_live_track(2u) == 0u);
