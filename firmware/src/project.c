@@ -815,14 +815,18 @@ static union {                               /* serialized main-loop work; no re
 #define proj_wire (proj_wire_u.s)
 static uint8_t proj_wire_gen;
 
-/* Native two-part runtime bridge. These staging arrays live in the firmware
- * pool rather than consuming the audio/main stack during project operations. */
-#include "project_runtime_adapter.h"
+/* The native runtime adapter calls the Rings/Clouds C++ ABI. Keep the
+ * boundary dormant in the legacy firmware link until that DSP object is
+ * deliberately linked into the target image. */
 #include "project_runtime_live.h"
+#if defined(RIC_DSP_LINKED)
+#include "project_runtime_adapter.h"
+/* Staging arrays live in the firmware pool, not on the audio/main stack. */
 static int16_t ric_drum_capture_params[P_COUNT] __attribute__((section(".pool")));
 static step_t ric_drum_capture_steps[NSTEP] __attribute__((section(".pool")));
 static ric_project_bundle_state_t ric_project_capture_scratch
-    __attribute__((section(".pool")));                /* +1 whenever proj_wire is rewritten (a backup's runtime copy lives there) */
+    __attribute__((section(".pool")));
+#endif                /* +1 whenever proj_wire is rewritten (a backup's runtime copy lives there) */
 
 static void proj_steps(step_t *s)            /* a loaded sequence stays inside its fixed fields */
 {
@@ -876,6 +880,7 @@ static void proj_fetch(uint32_t slot)
 /* Capture the native Rings / Marbles / Clouds / Drums / Global bundle from
  * the live runtime. This boundary is intentionally separate from FUN10 flash
  * persistence until the new project transaction is fully integrated. */
+#if defined(RIC_DSP_LINKED)
 int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
 {
     uint32_t i;
@@ -933,6 +938,22 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
     fm1_irq_on();
     return ok;
 }
+
+#else
+/* The current production firmware image does not yet link the Rings/Clouds
+ * DSP C ABI. Refuse native live capture/apply rather than leaving unresolved
+ * symbols or pretending the legacy FUN10 path has been replaced. */
+int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
+{
+    (void)out;
+    return 0;
+}
+int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
+{
+    (void)state;
+    return 0;
+}
+#endif
 
 static void project_capture(project_t *p)
 {
