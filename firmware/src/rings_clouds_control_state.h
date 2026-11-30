@@ -3,7 +3,9 @@
  *
  * This is the front-panel/project-facing source of truth. It is deliberately
  * separate from the C++ DSP mailbox so the normal FM-1 image can edit and save
- * controls before the production DSP route is enabled.
+ * controls before the production DSP route is enabled. Access is main-loop
+ * only; project capture/apply must exclude audio IRQs, and callers must not
+ * read or write this state from an interrupt or concurrent task.
  */
 #ifndef RIC_RINGS_CLOUDS_CONTROL_STATE_H
 #define RIC_RINGS_CLOUDS_CONTROL_STATE_H
