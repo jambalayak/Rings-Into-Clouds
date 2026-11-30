@@ -83,6 +83,9 @@ jobs:
       - name: Verify linked Rings C ABI state mailbox (host)
         run: python3 tools/check_rings_abi_host.py
 
+      - name: Verify linked Rings and Clouds DSP lifecycle (host)
+        run: python3 tools/check_rings_dsp_host.py
+
       - name: Evaluate compact Rings delay-line prototype (host)
         run: |
           mkdir -p build/host

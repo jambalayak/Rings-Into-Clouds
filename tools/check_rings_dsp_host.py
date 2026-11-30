@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Build and run the pinned Rings/Clouds DSP lifecycle smoke test on the host."""
+import os
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PATCHES = ROOT / "build/upstream-dsp-compile/source-patches"
+if not (PATCHES / "rings/dsp/part.h").is_file():
+    raise SystemExit("run check_upstream_dsp_compile.py first to prepare pinned source overlays")
+
+eur = ROOT / "third_party/eurorack"
+stm = ROOT / "third_party/stmlib"
+sources = []
+for pattern, base in (
+    ("rings/dsp/*.cc", eur), ("rings/resources.cc", eur),
+    ("clouds/dsp/**/*.cc", eur), ("clouds/resources.cc", eur),
+    ("dsp/*.cc", stm), ("utils/*.cc", stm),
+):
+    sources.extend(base.glob(pattern))
+sources = sorted(set(p for p in sources if "string_synth" not in p.name))
+if not sources:
+    raise SystemExit("no pinned Rings/Clouds/stmlib sources found")
+
+build = ROOT / "build/host/rings-dsp-lifecycle"
+objdir = build / "objects"
+objdir.mkdir(parents=True, exist_ok=True)
+cxx = os.environ.get("CXX", "c++")
+common = [
+    cxx, "-O1", "-std=gnu++11", "-DTEST", "-fno-math-errno",
+    "-ffunction-sections", "-fdata-sections",
+    "-I" + str(PATCHES), "-I" + str(ROOT / "firmware/src"),
+    "-I" + str(ROOT / "third_party"),
+    "-I" + str(ROOT / "third_party/eurorack"),
+    "-I" + str(ROOT / "third_party/stmlib"),
+]
+objects = []
+for src in sources:
+    obj = objdir / (str(src.relative_to(ROOT)).replace("/", "__") + ".o")
+    subprocess.run(common + ["-c", str(src.relative_to(ROOT)), "-o", str(obj.relative_to(ROOT))],
+                   cwd=ROOT, check=True)
+    objects.append(obj)
+
+test_obj = objdir / "rings_dsp_lifecycle_test.o"
+subprocess.run(common + ["-c", "tests/rings_dsp_lifecycle_test.cpp",
+                         "-o", str(test_obj.relative_to(ROOT))], cwd=ROOT, check=True)
+abi_obj = objdir / "rings_clouds_abi.o"
+subprocess.run(common + ["-c", "firmware/cxx/rings_clouds_abi.cc",
+                         "-o", str(abi_obj.relative_to(ROOT))], cwd=ROOT, check=True)
+
+binary = build / "rings_dsp_lifecycle_test"
+subprocess.run([cxx, *[str(p.relative_to(ROOT)) for p in objects],
+                str(test_obj.relative_to(ROOT)), str(abi_obj.relative_to(ROOT)),
+                "-Wl,--gc-sections", "-lm", "-o", str(binary.relative_to(ROOT))],
+               cwd=ROOT, check=True)
+subprocess.run([str(binary)], cwd=ROOT, check=True)

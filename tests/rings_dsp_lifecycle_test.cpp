@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Host lifecycle smoke test for the real pinned Rings and Clouds DSP objects.
+ * This is not an audio-quality test and does not attach the DSP to the FM-1 ISR.
+ */
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include "rings_clouds_abi.h"
+#include "rings/dsp/performance_state.h"
+#include "rings/dsp/dsp.h"
+
+static int finite_block(const float *samples, unsigned n) {
+    for (unsigned i = 0; i < n; ++i)
+        if (!std::isfinite(samples[i])) return 0;
+    return 1;
+}
+
+int main() {
+    if (ric_dsp_construct() != 0 || ric_dsp_construct() != 0) return 1;
+    if (ric_dsp_init(0u, 1000u) == 0) return 2;
+    if (ric_dsp_init(48000u, 1000u) != 0) return 3;
+
+    rings::PerformanceState performance = {};
+    performance.tonic = 60.0f;
+    performance.note = 60.0f;
+    performance.chord = 0;
+    float excitation[rings::kMaxBlockSize] = {};
+    float out[rings::kMaxBlockSize] = {};
+    float aux[rings::kMaxBlockSize] = {};
+
+    for (uint8_t model = 0; model < RIC_RINGS_MODEL_COUNT; ++model) {
+        ric_rings_project_state_t state = {0.5f, 0.6f, 0.4f, 0.3f, model, 4u, 0u};
+        if (ric_rings_set_project_state(&state) != 0) return 4;
+        ric_rings_strummer_process(excitation, 32u, &performance);
+        ric_rings_process(&performance, 0, excitation, out, aux, 32u);
+        if (!finite_block(out, 32u) || !finite_block(aux, 32u)) return 5;
+    }
+
+    ric_clouds_params_t params = {
+        0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
+    };
+    ric_clouds_options_t options = {RIC_CLOUDS_MODE_GRANULAR, 0u, 0u};
+    if (ric_clouds_set_params(&params) != 0 ||
+        ric_clouds_set_options(&options) != 0) return 6;
+    int16_t cloud_in[64] = {};
+    int16_t cloud_out[64] = {};
+    ric_clouds_prepare();
+    ric_clouds_process(cloud_in, cloud_out, 32u);
+
+    options.mode = RIC_CLOUDS_MODE_STRETCH;
+    if (ric_clouds_set_options(&options) != 0) return 7;
+    ric_clouds_prepare();
+    ric_clouds_process(cloud_in, cloud_out, 32u);
+
+    puts("PASS: linked Rings/Clouds DSP construct, init, five-model processing, and Clouds mode processing");
+    return 0;
+}
