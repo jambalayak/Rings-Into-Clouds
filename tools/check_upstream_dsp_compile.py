@@ -135,9 +135,15 @@ def main():
 #ifdef TEST
       fprintf(stderr, "Prepare after correlator engine_buffer=%p\\n", diffuser_.debug_buffer());
 #endif
-      pitch_shifter_.Init((uint16_t*)correlator_data);
+      /* The pitch shifter owns an 8 KB delay line. Keep it out of the
+       * smaller Correlator allocation and use the unused tail of the second
+       * recording buffer (normal stereo mode records only its first 32 KB). */
+      uint16_t* pitch_shifter_memory = reinterpret_cast<uint16_t*>(
+          static_cast<uint8_t*>(buffer[1]) + buffer_size[1]);
+      pitch_shifter_.Init(pitch_shifter_memory);
 #ifdef TEST
-      fprintf(stderr, "Prepare after pitch engine_buffer=%p\\n", diffuser_.debug_buffer());
+      fprintf(stderr, "Prepare after pitch engine_buffer=%p pitch=%p\\n",
+          diffuser_.debug_buffer(), pitch_shifter_memory);
 #endif
     }"""
     if workspace_old not in clouds_text:
