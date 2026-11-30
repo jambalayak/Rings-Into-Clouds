@@ -648,9 +648,11 @@ static int rec_test(void)
     transport_req = 1;
     rec_run_to(rings, 4, 40);                    /* 0.40 x 1.2 = 0.48 period: safely before halfway */
     input_on(rings, 72, 100);
+    rec_run_to(rings, 4, 40);                    /* process the key-down before key-up */
     input_off(rings, 72);
     rec_run_to(rings, 7, 60);                    /* 0.60 x 0.8 = 0.48 period: safely after halfway */
     input_on(rings, 74, 100);
+    rec_run_to(rings, 7, 60);                    /* process the key-down before key-up */
     input_off(rings, 74);
     ok_swing = rec_step_is(rings, 4, ST_NOTE, 1, 72) &&
                rings->step[5].n == 0u &&
