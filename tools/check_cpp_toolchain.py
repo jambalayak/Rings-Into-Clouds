@@ -52,20 +52,23 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     c_obj = work / "caller.o"
     cpp_obj = work / "dsp_probe.o"
+    resampler_obj = work / "resampler_probe.o"
     combined = work / "combined.o"
     # Match the firmware's size optimisation level, target and FPU selection.
     common = ["-target", "pi32v2", "-mcpu=r3", "-mfprev1", "-Os", "-fno-builtin",
               "-ffunction-sections", "-fdata-sections"]
     run("clang", [*common, "-c", "tools/cpp_smoke/caller.c", "-o", str(c_obj.relative_to(ROOT))],
         ROOT, docker)
+    run("clang", [*common, "-Ifirmware/src", "-c", "tools/cpp_smoke/resampler_probe.c",
+                  "-o", str(resampler_obj.relative_to(ROOT))], ROOT, docker)
     run("clang++", [*common, "-std=gnu++11", "-fno-exceptions", "-fno-rtti",
                     "-fno-threadsafe-statics", "-fno-use-cxa-atexit", "-nostdinc++",
                     "-Itools/cpp_smoke/include", "-isystem", ("/opt/jieli/pi32v2/include" if docker else str(TOOLCHAIN / "pi32v2" / "include")), "-c", "tools/cpp_smoke/dsp_probe.cc",
                     "-o", str(cpp_obj.relative_to(ROOT))], ROOT, docker)
     run("ld", ["-r", str(c_obj.relative_to(ROOT)), str(cpp_obj.relative_to(ROOT)),
-               "-o", str(combined.relative_to(ROOT))], ROOT, docker)
+               str(resampler_obj.relative_to(ROOT)), "-o", str(combined.relative_to(ROOT))], ROOT, docker)
     print("PASS: target C/C++ objects compiled and the linker combined them.")
-    print("Covered: C ABI, C++11, placement construction, std::fill/max_element, and cmath/cstring header bridges.")
+    print("Covered: C ABI, C++11, placement construction, standard-library header bridges, and fixed-point stereo resampler/FIFO headers.")
     print("Not covered: complete upstream dependencies, C++ runtime, final firmware link,")
     print("memory use, DSP timing, audio behaviour or physical-device operation.")
 
