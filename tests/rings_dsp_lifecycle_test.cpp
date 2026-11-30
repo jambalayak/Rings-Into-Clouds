@@ -9,6 +9,8 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/dsp.h"
 
+static const uint32_t kTestFrames = 24u; /* pinned Rings kMaxBlockSize */
+
 static int finite_block(const float *samples, unsigned n) {
     for (unsigned i = 0; i < n; ++i)
         if (!std::isfinite(samples[i])) return 0;
@@ -16,13 +18,13 @@ static int finite_block(const float *samples, unsigned n) {
 }
 
 int main() {
-    std::fprintf(stderr, "lifecycle: construct\\n"); std::fflush(stderr);
+    std::fprintf(stderr, "lifecycle: construct\n"); std::fflush(stderr);
     if (ric_dsp_construct() != 0 || ric_dsp_construct() != 0) return 1;
-    std::fprintf(stderr, "lifecycle: invalid init\\n"); std::fflush(stderr);
+    std::fprintf(stderr, "lifecycle: invalid init\n"); std::fflush(stderr);
     if (ric_dsp_init(0u, 1000u) == 0) return 2;
-    std::fprintf(stderr, "lifecycle: valid init\\n"); std::fflush(stderr);
+    std::fprintf(stderr, "lifecycle: valid init\n"); std::fflush(stderr);
     if (ric_dsp_init(48000u, 1000u) != 0) return 3;
-    std::fprintf(stderr, "lifecycle: Rings ready\\n"); std::fflush(stderr);
+    std::fprintf(stderr, "lifecycle: Rings ready\n"); std::fflush(stderr);
 
     rings::PerformanceState performance = {};
     performance.tonic = 60.0f;
@@ -33,15 +35,15 @@ int main() {
     float aux[rings::kMaxBlockSize] = {};
 
     for (uint8_t model = 0; model < RIC_RINGS_MODEL_COUNT; ++model) {
-        std::fprintf(stderr, "lifecycle: Rings model %u\\n", (unsigned)model); std::fflush(stderr);
+        std::fprintf(stderr, "lifecycle: Rings model %u\n", (unsigned)model); std::fflush(stderr);
         ric_rings_project_state_t state = {0.5f, 0.6f, 0.4f, 0.3f, model, 4u, 0u};
         if (ric_rings_set_project_state(&state) != 0) return 4;
-        ric_rings_strummer_process(excitation, 32u, &performance);
-        ric_rings_process(&performance, 0, excitation, out, aux, 32u);
-        if (!finite_block(out, 32u) || !finite_block(aux, 32u)) return 5;
+        ric_rings_strummer_process(excitation, kTestFrames, &performance);
+        ric_rings_process(&performance, 0, excitation, out, aux, kTestFrames);
+        if (!finite_block(out, kTestFrames) || !finite_block(aux, kTestFrames)) return 5;
     }
 
-    std::fprintf(stderr, "lifecycle: Clouds params\\n"); std::fflush(stderr);
+    std::fprintf(stderr, "lifecycle: Clouds params\n"); std::fflush(stderr);
     ric_clouds_params_t params = {
         0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
     };
@@ -53,7 +55,7 @@ int main() {
     for (uint32_t i = 0; i < 64u; ++i)
         cloud_in[i] = (int16_t)(((int32_t)(i & 15u) - 8) * 1200);
     for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
-        std::fprintf(stderr, "lifecycle: Clouds mode %u\\n", (unsigned)mode); std::fflush(stderr);
+        std::fprintf(stderr, "lifecycle: Clouds mode %u\n", (unsigned)mode); std::fflush(stderr);
         options.mode = mode;
         if (ric_clouds_set_options(&options) != 0) return 7;
         /* Two blocks per mode ensure the first block performs any required
