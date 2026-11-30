@@ -52,8 +52,7 @@ static inline int ric_song_chain_decode(const uint8_t *in,size_t n,ric_song_chai
     size_t i;
     if(!in||!out||!n||in[0]>RIC_SONG_CHAIN_ROWS||
        n!=1u+(size_t)in[0]*RIC_SONG_CHAIN_ROW_SIZE) return 0;
-    { size_t z; const uint8_t *p=(const uint8_t *)&staged; uint8_t *q=(uint8_t *)&staged; 
-      for(z=0;z<sizeof staged;z++) q[z]=0; (void)p; }
+    staged=(ric_song_chain_state_t){0};
     staged.count=in[0];
     for(i=0;i<staged.count;i++) {
         staged.row[i].rings_slot=in[1u+3u*i];
