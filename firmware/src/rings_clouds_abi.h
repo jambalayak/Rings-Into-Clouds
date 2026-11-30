@@ -30,13 +30,12 @@ enum {
 typedef struct {
     uint32_t mode;
     uint32_t bypass;
-    uint32_t quality; /* only 0: stereo, normal 16-bit recording */
 } ric_clouds_options_t;
 
 static inline int ric_clouds_options_valid(const ric_clouds_options_t *options)
 {
     return options && options->mode < RIC_CLOUDS_MODE_COUNT &&
-           options->bypass <= 1u && options->quality == 0u;
+           options->bypass <= 1u;
 }
 
 typedef struct {
@@ -63,13 +62,15 @@ void ric_rings_strummer_process(const float *exciter, uint32_t frames, void *per
 void ric_rings_process(const void *performance_state, const void *patch,
                        const float *input, float *out, float *aux, uint32_t frames);
 void ric_clouds_prepare(void);
+/* input_interleaved is the internal stereo Rings signal, not an external input. */
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
 /* Single UI/main-loop writer; audio-block reader applies a coherent snapshot.
  * Returns 0 on acceptance, -1 for a null pointer or invalid value. */
 int32_t ric_clouds_set_params(const ric_clouds_params_t *params);
 int32_t ric_clouds_get_params(ric_clouds_params_t *params);
 /* Playback mode and bypass are applied at the next Clouds audio-block boundary.
- * Quality is fixed to 0 (stereo, normal 16-bit) by the product memory policy. */
+ * Source is always the internal stereo Rings feed; quality is fixed to stock
+ * 32 kHz / 16-bit stereo and is not a user-selectable option. */
 int32_t ric_clouds_set_options(const ric_clouds_options_t *options);
 int32_t ric_clouds_get_options(ric_clouds_options_t *options);
 
