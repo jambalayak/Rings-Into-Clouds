@@ -14,11 +14,21 @@ The song-chain implementation is in `firmware/src/song_chain.c`; the shared type
 - The live section clock is Rings when its slot is active, otherwise Drums when active, otherwise Rings as the silent-section timing reference.
 - Rows for retired project Tracks 2 and 3 are not part of the live runtime arrangement.
 
-## Legacy storage that must not be confused with the arrangement
+## How source-slot performance data is owned
+
+The four song source slots are the four independently saved project slots (A..D). They are not embedded in the arrangement record.
+
+`chain_prepare()` validates the arrangement, checks that every referenced project slot exists, and loads the referenced slot's live Rings and Drums steps, timing, quantization, and applicable motion into the RAM-only `chain.source[slot]` cache. It filters motion to the two live project tracks and excludes engine-specific motion that does not match the currently loaded instrument.
+
+Therefore, a complete native migration must do both:
+1. Persist the two-lane arrangement in each project's native state.
+2. Ensure each of the four project slots independently persists its Rings/Drums performance state and motion data, so the arrangement's references still resolve after reboot.
+
+The RAM-only `chain_pattern_t` cache is transient playback preparation state; it should be rebuilt by `chain_prepare()`, not serialized as a second copy of the source projects.
+
+## Legacy representation and conversion
 
 `chain_config_t` is the frozen four-lane FUN10 representation (84 bytes), not the desired native representation. Its rows contain four project-slot selectors and one repeat count. The conversion helpers in `core.h` map only project Track 1 to Rings and Track 4 to Drums.
-
-`chain_pattern_t` in `song_chain.c` also holds the contents of each of the four source slots: per-track 64-step patterns, sequence timing, quantization, and motion automation. These source-slot performances are distinct from the 16-row arrangement. Persisting only the row list would therefore not preserve the complete song-chain feature.
 
 The legacy FUN10 path also supports older chain representations (FUN6..FUN9 conversion). Those compatibility paths are not part of the desired clean-break native format and must not be carried forward as import behavior.
 
@@ -26,19 +36,19 @@ The legacy FUN10 path also supports older chain representations (FUN6..FUN9 conv
 
 The current native project bundle has five required sections (Rings, Marbles, Clouds, Drums, Global) and does not include song-chain state. Do not switch project save/load, autosave, or boot restore to that bundle until song-chain persistence is specified and tested.
 
-A complete native design must decide and document:
-1. Whether song-chain arrangement and its four source-slot performances are stored in a dedicated Song section or whether source slots become independently stored native projects referenced by the arrangement.
-2. The stable field-wise representation for the two live row slots and repeat count, including validation of count, slot values, and repeat values.
-3. How all four source-slot Rings/Drums patterns, their sequence timing/quantization, and motion automation are persisted without retaining retired Track 2/3 data.
-4. How references to missing/erased source slots are handled, and how save/load remains failure-atomic.
-5. The section and envelope versioning, maximum encoded size, flash-slot capacity, and round-trip/malformed-input tests.
+The native Song section should encode the live arrangement field-by-field:
+- one count byte (0..16);
+- up to 16 rows, each containing Rings slot (0..4), Drums slot (0..4), and repeat count (1..16).
 
-Do not serialize native C structs, pointers, padding, legacy four-lane rows, or transient ISR state. Do not discard chain source-slot data or silently reset arrangements during native project migration.
+Do not encode retired project Tracks 2/3. Do not serialize native C structs, pointers, padding, legacy four-lane rows, the RAM-only `chain.source` cache, or transient ISR state.
+
+A complete migration must also ensure each native project slot preserves the source data used by `chain_prepare()`: the Rings patch/performance, Drums kit/pattern, both tracks' sequence timing and quantization, and live-track motion automation. Missing or erased referenced slots must be reported before arming the chain; they must never be silently replaced with empty patterns.
 
 ## Required acceptance tests
 
-- Round-trip all 16 rows, both live lanes, silent slots, and repeat values 1 and 16.
+- Round-trip all 16 arrangement rows, both live lanes, silent slots, and repeat values 1 and 16.
 - Reject count > 16, slot > 4, repeat 0 or > 16, duplicate/malformed section records, truncation, and CRC errors without mutating destination state.
-- Round-trip every source-slot Rings/Drums step, timing, quantization, and motion event.
+- Round-trip all four native project slots' Rings/Drums steps, timing, quantization, and applicable motion events.
+- Verify `chain_prepare()` rebuilds its RAM cache from the correct referenced native project slots and rejects missing slots before arming.
 - Prove retired project Tracks 2/3 are neither serialized nor restored as live lanes.
 - Verify save, load, rename, erase, autosave, and boot restore preserve the arrangement and all source-slot performance data.
