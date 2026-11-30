@@ -262,6 +262,8 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
     for (uint32_t i = 0; i < 9u; ++i)
         if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
             return -1;
+    if (params->freeze > 1u)
+        return -1;
     uint32_t seq = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_RELAXED);
     if (seq & 1u)
         ++seq;
@@ -280,12 +282,16 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
     uint32_t before = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
     if (before & 1u)
         return -1;
-    float *v = &params->position;
+    ric_clouds_params_t staged;
+    float *v = &staged.position;
     for (uint32_t i = 0; i < 9u; ++i)
         v[i] = ric_bits_float(__atomic_load_n(&ric_clouds_param_bits[i], __ATOMIC_RELAXED));
-    params->freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
+    staged.freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
     uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
-    return before == after && !(after & 1u) ? 0 : -1;
+    if (before != after || (after & 1u) || staged.freeze > 1u)
+        return -1;
+    *params = staged;
+    return 0;
 }
 
 

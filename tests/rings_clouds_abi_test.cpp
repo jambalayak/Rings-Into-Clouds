@@ -31,6 +31,23 @@ int main(void)
     invalid=next; invalid.structure=NAN; if (ric_rings_set_project_state(&invalid)==0) return 5;
     invalid=next; invalid.bypass=2u; if (ric_rings_set_project_state(&invalid)==0) return 6;
     if (ric_rings_set_project_state(NULL)==0 || ric_rings_get_project_state(NULL)==0) return 7;
-    puts("PASS: linked Rings C ABI capture/apply, validation, and failure atomicity");
+
+    ric_clouds_params_t cp = {0.1f, 0.2f, -12.0f, 0.4f, 0.5f, 0.6f, 0.7f, 0.2f, 0.3f, 1u};
+    ric_clouds_params_t cg = {};
+    if (ric_clouds_set_params(&cp) != 0 || ric_clouds_get_params(&cg) != 0) return 10;
+    if (cg.position != cp.position || cg.size != cp.size || cg.pitch != cp.pitch ||
+        cg.density != cp.density || cg.texture != cp.texture || cg.dry_wet != cp.dry_wet ||
+        cg.stereo_spread != cp.stereo_spread || cg.feedback != cp.feedback ||
+        cg.reverb != cp.reverb || cg.freeze != cp.freeze) return 11;
+    cp.freeze = 2u;
+    if (ric_clouds_set_params(&cp) == 0 || ric_clouds_get_params(&cg) != 0 || cg.freeze != 1u) return 12;
+    cp.freeze = 0u; cp.position = NAN;
+    if (ric_clouds_set_params(&cp) == 0 || ric_clouds_get_params(NULL) == 0) return 13;
+    ric_clouds_options_t co = {RIC_CLOUDS_MODE_SPECTRAL, 1u, 0u}, co_get = {};
+    if (ric_clouds_set_options(&co) != 0 || ric_clouds_get_options(&co_get) != 0 ||
+        co_get.mode != co.mode || co_get.bypass != co.bypass || co_get.quality != co.quality) return 14;
+    co.mode = RIC_CLOUDS_MODE_COUNT;
+    if (ric_clouds_set_options(&co) == 0) return 15;
+    puts("PASS: linked Rings and Clouds C ABI mailboxes, validation, and failure atomicity");
     return 0;
 }
