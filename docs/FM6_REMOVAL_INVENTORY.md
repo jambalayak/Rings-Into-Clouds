@@ -56,3 +56,12 @@ The FM6 source files and references listed above still exist. Previous commits c
 - The pinned Rings/Clouds compile, linked C ABI test, linked lifecycle tests, native project codec tests, FM-1 firmware build and lean memory-diagnostic build passed in workflow `46354100705`.
 - The host regression suite still reports exactly two FM6-only failures: FM6 patch round-trip through legacy project/user-preset storage, and FM6-only editor pages/recording automation. The selected-track UNDO fixture now passes. These tests should be retired or replaced as FM6 code is removed, not fixed by restoring FM6.
 - FM6 runtime/UI/preset source is still present. No old project save/load path has been removed, no live Rings-to-Clouds audio route has been enabled, and no Harbor firmware artifact is claimed by this update.
+
+
+## Latest verification — 2026-11-30
+
+- Commit `ea8e267` adds the Global runtime adapter, with atomic capture/apply for the project name, active global settings, routing mode and both live-part MIDI channel assignments.
+- Global section size is 22 bytes; the complete five-section bundle is 929 bytes of payload and 945 bytes including its envelope.
+- Workflow `46356085946` passed the target ABI probe, pinned DSP compile, linked Rings/Clouds ABI and lifecycle tests, full FM-1 build, all focused native project codec/adapter tests, ASan/UBSan diagnostic, and lean memory-diagnostic build.
+- The host UI regression suite reports exactly two failures: `FM6 ops: the edited patch round-trips through a project and a user preset` and `FM6 ops: the pages on FM6 only; a turn while recording writes no automation`. The editor UNDO-after-load test passes. These two tests are FM6-specific legacy coverage and will be removed/replaced with FM6 removal.
+- No legacy project persistence replacement, live DSP route activation, or Harbor-ready firmware artifact is claimed.
