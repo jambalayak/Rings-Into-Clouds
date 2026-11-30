@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "rings_project_adapter.h"
 #include "clouds_project_adapter.h"
+#include "rings_clouds_control_state.h"
 extern "C" int ric_project_runtime_adapter_test(void);
 
 static int same(const ric_rings_project_state_t *a, const ric_rings_project_state_t *b)
@@ -23,7 +24,7 @@ int main(void)
     next.structure=0.125f; next.brightness=0.375f; next.damping=0.625f; next.position=0.875f;
     next.model=3u; next.polyphony=2u; next.bypass=1u;
     if (ric_rings_set_project_state(&next)!=0 || ric_rings_get_project_state(&got)!=0 || !same(&next,&got)) return 2;
-    if (!ric_rings_project_capture(&got) || !same(&next,&got)) return 8;
+    if (!ric_rings_control_state_set(&next) || !ric_rings_project_capture(&got) || !same(&next,&got)) return 8;
     before = next; before.structure=0.25f; before.model=4u; before.polyphony=3u; before.bypass=0u;
     if (!ric_rings_project_apply(&before) || !ric_rings_project_capture(&got) || !same(&before,&got)) return 9;
     next = before;
