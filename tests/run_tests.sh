@@ -312,6 +312,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "native project slot: full schema validation and legacy FUN rejection over A/B flash" "$OUT/project_slot_store_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
     run "native RINGS INTO CLOUDS required section validation" "$OUT/project_sections_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/two_part_boundary_test" tests/two_part_boundary_test.c
+    run "two-part live/project boundary: track, MIDI, motion and song chain" "$OUT/two_part_boundary_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/marbles_project_codec_test" tests/marbles_project_codec_test.c
     run "Marbles native project state codec" "$OUT/marbles_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/clouds_project_codec_test" tests/clouds_project_codec_test.c
