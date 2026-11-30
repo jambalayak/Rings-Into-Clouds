@@ -67,7 +67,7 @@ def main():
     debug_include = '#include "clouds/drivers/debug_pin.h"'
     if debug_include not in clouds_text:
         raise SystemExit("expected upstream Clouds debug-pin include was not found")
-    clouds_text = "\n".join(line for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n"
+    clouds_text = "\n".join(line.rstrip() for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n"
 
     # The stereo spectral phase vocoder needs 49,088 B per channel, while the
     # normal granular/stretch/looper path needs 32,768 B per channel plus
