@@ -8972,6 +8972,13 @@ static int test_song_lanes_drawn(void)
     ok = sg_px(SG_X0 + L.x[0] + 4, SG_LY(1)) == T_THEME &&
          sg_px(SG_X0 + L.x[0], SG_LY(1) + 4) == T_THEME &&
          sg_px(SG_X0 + L.x[0] + 4, SG_LY(1) + 4) != T_THEME;
+    if (!ok)
+        fprintf(stderr, "SONG silent outline: sel=%u lane=%u x0=%d x1=%d width=%d pixels=%04x,%04x,%04x slot=%u cur=%u\\n",
+                (unsigned)ui.song_row, (unsigned)ui.song_trk, (int)(SG_X0 + L.x[0]),
+                (int)(SG_X0 + L.x[1]), (int)(L.x[1] - L.x[0] - SG_GAP),
+                sg_px(SG_X0 + L.x[0] + 4, SG_LY(1)), sg_px(SG_X0 + L.x[0], SG_LY(1) + 4),
+                sg_px(SG_X0 + L.x[0] + 4, SG_LY(1) + 4),
+                (unsigned)chain_config.row[0].slot[PROJ_TRACK_DRUMS], (unsigned)song_cur());
     bad += check("SONG lanes drawn: Drums cursor on a silent cell is outline only", ok);
     chain_prepare(); events_block(32);
     for (k = 0; k < 600u; k++) events_block(32);
@@ -9031,6 +9038,11 @@ static int test_song_pictures(void)
     for (want = 0, i = 0; i < 16u; i++) want |= lv[i] << (2u * i);
     ok = graph_pcell[1][PROJ_TRACK_DRUMS] == 16u && graph_pden[1][PROJ_TRACK_DRUMS] == want && graph_pden[1][0] == 2u && !graph_pden[1][1] &&
          !graph_pden[1][3];
+    if (!ok)
+        fprintf(stderr, "SONG density: cell=%u want=%08x drums=%08x rings=%08x marbles=%08x global=%08x\\n",
+                (unsigned)graph_pcell[1][PROJ_TRACK_DRUMS], (unsigned)want,
+                (unsigned)graph_pden[1][PROJ_TRACK_DRUMS], (unsigned)graph_pden[1][0],
+                (unsigned)graph_pden[1][1], (unsigned)graph_pden[1][3]);
     bad += check("SONG pictures: a slot's picture is that track's steps (rest 0, tie 1, note / hit 2, accent 3), "
                  "the others their own", ok);
     song_layout(&L);
@@ -9056,6 +9068,14 @@ static int test_song_pictures(void)
     sx = SG_X0 + L.x[0]; wt = L.x[1] - L.x[0] - SG_GAP;
     ok = sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 2) == SG_PH &&
          sg_px(sx + wt / 2, SG_LY(1) + SG_PAD + 1) == T_SURF && sg_px(sx + wt / 2, SG_LY(1) + 1) == T_RAISE;
+    if (!ok)
+        fprintf(stderr, "SONG repeat: sx=%d wt=%d bar=%u notch=%04x top=%04x reps=%u unit=%u plen=%u cells=%u den=%08x\\n",
+                (int)sx, (int)wt,
+                (unsigned)sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 2),
+                sg_px(sx + wt / 2, SG_LY(1) + SG_PAD + 1), sg_px(sx + wt / 2, SG_LY(1) + 1),
+                (unsigned)chain_config.row[0].repeat, (unsigned)song_unit(&chain_config.row[0]),
+                (unsigned)graph_plen[1][PROJ_TRACK_DRUMS], (unsigned)graph_pcell[1][PROJ_TRACK_DRUMS],
+                (unsigned)graph_pden[1][PROJ_TRACK_DRUMS]);
     bad += check("SONG pictures: REPS 2 draws the pattern twice, notched between (the block whole)", ok);
     trk[PROJ_TRACK_DRUMS].p[P_SLEN] = 32;                           /* LEN 32: two steps a cell, the mean rounded up */
     memset(trk[PROJ_TRACK_DRUMS].step, 0, sizeof trk[PROJ_TRACK_DRUMS].step);
