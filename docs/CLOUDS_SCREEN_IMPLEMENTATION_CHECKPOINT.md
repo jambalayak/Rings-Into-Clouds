@@ -40,3 +40,10 @@ The exact numeric ranges, units, and defaults must come from the pinned upstream
 ## Current blocker
 
 The pinned upstream source is not yet available as normal source files in this repository tree, and the current C ABI has no Clouds control API. Therefore this checkpoint deliberately does not add decorative knobs that only alter display values. The next code change should establish the exact upstream parameter contract and the narrow C ABI before the page is presented as functional.
+
+
+## Product scope correction (2026-11-30)
+
+Clouds is an internal stereo Rings processor. Its input buffer is the Rings signal supplied by the audio graph; it is not an external-input feature. Do not add an external source selector, external monitor, or mono-input UI. Keep the recording buffers because all Clouds modes capture and process the incoming Rings audio.
+
+Retain Granular, Stretch, Looping Delay and Spectral modes. Keep stock full-quality 32 kHz / 16-bit stereo fixed and omit a user-facing quality selector. IN GAIN, if implemented, is a pre-gain stage on the internal Rings-to-Clouds feed, not an external-input control. This section supersedes earlier granular-only screen notes.
