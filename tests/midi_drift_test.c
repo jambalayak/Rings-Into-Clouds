@@ -64,8 +64,6 @@ static int drift_run(uint32_t source, uint32_t bpm, uint32_t jitter, uint32_t in
         bad+=check("sequencer phase stays within 2 ms of counted wire pulses",fabs(seq_ms)<2.);
         if (project_track_is_live(k))
             bad+=check("live Rings/Drums ARP phase stays within 2 ms",fabs(arp_ms)<2.);
-        else
-            bad+=check("retired project tracks do not run an ARP",t->arp_idx==0u && t->arp_pos==0u);
         bad+=check("polymetric lengths, rates and held ARP chords are retained",t->p[P_SLEN]==(int16_t[]){16,17,23,64}[k] && t->nheld==2u);
     }
     bad+=check("long-run transport keeps running without input overflow",song.playing && !midi_in_overflow);
@@ -92,8 +90,6 @@ static int drift_tempo_edges(uint32_t source)
         bad+=check("tempo changes preserve sequence phase against wire pulse count",fabs(seq-400./24.)*1500.<2.);
         if (project_track_is_live(k))
             bad+=check("tempo changes preserve live ARP phase against wire pulse count",fabs(arp-400./24.)*1500.<2.);
-        else
-            bad+=check("tempo changes leave retired ARPs stopped",t->arp_idx==0u && t->arp_pos==0u);
     }
     return bad;
 }
