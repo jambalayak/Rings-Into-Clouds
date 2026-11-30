@@ -71,10 +71,10 @@ Its fixed payload is 40 bytes:
 | 36 | 1 | Freeze flag (0 or 1) |
 | 37 | 1 | Playback mode: 0 granular, 1 stretch, 2 looping delay, 3 spectral |
 | 38 | 1 | Bypass flag (0 or 1) |
-| 39 | 1 | Quality profile: only 0 is accepted (stereo, normal 16-bit recording) |
+| 39 | 1 | Fixed recording profile marker: only 0 is accepted (stock 32 kHz, stereo, 16-bit) |
 
 The codec rejects non-finite/out-of-range parameter values, unknown modes,
-invalid flags, and every quality profile except full-quality stereo. Decode
+invalid flags, and every profile marker except the fixed full-quality stereo setting. This byte is a format invariant, not a user-selectable quality option. Decode
 stages all fields and updates the destination only after complete validation.
 The codec persists settings, not the large live recording buffers or internal
 DSP histories; those need a separately specified memory-persistence design.
@@ -116,7 +116,7 @@ in this section. Decode stages and validates the full section before assignment.
 
 - Rings section: exactly one Rings instance and its five supported models.
 - Marbles section: clock, random generators, sequence/gate/CV state, quantization and modulation source configuration; it is not an audio part.
-- Clouds section: one bypassable Rings processor and all four Clouds modes; it is not a separate audio part.
+- Clouds section: one bypassable stereo processor fed internally by Rings, with all four Clouds modes; no external-input selector or quality option, and it is not a separate audio part.
 - Drums section: dedicated eight-lane drum performance state and its kit/pattern data.
 - Global section: project name, BPM, swing, clock source, master tuning and MIDI input routing. Track scale settings remain with the Rings part; transient transport state is reset.
 
