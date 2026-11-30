@@ -53,7 +53,7 @@ static int test_convolution_reference(void) {
                             &state, (uint16_t)newest, fir[row], reverse, channel);
                         if (actual != expected) {
                             fprintf(stderr,
-                                "FAIL: FIR reference mismatch (newest=%u row=%u reverse=%d channel=%u)\\n",
+                                "FAIL: FIR reference mismatch (newest=%u row=%u reverse=%d channel=%u)\n",
                                 newest, row, reverse, channel);
                             return 0;
                         }
