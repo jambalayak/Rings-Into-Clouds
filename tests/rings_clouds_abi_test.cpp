@@ -24,7 +24,9 @@ int main(void)
     next.structure=0.125f; next.brightness=0.375f; next.damping=0.625f; next.position=0.875f;
     next.model=3u; next.polyphony=2u; next.bypass=1u;
     if (ric_rings_set_project_state(&next)!=0 || ric_rings_get_project_state(&got)!=0 || !same(&next,&got)) return 2;
-    if (!ric_rings_control_state_set(&next) || !ric_rings_project_capture(&got) || !same(&next,&got)) return 8;
+    if (!ric_rings_control_state_set(&next)) { puts("FAIL: Rings state set"); return 81; }
+    if (!ric_rings_project_capture(&got)) { puts("FAIL: Rings project capture"); return 82; }
+    if (!same(&next,&got)) { printf("FAIL: Rings mismatch got %.8f %.8f %.8f %.8f model %u poly %u bypass %u\\n", got.structure, got.brightness, got.damping, got.position, got.model, got.polyphony, got.bypass); return 83; }
     before = next; before.structure=0.25f; before.model=4u; before.polyphony=3u; before.bypass=0u;
     if (!ric_rings_project_apply(&before) || !ric_rings_project_capture(&got) || !same(&before,&got)) return 9;
     next = before;
