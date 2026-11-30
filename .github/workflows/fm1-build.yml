@@ -80,6 +80,9 @@ jobs:
       - name: Compile pinned Rings and Clouds DSP for FM-1 (compile-only)
         run: python3 tools/check_upstream_dsp_compile.py
 
+      - name: Verify linked Rings C ABI state mailbox (host)
+        run: python3 tools/check_rings_abi_host.py
+
       - name: Evaluate compact Rings delay-line prototype (host)
         run: |
           mkdir -p build/host
