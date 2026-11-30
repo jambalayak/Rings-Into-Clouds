@@ -4,7 +4,6 @@
 #ifndef RIC_MARBLES_RUNTIME_RESUME_H
 #define RIC_MARBLES_RUNTIME_RESUME_H
 #include <stdint.h>
-#include <string.h>
 #include "marbles_engine.h"
 #include "marbles_transport.h"
 
@@ -21,7 +20,13 @@ static inline void marbles_runtime_resume_reset(
 {
     if (transport) marbles_transport_stop(transport);
     if (queue) marbles_event_queue_init(queue);
-    if (pending) memset(pending, 0, sizeof *pending);
+    if (pending) {
+        pending->interval_samples = 0u;
+        pending->note = 60u;
+        pending->gate = 0u;
+        pending->pulse = 0u;
+        pending->step = 0u;
+    }
     if (interval_samples) *interval_samples = 0u;
     if (runtime_playing) *runtime_playing = 0u;
     if (event_note) *event_note = 60u;

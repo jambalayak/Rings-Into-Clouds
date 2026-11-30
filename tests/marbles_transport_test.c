@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Host tests for the Marbles transport/event scheduler. */
 #include <stdio.h>
+#include <string.h>
 #include "../firmware/src/marbles_transport.h"
 #include "../firmware/src/marbles_runtime_resume.h"
 static int fails;
