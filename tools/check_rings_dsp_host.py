@@ -38,7 +38,8 @@ objdir = build / "objects"
 objdir.mkdir(parents=True, exist_ok=True)
 cxx = os.environ.get("CXX", "c++")
 common = [
-    cxx, "-O1", "-std=gnu++11", "-DTEST", "-fno-math-errno",
+    cxx, "-O1", "-g", "-std=gnu++11", "-DTEST", "-fno-math-errno",
+    "-fsanitize=address", "-fno-omit-frame-pointer",
     "-ffunction-sections", "-fdata-sections",
     "-I" + str(PATCHES), "-I" + str(ROOT / "firmware/src"),
     "-I" + str(ROOT / "third_party"),
@@ -64,4 +65,6 @@ subprocess.run([cxx, *[str(p.relative_to(ROOT)) for p in objects],
                 str(test_obj.relative_to(ROOT)), str(abi_obj.relative_to(ROOT)),
                 "-Wl,--gc-sections", "-lm", "-o", str(binary.relative_to(ROOT))],
                cwd=ROOT, check=True)
-subprocess.run([str(binary)], cwd=ROOT, check=True)
+env = dict(os.environ)
+env["ASAN_OPTIONS"] = "detect_leaks=0:halt_on_error=1"
+subprocess.run([str(binary)], cwd=ROOT, check=True, env=env)
