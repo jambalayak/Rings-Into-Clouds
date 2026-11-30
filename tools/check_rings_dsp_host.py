@@ -63,7 +63,7 @@ subprocess.run(common + ["-c", "firmware/cxx/rings_clouds_abi.cc",
 binary = build / "rings_dsp_lifecycle_test"
 subprocess.run([cxx, *[str(p.relative_to(ROOT)) for p in objects],
                 str(test_obj.relative_to(ROOT)), str(abi_obj.relative_to(ROOT)),
-                "-Wl,--gc-sections", "-lm", "-o", str(binary.relative_to(ROOT))],
+                "-fsanitize=address", "-Wl,--gc-sections", "-lm", "-o", str(binary.relative_to(ROOT))],
                cwd=ROOT, check=True)
 env = dict(os.environ)
 env["ASAN_OPTIONS"] = "detect_leaks=0:halt_on_error=1"
