@@ -41,11 +41,16 @@ static inline int16_t ric_clouds_resampler_convolve(
     const int16_t coefficients[RIC_CLOUDS_FIR_TAPS], int reverse, uint32_t channel)
 {
     int64_t accumulator = 0;
+    /* Walk the power-of-two history ring linearly. Avoid a division/modulo
+     * in the innermost FIR loop; reverse the coefficient pointer for the
+     * mirrored polyphase rows without changing sample chronology. */
+    uint32_t index = ((uint32_t)newest + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u);
+    const int16_t *coefficient = reverse
+        ? coefficients + RIC_CLOUDS_FIR_TAPS - 1u : coefficients;
     for (uint32_t tap = 0; tap < RIC_CLOUDS_FIR_TAPS; ++tap) {
-        uint32_t age = RIC_CLOUDS_FIR_TAPS - 1u - tap;
-        uint32_t index = ((uint32_t)newest + RIC_CLOUDS_FIR_TAPS - age) % RIC_CLOUDS_FIR_TAPS;
-        uint32_t coefficient_index = reverse ? RIC_CLOUDS_FIR_TAPS - 1u - tap : tap;
-        accumulator += (int32_t)state->history[index][channel] * coefficients[coefficient_index];
+        accumulator += (int32_t)state->history[index][channel] * *coefficient;
+        index = (index + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u);
+        coefficient += reverse ? -1 : 1;
     }
     return ric_clouds_resampler_saturate_q15(accumulator);
 }
@@ -60,7 +65,7 @@ static inline uint32_t ric_clouds_downsample_step(
     state->history[state->write_index][0] = left;
     state->history[state->write_index][1] = right;
     uint16_t current = state->write_index;
-    state->write_index = (uint16_t)((state->write_index + 1u) % RIC_CLOUDS_FIR_TAPS);
+    state->write_index = (uint16_t)((state->write_index + 1u) & (RIC_CLOUDS_FIR_TAPS - 1u));
     uint32_t phase = (uint32_t)state->phase + RIC_CLOUDS_DOWN_L;
     if (phase < RIC_CLOUDS_DOWN_M) {
         state->phase = (uint16_t)phase;
@@ -70,7 +75,7 @@ static inline uint32_t ric_clouds_downsample_step(
     state->phase = (uint16_t)phase;
     uint32_t polyphase = (RIC_CLOUDS_DOWN_L - phase) % RIC_CLOUDS_DOWN_L;
     uint32_t delay = phase != 0u;
-    uint16_t newest = (uint16_t)((current + RIC_CLOUDS_FIR_TAPS - delay) % RIC_CLOUDS_FIR_TAPS);
+    uint16_t newest = (uint16_t)((current - delay) & (RIC_CLOUDS_FIR_TAPS - 1u));
     uint32_t row = polyphase;
     int reverse = row >= RIC_CLOUDS_DOWN_PHASES;
     if (reverse) row = RIC_CLOUDS_DOWN_L - 1u - row;
