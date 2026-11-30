@@ -71,7 +71,7 @@ def main():
 
     # The stereo spectral phase vocoder needs 49,088 B per channel, while the
     # normal granular/stretch/looper path needs 32,768 B per channel plus
-    # 53,376 B of shared effects/WSOLA workspace. The two workspaces are never
+    # 43,008 B of shared effects/WSOLA workspace. The two workspaces are never
     # used simultaneously. Reuse the large buffer tail for normal-mode effects,
     # and skip those allocations in spectral mode.
     stereo_layout_old = """      buffer_size[0] = buffer_size[1] = buffer_size_[1];
@@ -80,7 +80,7 @@ def main():
 
       workspace_size = buffer_size_[0] - buffer_size_[1];
       workspace = static_cast<uint8_t*>(buffer[0]) + buffer_size[0];"""
-    stereo_layout_new = """      const size_t normal_channel_bytes = buffer_size_[0] - 53376;
+    stereo_layout_new = """      const size_t normal_channel_bytes = buffer_size_[0] - 43008;
       const size_t channel_bytes = playback_mode_ == PLAYBACK_MODE_SPECTRAL
           ? buffer_size_[1] : normal_channel_bytes;
       buffer_size[0] = buffer_size[1] = channel_bytes;
