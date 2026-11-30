@@ -650,10 +650,16 @@ static int rec_test(void)
     input_on(rings, 72, 100);
     rec_run_to(rings, 4, 40);                    /* process the key-down before key-up */
     input_off(rings, 72);
+    printf("tracks: swing diagnostic long: seq=%u pos=%u step4=%u/%u step5=%u/%u swing=%d\\n",
+           rings->seq_idx, rings->seq_pos, rings->step[4].time, rings->step[4].n,
+           rings->step[5].time, rings->step[5].n, track_swing(rings));
     rec_run_to(rings, 7, 60);                    /* 0.60 x 0.8 = 0.48 period: safely after halfway */
     input_on(rings, 74, 100);
     rec_run_to(rings, 7, 60);                    /* process the key-down before key-up */
     input_off(rings, 74);
+    printf("tracks: swing diagnostic short: seq=%u pos=%u step7=%u/%u step8=%u/%u swing=%d\\n",
+           rings->seq_idx, rings->seq_pos, rings->step[7].time, rings->step[7].n,
+           rings->step[8].time, rings->step[8].n, track_swing(rings));
     ok_swing = rec_step_is(rings, 4, ST_NOTE, 1, 72) &&
                rings->step[5].n == 0u &&
                rec_step_is(rings, 8, ST_NOTE, 1, 74) &&
