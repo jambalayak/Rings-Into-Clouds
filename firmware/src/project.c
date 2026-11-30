@@ -813,7 +813,16 @@ static union {                               /* serialized main-loop work; no re
     uint8_t raw[3840];                         /* (the staging of a backup object, up to a storage object: editor_backup.c) */
 } proj_wire_u __attribute__((section(".pool")));
 #define proj_wire (proj_wire_u.s)
-static uint8_t proj_wire_gen;                /* +1 whenever proj_wire is rewritten (a backup's runtime copy lives there) */
+static uint8_t proj_wire_gen;
+
+/* Native two-part runtime bridge. These staging arrays live in the firmware
+ * pool rather than consuming the audio/main stack during project operations. */
+#include "project_runtime_adapter.h"
+#include "project_runtime_live.h"
+static int16_t ric_drum_capture_params[P_COUNT] __attribute__((section(".pool")));
+static step_t ric_drum_capture_steps[NSTEP] __attribute__((section(".pool")));
+static ric_project_bundle_state_t ric_project_capture_scratch
+    __attribute__((section(".pool")));                /* +1 whenever proj_wire is rewritten (a backup's runtime copy lives there) */
 
 static void proj_steps(step_t *s)            /* a loaded sequence stays inside its fixed fields */
 {
@@ -863,6 +872,62 @@ static void proj_fetch(uint32_t slot)
     }
 }
 #endif
+
+/* Capture the native Rings / Marbles / Clouds / Drums / Global bundle from
+ * the live runtime. This boundary is intentionally separate from FUN10 flash
+ * persistence until the new project transaction is fully integrated. */
+int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
+{
+    uint32_t i;
+    int ok;
+    if (!out || song.playing || transport_req != 0u)
+        return 0;
+    fm1_irq_off();
+    marbles_project_prepare_load();
+    for (i = 0; i < P_COUNT; ++i)
+        ric_drum_capture_params[i] = motion_base_value(&trk[PROJ_TRACK_DRUMS], i);
+    memcpy(ric_drum_capture_steps, trk[PROJ_TRACK_DRUMS].step,
+           sizeof ric_drum_capture_steps);
+    ok = ric_project_runtime_capture(out, &ric_project_capture_scratch,
+        ric_drum_capture_params, ric_drum_capture_steps,
+        trk[PROJ_TRACK_DRUMS].eng_req, proj_name,
+        song.g[G_BPM], song.g[G_SWING], song.g[G_CLOCK], song.g[G_TUNE],
+        song.g[G_ROUTE], song.mch[PROJ_TRACK_RINGS],
+        song.mch[PROJ_TRACK_DRUMS], &marbles_ui, &marbles_engine);
+    fm1_irq_on();
+    return ok;
+}
+
+/* Apply a fully decoded native bundle as one stopped-transport operation.
+ * The legacy FUN10 save/load entry points deliberately remain untouched. */
+int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
+{
+    int ok;
+    if (!state || song.playing || transport_req != 0u ||
+        trk[PROJ_TRACK_DRUMS].eng_req != ENGI_DRUM)
+        return 0;
+    transport_req = 2u;
+    panic_req = (1u << NTRK) - 1u;
+    fm1_irq_off();
+    seq_stop();
+    transport_req = 0u;
+    marbles_project_prepare_load();
+    ok = ric_project_runtime_apply(state,
+        trk[PROJ_TRACK_DRUMS].p, trk[PROJ_TRACK_DRUMS].step,
+        trk[PROJ_TRACK_DRUMS].eng_req, proj_name,
+        &song.g[G_BPM], &song.g[G_SWING], &song.g[G_CLOCK], &song.g[G_TUNE],
+        &song.g[G_ROUTE], (int16_t *)&song.mch[PROJ_TRACK_RINGS],
+        (int16_t *)&song.mch[PROJ_TRACK_DRUMS], &marbles_ui, &marbles_engine);
+    if (ok) {
+        marbles_project_resume_after_load();
+        pat_sig[PROJ_TRACK_DRUMS] = ~steps_sig(&trk[PROJ_TRACK_DRUMS]);
+        sync_reload = 1u;
+        ui.force = 1u;
+        proj_cur = PROJ_NO_SLOT;
+    }
+    fm1_irq_on();
+    return ok;
+}
 
 static void project_capture(project_t *p)
 {

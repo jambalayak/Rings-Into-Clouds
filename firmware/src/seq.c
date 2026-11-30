@@ -1412,9 +1412,14 @@ static void marbles_runtime_init(void)
  * and the audio IRQ is excluded. Initialise defaults before the adapter
  * applies the saved control and engine state, then discard only transient
  * scheduler state. The generator state itself must survive the next PLAY. */
-void marbles_project_resume_after_load(void)
+void marbles_project_prepare_load(void)
 {
     marbles_runtime_init();
+}
+
+void marbles_project_resume_after_load(void)
+{
+    marbles_project_prepare_load();
     marbles_runtime_resume_reset(&marbles_transport, &marbles_due_queue,
         &marbles_pending_event, &marbles_interval_samples,
         &marbles_runtime_playing, &marbles_event_note, &marbles_event_gate,
