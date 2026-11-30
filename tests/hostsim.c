@@ -560,91 +560,114 @@ static int rec_step_is(const track_t *t, uint32_t i, uint32_t time, uint32_t n, 
 }
 static int rec_test(void)
 {
-    track_t *t1 = &trk[0], *t2 = &trk[1], *t3 = &trk[2];
+    /* Recording behaviour belongs to the only melodic part: Rings.  Drums has
+     * its own hit-grid recording checks in tracks_demo; retired project slots
+     * 2 and 3 must not be used as independent sequencer clocks here. */
+    track_t *rings = &trk[PROJ_TRACK_RINGS];
     uint32_t i;
     int ok_len, ok_short, ok_half, ok_cap, ok_swing, ok_mono, ok_chord, fail;
     host_tracks_init();
     song.g[G_BPM] = 120;
-    host_preset(t1, 0, 1);                          /* POLY pad */
-    host_preset(t2, 0, 1);
-    host_preset(t3, 0, 0);                          /* SAW LEAD */
-    t1->p[P_VOICE] = t2->p[P_VOICE] = V_POLY;
-    t3->p[P_VOICE] = V_MONO;
-    t2->p[P_SLEN] = 4;
-    t3->p[P_SSWING] = 50;                           /* odd steps start 0.2 step late */
-    put_step(t1, 5, 1, (const uint8_t[]){48}, ST_NOTE, 0);   /* an older take: put back by an early release */
-    song.rec = 0x07u;
+    host_preset(rings, 0, 1);                     /* POLY pad */
+    rings->p[P_VOICE] = V_POLY;
+    rings->p[P_SLEN] = 16;
+    rings->p[P_SSWING] = 0;
+    put_step(rings, 5, 1, (const uint8_t[]){48}, ST_NOTE, 0); /* earlier take restored on early release */
+    song.rec = (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS);
     transport_req = 1;
-    /* (a) held 3.3 steps from step 2: 2 NOTE, 3 4 TIE, 5 (released early in it) as before */
-    rec_run_to(t1, 2, 10);
-    input_on(t1, 60, 100);
-    rec_run_to(t1, 5, 30);
-    input_off(t1, 60);
-    ok_len = rec_step_is(t1, 2, ST_NOTE, 1, 60) && rec_step_is(t1, 3, ST_TIE, 0, 0) && rec_step_is(t1, 4, ST_TIE, 0, 0) &&
-             rec_step_is(t1, 5, ST_NOTE, 1, 48);
-    /* (b) released after 0.3 step: one step */
-    rec_run_to(t1, 8, 5);
-    input_on(t1, 62, 100);
-    rec_run_to(t1, 8, 35);
-    input_off(t1, 62);
-    rec_run_to(t1, 9, 50);
-    ok_short = rec_step_is(t1, 8, ST_NOTE, 1, 62) && rec_step_is(t1, 9, ST_REST, 0, 0);
-    /* (c) released past the middle of the next step: tied into it */
-    rec_run_to(t1, 10, 10);
-    input_on(t1, 64, 100);
-    rec_run_to(t1, 11, 60);
-    input_off(t1, 64);
-    rec_run_to(t1, 12, 50);
-    ok_half = rec_step_is(t1, 10, ST_NOTE, 1, 64) && rec_step_is(t1, 11, ST_TIE, 0, 0) && rec_step_is(t1, 12, ST_REST, 0, 0);
-    /* (d) a two-key chord held 2.6 steps: ties until the last key is up */
-    rec_run_to(t1, 13, 5);
-    input_on(t1, 67, 100);
-    input_on(t1, 71, 100);
-    rec_run_to(t1, 14, 20);
-    input_off(t1, 67);
-    rec_run_to(t1, 15, 60);
-    input_off(t1, 71);
-    rec_run_to(t1, 0, 10);
-    ok_chord = t1->step[13].n == 2u && rec_step_is(t1, 14, ST_TIE, 0, 0) && rec_step_is(t1, 15, ST_TIE, 0, 0) &&
-               t1->step[0].time != ST_TIE;
-    /* (e) LEN 4, held for 10 steps: the note fills the pattern (3 TIEs), not more */
-    rec_run_to(t2, 1, 10);
-    input_on(t2, 55, 100);
+
+    /* (a) held 3.3 steps from step 2: NOTE, TIE, TIE; step 5 is restored. */
+    rec_run_to(rings, 2, 10);
+    input_on(rings, 60, 100);
+    rec_run_to(rings, 5, 30);
+    input_off(rings, 60);
+    ok_len = rec_step_is(rings, 2, ST_NOTE, 1, 60) &&
+             rec_step_is(rings, 3, ST_TIE, 0, 0) &&
+             rec_step_is(rings, 4, ST_TIE, 0, 0) &&
+             rec_step_is(rings, 5, ST_NOTE, 1, 48);
+
+    /* (b) released after 0.3 step: one step. */
+    rec_run_to(rings, 8, 5);
+    input_on(rings, 62, 100);
+    rec_run_to(rings, 8, 35);
+    input_off(rings, 62);
+    rec_run_to(rings, 9, 50);
+    ok_short = rec_step_is(rings, 8, ST_NOTE, 1, 62) &&
+               rec_step_is(rings, 9, ST_REST, 0, 0);
+
+    /* (c) release past the middle of the next step: NOTE, TIE, REST. */
+    rec_run_to(rings, 10, 10);
+    input_on(rings, 64, 100);
+    rec_run_to(rings, 11, 60);
+    input_off(rings, 64);
+    rec_run_to(rings, 12, 50);
+    ok_half = rec_step_is(rings, 10, ST_NOTE, 1, 64) &&
+              rec_step_is(rings, 11, ST_TIE, 0, 0) &&
+              rec_step_is(rings, 12, ST_REST, 0, 0);
+
+    /* (d) a two-key chord ties until its last key is released. */
+    rec_run_to(rings, 13, 5);
+    input_on(rings, 67, 100);
+    input_on(rings, 71, 100);
+    rec_run_to(rings, 14, 20);
+    input_off(rings, 67);
+    rec_run_to(rings, 15, 60);
+    input_off(rings, 71);
+    rec_run_to(rings, 0, 10);
+    ok_chord = rings->step[13].n == 2u &&
+               rec_step_is(rings, 14, ST_TIE, 0, 0) &&
+               rec_step_is(rings, 15, ST_TIE, 0, 0) &&
+               rings->step[0].time != ST_TIE;
+
+    /* (e) LEN 4, held for 10 steps: bounded to three TIEs. */
+    rings->p[P_SLEN] = 4;
+    rec_run_to(rings, 1, 10);
+    input_on(rings, 55, 100);
     for (i = 0; i < 10u; i++)
-        rec_run_to(t2, (2u + i) % 4u, 50);
-    input_off(t2, 55);
-    ok_cap = rec_step_is(t2, 1, ST_NOTE, 1, 55) && rec_step_is(t2, 2, ST_TIE, 0, 0) && rec_step_is(t2, 3, ST_TIE, 0, 0) &&
-             rec_step_is(t2, 0, ST_TIE, 0, 0);
-    /* (f) SWING 50 %: 0.55 into an even (long) step is before its middle (stays); 0.42 period into an odd
-     * (short, 0.8) step is past its middle (the next one) */
-    rec_run_to(t3, 4, 46);                         /* 0.46 x 1.2 = 0.55 period */
-    input_on(t3, 72, 100);
-    input_off(t3, 72);
-    rec_run_to(t3, 7, 53);                         /* 0.53 x 0.8 = 0.42 period */
-    input_on(t3, 74, 100);
-    input_off(t3, 74);
-    ok_swing = rec_step_is(t3, 4, ST_NOTE, 1, 72) && t3->step[5].n == 0u && rec_step_is(t3, 8, ST_NOTE, 1, 74) &&
-               t3->step[7].n == 0u;
-    /* (g) MONO, legato: A held from step 10, B pressed in step 12 while A is still down, A up, B up late in
-     * 13: 10 A, 11 TIE, 12 B (one note), 13 TIE */
-    rec_run_to(t3, 10, 10);
-    input_on(t3, 60, 100);
-    rec_run_to(t3, 12, 10);
-    input_on(t3, 62, 100);
-    rec_run_to(t3, 12, 40);
-    input_off(t3, 60);
-    rec_run_to(t3, 13, 70);
-    input_off(t3, 62);
-    rec_run_to(t3, 14, 50);
-    ok_mono = rec_step_is(t3, 10, ST_NOTE, 1, 60) && rec_step_is(t3, 11, ST_TIE, 0, 0) && rec_step_is(t3, 12, ST_NOTE, 1, 62) &&
-              rec_step_is(t3, 13, ST_TIE, 0, 0) && t3->step[14].time != ST_TIE;
-    printf("tracks: recording lengths: held 3.3 steps -> NOTE TIE TIE (the 4th step put back) %s; 0.3 step -> one "
-           "step %s; past the middle of the next -> NOTE TIE %s\n", ok_len ? "ok" : "FAIL", ok_short ? "ok" : "FAIL",
-           ok_half ? "ok" : "FAIL");
-    printf("tracks: recording lengths: a chord ties until its last key %s; capped at LEN 4 %s; MONO legato A..B -> "
-           "A TIE B TIE %s\n", ok_chord ? "ok" : "FAIL", ok_cap ? "ok" : "FAIL", ok_mono ? "ok" : "FAIL");
-    printf("tracks: recording with SWING 50 %%: nearest swung step (0.55 into a long step stays, 0.42 into a short "
-           "one moves on) %s\n", ok_swing ? "ok" : "FAIL");
+        rec_run_to(rings, (2u + i) % 4u, 50);
+    input_off(rings, 55);
+    ok_cap = rec_step_is(rings, 1, ST_NOTE, 1, 55) &&
+             rec_step_is(rings, 2, ST_TIE, 0, 0) &&
+             rec_step_is(rings, 3, ST_TIE, 0, 0) &&
+             rec_step_is(rings, 0, ST_TIE, 0, 0);
+
+    /* (f) SWING 50%: 0.55 into a long step stays; 0.42 into a short step advances. */
+    rings->p[P_SLEN] = 16;
+    rings->p[P_SSWING] = 50;
+    rec_run_to(rings, 4, 46);                    /* 0.46 x 1.2 = 0.55 period */
+    input_on(rings, 72, 100);
+    input_off(rings, 72);
+    rec_run_to(rings, 7, 53);                    /* 0.53 x 0.8 = 0.42 period */
+    input_on(rings, 74, 100);
+    input_off(rings, 74);
+    ok_swing = rec_step_is(rings, 4, ST_NOTE, 1, 72) &&
+               rings->step[5].n == 0u &&
+               rec_step_is(rings, 8, ST_NOTE, 1, 74) &&
+               rings->step[7].n == 0u;
+
+    /* (g) MONO legato: A, TIE, B, TIE; only Rings is a melodic track. */
+    rings->p[P_VOICE] = V_MONO;
+    rec_run_to(rings, 10, 10);
+    input_on(rings, 60, 100);
+    rec_run_to(rings, 12, 10);
+    input_on(rings, 62, 100);
+    rec_run_to(rings, 12, 40);
+    input_off(rings, 60);
+    rec_run_to(rings, 13, 70);
+    input_off(rings, 62);
+    rec_run_to(rings, 14, 50);
+    ok_mono = rec_step_is(rings, 10, ST_NOTE, 1, 60) &&
+              rec_step_is(rings, 11, ST_TIE, 0, 0) &&
+              rec_step_is(rings, 12, ST_NOTE, 1, 62) &&
+              rec_step_is(rings, 13, ST_TIE, 0, 0) &&
+              rings->step[14].time != ST_TIE;
+
+    printf("tracks: Rings recording lengths: held 3.3 steps -> NOTE TIE TIE (the 4th step put back) %s; 0.3 step -> one step %s; past the middle of the next -> NOTE TIE %s\\n",
+           ok_len ? "ok" : "FAIL", ok_short ? "ok" : "FAIL", ok_half ? "ok" : "FAIL");
+    printf("tracks: Rings recording: chord ties until its last key %s; capped at LEN 4 %s; MONO legato A..B -> A TIE B TIE %s\\n",
+           ok_chord ? "ok" : "FAIL", ok_cap ? "ok" : "FAIL", ok_mono ? "ok" : "FAIL");
+    printf("tracks: Rings recording with SWING 50%%: nearest swung step (0.55 into a long step stays, 0.42 into a short one moves on) %s\\n",
+           ok_swing ? "ok" : "FAIL");
     fail = !ok_len + !ok_short + !ok_half + !ok_chord + !ok_cap + !ok_mono + !ok_swing;
     return fail;
 }
