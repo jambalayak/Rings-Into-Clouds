@@ -45,10 +45,14 @@ The supplied reference includes IN GAIN, but the pinned `Parameters` structure h
 
 The upstream accessor returns a mutable pointer to internal processor state. Do not let the UI write through this pointer concurrently with `Process()` without a verified synchronization strategy. The production wrapper must stage UI values outside the audio callback and transfer a bounded, coherent parameter snapshot at the audio-block boundary (or use an existing project-safe synchronization primitive). `Prepare()` remains outside the audio interrupt. No allocation or drawing is permitted in the audio callback.
 
+## Project persistence snapshot boundary
+
+The C ABI now exposes `ric_clouds_state_t` and paired `ric_clouds_set_state()` / `ric_clouds_get_state()` calls. They transfer all nine continuous parameters, FREEZE, playback mode and bypass under one sequence counter, so a project snapshot cannot combine parameters from one UI update with mode/bypass from another. `firmware/src/clouds_project_adapter.h` maps that coherent state to the 40-byte Clouds project codec and fixes the quality marker at zero (stock stereo, normal 16-bit recording). Capture stages into a temporary object and leaves the caller's output untouched on failure; apply validates the complete project state before submitting it.
+
 ## Required follow-up
 
 1. Vendor the pinned source and license manifest into the project (or verify the existing build's generated source checkout and make the dependency reproducible).
-2. Add a C ABI parameter snapshot setter/getter with documented normalized ranges and conversions.
+2. **Complete:** add a C ABI parameter/state snapshot setter/getter. The project-facing calls now include params, mode and bypass in one coherent snapshot; UI range conversion and actual screen wiring remain separate tasks.
 3. Add a dedicated pre-gain stage for IN GAIN, or mark it unavailable until that stage exists.
 4. Connect the actual FM-1 Clouds screen and four-encoder bank to that API.
 5. Test all controls against the processor's parameter readback and rendered audio; test FREEZE against `frozen()`.

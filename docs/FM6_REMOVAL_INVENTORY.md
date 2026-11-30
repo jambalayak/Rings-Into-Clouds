@@ -31,14 +31,14 @@ Rings' own FM Voice resonator model is not the six-operator FM6 synthesizer. Do 
 ## Removal sequence and gates
 
 1. Establish current branch build/test baseline and record CI results.
-2. Define the new native project schema and round-trip tests before deleting legacy project code.
-3. Replace old project and preset persistence as a coherent change; old SLOOP/FUN saves are intentionally unsupported.
+2. Define the new native project schema and round-trip tests before deleting legacy project code. **Complete:** Rings, Marbles, Clouds, Drums and Global sections have field-wise codecs and a tested native bundle.
+3. Replace old project and preset persistence as a coherent clean break; old SLOOP/FUN saves are intentionally unsupported. **In progress:** native codecs and selected runtime adapters exist, but the old save/load and flash-slot seam is not yet replaced.
 4. Remove FM6 from engine registry, boot, voice lifecycle and runtime polling.
 5. Remove FM6 UI pages, graph code, editor protocol and patch/voice-bank storage.
 6. Delete FM6/MSFA/conversion source and generated assets only after all references are gone.
 7. Search the full tree for `FM6`, `fm6`, `MSFA`, `msfa`, and retired DIGITAL conversion references.
 8. Run host tests and target build. Confirm Rings' five selected models, Marbles, all four Clouds modes and Drums remain represented.
-9. Keep the branch isolated. Do not create or publish installable firmware without separate approval.
+9. Keep the branch isolated. Experimental Harbor test builds are authorized for user testing, but do not merge or publish a release and do not claim physical-hardware readiness without the remaining integration and validation gates.
 
 ## Known blocker
 
@@ -47,3 +47,12 @@ FM6 is coupled to historical FUN project and user-preset formats, and old archit
 ## Current branch state at audit
 
 The FM6 source files and references listed above still exist. Previous commits changed documentation and enabled CI on this branch; they did not remove runtime FM6 code.
+
+
+## Progress update — 2026-11-30
+
+- The native project envelope, five-section bundle and Rings, Marbles, Clouds, Drums and Global codecs have focused host tests.
+- Rings and Drums runtime adapters are present. Clouds now has an atomic C ABI project-state snapshot and codec adapter; its linked ABI round-trip and invalid-quality rejection tests pass.
+- The pinned Rings/Clouds compile, linked C ABI test, linked lifecycle tests, native project codec tests, FM-1 firmware build and lean memory-diagnostic build passed in workflow `46354100705`.
+- The host regression suite still reports exactly two FM6-only failures: FM6 patch round-trip through legacy project/user-preset storage, and FM6-only editor pages/recording automation. The selected-track UNDO fixture now passes. These tests should be retired or replaced as FM6 code is removed, not fixed by restoring FM6.
+- FM6 runtime/UI/preset source is still present. No old project save/load path has been removed, no live Rings-to-Clouds audio route has been enabled, and no Harbor firmware artifact is claimed by this update.
