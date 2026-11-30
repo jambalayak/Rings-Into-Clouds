@@ -183,3 +183,8 @@ track-wide sequencing timing, MIDI routing, mix/effects or motion automation;
 those belong to the native Global/Rings/Marbles project sections and runtime
 integration work. This is a standalone codec, not connected to live project
 save/load or audio DSP.
+
+
+## Global runtime adapter
+
+`firmware/src/global_project_adapter.h` is the field-wise boundary between the live global song values and the 20-byte Global section. It captures the 12-byte project name and active BPM, swing, clock source, tuning and MIDI input route. Retired global effect/MIDI placeholders and UI-only fields are deliberately excluded. Capture stages and validates the entire section before publishing it; apply validates the complete section before writing any destination. The caller must perform apply inside the project's stopped-transport/audio-IRQ-excluded restore transaction. The focused host test covers live-value mapping, name padding, codec round-trip, invalid route rejection and failure atomicity.
