@@ -95,3 +95,11 @@ This gate intentionally prevents a misleading milestone: passing codec tests and
 - CI run `46341099266` showed 7,254 sentinel pixels left untouched at the inter-row gap between the Rings and Drums rows. The lower-margin fill itself was present; the diagnostic's first untouched pixel was outside that margin.
 - The forced HOME graph redraw previously repainted only the 2 px divider at the bottom of the 33 px inter-row gap. The remaining 31 px could retain stale framebuffer contents.
 - Commit `e5ce21e` now repaints the full inter-row gap in both FLAT and LINE styles, retaining the divider/rule placement. This is a source change awaiting CI verification; do not mark the redraw regression fixed until the new run passes.
+
+### Verification update — CI run 46342728224 (2026-11-30)
+
+- The linked Rings C ABI state-mailbox host test passed, along with the target C/C++ ABI smoke probe, pinned Rings/Clouds target compilation, compact Rings delay-line host test, native project codec tests, full firmware regression build, and lean memory-diagnostic firmware build.
+- The HOME TRACKS forced-redraw test now passes in FLAT, LINE and LARGE variants. The full inter-row gap repaint in commit `e5ce21e` resolves the 7,254-pixel sentinel failure.
+- The host regression suite still reports exactly three editor regressions: the legacy editor undo-after-load patch restoration case and two FM6 editor cases (patch round-trip through project/user preset; FM6-only pages/recording automation). Keep these tests visible until the old FM6 editor path is actually removed and replaced; do not weaken them.
+- Important test-scope correction: the linked ABI host test verifies project-state mailbox capture/apply and validation only. It does **not** call `ric_dsp_construct()` or `ric_dsp_init()`, and it does not process audio. A brief attempted lifecycle probe was reverted because the host link command intentionally omits the upstream DSP implementation objects; a future lifecycle test must link those objects explicitly.
+- This run is therefore a successful target build and ABI/codec validation, but the overall CI conclusion remains failure due to the three legacy editor tests. No Harbor-installable artifact is being claimed from this run.

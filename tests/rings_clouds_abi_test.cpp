@@ -31,6 +31,6 @@ int main(void)
     invalid=next; invalid.structure=NAN; if (ric_rings_set_project_state(&invalid)==0) return 5;
     invalid=next; invalid.bypass=2u; if (ric_rings_set_project_state(&invalid)==0) return 6;
     if (ric_rings_set_project_state(NULL)==0 || ric_rings_get_project_state(NULL)==0) return 7;
-    puts("PASS: linked Rings C ABI capture/apply, validation, failure atomicity, and DSP lifecycle init");
+    puts("PASS: linked Rings C ABI capture/apply, validation, and failure atomicity");
     return 0;
 }
