@@ -24,17 +24,21 @@ unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
-/* User-approved experimental full-quality stereo layout: 86,144 B large
- * buffer = 32,768 B recording + unchanged 53,376 B workspace; 32,768 B
- * small buffer = the second 32,768 B recording channel. This preserves 32 kHz
- * processing and 16-bit samples, with an approximately 0.512 s recording
- * window per channel. Experimental sizing only, not the final quality choice. */
+/* Full-quality stereo Clouds allocation. Each spectral channel needs:
+ * 16,384 B FFT scratch + 24,576 B STFT analysis/synthesis + 8,128 B
+ * phase/texture storage = 49,088 B. The large buffer additionally reserves
+ * 53,376 B for diffuser, reverb and WSOLA/correlator workspace. Keeping the
+ * second channel equally sized is required by the stereo phase vocoder.
+ * This preserves 32 kHz processing and 16-bit samples; recording capacity is
+ * consequently larger than the earlier 32 KiB/channel prototype. */
+#define RIC_CLOUDS_CHANNEL_BUFFER_BYTES 49088u
+#define RIC_CLOUDS_CLOUD_WORKSPACE_BYTES 53376u
+#define RIC_CLOUDS_LARGE_BUFFER_BYTES \
+    (RIC_CLOUDS_CHANNEL_BUFFER_BYTES + RIC_CLOUDS_CLOUD_WORKSPACE_BYTES)
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_large_buffer[86144];
-/* Memory-diagnostic layout only: compact Rings storage makes room for the second
- * full-quality Clouds recording buffer in the shared pool. This is not the audio graph. */
+unsigned char ric_clouds_large_buffer[RIC_CLOUDS_LARGE_BUFFER_BYTES];
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_small_buffer[32768];
+unsigned char ric_clouds_small_buffer[RIC_CLOUDS_CHANNEL_BUFFER_BYTES];
 }
 
 static uint8_t ric_dsp_constructed;
