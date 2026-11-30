@@ -308,6 +308,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_native_test" tests/project_native_test.c
     run "native RINGS INTO CLOUDS project envelope validation" "$OUT/project_native_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_slot_store_test" tests/project_slot_store_test.c
+    run "native project slot: full schema validation and legacy FUN rejection over A/B flash" "$OUT/project_slot_store_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
     run "native RINGS INTO CLOUDS required section validation" "$OUT/project_sections_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/marbles_project_codec_test" tests/marbles_project_codec_test.c
