@@ -122,29 +122,16 @@ def main():
           correlator_data, static_cast<unsigned>(allocator.free()));
 #endif
       diffuser_.Init(diffuser_memory);
-#ifdef TEST
-      fprintf(stderr, "Prepare after diffuser this=%p diffuser=%p engine_buffer=%p\\n", this, &diffuser_, diffuser_.debug_buffer());
-#endif
       reverb_.Init(reverb_memory);
-#ifdef TEST
-      fprintf(stderr, "Prepare after reverb engine_buffer=%p\\n", diffuser_.debug_buffer());
-#endif
       correlator_.Init(
           &correlator_data[0],
           &correlator_data[correlator_block_size]);
-#ifdef TEST
-      fprintf(stderr, "Prepare after correlator engine_buffer=%p\\n", diffuser_.debug_buffer());
-#endif
       /* The pitch shifter owns an 8 KB delay line. Keep it out of the
        * smaller Correlator allocation and use the unused tail of the second
        * recording buffer (normal stereo mode records only its first 32 KB). */
       uint16_t* pitch_shifter_memory = reinterpret_cast<uint16_t*>(
           static_cast<uint8_t*>(buffer[1]) + buffer_size[1]);
       pitch_shifter_.Init(pitch_shifter_memory);
-#ifdef TEST
-      fprintf(stderr, "Prepare after pitch engine_buffer=%p pitch=%p\\n",
-          diffuser_.debug_buffer(), pitch_shifter_memory);
-#endif
     }"""
     if workspace_old not in clouds_text:
         raise SystemExit("expected upstream Clouds shared workspace initialisation was not found")
