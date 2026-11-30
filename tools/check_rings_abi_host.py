@@ -14,7 +14,7 @@ out.parent.mkdir(parents=True, exist_ok=True)
 cmd = [
     os.environ.get("CXX", "c++"), "-O1", "-std=gnu++11", "-DTEST",
     "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-    "-I" + str(patches), "-Ifirmware/src", "-Ifirmware/cxx",
+    "-I" + str(patches), "-Ifirmware/src",
     "-Ithird_party", "-Ithird_party/eurorack", "-Ithird_party/stmlib",
     "tests/rings_clouds_abi_test.cpp", "firmware/cxx/rings_clouds_abi.cc",
     "-lm", "-o", str(out),
