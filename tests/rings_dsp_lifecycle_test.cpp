@@ -8,6 +8,8 @@
 #include "rings_clouds_abi.h"
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/dsp.h"
+#include "clouds/dsp/fx/diffuser.h"
+#include "clouds/dsp/frame.h"
 
 static const uint32_t kTestFrames = 24u; /* pinned Rings kMaxBlockSize */
 
@@ -18,6 +20,17 @@ static int finite_block(const float *samples, unsigned n) {
 }
 
 int main() {
+    std::fprintf(stderr, "lifecycle: isolated diffuser\n"); std::fflush(stderr);
+    clouds::Diffuser isolated_diffuser;
+    float isolated_delay[2048] = {};
+    clouds::FloatFrame isolated_block[32] = {};
+    isolated_diffuser.Init(isolated_delay);
+    isolated_diffuser.set_amount(0.5f);
+    isolated_diffuser.Process(isolated_block, 32u);
+    for (unsigned i = 0; i < 32u; ++i)
+        if (!std::isfinite(isolated_block[i].l) ||
+            !std::isfinite(isolated_block[i].r)) return 9;
+
     std::fprintf(stderr, "lifecycle: construct\n"); std::fflush(stderr);
     if (ric_dsp_construct() != 0 || ric_dsp_construct() != 0) return 1;
     std::fprintf(stderr, "lifecycle: invalid init\n"); std::fflush(stderr);
