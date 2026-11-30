@@ -9825,7 +9825,7 @@ static int test_no_flash(void)
                     for (n = miss = 0; n < 240u * 240u; n++)
                         miss += host_screen[n] == 0x5A5A;
                     if (miss)
-                        printf("    #181 %s %s%s: %u pixels not drawn (home=%u view=%u tracks=%u margin_fills=%u)\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, (unsigned)ui.home, (unsigned)ui_home_view, (unsigned)home_tracks(), (unsigned)host_home_margin_fills);
+                        printf("    #181 %s %s%s: %u pixels not drawn (home=%u view=%u tracks=%u margin_fills=%u fill_y=%u expected_y=%u)\\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, (unsigned)ui.home, (unsigned)ui_home_view, (unsigned)home_tracks(), (unsigned)host_home_margin_fills, (unsigned)host_home_margin_fill_y, (unsigned)(Y_GRAPH + (NPART_LIVE - 1u) * TR_PITCH * 2u + TR_H));
                     ok &= miss == 0u;
                 }
     ui_style = ST_FLAT;
