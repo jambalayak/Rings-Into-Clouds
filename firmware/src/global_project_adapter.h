@@ -29,7 +29,9 @@ static inline int ric_global_project_capture(
     for (i = 0; i < RIC_GLOBAL_PROJECT_NAME_SIZE; ++i) {
         uint8_t c = (uint8_t)name[i];
         if (!c) {
-            memset(staged.name + i, 0, RIC_GLOBAL_PROJECT_NAME_SIZE - i);
+            unsigned j;
+            for (j = i; j < RIC_GLOBAL_PROJECT_NAME_SIZE; ++j)
+                staged.name[j] = 0u;
             break;
         }
         staged.name[i] = c;
@@ -56,15 +58,13 @@ static inline int ric_global_project_apply(
     int16_t *bpm, int16_t *swing, int16_t *clock, int16_t *tune, int16_t *midi_route,
     int16_t *rings_channel, int16_t *drums_channel)
 {
-    char staged_name[RIC_GLOBAL_PROJECT_NAME_SIZE + 1u];
     unsigned i;
     if (!name || !bpm || !swing || !clock || !tune || !midi_route || !rings_channel || !drums_channel ||
         !ric_global_project_valid(state))
         return 0;
     for (i = 0; i < RIC_GLOBAL_PROJECT_NAME_SIZE; ++i)
-        staged_name[i] = (char)state->name[i];
-    staged_name[RIC_GLOBAL_PROJECT_NAME_SIZE] = '\0';
-    memcpy(name, staged_name, sizeof staged_name);
+        name[i] = (char)state->name[i];
+    name[RIC_GLOBAL_PROJECT_NAME_SIZE] = '\0';
     *bpm = (int16_t)state->bpm;
     *swing = (int16_t)state->swing;
     *clock = (int16_t)state->clock;

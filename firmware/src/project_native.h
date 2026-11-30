@@ -6,6 +6,16 @@
 #include <stddef.h>
 
 /* Native RINGS INTO CLOUDS envelope. Payload schema is separate from transport. */
+static inline void ric_project_move_bytes(uint8_t *dst, const uint8_t *src, size_t n)
+{
+    size_t i;
+    uintptr_t d = (uintptr_t)dst, s = (uintptr_t)src;
+    if (d <= s || d - s >= n) {
+        for (i = 0; i < n; ++i) dst[i] = src[i];
+    } else {
+        for (i = n; i != 0u; --i) dst[i - 1u] = src[i - 1u];
+    }
+}
 #define RIC_PROJECT_MAGIC       0x50434952u /* "RICP", little-endian */
 #define RIC_PROJECT_VERSION    1u
 #define RIC_PROJECT_HEADER_SIZE 16u
@@ -56,7 +66,7 @@ static inline int ric_project_pack(uint8_t *dst, size_t capacity,
         capacity < RIC_PROJECT_HEADER_SIZE ||
         payload_size > capacity - RIC_PROJECT_HEADER_SIZE)
         return 0;
-    memmove(dst + RIC_PROJECT_HEADER_SIZE, payload, payload_size);
+    ric_project_move_bytes(dst + RIC_PROJECT_HEADER_SIZE, payload, payload_size);
     ric_project_put32(dst, RIC_PROJECT_MAGIC);
     ric_project_put16(dst + 4u, RIC_PROJECT_VERSION);
     ric_project_put16(dst + 6u, RIC_PROJECT_HEADER_SIZE);
@@ -87,7 +97,7 @@ static inline int ric_project_unpack(const uint8_t *src, size_t src_size,
     actual = ric_project_crc32(src, src + RIC_PROJECT_HEADER_SIZE, n);
     if (actual != expected)
         return 0;
-    memmove(payload, src + RIC_PROJECT_HEADER_SIZE, n);
+    ric_project_move_bytes(payload, src + RIC_PROJECT_HEADER_SIZE, n);
     *payload_size = n;
     return 1;
 }
