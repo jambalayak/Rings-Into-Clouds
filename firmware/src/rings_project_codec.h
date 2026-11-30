@@ -23,7 +23,7 @@ static inline void ric_rings_put32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(
 static inline uint32_t ric_rings_get32(const uint8_t *p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static inline uint32_t ric_rings_float_bits(float v){union{float f;uint32_t u;}x;x.f=v;return x.u;}
 static inline float ric_rings_bits_float(uint32_t v){union{float f;uint32_t u;}x;x.u=v;return x.f;}
-static inline int ric_rings_float_valid(float v){return v==v&&v>=0.0f&&v<=1.0f;}
+static inline int ric_rings_float_valid(float v){union{float f;uint32_t u;}x;x.f=v;uint32_t magnitude=x.u&0x7fffffffu;return (x.u&0x7f800000u)!=0x7f800000u&&((x.u&0x80000000u)==0u?magnitude<=0x3f800000u:magnitude==0u);}
 static inline int ric_rings_project_valid(const ric_rings_project_state_t *s)
 {
     return s&&ric_rings_float_valid(s->structure)&&ric_rings_float_valid(s->brightness)&&
