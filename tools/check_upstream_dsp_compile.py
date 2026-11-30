@@ -116,7 +116,7 @@ def main():
       uint32_t* correlator_data = allocator.Allocate<uint32_t>(
           correlator_block_size * 3);
 #ifdef TEST
-      fprintf(stderr, "Clouds workspace mode=%d large=%p small=%p workspace=%p bytes=%u diffuser=%p reverb=%p corr=%p free=%u\\n",
+      fprintf(stderr, "Clouds workspace mode=%d large=%p small=%p workspace=%p bytes=%u diffuser=%p reverb=%p corr=%p free=%u\n",
           static_cast<int>(playback_mode_), buffer_[0], buffer_[1], workspace,
           static_cast<unsigned>(workspace_size), diffuser_memory, reverb_memory,
           correlator_data, static_cast<unsigned>(allocator.free()));
@@ -147,7 +147,7 @@ def main():
   }"""
     fx_init_new = """  void Init(T* buffer) {
 #ifdef TEST
-    if (size == 2048) fprintf(stderr, "FxEngine Init this=%p buffer=%p\\n", this, buffer);
+    if (size == 2048) fprintf(stderr, "FxEngine Init this=%p buffer=%p\n", this, buffer);
 #endif
     buffer_ = buffer;
     Clear();
@@ -156,7 +156,7 @@ def main():
     --write_ptr_;"""
     fx_start_new = """  inline void Start(Context* c) {
 #ifdef TEST
-    if (size == 2048) fprintf(stderr, "FxEngine Start this=%p buffer=%p\\n", this, buffer_);
+    if (size == 2048) fprintf(stderr, "FxEngine Start this=%p buffer=%p\n", this, buffer_);
 #endif
     --write_ptr_;"""
     if fx_init_old not in fx_text or fx_start_old not in fx_text:
@@ -171,13 +171,13 @@ def main():
     diffuser_text = diffuser_original.read_text()
     diffuser_text = diffuser_text.replace(
         '#include "clouds/dsp/fx/fx_engine.h"',
-        '#include "clouds/dsp/fx/fx_engine.h"\\n#ifdef TEST\\n#include <cstdio>\\n#endif')
+        '#include "clouds/dsp/fx/fx_engine.h"\n#ifdef TEST\n#include <cstdio>\n#endif')
     diffuser_init_old = """  void Init(float* buffer) {
     engine_.Init(buffer);
   }"""
     diffuser_init_new = """  void Init(float* buffer) {
 #ifdef TEST
-    fprintf(stderr, "Diffuser::Init this=%p buffer=%p\\n", this, buffer);
+    fprintf(stderr, "Diffuser::Init this=%p buffer=%p\n", this, buffer);
 #endif
     engine_.Init(buffer);
   }"""
