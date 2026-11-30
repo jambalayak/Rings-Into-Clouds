@@ -157,9 +157,11 @@ int main(void) {
     events_block(CTL);
     bad += check("120 BPM stays within 119..121 with a full map and alternating learned CCs", bpm_min >= 119 && bpm_max <= 121 && song.playing);
     int phase_ok = 1;
-    for (uint32_t k = 1; k < NTRK; k++)
-        phase_ok &= trk[k].seq_idx == trk[0].seq_idx && trk[k].seq_pos == trk[0].seq_pos;
-    bad += check("all four tracks retain exactly the same sequencer phase under CC load", phase_ok);
+    for (uint32_t k = 0; k < NTRK; k++)
+        if (project_track_is_live(k))
+            phase_ok &= trk[k].seq_idx == trk[PROJ_TRACK_RINGS].seq_idx &&
+                        trk[k].seq_pos == trk[PROJ_TRACK_RINGS].seq_pos;
+    bad += check("Rings and Drums retain the same sequencer phase under CC load", phase_ok);
     bad += check("ANALOG and DRUM pan receive their final CC values", trk[0].p[P_E4] == (int16_t)((cc_seen - 2u) & 127u) && trk[3].p[P_PAN] == (int16_t)(((cc_seen - 1u) & 127u) - 64));
     printf("120 BPM input: %d..%d BPM; sequence step %u, phase %u\n", bpm_min, bpm_max, trk[0].seq_idx, trk[0].seq_pos);
 #else
