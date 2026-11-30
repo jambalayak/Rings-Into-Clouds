@@ -27,13 +27,13 @@ unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 /* Mode-specific Clouds workspace sharing. Normal modes use 32,768 bytes per
  * recording channel plus 43,008 B of shared diffuser/reverb/WSOLA workspace
  * in the large buffer (42,520 B is allocated by upstream; the remainder is
- * alignment/headroom). Spectral uses 57,216 B per channel: 16,384 B FFT
- * scratch + 24,576 B STFT analysis/synthesis + 16,256 B for one magnitude
- * texture and phase arrays. The phase vocoder does not use normal effects/
+ * alignment/headroom). Spectral uses 65,344 B per channel: 16,384 B FFT
+ * scratch + 24,576 B STFT analysis/synthesis + 24,384 B for two magnitude
+ * textures and phase arrays. The phase vocoder does not use normal effects/
  * WSOLA workspace, so the large-buffer tail is reused for spectral scratch.
  * The upstream overlay enforces this split. */
 #define RIC_CLOUDS_NORMAL_CHANNEL_BYTES 32768u
-#define RIC_CLOUDS_SPECTRAL_CHANNEL_BYTES 57216u
+#define RIC_CLOUDS_SPECTRAL_CHANNEL_BYTES 65344u
 #define RIC_CLOUDS_NORMAL_WORKSPACE_BYTES 43008u
 #define RIC_CLOUDS_LARGE_BUFFER_BYTES \
     (RIC_CLOUDS_NORMAL_CHANNEL_BYTES + RIC_CLOUDS_NORMAL_WORKSPACE_BYTES)
