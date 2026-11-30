@@ -478,7 +478,7 @@ static __attribute__((noinline)) void arp_external_due(track_t *t, uint32_t peri
 
 static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
 {
-    uint32_t period;
+    uint32_t period, live;
     int32_t sw;
     if (t->arp_note) {
         if (t->arp_off <= gate_n)
@@ -500,7 +500,11 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
         arp_external_due(t, period, sw);
         return;
     }
-    if (song.g[G_CLOCK]) midi_arp_grid[trk_index(t)].remainder = 0;
+    if (song.g[G_CLOCK]) {
+        live = project_live_part(trk_index(t));
+        if (live < NPART_LIVE)
+            midi_arp_grid[live].remainder = 0;
+    }
     t->arp_pos = 0;
     arp_fire(t, period);
 }
