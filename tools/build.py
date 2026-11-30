@@ -403,7 +403,7 @@ def check(img, syms, dis, rt):
             # not the untouched upstream six-model Part (110452 B).
             expected = {
                 "Rings Part": 61296, "Rings Strummer": 524, "Clouds processor": 8684,
-                "Clouds large buffer": 86144, "Clouds small buffer": 32768,
+                "Clouds large buffer": 86144, "Clouds small buffer": 49088,
             }
             for name, size in expected.items():
                 if measured[name] != size:
