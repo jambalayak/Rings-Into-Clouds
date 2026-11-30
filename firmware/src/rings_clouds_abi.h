@@ -11,6 +11,18 @@
 extern "C" {
 #endif
 
+/* Compare IEEE-754 binary32 values using integer bits. This avoids relying on
+ * floating-point comparison helpers missing from the FM-1 target runtime. */
+static inline int ric_float32_project_range(float value)
+{
+    union { float f; uint32_t u; } bits;
+    uint32_t magnitude;
+    bits.f = value;
+    magnitude = bits.u & 0x7fffffffu;
+    return (bits.u & 0x7f800000u) != 0x7f800000u &&
+           magnitude <= 0x49742400u; /* 1,000,000.0f */
+}
+
 /* Raw upstream Clouds granular parameters. Values use the pinned Clouds DSP's
  * native float units; UI conversion/ranges are defined by the page layer. */
 typedef struct {

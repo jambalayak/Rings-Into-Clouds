@@ -264,7 +264,7 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
         params->density, params->texture, params->dry_wet,
         params->stereo_spread, params->feedback, params->reverb};
     for (uint32_t i = 0; i < 9u; ++i)
-        if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
+        if (!ric_float32_project_range(values[i]))
             return -1;
     if (params->freeze > 1u)
         return -1;
@@ -338,7 +338,7 @@ extern "C" int32_t ric_clouds_set_state(const ric_clouds_state_t *state)
         state->params.density, state->params.texture, state->params.dry_wet,
         state->params.stereo_spread, state->params.feedback, state->params.reverb};
     for (uint32_t i = 0; i < 9u; ++i)
-        if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
+        if (!ric_float32_project_range(values[i]))
             return -1;
     if (state->params.freeze > 1u)
         return -1;
@@ -374,7 +374,7 @@ extern "C" int32_t ric_clouds_get_state(ric_clouds_state_t *state)
         !ric_clouds_options_valid(&staged.options))
         return -1;
     for (uint32_t i = 0; i < 9u; ++i)
-        if (!(v[i] == v[i]) || v[i] > 1000000.0f || v[i] < -1000000.0f)
+        if (!ric_float32_project_range(v[i]))
             return -1;
     *state = staged;
     return 0;

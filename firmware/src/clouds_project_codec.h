@@ -18,7 +18,7 @@ typedef struct {
 } ric_clouds_project_state_t;
 static inline void ric_clouds_put32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
 static inline uint32_t ric_clouds_get32(const uint8_t *p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
-static inline int ric_clouds_float_valid(float v){return v==v&&v<=1000000.0f&&v>=-1000000.0f;}
+static inline int ric_clouds_float_valid(float v){return ric_float32_project_range(v);}
 static inline uint32_t ric_clouds_float_bits(float v){union{float f;uint32_t u;}x;x.f=v;return x.u;}
 static inline float ric_clouds_bits_float(uint32_t v){union{float f;uint32_t u;}x;x.u=v;return x.f;}
 static inline int ric_clouds_project_valid(const ric_clouds_project_state_t *s)
