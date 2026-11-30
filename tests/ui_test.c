@@ -9716,7 +9716,7 @@ static int test_home_tracks(void)
               tr_px(tr_x(2) + 1, y + TR_SB - 2) == T_INK && tr_px(tr_x(2) + 1, y + TR_SB - 7) == T_INK &&
               tr_px(tr_x(4) + 1, y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1) + 1, y + TR_SB - 1) == ux_mix(T_THEME, T_INK, 35);
     }
-    if (!ok) printf("    HOME drums diagnostic: pixels=%04x,%04x,%04x,%04x hit=%u acc=%u time=%u selected=%u rowy=%d\n", tr_px(tr_x(0), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 7), tr_px(tr_x(4), tr_y(1) + TR_SB - 2), (unsigned)t->step[4].hit, (unsigned)t->step[4].acc, (unsigned)t->step[4].time, (unsigned)song.sel, tr_y(1));
+    if (!ok) printf("    HOME drums diagnostic: pixels=%04x,%04x,%04x,%04x interior=%04x,%04x,%04x hit=%u acc=%u time=%u selected=%u rowy=%d\n", tr_px(tr_x(0), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 2), tr_px(tr_x(2), tr_y(1) + TR_SB - 7), tr_px(tr_x(4), tr_y(1) + TR_SB - 2), tr_px(tr_x(0)+1, tr_y(1)+TR_SB-2), tr_px(tr_x(2)+1, tr_y(1)+TR_SB-2), tr_px(tr_x(4)+1, tr_y(1)+TR_SB-2), (unsigned)t->step[4].hit, (unsigned)t->step[4].acc, (unsigned)t->step[4].time, (unsigned)song.sel, tr_y(1));
     bad += check("1.3 HOME > TRACKS: DRUM hits as pads (two for two hits or more), an accented hit the accent", ok);
 
     t = &trk[PROJ_TRACK_RINGS];                       /* Rings muted: the MUTE badge, its steps DIM, no meter */
@@ -9764,7 +9764,7 @@ static int test_home_tracks(void)
     ui_prefs |= PREF_LARGE;                             /* MENU > LARGE: the cards as on a list page, the rows */
     ui.force = 1; frame();
     ok = large_kind() == LK_LABEL && card_h() == CARD_H && graph_y() == Y_GRAPH && tr_px(3 + 22, tr_y(1) + 1) == T_THEME &&
-         tr_px(tr_x(4), tr_y(1) + TR_SB - 2) == T_INK;
+         tr_px(tr_x(4) + 1, tr_y(1) + TR_SB - 2) == T_ACCENT;
     ui_home_view = HV_SCOPE; ui.force = 1; frame();
     ok &= large_kind() == LK_TALL;
     ui_prefs = 0;
@@ -9815,7 +9815,7 @@ static int test_no_flash(void)
                     for (n = miss = 0; n < 240u * 240u; n++)
                         miss += host_screen[n] == 0x5A5A;
                     if (miss)
-                        printf("    #181 %s %s%s: %u pixels not drawn\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss);
+                        printf("    #181 %s %s%s: %u pixels not drawn (home=%u view=%u tracks=%u)\n", VIEW[v], st ? "LINE" : "FLAT", lg ? " LARGE" : "", miss, (unsigned)ui.home, (unsigned)ui_home_view, (unsigned)home_tracks());
                     ok &= miss == 0u;
                 }
     ui_style = ST_FLAT;
