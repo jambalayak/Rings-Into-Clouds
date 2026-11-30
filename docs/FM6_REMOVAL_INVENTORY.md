@@ -75,3 +75,54 @@ The FM6 source files and references listed above still exist. Previous commits c
 - Workflow `46357266627` passed the linked runtime adapter test, all native project codec tests, target ABI/DSP checks, FM-1 firmware build, ASan/UBSan diagnostic and lean memory-diagnostic build.
 - The only failing step is the host UI regression suite, with exactly the two FM6-only legacy tests recorded above. The selected-track editor UNDO test passes.
 - The adapter is not yet wired into `project.c` or flash storage. Legacy project persistence remains unchanged until the live Rings/Clouds control and audio integration boundaries are ready.
+
+
+## Focused dependency audit — 2026-11-30
+
+The following references were rechecked against the current source tree after the two host UI failures were reproduced. This is a removal map, not a claim that any of these paths have been removed.
+
+### Engine and runtime ownership
+
+- `engines.c`: FM6 is registered at engine index 12, appears in `ENGINE_ORDER`, and is the fallback for the reserved DIGITAL index 1. The part-memory union is sized partly for FM6 state.
+- `core.h`: `ENGI_FM6`, FM6 patch-slot parameter descriptors and the old DIGITAL compile switch remain. The live Rings/Drums project-track mapping is separate from this legacy four-track storage.
+- `main.c`: calls `fm6_init()` during startup.
+- `voice.c`: drops the audio-owned effective patch when leaving FM6 and has FM6-specific voice-envelope lifecycle handling.
+- `ui.c`: owns FM6 patch state in the undo snapshot, includes FM6 bytes in the track signature, performs DIGITAL-to-FM6 conversion, applies FM6 presets and initializes FM6 patches.
+- `ui_input.c`: contains the retired DIGITAL preset path and the editor/preset interactions that can select FM6.
+
+### UI and editor protocol
+
+- `params.c`: names engine index 12, keeps the FM6 SLOT enum and defines OPERATOR / OP ENV / OPERATOR 2 pages.
+- `ui_graph.c`: includes `ui_fm6op.c`, renders the 32 FM6 algorithm charts and patch envelope, and incorporates FM6 patch generation into redraw signatures.
+- `ui_fm6op.c`: implements operator selection, byte editing, patch ownership and undo.
+- `editor.c`: includes `editor_fm6.c`, advertises FM6 patch and voice-bank protocol capabilities, dispatches commands 68..71 and 74..77, and retains DIGITAL conversion on preset requests.
+- `editor_fm6.c`: exposes per-track, factory and user-preset patches plus the voice-bank write protocol. Removing the C file alone would leave command dispatch and advertised capabilities inconsistent.
+
+### User presets, flash and project persistence
+
+- `upreset.c`: includes FM6 patch and voice-bank stores, migrates the retired FM6 bank, attaches FM6 patch data to user presets, and treats DIGITAL records as FM6 on load/list.
+- `up_fm6.c`: stores a separate packed patch beside each FM6 user preset and includes legacy bank migration.
+- `fm6_vbank.c`: implements the separate 32-voice bank.
+- `storage.c`: reserves object IDs and flash sectors for the old FM6 patch and voice banks.
+- `project.c`: still writes/reads FUN1..FUNA, stores four packed FM6 patches, converts DIGITAL tracks and restores legacy four-track state. This remains the largest persistence blocker: the new native bundle and runtime adapters are not yet wired into the save/load, autosave or boot path.
+
+### Regression coverage and exact remaining FM6 UI failures
+
+- `tests/ui_test.c::test_fm6_ops()` contains both currently failing checks:
+  - edited FM6 patch round-trip through project and user-preset storage (`SLOT OWN`);
+  - FM6-only editor pages and no automation written while recording.
+- The same test file also contains FM6 algorithm-chart, patch-footer, undo, preset-order and retired-DIGITAL conversion coverage. Those tests must be replaced with Rings/Drums and no-FM6 invariants as the corresponding implementation is removed; do not simply skip the FM6 test function.
+- `tests/run_tests.sh` still builds FM6 engine, effective-patch, voice-bank and DIGITAL-conversion test binaries. The default host UI build and the optional `FELUCCA_FM4=1` build have different scopes and both must be reviewed.
+- The project and user-preset tests still explicitly assert legacy DIGITAL-to-FM6 and FUN-format conversion. They must be rewritten for the native clean-break persistence contract before the old conversion code is deleted.
+
+### Safe implementation order
+
+1. Finish and verify the active recording-fixture CI run; it is independent of FM6 removal.
+2. Replace the legacy project/user-preset persistence seam with the tested native bundle, including boot restore and flash-slot rejection of old FUN payloads. Keep the existing flash driver only where its low-level storage primitive remains useful.
+3. Remove FM6 and DIGITAL from the engine registry, runtime init/poll/voice lifecycle, parameter metadata and editor selection as one compile-tested change.
+4. Remove FM6 editor pages, charts, undo/signature state and editor-protocol commands/capability advertisements.
+5. Remove FM6 user-preset attachments, voice-bank storage and obsolete flash object handling.
+6. Replace FM6/DIGITAL tests with explicit no-FM6 invariants and native Rings/Drums round-trip tests; then delete the now-unreferenced DSP, conversion and generated assets.
+7. Run the complete default and alternate-configuration host suites, target firmware build, memory diagnostics and final source-tree reference scan.
+
+No FM6 implementation or assertion is deleted by this audit-only update. The two known UI failures remain intentionally visible until the corresponding features and legacy persistence paths are actually removed.
