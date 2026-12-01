@@ -45,6 +45,10 @@ static inline int ric_project_runtime_capture(
     /* The firmware-facing capture adds the live chain arrangement after this
      * module-level capture. Host adapter callers get a deterministic empty chain. */
     scratch->song = (ric_song_chain_state_t){0};
+    scratch->sequence = (ric_sequence_project_state_t){0};
+    scratch->sequence.rings = (ric_sequence_timing_t){16,2,0,64,1,0};
+    scratch->sequence.drums = (ric_sequence_timing_t){16,2,0,64,1,0};
+    scratch->motion = (ric_motion_project_state_t){0};
     *out = *scratch;
     return 1;
 }
@@ -74,7 +78,9 @@ static inline int ric_project_runtime_apply(
         !ric_clouds_project_valid(&state->clouds) ||
         !ric_drum_project_valid(&state->drums) ||
         !ric_global_project_valid(&state->global) ||
-        !ric_song_chain_valid(&state->song) || state->song.count != 0u)
+        !ric_song_chain_valid(&state->song) || state->song.count != 0u ||
+        !ric_sequence_project_valid(&state->sequence) ||
+        !ric_motion_project_valid(&state->motion))
         return 0; /* Non-empty Song apply waits for source-slot validation/cache rebuild. */
     if (!ric_rings_project_apply(&state->rings) ||
         !ric_clouds_project_apply(&state->clouds) ||
