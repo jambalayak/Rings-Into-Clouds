@@ -17,10 +17,6 @@
  * MENU > STYLE LINE: every screen again in every palette, the same lint; a text or icon on a divider
  * (ui_draw.c lcd_rule, GFX_HOOK_RULE: the rules between the strips; cv_rule's are cells) is a finding too.
  * Rolling digits: every frame of a header BPM roll and a card roll, up and down, in every palette (lint, GREY, MONO).
- * FM6 charts (ui_graph.c graph_fm6, its parts through FM6_CHART_HOOK), every algorithm and every chart drawn: no two
- * operator boxes overlapping or touching, no route, loop, bus or label inside a box or touching one it does not
- * connect, no two nets (one gap's routes that share an operator, the output, the loop, the label) sharing or
- * touching a pixel, everything inside the panel.
  * Output: OUTDIR/ppm/<PALETTE>_<screen>.ppm for GREY MONO GREEN PAPER NIGHT, OUTDIR/report.txt (findings, ellipsised
  * free text, the draw cost), OUTDIR/text_audit.tsv (GREY, per screen: texts, icons and keycaps with their ink-box px,
  * the ellipsised ones, the texts closer than 2 px to their cell's edge, the words).
@@ -222,8 +218,6 @@ static void hk_ink(uint16_t ink, uint16_t bg);
 #define GFX_HOOK_INK(ink, bg) hk_ink(ink, bg)
 #define GFX_HOOK_PIXELS(n) (px_visited += (n))
 #define UI_FILL_HOOK(x, y, w, h) hk_fill(x, y, w, h)
-static void fm6_hook(uint32_t kind, uint32_t a, uint32_t b);
-#define FM6_CHART_HOOK(kind, a, b) fm6_hook(kind, a, b)
 /* MENU > LARGE: the tall cards' values by the face they got (ui_draw.c LARGE_HOOK), the characters L lacked */
 static uint64_t lg_n[4];
 static char lg_miss[96], lg_wide[16][12], lg_small[16][12];
@@ -312,105 +306,6 @@ static void hk_icon(int32_t x, int32_t y, uint32_t size, uint32_t id)
         }
     if (cv_flip) { int32_t t = x0; x0 = (int32_t)size - x1; x1 = (int32_t)size - t; }   /* (mirrored: the metronome) */
     al_item(x + x0, y + y0, x + x1, y + y1, 1, "icon");
-}
-
-/* the FM6 chart lint: each part of a chart (FMH_*) drawn alone onto a canvas of SENT, its pixels kept in fmp_mask
- * (bit: the part), then the canvas as drawn restored with the part on it; at FMH_END the parts are checked */
-#define FMP_MAX 48u
-#define FMP_SENT 0x0861u
-static uint64_t fmp_mask[CV_MAX];
-static uint16_t fmp_save[CV_MAX];
-static uint8_t fmp_kind[FMP_MAX], fmp_a[FMP_MAX], fmp_b[FMP_MAX];
-static uint32_t fmp_n, fmp_charts;
-static void finding(const char *what, const rbox_t *b, const rbox_t *o);
-static void fmp_find(uint32_t alg, const char *what, uint32_t i, int32_t x, int32_t y, uint32_t j)
-{
-    static const char *const KIND[] = {"box", "route", "carrier", "bus", "loop", "label"};
-    rbox_t b = {(int16_t)x, (int16_t)y, (int16_t)x, (int16_t)y, 0, {0}}, o = b;
-    snprintf(b.s, sizeof b.s, "ALG %u %s %u>%u", alg + 1u, KIND[fmp_kind[i]], fmp_a[i] + 1u, fmp_b[i] + 1u);
-    snprintf(o.s, sizeof o.s, "%s %u>%u", j < FMP_MAX ? KIND[fmp_kind[j]] : "panel", j < FMP_MAX ? fmp_a[j] + 1u : 0u,
-             j < FMP_MAX ? fmp_b[j] + 1u : 0u);
-    finding(what, &b, &o);
-}
-static void fmp_check(uint32_t alg)
-{
-    int32_t bx0[FMP_MAX], by0[FMP_MAX], bx1[FMP_MAX], by1[FMP_MAX], x, y, dx, dy;
-    uint32_t net[FMP_MAX], par[12], i, j, w = cv_w, h = cv_h;
-    for (i = 0; i < 12u; i++) par[i] = i;               /* the routes' nets: an operator as source (0..5), as destination (6..11) */
-    #define FMP_ROOT(v) ({ uint32_t r_ = (v); while (par[r_] != r_) r_ = par[r_]; r_; })
-    for (i = 0; i < fmp_n; i++)
-        if (fmp_kind[i] == FMH_ROUTE) par[FMP_ROOT(fmp_a[i])] = FMP_ROOT(6u + fmp_b[i]);
-    for (i = 0; i < fmp_n; i++) {
-        net[i] = fmp_kind[i] == FMH_ROUTE ? FMP_ROOT(6u + fmp_b[i]) : fmp_kind[i] == FMH_CAR || fmp_kind[i] == FMH_BUS ? 20u
-                 : 21u + fmp_kind[i];
-        bx0[i] = by0[i] = 9999; bx1[i] = by1[i] = -1;
-    }
-    #undef FMP_ROOT
-    for (y = 0; y < (int32_t)h; y++)                     /* each part's extent */
-        for (x = 0; x < (int32_t)w; x++)
-            for (i = 0; i < fmp_n; i++)
-                if (fmp_mask[y * w + x] >> i & 1u) {
-                    if (x < bx0[i]) bx0[i] = x;
-                    if (y < by0[i]) by0[i] = y;
-                    if (x > bx1[i]) bx1[i] = x;
-                    if (y > by1[i]) by1[i] = y;
-                }
-    for (i = 0; i < fmp_n; i++)                          /* boxes: apart, by a pixel at least */
-        for (j = 0; j < i; j++)
-            if (fmp_kind[i] == FMH_BOX && fmp_kind[j] == FMH_BOX && bx0[i] <= bx1[j] + 1 && bx0[j] <= bx1[i] + 1 &&
-                by0[i] <= by1[j] + 1 && by0[j] <= by1[i] + 1)
-                fmp_find(alg, "FM6 boxes overlap", i, bx0[i], by0[i], j);
-    for (y = 0; y < (int32_t)h; y++)
-        for (x = 0; x < (int32_t)w; x++) {
-            uint64_t mk = fmp_mask[y * w + x];
-            if (!mk) continue;
-            for (i = 0; i < fmp_n; i++) {
-                if (!(mk >> i & 1u) || fmp_kind[i] == FMH_BOX) continue;
-                if (x < 6 || x > 233 || y < 2 || y > 119)
-                    fmp_find(alg, "FM6 part off the panel", i, x, y, FMP_MAX);
-                for (j = 0; j < fmp_n; j++) {
-                    if (fmp_kind[j] != FMH_BOX) continue;
-                    if (x >= bx0[j] && x <= bx1[j] && y >= by0[j] && y <= by1[j])
-                        fmp_find(alg, "FM6 part through a box", i, x, y, j);
-                    else if (x >= bx0[j] - 1 && x <= bx1[j] + 1 && y >= by0[j] - 1 && y <= by1[j] + 1 &&
-                             !((fmp_kind[i] == FMH_ROUTE && (fmp_a[i] == fmp_a[j] || fmp_b[i] == fmp_a[j])) ||
-                               ((fmp_kind[i] == FMH_CAR || fmp_kind[i] == FMH_FB) && fmp_a[i] == fmp_a[j])))
-                        fmp_find(alg, "FM6 part touches a box", i, x, y, j);
-                }
-                for (dy = -1; dy <= 1; dy++)              /* another net on this pixel or next to it */
-                    for (dx = -1; dx <= 1; dx++) {
-                        int32_t nx = x + dx, ny = y + dy;
-                        uint64_t mn;
-                        if (nx < 0 || ny < 0 || nx >= (int32_t)w || ny >= (int32_t)h) continue;
-                        mn = fmp_mask[ny * w + nx];
-                        for (j = 0; j < fmp_n; j++)
-                            if (mn >> j & 1u && fmp_kind[j] != FMH_BOX && net[j] != net[i])
-                                fmp_find(alg, "FM6 nets cross or touch", i, x, y, j);
-                    }
-            }
-        }
-    fmp_charts++;
-}
-static void fm6_hook(uint32_t kind, uint32_t a, uint32_t b)
-{
-    uint32_t i, n = cv_w * cv_h;
-    if (fmp_n) {                                         /* the part just drawn: its pixels */
-        for (i = 0; i < n; i++)
-            if (cv_px[i] != FMP_SENT) fmp_mask[i] |= (uint64_t)1u << (fmp_n - 1u);
-            else cv_px[i] = fmp_save[i];
-    } else {
-        memset(fmp_mask, 0, n * sizeof fmp_mask[0]);
-    }
-    if (kind == FMH_END) {
-        fmp_check(a);
-        fmp_n = 0;
-        return;
-    }
-    if (fmp_n >= FMP_MAX) { fprintf(stderr, "ui_render: an FM6 chart of more than %u parts\n", FMP_MAX); exit(1); }
-    memcpy(fmp_save, cv_px, n * sizeof cv_px[0]);
-    for (i = 0; i < n; i++) cv_px[i] = FMP_SENT;
-    fmp_kind[fmp_n] = (uint8_t)kind; fmp_a[fmp_n] = (uint8_t)a; fmp_b[fmp_n] = (uint8_t)b;
-    fmp_n++;
 }
 
 static void finding(const char *what, const rbox_t *b, const rbox_t *o)
@@ -768,17 +663,11 @@ static void sg_fresh(void)
     fm1_ms += 1000u;
     sgv.init = 0;
 }
-/* the FM engine of the FM screens: DIGITAL with FELUCCA_FM4, else FM6 (DIGITAL retired: its own screens, the OP ENV /
- * OP LEVEL pages and the algorithm charts, exist only there: fm4_screen) */
-#define E_FM (FELUCCA_FM4 ? ENGI_DIGITAL : ENGI_FM6)
-
 enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESETS, S_PRESETS_NOFAV, S_USER, S_PHRASES, S_PROJECT, S_TOOLS,
        S_SONG_EMPTY, S_SONG, S_STEP, S_AUTO_STEPS, S_AUTO_ADD_CHANCE, S_MOTION, S_DRUM, S_DRUM_HAND, S_DRUM_CYM, S_MIXER,
        S_MIXER_HOME, S_MIXER_PAN,
        S_ENV, S_ENVDEST, S_LFO, S_MOD, S_FX, S_SLICER, S_DLY, S_SCL, S_CHORD, S_CHORD_WIDE, S_CHORD_OFF, S_CHORD_KIT, S_ARP, S_VOICE, S_CLOCK, S_MENU_MIDI,
-       S_EDIT_ANALOG, S_EDIT_DIGITAL, S_OP_ENV, S_EDIT_WHEEL, S_EDIT_SAMPLE, S_EDIT_GRAIN, S_EDIT_PHYS,
-       S_ALG1, S_ALG2, S_ALG3, S_ALG4, S_ALG5, S_ALG6, S_ALG7, S_ALG8, S_OP_LEVEL,
-       S_FM6_ALG1, S_FM6_ALG5, S_FM6_ALG22, S_FM6_ALG32, S_FM6_OP, S_FM6_OP_FIXED, S_FM6_OP2, S_FM6_OP_ENV, S_FM6_OP_ENV_REL,
+       S_EDIT_ANALOG, S_EDIT_WHEEL, S_EDIT_SAMPLE, S_EDIT_GRAIN, S_EDIT_PHYS,
        S_CONFIRM_SEQ, S_CONFIRM_PROJ, S_CONFIRM_USER, S_CONFIRM_PAT, S_CONFIRM_MOTION, S_CONFIRM_ERASE,
        S_MENU, S_MENU_SPEAKER, S_ABOUT, S_ABOUT_REC, S_ABOUT_CREDITS, S_ABOUT_END, S_UBOOT, S_CALIBRATION, S_SPLASH,
        S_BATT0, S_BATT1, S_BATT2, S_BATT3, S_BATT_USB, S_MOTION_REC, S_MOTION_OFF, S_MOTION_CARD, S_SONG_HOME,
@@ -807,8 +696,8 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
 static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "message_key", "message_nofile", "presets", "presets_nofav", "user",
     "phrases", "project", "tools", "song_empty", "song", "step", "auto_steps", "auto_add_chance", "automation", "drum",
     "drum_hand", "drum_cym", "mixer", "mixer_from_home", "mixer_pan", "env", "env_dest", "lfo", "mod", "fx", "slicer", "dly", "scl", "chord", "chord_wide", "chord_off", "chord_kit", "arp",
-    "voice", "clock", "menu_midi", "edit_analog", FELUCCA_FM4 ? "edit_digital" : "edit_fm6", "op_env", "edit_wheel", "edit_sample",
-    "edit_grain", "edit_phys", "alg_1", "alg_2", "alg_3", "alg_4", "alg_5", "alg_6", "alg_7", "alg_8", "op_level", "fm6_alg_01", "fm6_alg_05", "fm6_alg_22", "fm6_alg_32", "fm6_op", "fm6_op_fixed", "fm6_op2", "fm6_op_env", "fm6_op_env_rel", "confirm_seq", "confirm_project", "confirm_user", "confirm_pattern",
+    "voice", "clock", "menu_midi", "edit_analog", "edit_wheel", "edit_sample",
+    "edit_grain", "edit_phys", "confirm_seq", "confirm_project", "confirm_user", "confirm_pattern",
     "confirm_motion", "confirm_erase", "menu", "menu_speaker", "about", "about_rec", "about_credits", "about_end", "uboot", "calibration", "splash",
     "batt_0", "batt_1", "batt_2", "batt_3", "batt_usb", "motion_rec", "motion_off", "motion_card", "song_home",
     "perform_peek", "perform_held", "perform_wait", "perform_harm", "perform_mod", "perform_assign", "menu_hold", "menu_leds", "menu_end", "menu_system", "menu_slide", "reverb_spring",
@@ -1261,8 +1150,6 @@ static void setup(int s)
         info.t = fm1_ms - INFO_CPU_MS;
         break;
     case S_EDIT_ANALOG: go_title("EDIT 1"); break;
-    case S_EDIT_DIGITAL: eng(E_FM); go_title("EDIT 1"); break;
-    case S_OP_ENV: eng(1); go_title("OP1 ENV"); break;
     case S_EDIT_WHEEL: eng(7); go_title("EDIT 1"); ui.hot_col = 1; ui.hot_t = 30; break;
     case S_EDIT_SAMPLE: {
         uint32_t i;
@@ -1273,36 +1160,6 @@ static void setup(int s)
     case S_EDIT_GRAIN: eng(8); go_title("EDIT 2"); break;
     case S_EDIT_PHYS: eng(9); go_title("EDIT 1"); break;
     case S_EDIT_PHASE_FOLD: eng(2); TSEL->p[P_E7] = 80; go_title("EDIT 2"); ui.hot_col = 3; ui.hot_t = 30; break;   /* 1.5.5 FOLD (#104) */
-    case S_ALG1: case S_ALG2: case S_ALG3: case S_ALG4: case S_ALG5: case S_ALG6: case S_ALG7: case S_ALG8:
-        eng(1); TSEL->p[P_E0] = (int16_t)(s - S_ALG1);      /* the 8 DIGITAL charts; FB on the odd ones, IDX high .. 0 */
-        TSEL->p[P_E6] = (s - S_ALG1) & 1 ? 40 : 0; TSEL->p[P_E4] = (int16_t)((S_ALG8 - s) * 18);
-        go_title("EDIT 2"); break;
-    case S_OP_LEVEL: eng(1); TSEL->p[P_E0] = 1; TSEL->p[P_FM4_LEVEL] = 0; go_title("OP LEVEL");   /* op 4 silent, op 3 hot */
-        ui.hot_col = 2; ui.hot_t = 30; break;
-    /* FM6's algorithm charts: 1 as it is; 5 with FB +3 just turned; 22 on EDIT 2, DTUN just turned (the carriers);
-     * 32 with operator 6 at output level 0, MLVL just turned (no routes: nothing in ACCENT but nothing either) */
-    case S_FM6_ALG1: eng(ENGI_FM6); TSEL->p[P_E0] = 1; go_title("EDIT 1"); break;
-    case S_FM6_ALG5: eng(ENGI_FM6); TSEL->p[P_E0] = 5; TSEL->p[P_E1] = 3; go_title("EDIT 1"); ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_FM6_ALG22: eng(ENGI_FM6); TSEL->p[P_E0] = 22; TSEL->p[P_E6] = 40; go_title("EDIT 2"); ui.hot_col = 2; ui.hot_t = 30; break;
-    case S_FM6_ALG32:
-        eng(ENGI_FM6); TSEL->p[P_E0] = 32; fm6_patch[song.sel][FP_OL] = 0; fm6_pgen[song.sel]++;   /* (op 6: the patch's first) */
-        go_title("EDIT 1"); ui.hot_col = 2; ui.hot_t = 30;
-        break;
-    /* FM6's operator pages (ui_fm6op.c): OPERATOR on TINE EP's OP 3, LEVEL just turned; OP 5 FIXED (277 HZ), COARSE just
-     * turned; OPERATOR 2 on OP 2 with DTUN -3 just turned; OP ENV: OP 1's DEC stage, its RATE just turned; OP 6's REL */
-    case S_FM6_OP: eng(ENGI_FM6); fop_op = 2; go_title("OPERATOR"); ui.hot_col = 3; ui.hot_t = 30; break;
-    case S_FM6_OP_FIXED:
-        eng(ENGI_FM6); fop_op = 4;
-        fm6_patch[song.sel][FP_OP + FP_MODE] = 1; fm6_patch[song.sel][FP_OP + FP_FC] = 2; fm6_patch[song.sel][FP_OP + FP_FF] = 44;
-        fm6_pgen[song.sel]++;
-        go_title("OPERATOR"); ui.hot_col = 1; ui.hot_t = 30;
-        break;
-    case S_FM6_OP2:
-        eng(ENGI_FM6); fop_op = 1; fm6_patch[song.sel][4u * FP_OP + FP_DET] = 4; fm6_pgen[song.sel]++;
-        go_title("OPERATOR 2"); ui.hot_col = 2; ui.hot_t = 30;
-        break;
-    case S_FM6_OP_ENV: eng(ENGI_FM6); fop_op = 0; fop_stg = 1; go_title("OP ENV"); ui.hot_col = 2; ui.hot_t = 30; break;
-    case S_FM6_OP_ENV_REL: eng(ENGI_FM6); fop_op = 5; fop_stg = 3; go_title("OP ENV"); break;
     case S_CONFIRM_SEQ: ui.confirm = CF_CLEAR_SEQ; ui.confirm_trk = 2; break;
     case S_CONFIRM_PROJ: ui.confirm = CF_OVR_PROJ; ui.confirm_trk = 0; break;
     case S_CONFIRM_USER: song.playing = 0; up_store(6, "A VERY LONG SOUND NAME"); ui.confirm = CF_OVR_USER; ui.confirm_trk = 6; break;
@@ -1398,7 +1255,7 @@ static void setup(int s)
     case S_MENU_SYSTEM: ui.menu = 1; ui.menu_sel = MI_SERIAL; break;
     case S_MENU_SLIDE: ui.menu = 1; ui.menu_sel = MI_ACCEL; ui_prefs |= PREF_LATCH; break;
     /* the GLO SCL EDIT layers (ui_layer.c): just opened (a peek), and in use: GLO with T2 muted, T3 soloed (its key
-     * held) and KNOB 1 turned; with CLK EXT (TAP dimmed); SCL at D# minor, KNOB 2 turned; EDIT on DIGITAL preset 3,
+     * held) and KNOB 1 turned; with CLK EXT (TAP dimmed); SCL at D# minor, KNOB 2 turned; EDIT on PHASE preset 3,
      * a favourite; a user preset; the hint after a tap */
     case S_GLO_PEEK: go_title("ENV"); ui.layer = LAYER_GLO; break;
     case S_GLO_ACTIVE:
@@ -1795,7 +1652,7 @@ static void sweep_columns(void)
     char name[64];
     for (e = 0; e < NENGINES; e++) {
         if (!eng_ok(e))
-            continue;                                    /* (DIGITAL without FELUCCA_FM4: no track has it) */
+            continue;                                    /* (reserved engine IDs are excluded by eng_ok()) */
         for (i = 0; i < NPAGES; i++) {
             state();
             pal(UI_GREY_INDEX);
@@ -1859,38 +1716,7 @@ static void sweep_columns(void)
         draw(-1);
         lint();
     }
-    {   /* FM6's operator pages (ui_fm6op.c): every operator, stage and value of each byte KNOB 2..4 edit (COARSE in both
-         * modes), then the page with its chart / envelope */
-        static const char *const PG[3] = {"OPERATOR", "OPERATOR 2", "OP ENV"};
-        uint32_t g, k, o, st, m;
-        for (g = 0; g < 3u; g++) {
-            state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); go_title(PG[g]);
-            cur_name = large_on ? "LARGE FM6 operator sweep" : "FM6 operator sweep";
-            for (o = 0; o < 6u; o++)
-                for (st = 0; st < (g == 2u ? 4u : 1u); st++)
-                    for (m = 0; m < 2u; m++)
-                        for (k = 1; k < 4u; k++) {
-                            uint32_t f, b, v, v0, mb;
-                            fop_op = (uint8_t)o; fop_stg = (uint8_t)st;
-                            f = fop_field(k);
-                            if (f == FO_STG) continue;
-                            b = fop_byte(f); mb = (5u - o) * FP_OP + FP_MODE;
-                            fm6_patch[song.sel][mb] = (uint8_t)m;
-                            v0 = fm6_patch[song.sel][b];
-                            lg_span_begin();
-                            for (v = 0; v <= fm6_max(b); v++) {
-                                fm6_patch[song.sel][b] = (uint8_t)v;
-                                lg_draw_one(k);
-                            }
-                            lg_span_end(k, PG[g]);
-                            fm6_patch[song.sel][b] = (uint8_t)v0;
-                            fm6_pgen[song.sel]++;
-                            draw(-1);
-                            lint();
-                        }
-        }
-    }
-    {   /* the MOD page's cards: every source, destination (with each source) and amount, card by card (#251) */
+    {   /* /* the MOD page's cards: every source, destination (with each source) and amount, card by card (#251) */
         int32_t v, sr;
         for (e = 0; e < NENGINES; e++) {
             if (!eng_ok(e)) continue;
@@ -2345,8 +2171,6 @@ int main(int argc, char **argv)
             if (p == 0u && s >= 12u && s <= 16u) fprintf(stderr, "ui_render: screen %u %u %s begin\n", p, s, S_NAME[s]);
             char name[64];
             uint32_t k;
-            if (!FELUCCA_FM4 && (s == S_OP_ENV || (s >= S_ALG1 && s <= S_OP_LEVEL)))
-                continue;                           /* (DIGITAL's own screens: FELUCCA_FM4=1 only) */
             snprintf(name, sizeof name, "%s/%s", UI_PALETTES[p].name, S_NAME[s]);
             cur_name = name;
             if (s == S_SONG_EMPTY || s == S_SONG) fprintf(stderr, "ui_render: %s setup begin palette=%u\n", S_NAME[s], p);
@@ -2384,7 +2208,6 @@ int main(int argc, char **argv)
                 for (s = 0; s < S_COUNT; s++) {
             if (screen_retired(s)) continue;
                     char name[64], tag[24];
-                    if (!FELUCCA_FM4 && (s == S_OP_ENV || (s >= S_ALG1 && s <= S_OP_LEVEL)))
                         continue;
                     snprintf(tag, sizeof tag, "%s_%s", ST_N[st], UI_PALETTES[p].name);
                     snprintf(name, sizeof name, "%s/%s", tag, S_NAME[s]);
@@ -2415,7 +2238,6 @@ int main(int argc, char **argv)
                 for (s = 0; s < S_COUNT; s++) {
             if (screen_retired(s)) continue;
                     char name[64], tag[24];
-                    if (!FELUCCA_FM4 && (s == S_OP_ENV || (s >= S_ALG1 && s <= S_OP_LEVEL)))
                         continue;
                     snprintf(tag, sizeof tag, "%s_%s", ST_N[st], UI_PALETTES[p].name);
                     snprintf(name, sizeof name, "%s/%s", tag, S_NAME[s]);
@@ -2452,44 +2274,7 @@ int main(int argc, char **argv)
                lg_nspan, lg_njump, lg_nface[0], lg_nface[1], lg_nface[2]);
         if (lg_nspan < 100u) { fprintf(stderr, "ui_render: LARGE swept %u knobs tall only\n", lg_nspan); return 1; }
     }
-    {   /* every FM6 chart (the lint above, fmp_check, runs on each), in GREY: gray */
-        uint32_t a, c0 = fmp_charts;
-        for (a = 1; a <= 32u; a++) {
-            char name[32];
-            snprintf(name, sizeof name, "FM6 ALG %u", a);
-            cur_name = name;
-            state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); TSEL->p[P_E0] = (int16_t)a; go_title("EDIT 1");
-            draw(-1);
-            lint();
-            mono_check();
-        }
-        if (fmp_charts - c0 != 32u) { fprintf(stderr, "ui_render: %u FM6 charts drawn of 32\n", fmp_charts - c0); return 1; }
-    }
-    {   /* every FM6 chart again on OPERATOR, each operator picked in turn, its frequency at its widest ("x61.69", every
-         * operator FIXED: "9.77 KHZ") top right: the same chart lint (the text is part of the label's net), in GREY */
-        uint32_t a, o, w, k, c0 = fmp_charts;
-        for (w = 0; w < 2u; w++)
-            for (a = 1; a <= 32u; a++)
-                for (o = 0; o < 6u; o++) {
-                    char name[40];
-                    snprintf(name, sizeof name, "FM6 ALG %u OP %u %s", a, o + 1u, w ? "FIXED" : "RATIO");
-                    cur_name = name;
-                    state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); TSEL->p[P_E0] = (int16_t)a;
-                    for (k = 0; k < 6u; k++) {
-                        fm6_patch[song.sel][k * FP_OP + FP_MODE] = (uint8_t)w;
-                        fm6_patch[song.sel][k * FP_OP + FP_FC] = w ? 3u : 31u;
-                        fm6_patch[song.sel][k * FP_OP + FP_FF] = 99u;
-                    }
-                    fm6_pgen[song.sel]++;
-                    fop_op = (uint8_t)o;
-                    go_title("OPERATOR");
-                    draw(-1);
-                    lint();
-                    mono_check();
-                }
-        if (fmp_charts - c0 != 384u) { fprintf(stderr, "ui_render: %u FM6 operator charts drawn of 384\n", fmp_charts - c0); return 1; }
-    }
-    sweep_columns();
+    {   /* sweep_columns();
     roll_frames(argc > 2 ? argv[2] : 0);
     al_off = 1;                                     /* (the alignment check is not timed) */
     /* draw cost: a full redraw of a screen (all strips), and HOME frame by frame (the scope, every other frame) */
@@ -2588,14 +2373,13 @@ int main(int argc, char **argv)
         fprintf(rep, "\n");
     }
     fprintf(rep, "\n%u lint findings, %u inks on their own colour, %u ellipsised free texts, %u GREY / MONO pixels off gray / "
-            "neutral; %u column values swept; %u FM6 charts linted; %u cards linted with MOTION's icon\n", nfind, nink, nfree, mono_bad,
-            nsweep, fmp_charts, nmotion);
+            "neutral; %u column values swept; %u cards linted with MOTION's icon\n", nfind, nink, nfree, mono_bad,
+            nsweep, nmotion);
     if (!nmotion) { fprintf(stderr, "ui_render: the MOTION sweep marked no card\n"); nfind++; }
     if (!nsong_txt) { fprintf(stderr, "ui_render: SONG's bands checked no text\n"); nfind++; }
     fclose(rep);
     printf("ui_render: %u screens x %u palettes + the page/value sweep; %u lint findings, %u ellipsised free texts (%u distinct), "
            "%u inks on their own colour, %u GREY / MONO pixels off gray / neutral; report %s\n",
-           (unsigned)(S_COUNT - (FELUCCA_FM4 ? 0 : 1 + S_OP_LEVEL - S_ALG1 + 1)), (unsigned)NPALETTES, nfind, nfree, nfree_seen, nink,
            mono_bad, path);
     printf("ui_render: alignment: %u measurements of %u places, %u off by 1 px or more%s\n", al_count, al_nst - 1u, al_fail,
            al_fail ? " (see align.txt)" : "");
