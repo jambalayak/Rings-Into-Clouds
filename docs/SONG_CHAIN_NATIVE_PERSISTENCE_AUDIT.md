@@ -34,7 +34,7 @@ The legacy FUN10 path also supports older chain representations (FUN6..FUN9 conv
 
 ## Native format requirements
 
-The current native project bundle has five required sections (Rings, Marbles, Clouds, Drums, Global) and does not include song-chain state. Do not switch project save/load, autosave, or boot restore to that bundle until song-chain persistence is specified and tested.
+The native project bundle now has six required sections (Rings, Marbles, Clouds, Drums, Global, Song). The fixed-size Song section is integrated into bundle encode/decode and slot-store validation. Do not switch project save/load, autosave, or boot restore to that bundle until live chain capture/apply and all four referenced source slots are preserved and tested.
 
 The native Song section should encode the live arrangement field-by-field:
 - one count byte (0..16);
@@ -55,10 +55,7 @@ A complete migration must also ensure each native project slot preserves the sou
 
 ## First native codec implementation
 
-`firmware/src/song_chain_project_codec.h` now defines a standalone, field-wise
-arrangement codec. Its version-1 data record is variable length: one count byte
-followed by three bytes per used row (Rings slot, Drums slot, repeat). Maximum
-size is 49 bytes. It validates count 0..16, slot values 0..4 and repeat values
+`firmware/src/song_chain_project_codec.h` defines a field-wise arrangement codec. Its version-1 Song section is fixed at 49 bytes: one count byte followed by three bytes per used row (Rings slot, Drums slot, repeat), with unused bytes required to be zero. It validates count 0..16, slot values 0..4 and repeat values
 1..16. Decode stages and validates all rows before publishing the destination,
 and clears unused rows deterministically.
 
@@ -67,8 +64,6 @@ silent slots, repeat values 1..16, empty arrangements, truncation, invalid
 count/slot/repeat values, insufficient output capacity, and destination
 failure-atomicity. The test is registered in `tests/run_tests.sh`.
 
-This is only the arrangement codec. The five-section bundle, section validator,
-native project slot store, live runtime capture/apply, project save/load,
-autosave and boot restore have not yet been extended to include this section.
+The arrangement codec is now integrated as required section ID 6 in the six-section bundle and the fixed-size native project slot-store validator. Bundle size is 1002 bytes. Live runtime capture/apply, project save/load, autosave and boot restore have not yet been extended to capture or apply the actual running arrangement.
 Do not treat native song-chain persistence as complete until that integration
 and the four referenced project slots' native performance data are verified.
