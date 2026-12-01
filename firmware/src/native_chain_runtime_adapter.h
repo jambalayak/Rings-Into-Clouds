@@ -21,11 +21,11 @@ typedef int (*ric_native_chain_motion_check_fn)(uint8_t project_track,
 static inline int ric_native_chain_source_preflight(
     const ric_native_chain_source_t *src,
     ric_native_chain_motion_check_fn check_motion, void *context,
-    motion_store_t *motion_out)
+    ric_native_chain_source_t *src_mutable)
 {
-    motion_store_t staged = {0};
+    ric_motion_project_state_t staged = {0};
     unsigned i, j;
-    if (!src || !check_motion || !motion_out ||
+    if (!src || !src_mutable || src != src_mutable || !check_motion ||
         src->timing[0].length < 1 || src->timing[0].length > 64 ||
         src->timing[0].division < 0 || src->timing[0].division > 9 ||
         src->timing[0].swing < 0 || src->timing[0].swing > 100 ||
@@ -67,11 +67,11 @@ static inline int ric_native_chain_source_preflight(
             return 0;
         if (!keep)
             continue;
-        if (staged.count >= MOTION_MAX)
+        if (staged.count >= RIC_MOTION_EVENT_MAX)
             return 0;
         for (j = 0; j < staged.count; ++j)
             if (staged.event[j].place == e->place &&
-                MOTION_ID(&staged.event[j]) == id)
+                (staged.event[j].param & RIC_MOTION_ID_MASK) == id)
                 return 0;
         staged.event[staged.count].place = e->place;
         staged.event[staged.count].param = e->param;
@@ -79,8 +79,29 @@ static inline int ric_native_chain_source_preflight(
         ++staged.count;
     }
     staged.on = src->motion.on;
-    *motion_out = staged;
+    src_mutable->motion = staged;
     return 1;
+}
+
+/* Convert the already-preflighted, compacted native motion to the frozen
+ * runtime layout. This is field-wise and cannot fail. */
+static inline void ric_native_chain_motion_convert(
+    const ric_native_chain_source_t *src, motion_store_t *out)
+{
+    unsigned i;
+    out->count = src->motion.count;
+    out->on = src->motion.on;
+    out->rsv[0] = out->rsv[1] = 0;
+    for (i = 0; i < src->motion.count; ++i) {
+        out->event[i].place = src->motion.event[i].place;
+        out->event[i].param = src->motion.event[i].param;
+        out->event[i].value = src->motion.event[i].value;
+    }
+    for (; i < MOTION_MAX; ++i) {
+        out->event[i].place = 0;
+        out->event[i].param = 0;
+        out->event[i].value = 0;
+    }
 }
 
 /* Call only after preflight succeeds. No validation, callbacks, allocation or
