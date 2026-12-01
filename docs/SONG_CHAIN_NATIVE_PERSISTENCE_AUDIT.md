@@ -64,6 +64,6 @@ silent slots, repeat values 1..16, empty arrangements, truncation, invalid
 count/slot/repeat values, insufficient output capacity, and destination
 failure-atomicity. The test is registered in `tests/run_tests.sh`.
 
-The arrangement codec is now integrated as required section ID 6 in the six-section bundle and the fixed-size native project slot-store validator. Bundle size is 1002 bytes. Live runtime capture/apply, project save/load, autosave and boot restore have not yet been extended to capture or apply the actual running arrangement.
+The arrangement codec is now integrated as required section ID 6 in the six-section bundle and the fixed-size native project slot-store validator. Bundle size is 1002 bytes. The firmware-facing live capture bridge now maps the current two-lane arrangement from the sequencer's chain configuration into the native Song state. Runtime apply deliberately rejects non-empty arrangements until source-slot existence checks and playback-cache rebuilding can be performed atomically. Project save/load, autosave and boot restore remain on the legacy path.
 Do not treat native song-chain persistence as complete until that integration
 and the four referenced project slots' native performance data are verified.
