@@ -34,6 +34,23 @@ static inline int ric_project_slot_load(ric_project_bundle_state_t *state,
     return ric_project_bundle_decode(staging, (size_t)n, state);
 }
 
+/* Lower-stack variant for synchronous main-loop staging. Both encoded and
+ * payload buffers are caller-owned; state is disposable and may be partially
+ * overwritten on failure. Never publish it unless this returns 1. */
+static inline int ric_project_slot_load_scratch(ric_project_bundle_state_t *state,
+                                                uint8_t *encoded,size_t encoded_capacity,
+                                                uint8_t *payload,size_t payload_capacity,
+                                                ric_project_slot_read_fn read_slot,
+                                                void *context)
+{
+    int n;
+    if(!state||!encoded||!payload||encoded_capacity<RIC_PROJECT_BUNDLE_SIZE||
+       payload_capacity<RIC_PROJECT_BUNDLE_PAYLOAD_SIZE||!read_slot)return 0;
+    n=read_slot(context,encoded,encoded_capacity);
+    if(n!=(int)RIC_PROJECT_BUNDLE_SIZE)return 0;
+    return ric_project_bundle_decode_scratch(encoded,(size_t)n,payload,payload_capacity,state);
+}
+
 /* Encode and validate before asking the A/B store to commit. */
 static inline int ric_project_slot_save(const ric_project_bundle_state_t *state,
                                         uint8_t *staging, size_t capacity,
