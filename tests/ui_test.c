@@ -2057,7 +2057,7 @@ static int mono_screens(uint32_t pal, int (*chk)(void), uint32_t *n)
     int ok = 1;
     uint32_t e, i;
     for (e = 0; e < NENGINES; e++) {
-        if (!eng_ok(e))
+        if (eng_ok(e))
         for (i = 0; i < NPAGES; i++) {
             ui_power_on(); set_engine_of(TSEL, e); song.playing = 1; song.rec = 1;
             ui.home = 0; ui.page = (uint8_t)i; page_entered();

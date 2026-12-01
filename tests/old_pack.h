@@ -70,9 +70,9 @@ static uint32_t old_pack(uint8_t *b, const project_t *q, uint32_t magic, uint32_
     }
     pos += 260u;
     if (magic != OLD_FUN7) {
-        if (pos > name - NTRK * FM6_PACKED)
+        if (pos > name - NTRK * 128u)
             return 0;
-        memcpy(b + name - NTRK * FM6_PACKED, q->fm6, NTRK * FM6_PACKED);
+        memset(b + name - NTRK * 128u, 0xA5, NTRK * 128u); /* old FM6 payload: importer must discard it */
     } else if (pos > name) {
         return 0;
     }
