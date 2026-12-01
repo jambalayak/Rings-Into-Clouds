@@ -75,7 +75,9 @@ int main(void)
     if (ric_clouds_project_capture(NULL) || ric_clouds_project_apply(NULL) ||
         ric_clouds_get_state(NULL) == 0 || ric_clouds_set_state(NULL) == 0) return 19;
 
-    if (ric_project_runtime_adapter_test() != 0) return 20;
+    { int adapter_result = ric_project_runtime_adapter_test();
+      if (adapter_result != 0) { printf("FAIL: project runtime adapter test returned %d\\n", adapter_result); return 20; }
+    }
     puts("PASS: complete native project runtime adapter capture/apply and failure atomicity");
     puts("PASS: linked Rings and Clouds C ABI mailboxes, validation, and failure atomicity");
     return 0;
