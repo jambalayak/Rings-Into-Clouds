@@ -42,12 +42,21 @@ int ric_project_runtime_adapter_test(void)
     memset(&captured, 0, sizeof captured);
     memset(&scratch, 0, sizeof scratch);
     memset(&expected, 0, sizeof expected);
-    if (ric_rings_set_project_state(&rings) != 0) return 1;
+    if (!ric_rings_control_state_set(&rings)) return 1;
     clouds.params.position=.11f; clouds.params.size=.22f; clouds.params.pitch=-3.0f;
     clouds.params.density=.33f; clouds.params.texture=.44f; clouds.params.dry_wet=.55f;
     clouds.params.stereo_spread=.66f; clouds.params.feedback=.17f; clouds.params.reverb=.28f;
     clouds.params.freeze=1u; clouds.options.mode=RIC_CLOUDS_MODE_STRETCH; clouds.options.bypass=0u;
-    if (ric_clouds_set_state(&clouds) != 0) return 2;
+    {
+        ric_clouds_project_state_t project_clouds = {
+            {clouds.params.position, clouds.params.size, clouds.params.pitch,
+             clouds.params.density, clouds.params.texture, clouds.params.dry_wet,
+             clouds.params.stereo_spread, clouds.params.feedback, clouds.params.reverb,
+             clouds.params.freeze},
+            (uint8_t)clouds.options.mode, (uint8_t)clouds.options.bypass, 0u
+        };
+        if (!ric_clouds_control_state_set(&project_clouds)) return 2;
+    }
     memset(drum_params, 0, sizeof drum_params);
     drum_params[P_E0]=2; drum_params[P_E1]=64; drum_params[P_E2]=70; drum_params[P_E3]=50;
     drum_params[P_E4]=60; drum_params[P_E5]=80; drum_params[P_E6]=1; drum_params[P_E7]=90;
@@ -77,9 +86,18 @@ int ric_project_runtime_adapter_test(void)
         captured.marbles_engine.rng!=0x12345678u || captured.marbles_engine.step!=7u) return 4;
     expected=captured;
     /* Mutate every live module, then restore the captured whole-project state. */
-    rings.model=0u; rings.polyphony=1u; if(ric_rings_set_project_state(&rings)!=0)return 5;
+    rings.model=0u; rings.polyphony=1u; if(!ric_rings_control_state_set(&rings))return 5;
     clouds.options.mode=RIC_CLOUDS_MODE_GRANULAR; clouds.params.position=.9f;
-    if(ric_clouds_set_state(&clouds)!=0)return 6;
+    {
+        ric_clouds_project_state_t project_clouds = {
+            {clouds.params.position, clouds.params.size, clouds.params.pitch,
+             clouds.params.density, clouds.params.texture, clouds.params.dry_wet,
+             clouds.params.stereo_spread, clouds.params.feedback, clouds.params.reverb,
+             clouds.params.freeze},
+            (uint8_t)clouds.options.mode, (uint8_t)clouds.options.bypass, 0u
+        };
+        if(!ric_clouds_control_state_set(&project_clouds))return 6;
+    }
     drum_params[P_E0]=1; drum_steps[63].hit=0u;
     marbles_control.value[MARBLES_RANDOM_T]=1u; marbles_engine.rng=1u;
     strcpy(project_name,"MUTATED"); bpm=40; swing=0; clock_source=0; tune=0; route=0;
