@@ -73,8 +73,9 @@ static inline int ric_project_runtime_apply(
                                     &state->marbles_control, &state->marbles_engine) ||
         !ric_clouds_project_valid(&state->clouds) ||
         !ric_drum_project_valid(&state->drums) ||
-        !ric_global_project_valid(&state->global))
-        return 0;
+        !ric_global_project_valid(&state->global) ||
+        !ric_song_chain_valid(&state->song) || state->song.count != 0u)
+        return 0; /* Non-empty Song apply waits for source-slot validation/cache rebuild. */
     if (!ric_rings_project_apply(&state->rings) ||
         !ric_clouds_project_apply(&state->clouds) ||
         !ric_drum_project_apply_track(&state->drums, drum_params, drum_steps) ||
