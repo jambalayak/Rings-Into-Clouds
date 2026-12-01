@@ -112,3 +112,10 @@ Two additional field-wise codecs now exist, with focused host tests registered i
 - `firmware/src/motion_project_codec.h` — fixed 388-byte candidate Section 8. It stores a two-bit live-part mask and up to 128 three-byte events. The place byte uses live part 0/1 plus the six-bit step index; retired project Tracks 2/3 cannot be represented. Decode validates duplicate parameter records, values, reserved bytes and zero-filled unused event slots.
 
 The corresponding tests are `tests/sequence_project_codec_test.c` and `tests/motion_project_codec_test.c`. They are registered but have not yet been executed in a verified CI run. These are standalone codec candidates only: Sections 7 and 8 are not yet part of `project_sections.h`, `project_bundle.h`, the slot-store envelope, or the live runtime adapters. The eight-section/2128-byte bundle now includes both candidate codecs; its runtime mapping and source-slot cache integration remain outstanding.
+
+
+### Live performance bridge progress
+
+`ric_project_runtime_capture_live()` now snapshots the Rings 64-step pattern, Rings/Drums LEN/DIV/SWING/GATE and quantization values, and the two-live-part motion events into Sections 7 and 8. It remaps legacy runtime track indices 0/3 to native live-part indices 0/1 and deliberately omits retired Tracks 2/3. `ric_project_runtime_apply_live()` prevalidates all sections, stops transport, restores old motion bases, then applies the Rings pattern, both timing tuples, quantization and remapped motion as one IRQ-excluded operation.
+
+The live bridge still rejects non-empty Song arrangements. The next implementation must load each distinct referenced A–D slot from the native slot store, decode and validate its eight-section bundle into staging, and only then publish the prepared `chain.source[]` cache and arm playback. The actual project save/load/autosave/boot paths still use legacy FUN storage, so the new native slot-store helper remains a tested boundary rather than the active persistence path.
