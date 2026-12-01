@@ -88,6 +88,10 @@ int ric_project_runtime_adapter_test(void)
     /* Invalid full-bundle input must be rejected before changing any runtime destination. */
     sentinel=expected; sentinel.global.midi_route=6u;
     if(apply(&sentinel) || !capture() || !equal_bundle(&expected,&captured))return 8;
+    /* A non-empty Song must not be partially applied before source-slot loading exists. */
+    sentinel=expected; sentinel.song.count=1u;
+    sentinel.song.row[0]=(ric_song_chain_row_t){0u,1u,1u};
+    if(apply(&sentinel) || !capture() || !equal_bundle(&expected,&captured))return 12;
     /* A failed capture leaves the caller's output unchanged. */
     captured=expected; drum_params[P_E0]=99;
     if(capture() || !equal_bundle(&expected,&captured))return 9;
