@@ -40,7 +40,7 @@ static inline int16_t ric_sequence_read_i16(const uint8_t *in,size_t *offset)
 {
     uint16_t value=(uint16_t)in[*offset]|((uint16_t)in[*offset+1u]<<8);
     *offset+=2u;
-    return (int16_t)value;
+    return value <= 32767u ? (int16_t)value : (int16_t)-32768;
 }
 static inline int ric_sequence_project_valid(const ric_sequence_project_state_t *s)
 {
