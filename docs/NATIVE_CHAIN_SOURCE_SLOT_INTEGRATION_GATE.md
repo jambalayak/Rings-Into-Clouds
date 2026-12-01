@@ -1,0 +1,62 @@
+# Native song-chain source-slot integration gate
+
+Status: design/implementation gate. The native source-slot loader is not active.
+
+## Confirmed current boundary
+
+- The native project bundle is eight required sections (IDs 1–8), 2,128 bytes total.
+- `project_slot_store.h` validates and decodes one exact native bundle through caller-supplied read/write callbacks. The flash payload limit is 3,840 bytes.
+- The real firmware storage objects for project slots are `OBJ_PROJECT0 + slot`, with A/B atomic commits in `storage.c`.
+- The current `chain_prepare()` in `project.c` still calls `project_used()`, `proj_import()`, and reads `.noinit` `proj_slot[]`. That is the legacy FUN path, not the native slot helper.
+- Therefore, neither native source-slot loading nor native project save/load/autosave/boot migration is complete. Do not arm a native chain or claim persistence is complete until these are replaced and tested.
+
+## Source extraction mapping
+
+For each distinct referenced slot A–D, decode the complete `ric_project_bundle_state_t` into staging. Do not publish any `chain.source[]` member until every referenced slot has passed flash read, exact-length check, envelope CRC, required-section validation, and all eight section decoders.
+
+Extract only performance data; chain playback intentionally keeps the currently loaded Rings and Drums instruments:
+
+| Runtime cache destination | Native source |
+|---|---|
+| Rings steps, legacy runtime track 0 | `bundle.sequence.rings_step[64]` |
+| Drums steps, legacy runtime track 3 | `bundle.drums.step[64]` |
+| Rings timing LEN/DIV/SWING/GATE | `bundle.sequence.rings` |
+| Drums timing LEN/DIV/SWING/GATE | `bundle.sequence.drums` |
+| Rings quantization | `bundle.sequence.rings.quantize` |
+| Drums quantization | `bundle.sequence.drums.quantize` |
+| Two-part motion | `bundle.motion`, remapped live part 0→project track 0 and live part 1→project track 3 |
+
+Map step fields explicitly: native `velocity`→runtime `vel`, `accent`→`acc`; copy note[4], n, time, flags, hit and probability field-wise. Do not use struct memcpy unless compile-time size/layout assertions prove exact compatibility; field-wise mapping is preferred.
+
+Map native motion place explicitly: low six bits are step 0–63; bit 6 is live part 0 (Rings) or 1 (Drums). Runtime project track indices are 0 and 3. Preserve the parameter lock bit and signed value. Retain the current policy that drops engine-specific motion when its source instrument does not match the currently loaded instrument, but express that policy against native Rings/Drums ownership rather than retired four-track assumptions.
+
+## Atomic preparation algorithm
+
+1. Refuse if transport is busy or arrangement invalid/empty.
+2. Derive the set of distinct non-silent A–D source slots referenced by all rows and both live lanes.
+3. Read and decode each distinct slot into separate staging storage. A missing, legacy FUN, truncated, CRC-invalid, unsupported, or malformed slot is a hard failure.
+4. Extract each slot's performance data into a separate staged `chain_pattern_t`. Validate timing against the firmware parameter descriptors and validate motion against current live-part and parameter rules.
+5. Validate every row and staged source mapping again.
+6. With audio excluded at the established publication boundary, copy the staged patterns and converted two-lane arrangement into the live chain cache/config.
+7. Only after all publication succeeds may `chain.armed` and `transport_req` be set.
+
+On any failure, leave the previous prepared cache/config unchanged and leave both `chain.armed` and `transport_req` clear. Never substitute an empty pattern for a missing source slot.
+
+## Memory and flash constraints
+
+- Keep large bundle and four-source staging buffers out of the audio stack; use bounded static `.pool` storage or a carefully reused single-slot staging buffer plus a separate staged cache.
+- A full decoded bundle contains module settings that chain playback does not apply. Do not copy Rings, Clouds, Marbles, Global or Drum kit sound settings into the active instrument state during chain preparation.
+- The A/B storage callback must use `st_load(OBJ_PROJECT0 + slot, ...)` and must return the exact native envelope length. It must not call legacy `proj_import()`.
+- Do not share a staging buffer with autosave/editor transfer paths unless their main-loop exclusion is explicit.
+
+## Required tests before enabling the path
+
+- Four native slots with different Rings and Drums patterns, timing, quantization and motion are extracted into the correct cache indices.
+- Repeated references to one slot load it once and still resolve all rows.
+- Silent lanes require no source-slot read.
+- Missing, erased, legacy FUN, wrong-length, bad-CRC and malformed-section sources fail without changing the old cache.
+- A failure in the last referenced slot leaves all earlier staged slots unpublished.
+- Every motion place maps only to runtime tracks 0 or 3; retired tracks 1 and 2 cannot enter the cache.
+- The chain does not change active Rings/Drums sound patches, Clouds settings, Marbles state or global mix.
+- Chain preparation failure never sets `chain.armed` or `transport_req`.
+- Run the complete host suite, target build and memory diagnostics after integration. Audio DSP routing remains separately gated.
