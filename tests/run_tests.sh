@@ -218,7 +218,7 @@ run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pk
 
 $CC -o "$OUT/storage_test" tests/storage_test.c
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/signed_audio_scaling_test" tests/signed_audio_scaling_test.c -lm
-run "DSP signed arithmetic: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
+run "DSP signed arithmetic: fixed DC/lowcut vectors and phase wrap" "$OUT/signed_audio_scaling_test"
 
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/phys_signed_test" tests/phys_signed_test.c -lm
 run "PHYS: signed output and frozen baseline render" "$OUT/phys_signed_test"
@@ -229,7 +229,7 @@ run "TRS UART: pending events, stale counts, exact packets and continuous traffi
 run "flash storage (A/B, torn writes)" "$OUT/storage_test"
 
 $CC -o "$OUT/upreset_test" tests/upreset_test.c
-run "user presets (UP_PUT parser, bank round trip, versions, PHYS DRUM and SAMPLE PERC -> DRUM, grid records, DIGITAL kept)" "$OUT/upreset_test"
+run "user presets (UP_PUT parser, bank round trip, versions, PHYS DRUM and SAMPLE PERC -> DRUM, grid records)" "$OUT/upreset_test"
 
 $CC -o "$OUT/input_test" tests/input_test.c
 run "keys and buttons: fast press, long release, bouncy contacts (one note each), glitches, encoders" "$OUT/input_test"
@@ -305,7 +305,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     mkdir -p build/tracks_demo
     run "TRACKS: 4-track pattern, live recording (lengths, swing), voice budget, engine switch, cost" env TRACKS=build/tracks_demo "$OUT/hostsim" 0 0 1 "$OUT/tracks.wav"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/project_test" tests/project_test.c -lm
-    run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
+    run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; retired engines discarded, SAMPLE PERC -> DRUM)" "$OUT/project_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_native_test" tests/project_native_test.c
     run "native RINGS INTO CLOUDS project envelope validation" "$OUT/project_native_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_slot_store_test" tests/project_slot_store_test.c
@@ -586,7 +586,7 @@ else
     run "ASan/UBSan: update loader (other app -> this build)" "$A/ldr_test" "$OUT/old.fwsc" build/felucca.fwsc
     $SCC -DOWN_PKG=1 -o "$A/ota_test" tests/ota_test.c
     run "ASan/UBSan: M-UPGRADE entry (own loader)" "$A/ota_test" build/felucca.fwsc
-    for t in editor_test project_test backup_test robust_test fun10_test fm6bank_test midi_drift_test; do
+    for t in editor_test project_test backup_test robust_test fun10_test midi_drift_test; do
         $SCC -o "$A/$t" tests/$t.c firmware/src/rings_clouds_control_state.c -lm
         run "ASan/UBSan: $t" "$A/$t"
     done
