@@ -995,9 +995,14 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
     int ok;
     int16_t rings_channel, drums_channel;
     uint32_t i, part;
+    uint8_t marbles_wire[RIC_MARBLES_PROJECT_CODEC_SIZE];
     track_t *live_track[NPART_LIVE] = {&trk[PROJ_TRACK_RINGS], &trk[PROJ_TRACK_DRUMS]};
     if (!state || song.playing || transport_req != 0u ||
         trk[PROJ_TRACK_DRUMS].eng_req != ENGI_DRUM ||
+        !ric_rings_project_valid(&state->rings) ||
+        !ric_marbles_project_encode(marbles_wire, sizeof marbles_wire, &state->marbles_control, &state->marbles_engine) ||
+        !ric_clouds_project_valid(&state->clouds) || !ric_drum_project_valid(&state->drums) ||
+        !ric_global_project_valid(&state->global) ||
         !ric_sequence_apply_values_valid(&state->sequence) ||
         !ric_motion_project_valid(&state->motion) ||
         !ric_song_chain_valid(&state->song) || state->song.count != 0u)
