@@ -5,7 +5,7 @@
 #include "../engines/src/dsp.c"   /* Felucca-Engines (MIT): the shared DSP blocks */
 
 /* The parts' engine memory (1.5): a part plays one engine at a time, so the engines with large per-part state
- * (engine_t.mem: PHYS's slots, GRAIN's grains and index, DRUM's lanes, FM6's notes, SLICE's reverse windows)
+ * (engine_t.mem: PHYS's slots, GRAIN's grains and index, DRUM's lanes, SLICE's reverse windows)
  * keep it in one region per part instead of an array each. The region holds the state of the engine that
  * last claimed it (eng_mem_owner); a switch to another such engine zeroes its engine_t.mem bytes, which is
  * the state each had at power-on, so a switch sounds as it did with the arrays (tests/union_test.c). State
@@ -47,7 +47,7 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 static const engine_t ENG_RETIRED = {.name = "-"};
 static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
-&ENG_RETIRED,               /* 1: reserved legacy DIGITAL slot */
+&ENG_RETIRED,               /* 1: reserved legacy engine slot */
     &ENG_PHASE,                  /* 2 */
     &ENG_LOFI,                   /* 3 */
     &ENG_SAMPLE,                 /* 4 */
@@ -58,7 +58,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_PHYS,                   /* 9 (ENGI_PHYS) */
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
     &ENG_NOISE,                  /* 11 */
-    &ENG_RETIRED,               /* 12: reserved retired FM6 slot */
+    &ENG_RETIRED,               /* 12: reserved legacy engine slot */
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
 #endif
