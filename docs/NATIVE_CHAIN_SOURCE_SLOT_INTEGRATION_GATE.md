@@ -140,3 +140,15 @@ The native motion codec validates part/step, duplicates, reserved values and sig
 ### Publication boundary
 
 The native song section is the authoritative two-lane arrangement. It must be converted into a temporary `chain_runtime_config_t` using `rings_slot` and `drums_slot` directly; it must not be reconstructed from legacy four-track FUN rows. Convert all rows and all referenced source patterns first. Only then, under the existing IRQ-excluded publication boundary, copy the staged cache/config and set `chain.armed` / `transport_req`. The currently loaded sound patches remain authoritative; the source slot's Rings, Clouds, Marbles, Drum kit, Global and mix sections are validated as part of the full bundle but are not applied by chain preparation.
+
+## Production chain_prepare() audit (Dec 1 follow-up)
+
+A direct inspection of the current `firmware/src/project.c::chain_prepare()` confirms the native helper is not wired in and identifies the exact unsafe publication order in the legacy path:
+
+- It validates and reads referenced slots through `project_used()` / `proj_import()` (legacy FUN), then writes `chain.config` before the later per-slot imports have all succeeded.
+- It writes each `chain.source[i]` in place while iterating source slots. A later slot import failure can therefore leave the previously prepared cache/config partially replaced.
+- It copies legacy `p->t[project_track].step` arrays and runs `proj_steps()`; it clamps all four timing values with `clamp(...TP[].min, TP[].max)` instead of rejecting invalid native values.
+- It copies source motion then removes events for non-live tracks. Its engine-specific filter compares the source slot's `p->t[owner].engine` with the current `trk[owner].eng_req`; the native path must instead validate the masked parameter ID first and apply ownership against the currently loaded Rings/Drums instrument, without importing source sound patches.
+- Only after these in-place writes does it call `RING_PUBLISH()`, set `chain.armed`, and set `transport_req`. The new path must instead build a complete temporary `chain_runtime_config_t` and all four converted `chain_pattern_t` entries, validate every source/row, and copy them together at this boundary. Any failure must leave the prior cache/config unchanged and both request flags clear.
+
+The parameter descriptor lookup `param_desc_of(engine, id)` is a file-local static function in `params.c`; it indexes `TP[id]` for common parameters and `ENGINES[engine]->edit[id - P_E0]` for engine parameters. A native adapter placed in the same firmware translation unit can call it only after checking the masked ID is below `P_COUNT`. For engine-specific IDs, resolve the descriptor using the *currently loaded* track engine (`trk[project_track].eng_req`), never a source-slot engine field. The current runtime's `motion_param()` accepts a broader set of IDs than the native chain adapter should blindly trust, so the adapter must also explicitly enforce the sound-parameter eligibility policy and reject malformed IDs before any descriptor access.
