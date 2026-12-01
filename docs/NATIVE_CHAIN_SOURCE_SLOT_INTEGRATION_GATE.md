@@ -28,7 +28,7 @@ Extract only performance data; chain playback intentionally keeps the currently 
 
 Map step fields explicitly: native `velocity`→runtime `vel`, `accent`→`acc`; copy note[4], n, time, flags, hit and probability field-wise. Do not use struct memcpy unless compile-time size/layout assertions prove exact compatibility; field-wise mapping is preferred.
 
-Map native motion place explicitly: low six bits are step 0–63; bit 6 is live part 0 (Rings) or 1 (Drums). Runtime project track indices are 0 and 3. Preserve the parameter lock bit and signed value. Retain the current policy that drops engine-specific motion when its source instrument does not match the currently loaded instrument, but express that policy against native Rings/Drums ownership rather than retired four-track assumptions.
+Map native motion explicitly: low six bits of each event place are step 0–63; bit 6 is live part 0 (Rings) or 1 (Drums). Runtime project track indices are 0 and 3, so event places become `0<<6 | step` or `3<<6 | step`. The native enable mask is compact (`bit 0` Rings, `bit 1` Drums); the runtime `motion_store_t.on` mask must be expanded to project-track bits 0 and 3 (`bit 0` remains bit 0; `bit 1` shifts to bit 3). Preserve the parameter lock bit and signed value. Retain the current policy that drops engine-specific motion when its source instrument does not match the currently loaded instrument, but express that policy against native Rings/Drums ownership rather than retired four-track assumptions.
 
 ## Atomic preparation algorithm
 
@@ -64,7 +64,7 @@ On any failure, leave the previous prepared cache/config unchanged and leave bot
 
 ## Field-wise source extractor added (Dec 1 follow-up)
 
-`firmware/src/native_chain_source.h` now provides a pure, failure-atomic extractor for one already-decoded eight-section bundle. It copies only Rings steps, Drums steps, both timing/quantization tuples and live motion; it intentionally does not copy the Drums kit/lane settings or any Rings/Clouds/Marbles/global sound state. Motion places are remapped from native live-part 0/1 to the frozen runtime project-track indices 0/3, preserving lock bits and signed values.
+`firmware/src/native_chain_source.h` now provides a pure, failure-atomic extractor for one already-decoded eight-section bundle. It copies only Rings steps, Drums steps, both timing/quantization tuples and live motion; it intentionally does not copy the Drums kit/lane settings or any Rings/Clouds/Marbles/global sound state. Motion places are remapped from native live-part 0/1 to the frozen runtime project-track indices 0/3, preserving lock bits and signed values. The compact native enable mask is also expanded to the runtime four-track mask (native `0b11` becomes runtime `0b1001`, `0x09`).
 
 `tests/native_chain_source_test.c` exercises the extraction, last-step data, both timing tuples, motion lock/value preservation, Rings/Drums remapping and unchanged destination on malformed motion. It is registered in `tests/run_tests.sh`.
 
