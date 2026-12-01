@@ -59,6 +59,8 @@ int main(void) {
         ric_project_slot_load(&b,staging,sizeof staging,slot_read,&c)&&same_bundle(&a,&b,staging,compare));
     fails+=check("caller-workspace slot loader validates a native source without large stack locals",
         ric_project_slot_load_scratch(&scratch,staging,sizeof staging,payload,sizeof payload,slot_read,&c)&&same_bundle(&a,&scratch,staging,compare));
+    fails+=check("zero-copy slot loader reads and validates a native source",
+        ric_project_slot_load_view(&scratch,staging,sizeof staging,slot_read,&c)&&same_bundle(&a,&scratch,staging,compare));
     before=b;
     memset(old,0x5A,sizeof old);old[0]='F';old[1]='U';old[2]='N';old[3]='A';
     fails+=check("legacy FUN10 payload rejected without migration",
