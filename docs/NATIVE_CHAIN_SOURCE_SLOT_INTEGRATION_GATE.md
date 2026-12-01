@@ -175,3 +175,27 @@ No runtime adapter or production chain path was changed by this review. The nati
 - Native motion eligibility mirrors `motion_param()` in motion.c: `id <= P_REL`, `P_ED_FLT..P_LD_AMP`, `P_DIST..P_REV`, `P_GLIDE`, `P_PAN`, `P_DETUNE`, `P_FM1_ATK..P_FM4_LEVEL`, `P_LN0..P_LN7`, `P_SPRD`, `P_ITYPE..P_IMIX`, or `id >= P_E0`, with `id < P_COUNT` required first. This policy intentionally includes retired FX-send IDs and FM6 operator IDs because the common serialized parameter namespace still reserves them; source-to-current-instrument applicability is a separate filtering decision.
 - For each retained event, resolve `param_desc_of(current_track->eng_req, id)` only after validating `eng_req < NENGINES`, `id < P_COUNT`, and motion eligibility. Reject values outside the descriptor range or the motion int8 range [-64,127]; never clamp malformed native motion. Preserve `MOTION_LOCK` and the signed value. Engine-specific IDs (id >= P_E0) and retired FM6 operator IDs are discarded when the source instrument differs from the currently requested instrument, matching the current chain policy without importing any source-slot sound patch.
 - The helper `ric_native_chain_source_extract()` currently performs only codec validation and part remapping. It does not perform these runtime step/timing/motion conversions or firmware descriptor checks. Keep this explicit distinction in tests and status reports.
+
+## Source staging and publication memory plan (Dec 1 follow-up)
+
+The earlier concern that native chain preparation necessarily needs a second full runtime cache is avoidable. The current linked-DSP diagnostic reports .data + .bss at 58,400 / 73,728 bytes (15,328 bytes free), separately from POOL at 361,856 / 368,640 bytes (6,784 bytes free). Do not allocate another runtime-sized chain_pattern_t[4] bank in POOL.
+
+The existing ric_native_chain_source_t has a bounded layout:
+
+- Rings steps: 64 x 11 = 704 bytes.
+- Drums steps: 64 x 11 = 704 bytes.
+- Two timing records: 2 x 10 = 20 bytes.
+- Native motion state: 2 header bytes + 128 x 3 = 386 bytes.
+- Total: 1,814 bytes per source; four source slots require 7,256 bytes before any target-specific alignment.
+
+A four-source native staging array in ordinary .bss would therefore leave approximately 8,072 bytes of the current 15,328-byte .data + .bss headroom. This is a candidate allocation, not yet a measured target-link result; confirm its actual section placement and the resulting stack/RAM margin in CI before accepting it. Keep the bundle decode workspace and encoded envelope in their existing .pool allocations and reuse them sequentially for each referenced slot.
+
+A safe no-second-runtime-bank sequence is possible because chain_prepare() runs only while transport is stopped and publishes the start request after its cache writes:
+
+1. Validate the native Song arrangement and derive a temporary chain_runtime_config_t.
+2. Load each distinct referenced source slot exactly once into the four-entry ric_native_chain_source_t staging array. Require st_load() to return exactly RIC_PROJECT_BUNDLE_SIZE; validate the complete eight-section envelope and extract only the playback fields.
+3. Preflight every staged source completely: all 64 steps are already codec-validated; recheck the two timing tuples against runtime descriptors; validate every motion ID before descriptor access; validate parameter value ranges against the currently requested track engine; apply the fixed Rings/Drums source-instrument ownership filter; and validate every place, count and enable bit. No live cache bytes are changed in this phase.
+4. Once all possible failures have been ruled out, perform a deterministic field-wise conversion from the four staged native sources directly into the existing chain.source[4] cache. This conversion must contain no storage reads, descriptor lookups that can fail, allocation, or other fallible operations.
+5. Convert all native arrangement rows into the temporary runtime config, then issue RING_PUBLISH() and set chain.armed and transport_req last. RING_PUBLISH() is a compiler memory barrier, not an IRQ-disable primitive. The safety argument is that chain_prepare() rejects a busy transport and the ISR must not consume the newly written cache until the final start request is published. Verify this consumer ordering in the final integration test.
+
+This approach preserves the old cache/config on any flash, envelope, codec, timing or motion-validation failure, while avoiding a second full runtime cache. It is still a design plan: no production chain runtime conversion or native slot callback has been connected by this documentation update. The production project-slot format remains legacy FUN until the separate persistence migration gate is completed.
