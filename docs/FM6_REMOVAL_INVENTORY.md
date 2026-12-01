@@ -6,7 +6,9 @@ Status: audit only. This document does not claim FM6 has been removed.
 
 Remove the separate six-operator FM synthesizer and every FM6-only user-facing and persistence feature. Keep the Rings resonator's own FM Voice model: it is part of Rings and is not the FM6 engine. Keep the dedicated drum part. Marbles and Clouds remain modules associated with Rings.
 
-No SLOOP/FUN project compatibility is required. The native RINGS INTO CLOUDS project format is to be designed independently. Do not change audio DSP connections in this removal pass.
+Compatibility is retained while the 29 Nov handover conflict is unresolved. Preserve the existing FUN1..FUNA project reader/writer, non-FM6 track data, engine IDs, and serialized layouts. Do not replace the old project system or use the native project prototype as a shortcut. Do not change audio DSP connections or audio buffers in this removal pass.
+
+**Approved FM6-save policy (2026-12-01):** a saved FM6 track remains at reserved engine ID 12 and is unavailable/silent at runtime. Preserve its serialized engine ID, parameters, and 128-byte legacy patch payload opaquely when loading and saving; do not interpret, render, edit, convert, or discard that payload. Engine ID 1 (retired DIGITAL) also remains reserved and unselectable; remove DIGITAL-to-FM6 conversion and preserve its non-FM6 serialized data without conversion. Neither reserved ID may appear in engine browsing or selection.
 
 ## Source dependency map
 
@@ -32,17 +34,19 @@ Rings' own FM Voice resonator model is not the six-operator FM6 synthesizer. Do 
 
 1. Establish current branch build/test baseline and record CI results.
 2. Define the new native project schema and round-trip tests before deleting legacy project code. **Complete:** Rings, Marbles, Clouds, Drums and Global sections have field-wise codecs and a tested native bundle.
-3. Replace old project and preset persistence as a coherent clean break; old SLOOP/FUN saves are intentionally unsupported. **In progress:** native codecs and selected runtime adapters exist, but the old save/load and flash-slot seam is not yet replaced.
+3. Keep the existing project and preset persistence system. Preserve non-FM6 data and all existing serialized layouts while removing FM6 runtime patch/bank storage. The four 128-byte FM6 project payloads remain only as opaque legacy bytes under the approved preservation policy; this is not live patch storage. Native codecs/adapters remain experimental and must not replace legacy persistence in this removal.
 4. Remove FM6 from engine registry, boot, voice lifecycle and runtime polling.
 5. Remove FM6 UI pages, graph code, editor protocol and patch/voice-bank storage.
 6. Delete FM6/MSFA/conversion source and generated assets only after all references are gone.
 7. Search the full tree for `FM6`, `fm6`, `MSFA`, `msfa`, and retired DIGITAL conversion references.
 8. Run host tests and target build. Confirm Rings' five selected models, Marbles, all four Clouds modes and Drums remain represented.
-9. Keep the branch isolated. Experimental Harbor test builds are authorized for user testing, but do not merge or publish a release and do not claim physical-hardware readiness without the remaining integration and validation gates.
+9. Keep the branch isolated. No firmware build, Harbor package, installation, distribution, merge, or release is authorized by this task. Do not claim physical-hardware readiness without the remaining integration and validation gates.
 
-## Known blocker
+## Compatibility boundary
 
-FM6 is coupled to historical FUN project and user-preset formats, and old architecture notes describe migration of legacy Track 4 drums. The clean-break decision supersedes that compatibility plan. Do not piecemeal-delete FM6 patch fields from old serialized layouts; replace persistence with the new native schema first.
+FM6 is coupled to historical FUN project and user-preset formats. Remove FM6-only user-preset patch attachments, FM6 voice-bank objects, and FM6-only flash commit records, but retain the legacy project record sizes and patch-byte offsets. On import/export, preserve the four 128-byte FM6 patch regions as opaque bytes. An FM6 engine ID (12) must remain unchanged and unselectable; its track is silent rather than converted or silently rewritten. DIGITAL engine ID 1 is likewise reserved and is never converted to FM6. Keep the existing project save/load path and non-FM6 serialized fields intact.
+
+The user approved removal of the eight `preset/FM6/*` entries in `tests/golden.txt`, all 174 `tests/union_golden.txt` rows whose engine-switch sequence contains ID 12 (retain the other 546 rows), and the three FM6-only target budget entries (`fm6_render`, `fm6_op_run`, `fm6_op_fb`). Do not edit `song/4track_mix` or any other golden/budget entry.
 
 ## Current branch state at audit
 
