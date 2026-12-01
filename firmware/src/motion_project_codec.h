@@ -48,7 +48,8 @@ static inline int ric_motion_project_decode(const uint8_t *in,size_t n,ric_motio
     if(!in||!out||n!=RIC_MOTION_PROJECT_CODEC_SIZE||in[2]||in[3])return 0;
     v.count=in[o++];v.on=in[o++];o+=2u;
     for(i=0;i<RIC_MOTION_EVENT_MAX;i++){
-        v.event[i].place=in[o++];v.event[i].param=in[o++];v.event[i].value=(int8_t)in[o++];
+        v.event[i].place=in[o++];v.event[i].param=in[o++];
+        { uint8_t raw=in[o++];v.event[i].value=(int8_t)(raw<=127u?(int)raw:(int)raw-256); }
     }
     if(o!=n||!ric_motion_project_valid(&v))return 0;
     *out=v;return 1;
