@@ -19,7 +19,10 @@ static int check_motion(uint8_t owner, uint8_t param, int8_t value, void *contex
 int main(void)
 {
     ric_project_bundle_state_t bundle;
-    ric_native_chain_source_t source;
+    ric_native_chain_source_t source, staged[4];
+    ric_song_chain_state_t song;
+    chain_live_row_t rows[RIC_SONG_CHAIN_ROWS], old_rows[RIC_SONG_CHAIN_ROWS];
+    uint8_t runtime_count = 0u, old_count;
     motion_store_t motion, old_motion;
     ric_native_chain_source_t source_before;
     step_t rings[NSTEP], drums[NSTEP], old_rings[NSTEP];
@@ -86,5 +89,32 @@ int main(void)
     policy.reject_id = 7u;
     assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
     assert(!memcmp(&old_motion, &motion, sizeof motion));
+
+    /* All distinct referenced slots must be loaded and preflighted before
+     * runtime arrangement output is touched. */
+    memset(&song, 0, sizeof song);
+    song.count = 2u;
+    song.row[0] = (ric_song_chain_row_t){0u, 3u, 2u};
+    song.row[1] = (ric_song_chain_row_t){RIC_SONG_CHAIN_SILENT, 0u, 1u};
+    staged[0] = source;
+    staged[3] = source;
+    assert(!ric_native_chain_sources_preflight(&song, staged, 1u, check_motion, &policy));
+    assert(ric_native_chain_sources_preflight(&song, staged, 9u, check_motion, &policy));
+    memset(rows, 0x5a, sizeof rows);
+    assert(ric_native_chain_song_to_runtime(&song, &runtime_count, rows));
+    assert(runtime_count == 2u);
+    assert(rows[0].slot[0] == 0u && rows[0].slot[1] == 3u && rows[0].repeat == 2u);
+    assert(rows[1].slot[0] == RIC_SONG_CHAIN_SILENT && rows[1].slot[1] == 0u);
+    assert(rows[2].slot[0] == RIC_SONG_CHAIN_SILENT && rows[2].repeat == 1u);
+
+    memcpy(old_rows, rows, sizeof rows);
+    old_count = runtime_count;
+    song.row[1].repeat = 0u;
+    assert(!ric_native_chain_song_to_runtime(&song, &runtime_count, rows));
+    assert(runtime_count == old_count && !memcmp(old_rows, rows, sizeof rows));
+    song.row[1].repeat = 1u;
+    staged[3].timing[0].swing = 101;
+    assert(!ric_native_chain_sources_preflight(&song, staged, 9u, check_motion, &policy));
+    assert(staged[0].timing[0].swing == 12);
     return 0;
 }
