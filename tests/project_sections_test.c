@@ -8,8 +8,8 @@ static size_t add(uint8_t *p,size_t o,uint16_t id,uint16_t v,uint8_t d){
 }
 int main(void){
  uint8_t p[128],q[128];ric_project_section_view_t v[RIC_SECTION_COUNT],old[RIC_SECTION_COUNT];size_t n=0;int bad=0;unsigned i;
- for(i=1;i<=6;i++)n=add(p,n,(uint16_t)i,1,(uint8_t)(0x10+i));
- bad+=check("all six required sections accepted",ric_project_sections_validate(p,n,v)&&v[0].data[0]==0x11&&v[5].data[0]==0x16);
+ for(i=1;i<=8;i++)n=add(p,n,(uint16_t)i,1,(uint8_t)(0x10+i));
+ bad+=check("all eight required sections accepted",ric_project_sections_validate(p,n,v)&&v[0].data[0]==0x11&&v[7].data[0]==0x18);
  memcpy(old,v,sizeof v);
  bad+=check("missing section rejected without publishing views",!ric_project_sections_validate(p,n-9,v)&&memcmp(old,v,sizeof v)==0);
  memcpy(q,p,n);{size_t m=add(q,n,1,1,0x77);bad+=check("duplicate known section rejected",!ric_project_sections_validate(q,m,v));}
