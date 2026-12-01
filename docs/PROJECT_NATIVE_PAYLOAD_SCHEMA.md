@@ -30,6 +30,8 @@ Section IDs:
 - `0x0004` — Drums kit, lane levels and patterns (required)
 - `0x0005` — Global project state: project name, tempo, swing, clock source, master tuning and MIDI input routing (required)
 - `0x0006` — Song arrangement: up to 16 two-lane Rings/Drums rows, slot references A–D or silent, and repeat counts (required)
+- `0x0007` — Sequencing performance: 64 Rings steps, Rings/Drums timing tuples and quantization flags (required)
+- `0x0008` — Motion: two-live-part automation and parameter locks (required)
 
 Each known section begins at schema version 1. Section-specific field encoding must use explicit fixed-width little-endian integers or documented byte arrays; never persist native C structs, pointers, padding, enums without fixed widths, or compiler-dependent bitfields.
 
@@ -105,12 +107,12 @@ in this section. Decode stages and validates the full section before assignment.
 
 ## Validation and forward compatibility
 
-- Exactly one of each required section (IDs 1..6) must be present.
+- Exactly one of each required section (IDs 1..8) must be present.
 - Duplicate required or known section IDs are invalid.
 - The high bit of the 16-bit section ID is the optional flag. Unknown IDs with bit 15 set are skipped; unknown IDs with bit 15 clear are required and rejected. Known IDs are defined with bit 15 clear; setting the optional bit on a known ID is invalid.
 - Unknown section versions are rejected for known required sections. They must not be partially interpreted.
 - Every section length must fit in the remaining payload; integer arithmetic must be checked before advancing.
-- All six sections are validated into staging state before any live state is changed.
+- All eight sections are validated into staging state before any live state is changed.
 - After full validation, apply the staged state atomically at the project-load boundary. On any failure, leave the currently loaded project unchanged.
 - Missing optional fields inside a known section receive documented defaults; required fields must be present.
 - The schema contains no legacy FUN1..FUNA records, FM6 patches, DIGITAL conversion, SLOOP track arrays, or import path.
@@ -193,7 +195,7 @@ save/load or audio DSP.
 `firmware/src/global_project_adapter.h` is the field-wise boundary between the live global song values and the 22-byte Global section. It captures the 12-byte project name and active BPM, swing, clock source, tuning, MIDI input route, and the independent channel offsets for the two live parts (Rings and Drums). Retired global effect/MIDI placeholders and UI-only fields are deliberately excluded. Capture stages and validates the entire section before publishing it; apply validates the complete section before writing any destination. The caller must perform apply inside the project's stopped-transport/audio-IRQ-excluded restore transaction. The focused host test covers live-value mapping, name padding, codec round-trip, invalid route/channel rejection and failure atomicity.
 
 
-The six-section bundle is 986 bytes of payload (48 bytes of section headers plus 938 bytes of section data), or 1002 bytes including the 16-byte envelope. The Global section includes both live-part MIDI channel assignments; the codec rejects channel values outside 0..17 and requires its final reserved byte to remain zero.
+The eight-section bundle is 2,112 bytes of payload (64 bytes of section headers plus 2,048 bytes of section data), or 2,128 bytes including the 16-byte envelope. The Global section includes both live-part MIDI channel assignments; the codec rejects channel values outside 0..17 and requires its final reserved byte to remain zero.
 
 
 ## Complete runtime adapter boundary
@@ -209,3 +211,14 @@ The standalone field-wise codec is `firmware/src/song_chain_project_codec.h`. Th
 With this addition, the section headers occupy 48 bytes, section data 938 bytes, payload 986 bytes, and the complete RICP envelope is 1002 bytes. This remains within the existing 3840-byte flash object payload. The project envelope version remains 1 because this native format is still experimental and has not been shipped; do not treat earlier five-section experimental bundles as compatible.
 
 The arrangement is now included in standalone whole-bundle encode/decode and flash-slot validation tests. Runtime capture/apply must still be extended to read/write the live two-lane chain configuration, and each referenced source slot must preserve Rings/Drums patterns, timing, quantization and live motion before the legacy FUN save/load path can be retired.
+
+
+### Sequencing section version 1 (candidate)
+
+`firmware/src/sequence_project_codec.h` defines a 722-byte fixed field-wise record: 64 Rings steps × 11 bytes, followed by two 9-byte timing records. Each step stores four note bytes, note count, time, flags, velocity, hit, accent and probability. Rings hit/accent fields are required to be zero. Each timing record stores LEN, DIV, SWING and GATE as signed 16-bit little-endian values, then the quantization flag. DIV receives an authoritative enum-range check against the firmware parameter descriptor at the live adapter boundary. The codec has focused tests registered in the host runner.
+
+### Motion section version 1 (candidate)
+
+`firmware/src/motion_project_codec.h` defines a 388-byte fixed record: count, two-bit live-part enable mask, two reserved zero bytes, then 128 three-byte events. The event place byte stores live part 0 (Rings) or 1 (Drums) in bit 6 and step 0..63 in bits 0..5; the next byte is parameter ID with the high lock bit; the final byte is signed value. Retired Tracks 2/3 cannot be represented. Duplicate (part, step, parameter) records, invalid values, nonzero reserved bytes and nonzero unused records are rejected.
+
+These two codecs are integrated into the eight-section bundle and slot-store envelope. Their live firmware capture/apply mapping and source-slot chain cache integration remain separate acceptance gates. The native project save/load, autosave and boot path still uses the legacy project implementation.
