@@ -199,3 +199,21 @@ A safe no-second-runtime-bank sequence is possible because chain_prepare() runs 
 5. Convert all native arrangement rows into the temporary runtime config, then issue RING_PUBLISH() and set chain.armed and transport_req last. RING_PUBLISH() is a compiler memory barrier, not an IRQ-disable primitive. The safety argument is that chain_prepare() rejects a busy transport and the ISR must not consume the newly written cache until the final start request is published. Verify this consumer ordering in the final integration test.
 
 This approach preserves the old cache/config on any flash, envelope, codec, timing or motion-validation failure, while avoiding a second full runtime cache. It is still a design plan: no production chain runtime conversion or native slot callback has been connected by this documentation update. The production project-slot format remains legacy FUN until the separate persistence migration gate is completed.
+
+
+## Runtime field-conversion adapter (Dec 1 implementation)
+
+Added `firmware/src/native_chain_runtime_adapter.h` and `tests/native_chain_runtime_adapter_test.c`, wired into `tests/run_tests.sh`.
+
+The adapter now provides a bounded preflight plus deterministic conversion primitive:
+
+- Preflight validates both timing tuples against LEN 1..64, DIV 0..9, SWING 0..100, GATE 1..127 and quantize 0/1; no clamping is performed.
+- It validates all 64 Rings and Drums step fields before destination writes.
+- It validates motion ownership (runtime project tracks 0 and 3), value lower bound, enable mask and capacity. A caller-supplied motion policy returns retain / valid-but-inapplicable / reject, allowing descriptor and current-instrument checks to remain firmware-owned.
+- Retained motion preserves the lock bit, signed value and remapped place. The staged `motion_store_t` is assigned only after the complete preflight succeeds.
+- Conversion maps every step field explicitly, including native velocity -> runtime `vel` and accent -> runtime `acc`; it maps timing and quantize into the frozen project track slots supplied by the caller.
+- The conversion function has no failure path and performs no I/O or callbacks, so a caller can preflight all source slots before writing the existing cache.
+
+CI run `46582227703` has passed the firmware build and focused native-project host-test step, which includes this new adapter test. The full host regression suite is still running at the time of this update.
+
+This adapter is not yet connected to production `chain_prepare()`: production project slots still use FUN persistence, and the native slot callback, firmware descriptor policy, all-source preflight orchestration and atomic runtime publication remain gated. No claim is made that the chain playback path now reads native slots.
