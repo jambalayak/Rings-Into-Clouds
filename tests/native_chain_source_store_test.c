@@ -55,6 +55,7 @@ int main(void)
     uint8_t runtime_count=0xA5u;
     chain_live_row_t runtime_rows[RIC_SONG_CHAIN_ROWS];
     unsigned i;
+    (void)trk;
     memset(reads,0,sizeof reads);
     memset(slot_present,0,sizeof slot_present);
     for(i=0;i<4u;i++)make_slot(i);
