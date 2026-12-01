@@ -62,7 +62,7 @@ static inline int ric_sequence_project_encode(uint8_t *out,size_t cap,const ric_
 }
 static inline int ric_sequence_project_decode(const uint8_t *in,size_t n,ric_sequence_project_state_t *out)
 {
-    ric_sequence_project_state_t v;size_t o=0;unsigned i,j;
+    ric_sequence_project_state_t v={0};size_t o=0;unsigned i,j;
     if(!in||!out||n!=RIC_SEQUENCE_PROJECT_CODEC_SIZE)return 0;
     for(i=0;i<RIC_SEQUENCE_STEP_COUNT;i++){
         ric_sequence_step_t *p=&v.rings_step[i];
