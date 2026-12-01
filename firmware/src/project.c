@@ -81,8 +81,9 @@
  * and no format or size changed. Firmware before RATCH refuses a project that holds a ratchet (those bytes out
  * of their range), as it would a newer format. FUN6..FUN1 have none (x1).
  *
- * Engine IDs 1 (DIGITAL) and 12 (FM6) are retired. Their engine-specific data is discarded on import; affected
- * tracks load as ANALOG with default engine parameters.
+ * Engine IDs 1 (DIGITAL) and 12 (FM6) are retired but remain reserved in stored projects. Their engine-specific
+ * parameters and automation are discarded; the engine IDs are preserved and resolve to the silent ENG_RETIRED
+ * placeholder. They are never remapped to an audible engine.
  *
  * SAMPLE's SET 4, PERC (the GM drum kit), was retired after 1.0.2: a SAMPLE track that selects it, in any
  * format, loads as the DRUM engine with its default kit (core.h drum_from_perc: the same GM key map, its steps
@@ -457,21 +458,21 @@ static void proj_retired_engines(project_t *q)
 {
     uint32_t t, i, hit = 0, n = 0;
     for (t = 0; t < NTRK; t++) {
-        if (q->t[t].engine != ENGI_RESERVED_1 && q->t[t].engine != ENGI_RESERVED_12)
+        uint32_t engine = q->t[t].engine;
+        if (engine != ENGI_RESERVED_1 && engine != ENGI_RESERVED_12)
             continue;
-        q->t[t].engine = 0u;
+        /* Keep the retired ID: ENGINES[engine] is the silent, unselectable placeholder. */
         q->t[t].preset = 0u;
-        for (i = P_E0; i <= P_E7; i++)
-            q->t[t].p[i] = param_desc_of(0u, i)->def;
-        for (i = P_FM1_ATK; i <= P_FM4_LEVEL; i++)
-            q->t[t].p[i] = param_desc_of(0u, i)->def;
+        for (i = 0; i < P_COUNT; i++)
+            q->t[t].p[i] = param_desc_of(engine, i)->def;
         hit |= 1u << t;
     }
     if (!hit) return;
     for (i = 0; i < q->motion.count && i < MOTION_MAX; i++) {
         const motion_event_t *e = &q->motion.event[i];
-        uint32_t owner = e->place >> 6;
-        if (owner < NTRK && (hit & (1u << owner)) && MOTION_ID(e) >= P_E0) continue;
+        uint32_t owner = e->place >> 6, id = MOTION_ID(e);
+        if (owner < NTRK && (hit & (1u << owner)) &&
+            (id >= P_E0 || (id >= P_FM1_ATK && id <= P_FM4_LEVEL))) continue;
         q->motion.event[n++] = *e;
     }
     for (i = n; i < q->motion.count && i < MOTION_MAX; i++)
@@ -529,7 +530,7 @@ static int proj_import_old(project_t *q, const void *b, int n)
             for (i = 0; i < NTRK; i++) {
                 int16_t def[P_COUNT];
                 if (v->t[i].engine >= NENGINES) return 0;
-                for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of((v->t[i].engine == ENGI_RESERVED_1 || v->t[i].engine == ENGI_RESERVED_12) ? 0u : v->t[i].engine, k)->def;
+                for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of(v->t[i].engine, k)->def;
                 params_by_count(q->t[i].p, v->t[i].p, 69u, def);
                 q->t[i].engine = v->t[i].engine; q->t[i].preset = v->t[i].preset;
                 for (k = 0; k < NSTEP; k++) {
@@ -696,7 +697,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         for (i = 0; i < np; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
         q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
         if (q->t[t].engine >= NENGINES) return 0;
-        for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of((q->t[t].engine == ENGI_RESERVED_1 || q->t[t].engine == ENGI_RESERVED_12) ? 0u : q->t[t].engine, i)->def;
+        for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of(q->t[t].engine, i)->def;
         params_by_count(q->t[t].p, values, np, def);
         for (i = 0; i < NSTEP; i++) {
             step_t *s = &q->t[t].step[i]; uint32_t meta, nd = 0;

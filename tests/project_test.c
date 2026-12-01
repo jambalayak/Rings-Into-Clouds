@@ -583,26 +583,42 @@ int main(void)
         bad += check("FUN6..FUN1 imports: no name", !q2.name[0] && !q.name[0]);
     }
 
-     {   /* Retired engine payloads are discarded; the fixed FUN8..FUNA area is always zero on save. */
-         project_t a, c;
-         static project_store_t st;
+     {   /* Retired engine IDs remain reserved and silent across import, save and reload. */
+         project_t a, c, d;
+         static project_store_t st, saved;
          uint32_t k, i;
          memset(&a, 0, sizeof a);
          a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
          chain_defaults(&a.chain);
          for (k = 0; k < NTRK; k++) {
-             for (i = 0; i < P_COUNT; i++) a.t[k].p[i] = param_desc_of(0u, i)->def;
-             a.t[k].engine = 0u;
+             uint32_t engine = k == 0u ? ENGI_RESERVED_1 : k == 1u ? ENGI_RESERVED_12 : 0u;
+             for (i = 0; i < P_COUNT; i++)
+                 a.t[k].p[i] = param_desc_of(engine, i)->def;
+             a.t[k].engine = (uint8_t)engine;
+             a.t[k].step[0].time = ST_REST;
          }
-         a.t[0].engine = ENGI_RESERVED_12;
-         a.t[0].p[P_E0] = 31;
-         memset(a.reserved_patch, 0xA5, sizeof a.reserved_patch);
+         a.t[0].p[P_E0] = 31; a.t[1].p[P_E0] = 47;
+         a.t[0].preset = 7; a.t[1].preset = 3;
          a.sum = proj_sum(&a);
-         ok = proj_pack(&st, &a);
-         for (i = 0; i < NTRK * 128u; i++) ok &= st.raw[PROJ_LEGACY_OFF + i] == 0u;
-         ok &= proj_import(&c, &st, sizeof st);
-         bad += check("FUN10: retired retired engine ID falls back to ANALOG; fixed 512-byte legacy area is zero",
-                      ok && c.t[0].engine == 0u && c.t[0].p[P_E0] == param_desc_of(0u, P_E0)->def);
+         ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
+         ok &= c.t[0].engine == ENGI_RESERVED_1 && c.t[1].engine == ENGI_RESERVED_12;
+         ok &= ENGINES[ENGI_RESERVED_1] == &ENG_RETIRED && ENGINES[ENGI_RESERVED_12] == &ENG_RETIRED;
+         ok &= !ENGINES[ENGI_RESERVED_1]->npresets && !ENGINES[ENGI_RESERVED_12]->npresets;
+         for (k = 0; k < 2u; k++) {
+             uint32_t engine = c.t[k].engine;
+             ok &= c.t[k].preset == 0u;
+             for (i = 0; i < P_COUNT; i++)
+                 ok &= c.t[k].p[i] == param_desc_of(engine, i)->def;
+         }
+         ok &= proj_pack(&saved, &c) && proj_import(&d, &saved, sizeof saved);
+         ok &= d.t[0].engine == ENGI_RESERVED_1 && d.t[1].engine == ENGI_RESERVED_12;
+         ok &= ENGINES[d.t[0].engine] == &ENG_RETIRED && ENGINES[d.t[1].engine] == &ENG_RETIRED;
+         for (k = 0; k < 2u; k++) {
+             uint32_t engine = d.t[k].engine;
+             for (i = 0; i < P_COUNT; i++)
+                 ok &= d.t[k].p[i] == param_desc_of(engine, i)->def;
+         }
+         bad += check("FUN10 retired DIGITAL/FM6 IDs stay reserved and silent through load, save, reload", ok);
      }
     {   /* SAMPLE tracks of SET 4 (PERC, the GM kit, retired after 1.0.2) in FUN8 / FUN4 projects load as DRUM with its
          * default kit: the E values the kit's, the rest of the sound, the steps and the preset byte's meaning kept; their
