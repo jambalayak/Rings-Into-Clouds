@@ -80,3 +80,17 @@ Before native save is enabled, every captured field must be sourced from the aut
 ## Safety boundary
 
 Until all acceptance criteria pass, leave the existing project persistence path intact and do not advertise native save/load as active firmware functionality. Do not connect the live Rings-to-Clouds audio route as a side effect of this persistence work.
+
+
+## CI regression evidence — Dec 1, run 736
+
+The push workflow for commit `84cc19c` completed with failure: [run 736](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/46558049477).
+
+Observed blockers from the job summary and logs:
+
+- `Verify linked Rings C ABI state mailbox (host)` failed because `rings_clouds_abi_test` returned 20, the wrapper code for a nonzero `ric_project_runtime_adapter_test()` result. The test did not print that inner result, so the exact assertion is not yet identified. A diagnostic change now prints it; do not infer which assertion failed.
+- The failure handler's ASan UI compile also reports missing generated `felucca_tables.h` in its include path. This diagnostic-step issue occurs after the first failure and is not evidence of a UI runtime failure.
+- The optional `FELUCCA_RIC=1` linked image diagnostic reports image 581,932 B beyond the app-slot limit and POOL headroom 6,784 B below the 8,192 B minimum. This diagnostic build fails its resource gates; it must be resolved before any live Rings/Clouds route or target test firmware is considered.
+- The lean `FELUCCA_SLICE=0` memory build completed successfully, but that does not make the linked RIC diagnostic pass.
+
+The workflow's focused native codec tests and main host regression suite were skipped because the earlier ABI step failed. No chain adapter tests, full regression pass, or target image pass are claimed. Keep native chain staging disconnected from playback while these independent CI/resource failures are investigated.
