@@ -93,3 +93,50 @@ This is a tested-design seam, not yet the live `chain_prepare()` path. It handle
 `tests/native_chain_source_store_test.c` covers distinct A-D sources, duplicate references loaded once, silent-lane handling, a missing final source, and the fact that the loader does not touch a separately held published-cache fixture. It is registered in `tests/run_tests.sh`. The fixture is authored but has not been run locally or by CI.
 
 This helper does not yet perform the conversion into the existing `chain_pattern_t`, publish the two-lane runtime arrangement, validate timing against live parameter descriptors, filter instrument-specific motion against the currently loaded sound, or replace `chain_prepare()`. The live chain therefore still uses legacy FUN. No test execution or CI pass is claimed for this commit.
+
+
+## Runtime adapter constraints confirmed from the current firmware (Dec 1)
+
+The destination is the existing `chain_pattern_t` in `song_chain.c`, not a new serialized structure. Its arrays remain indexed by frozen project tracks 0 (Rings) and 3 (Drums), even though the runtime arrangement has two lanes.
+
+### Step conversion
+
+The native sequence and drum step records each contain the same logical eleven fields as runtime `step_t`, but their velocity/accent member names differ. Conversion must assign fields explicitly for all 64 steps:
+
+- `note[4]`, `n`, `time`, and `flags` retain their values.
+- native `velocity` becomes runtime `vel`.
+- `hit` is copied for both records (Rings validation requires it to be zero).
+- native `accent` becomes runtime `acc`.
+- `probability` is copied unchanged; runtime uses 0 for legacy 100%, 1..100 for chance, 101 for never, and 102..112 for the eleven sequence conditions.
+
+Do not copy either native step array wholesale into `step_t[]`: the field layout is similar but the velocity/accent names differ, and explicit assignments make the mapping auditable. Do not run the legacy FUN `proj_steps()` as a substitute for native validation; the native codecs must reject malformed source records before conversion.
+
+### Timing adapter validation
+
+The native codec deliberately accepts a broad structural range for division (0..31). The actual runtime descriptors are narrower. Before any conversion/publication, reject (do not clamp) timing values outside these exact runtime ranges:
+
+| Field | Runtime parameter | Accepted range |
+|---|---|---:|
+| Length | `P_SLEN` | 1..64 |
+| Division | `P_SDIV` | 0..9 (the ten `N_DIV` values) |
+| Swing | `P_SSWING` | 0..100 |
+| Gate | `P_SGATE` | 1..127 |
+| Quantize | `P_SQNT` | 0 or 1 |
+
+The four numeric values are stored in `chain_pattern_t.timing[project_track][0..3]` in LEN/DIV/SWING/GATE order. Quantize is stored separately in `qnt[project_track]`. The native timing validator's `division <= 31` is not sufficient for the firmware adapter; values 10..31 must fail preparation rather than being silently clamped by `param_fit()`.
+
+### Motion adapter validation and filtering
+
+The extractor already expands the compact native motion enable mask to runtime project-track bits 0 and 3 and rewrites event places to those tracks. The runtime adapter must additionally:
+
+- preserve `param` including `MOTION_LOCK` and preserve the signed `int8_t` value;
+- reject any masked parameter ID outside the runtime `P_COUNT` range before indexing descriptors;
+- retain common parameter events only when their parameter is valid for the current runtime policy;
+- apply the existing chain policy for engine-specific values: an event at or above `P_E0`, or in the retired DIGITAL operator range `P_FM1_ATK..P_FM4_LEVEL`, is discarded when its source instrument does not match the currently loaded instrument;
+- never allow events for project tracks 1 or 2 into the staged cache.
+
+The native motion codec validates part/step, duplicates, reserved values and signed value range, but it does not validate firmware parameter IDs. That remaining check belongs in the firmware adapter, before any parameter descriptor lookup.
+
+### Publication boundary
+
+The native song section is the authoritative two-lane arrangement. It must be converted into a temporary `chain_runtime_config_t` using `rings_slot` and `drums_slot` directly; it must not be reconstructed from legacy four-track FUN rows. Convert all rows and all referenced source patterns first. Only then, under the existing IRQ-excluded publication boundary, copy the staged cache/config and set `chain.armed` / `transport_req`. The currently loaded sound patches remain authoritative; the source slot's Rings, Clouds, Marbles, Drum kit, Global and mix sections are validated as part of the full bundle but are not applied by chain preparation.
