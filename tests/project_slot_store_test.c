@@ -34,7 +34,7 @@ static void init_bundle(ric_project_bundle_state_t *s) {
     marbles_control_init(&s->marbles_control);
     marbles_engine_init(&s->marbles_engine,0x12345678u);
     s->clouds.mode=0u;s->clouds.quality=0u;
-    s->global.bpm=120u;
+    s->global.bpm=120u;s->song.count=1u;s->song.row[0]=(ric_song_chain_row_t){0u,1u,2u};
 }
 static int same_bundle(const ric_project_bundle_state_t *a,const ric_project_bundle_state_t *b,
                        uint8_t *x,uint8_t *y) {
@@ -54,7 +54,7 @@ int main(void) {
     fails+=check("native project validates before A/B commit",
         ric_project_slot_save(&a,staging,sizeof staging,slot_write,&c));
     memset(&b,0xA5,sizeof b);
-    fails+=check("native slot loads as complete five-section bundle",
+    fails+=check("native slot loads as complete six-section bundle",
         ric_project_slot_load(&b,staging,sizeof staging,slot_read,&c)&&same_bundle(&a,&b,staging,compare));
     before=b;
     memset(old,0x5A,sizeof old);old[0]='F';old[1]='U';old[2]='N';old[3]='A';
