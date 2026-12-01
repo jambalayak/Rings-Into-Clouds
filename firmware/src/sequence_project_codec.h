@@ -36,6 +36,12 @@ static inline int ric_sequence_timing_valid(const ric_sequence_timing_t *t)
     return t && t->length>=1 && t->length<=64 && t->division>=0 && t->division<=31 &&
            t->swing>=0 && t->swing<=100 && t->gate>=1 && t->gate<=127 && t->quantize<=1u;
 }
+static inline int16_t ric_sequence_read_i16(const uint8_t *in,size_t *offset)
+{
+    uint16_t value=(uint16_t)in[*offset]|((uint16_t)in[*offset+1u]<<8);
+    *offset+=2u;
+    return (int16_t)value;
+}
 static inline int ric_sequence_project_valid(const ric_sequence_project_state_t *s)
 {
     unsigned i;
@@ -70,11 +76,9 @@ static inline int ric_sequence_project_decode(const uint8_t *in,size_t n,ric_seq
         p->n=in[o++];p->time=in[o++];p->flags=in[o++];p->velocity=in[o++];
         p->hit=in[o++];p->accent=in[o++];p->probability=in[o++];
     }
-#define RIC_SEQ_GET16() ((int16_t)((uint16_t)in[o++]|((uint16_t)in[o++]<<8)))
-#define RIC_SEQ_READ(T) do { (T).length=RIC_SEQ_GET16();(T).division=RIC_SEQ_GET16();(T).swing=RIC_SEQ_GET16();(T).gate=RIC_SEQ_GET16();(T).quantize=in[o++]; } while(0)
+#define RIC_SEQ_READ(T) do { (T).length=ric_sequence_read_i16(in,&o);(T).division=ric_sequence_read_i16(in,&o);(T).swing=ric_sequence_read_i16(in,&o);(T).gate=ric_sequence_read_i16(in,&o);(T).quantize=in[o++]; } while(0)
     RIC_SEQ_READ(v.rings);RIC_SEQ_READ(v.drums);
 #undef RIC_SEQ_READ
-#undef RIC_SEQ_GET16
     if(o!=n||!ric_sequence_project_valid(&v))return 0;
     *out=v;return 1;
 }
