@@ -113,7 +113,7 @@ Do not copy either native step array wholesale into `step_t[]`: the field layout
 
 ### Timing adapter validation
 
-The native codec deliberately accepts a broad structural range for division (0..31). The actual runtime descriptors are narrower. Before any conversion/publication, reject (do not clamp) timing values outside these exact runtime ranges:
+The native sequence codec now enforces the runtime division range directly (0..9); the boundary tests accept 9 and reject 10 and 31 for both Rings and Drums. The adapter must still reject (not clamp) any timing values outside these exact runtime ranges before conversion/publication:
 
 | Field | Runtime parameter | Accepted range |
 |---|---|---:|
