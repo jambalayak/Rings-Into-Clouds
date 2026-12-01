@@ -897,9 +897,11 @@ static void ric_sequence_capture_track(ric_sequence_timing_t *dst, const track_t
 
 static int ric_sequence_apply_values_valid(const ric_sequence_project_state_t *sequence)
 {
-    const ric_sequence_timing_t *timing[NPART_LIVE] = {&sequence->rings, &sequence->drums};
+    const ric_sequence_timing_t *timing[NPART_LIVE];
     uint32_t part, j;
-    if (!ric_sequence_project_valid(sequence)) return 0;
+    if (!sequence || !ric_sequence_project_valid(sequence)) return 0;
+    timing[0] = &sequence->rings;
+    timing[1] = &sequence->drums;
     for (part = 0; part < NPART_LIVE; part++) {
         for (j = 0; j < 4u; j++) {
             uint32_t id = P_SLEN + j;
