@@ -111,7 +111,7 @@ int ric_project_runtime_adapter_test(void)
     sentinel.song.row[0]=(ric_song_chain_row_t){0u,1u,1u};
     if(apply(&sentinel) || !capture() || !equal_bundle(&expected,&captured))return 12;
     /* A failed capture leaves the caller's output unchanged. */
-    captured=expected; drum_params[P_E0]=99;
+    captured=expected; drum_params[P_E0]=128;
     if(capture() || !equal_bundle(&expected,&captured))return 9;
     /* Caller-provided scratch/output must be distinct. */
     if(ric_project_runtime_capture(&captured,&captured,drum_params,drum_steps,
