@@ -832,7 +832,7 @@ static int tracks_test(const char *dir)
                    e + 1u < NENGINES ? "," : "\n");
     {   /* ANALOG, PHASE, VOICE (their heaviest presets) and drums on part 4 at once:
          * 3 + 3 + 2 notes and the hits in the budget of 8 */
-        const uint8_t fm = ENGI_ANALOG;
+        const uint8_t fm = 0u;
         uint8_t parts[NPART][3] = {{fm, (uint8_t)heavy[fm], 3}, {2, (uint8_t)heavy[2], 3}, {5, (uint8_t)heavy[5], 2},
                                    {ENGI_DRUM, 0, DRUM_HITS}};
         uint8_t full[NPART][3] = {{fm, (uint8_t)heavy[fm], 8}, {2, (uint8_t)heavy[2], 8}, {5, (uint8_t)heavy[5], 4},

@@ -1493,7 +1493,6 @@ static int test_categories(void)
                      !msg_is("NO SOUNDS IN LIST") && TSEL->eng_req == ENGI_PHYS &&
                      track_cat(TSEL) == CAT_OTHER && memcmp(TSEL, &before, sizeof before));
     }
-#endif
     {   /* the settings: the category's byte, unknown = none; FAV clears it */
         persist_t p;
         list_set(1u + CAT_PAD);
