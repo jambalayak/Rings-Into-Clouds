@@ -78,12 +78,19 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
                         trk[i].nd_late = midi_clock_scale(trk[i].nd_late - 1u, new_period, old_period) + 1u;
                     if (trk[i].nd_early)
                         trk[i].nd_early = midi_clock_scale(trk[i].nd_early - 1u, new_period, old_period) + 1u;
-                    div = (uint32_t)trk[i].p[P_ARATE];
-                    old_period = midi_clock_period(old_beat, div); new_period = midi_clock_period(new_beat, div);
-                    if (trk[i].arp_pos < 0xFFFFFFFu)
-                        trk[i].arp_pos = midi_clock_scale_phase(trk[i].arp_pos, new_period, old_period, &midi_arp_grid[i]);
-                    if (trk[i].arp_off)
-                        trk[i].arp_off = midi_clock_scale(trk[i].arp_off, new_period, old_period);
+                }
+                /* ARP is live-only: its grid has two entries, unlike the frozen
+                 * four-track sequence/protocol state above. */
+                for (i = 0; i < NPART_LIVE; i++) {
+                    uint32_t track = live_project_track(i);
+                    uint32_t div = (uint32_t)trk[track].p[P_ARATE];
+                    uint32_t old_period = midi_clock_period(old_beat, div);
+                    uint32_t new_period = midi_clock_period(new_beat, div);
+                    if (trk[track].arp_pos < 0xFFFFFFFu)
+                        trk[track].arp_pos = midi_clock_scale_phase(trk[track].arp_pos, new_period, old_period, &midi_arp_grid[i]);
+                    if (trk[track].arp_off)
+                        trk[track].arp_off = midi_clock_scale(trk[track].arp_off, new_period, old_period);
+
                 }
                 if (clk_pos != CLK_START)          /* (the metronome's beat as the steps) */
                     clk_pos = midi_clock_scale_phase(clk_pos, new_beat / 4u, old_beat / 4u, &midi_click_grid);

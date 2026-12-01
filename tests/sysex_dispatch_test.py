@@ -221,7 +221,8 @@ class SysexDispatch(unittest.TestCase):
         cmd = [*cc, "-O2", "-w", "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "build/gen"),
                "-I" + str(ROOT / "firmware/src"),
                "-I" + str(ROOT / "firmware/hal"), "-I" + str(ROOT / "firmware/bsp/chip"),
-               "-I" + str(ROOT / "firmware/bsp/boards/fm1"), str(cfile), "-lm", "-o", str(executable)]
+               "-I" + str(ROOT / "firmware/bsp/boards/fm1"), str(cfile),
+               str(ROOT / "firmware/src/rings_clouds_control_state.c"), "-lm", "-o", str(executable)]
         compiled = subprocess.run(cmd, capture_output=True, text=True)
         (cls.out / (name + "-compile.log")).write_text(compiled.stdout + compiled.stderr)
         if compiled.returncode:
