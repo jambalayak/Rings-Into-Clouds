@@ -318,6 +318,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "native motion: two-live-part automation and lock round trip" "$OUT/motion_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/native_chain_source_test" tests/native_chain_source_test.c
     run "native chain source: Rings/Drums performance extraction and motion track remapping" "$OUT/native_chain_source_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/native_chain_runtime_adapter_test" tests/native_chain_runtime_adapter_test.c
+    run "native chain runtime: field mapping, timing rejection and motion preflight" "$OUT/native_chain_runtime_adapter_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/native_chain_source_store_test" tests/native_chain_source_store_test.c
     run "native chain source slots: distinct A-D staging, duplicates, silent lanes and late failure" "$OUT/native_chain_source_store_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
