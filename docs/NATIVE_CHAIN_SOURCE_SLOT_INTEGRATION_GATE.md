@@ -217,3 +217,16 @@ The adapter now provides a bounded preflight plus deterministic conversion primi
 CI run `46582227703` has passed the firmware build and focused native-project host-test step, which includes this new adapter test. The full host regression suite is still running at the time of this update.
 
 This adapter is not yet connected to production `chain_prepare()`: production project slots still use FUN persistence, and the native slot callback, firmware descriptor policy, all-source preflight orchestration and atomic runtime publication remain gated. No claim is made that the chain playback path now reads native slots.
+
+
+## All-source preflight implementation (Dec 1 follow-up)
+
+The runtime adapter now includes an all-source preflight and a combined, non-publishing preparation boundary:
+
+- `ric_native_chain_sources_preflight()` derives the exact distinct A-D source mask from the native Song arrangement, requires the loaded mask to match exactly, and preflights every referenced source before any runtime cache is touched.
+- `ric_native_chain_song_to_runtime()` stages the native two-lane arrangement and converts it to the frozen `chain_live_row_t` representation. Invalid arrangements leave the caller's count and rows unchanged.
+- `ric_native_chain_sources_prepare()` composes exact-size slot loading, all-source motion/step/timing preflight, and arrangement conversion. Count, rows and loaded mask are published to the caller only after all stages succeed. Partial native staging remains disposable on failure.
+- Motion filtering is now compacted in-place in each disposable `ric_native_chain_source_t` after its complete preflight succeeds. This avoids allocating four additional 388-byte runtime motion records beside the four-source staging array. The final runtime motion conversion is field-wise and deterministic.
+- The source-store regression now exercises the combined preparation boundary, including unique-slot loading and the two-lane row mapping.
+
+The combined helper is still a staging seam, not production chain playback. It is not called by `chain_prepare()`; project flash slots still contain the legacy FUN record, and production persistence migration, target RAM/stack measurement of the four-source staging array, and final transport-consumer publication proof remain outstanding. The existing playback cache is not written by any of these helpers.
