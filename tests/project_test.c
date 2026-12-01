@@ -601,7 +601,7 @@ int main(void)
          ok = proj_pack(&st, &a);
          for (i = 0; i < NTRK * 128u; i++) ok &= st.raw[PROJ_LEGACY_OFF + i] == 0u;
          ok &= proj_import(&c, &st, sizeof st);
-         bad += check("FUN10: retired FM6 engine falls back to ANALOG; fixed 512-byte legacy area is zero",
+         bad += check("FUN10: retired retired engine ID falls back to ANALOG; fixed 512-byte legacy area is zero",
                       ok && c.t[0].engine == 0u && c.t[0].p[P_E0] == param_desc_of(0u, P_E0)->def);
      }
     {   /* SAMPLE tracks of SET 4 (PERC, the GM kit, retired after 1.0.2) in FUN8 / FUN4 projects load as DRUM with its
@@ -619,7 +619,6 @@ int main(void)
             for (i = 0; i < P_COUNT; i++)
                 a.t[t].p[i] = param_desc_of(ENGI_SAMPLE, i)->def;
             a.t[t].engine = ENGI_SAMPLE;
-            memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
         }
         a.t[2].p[P_E0] = SMP_SET_PERC;                  /* track 3: a saved PERC sound (SET 4, no loop) */
         a.t[2].p[P_E3] = 0;
