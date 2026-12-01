@@ -736,7 +736,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
             continue;
         {
             env = env_tick(t, v);
-            if (e->ownenv && v->active) {               /* the engine's envelopes (FM6): they end the voice */
+            if (e->ownenv && v->active) {               /* optional engine-owned envelopes: they may end the voice */
                 if (e->done(t, v)) {
                     v->active = v->gate = 0;
                     v->stage = 0;
