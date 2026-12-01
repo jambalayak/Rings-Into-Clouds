@@ -2,7 +2,7 @@
  * Native project-slot validation boundary.
  *
  * The flash object layer guarantees A/B atomicity and its own CRC. This
- * wrapper adds the RICP envelope and five-section schema checks. Callers own
+ * wrapper adds the RICP envelope and six-section schema checks. Callers own
  * the staging buffer so no large project object is placed on the audio stack.
  */
 #ifndef RIC_PROJECT_SLOT_STORE_H
