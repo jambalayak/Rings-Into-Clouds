@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Native two-lane song-chain arrangement codec. Source performances remain
- * in their referenced native project slots and are not duplicated here. */
+ * in their referenced native project slots and are not duplicated here.
+ * Fixed 49-byte payload keeps the complete project envelope fixed-size. */
 #ifndef RIC_SONG_CHAIN_PROJECT_CODEC_H
 #define RIC_SONG_CHAIN_PROJECT_CODEC_H
 #include <stddef.h>
