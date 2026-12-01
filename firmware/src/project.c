@@ -944,7 +944,7 @@ int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
         ric_sequence_step_t *dst = &sequence->rings_step[i];
         memcpy(dst->note, src->note, sizeof dst->note);
         dst->n = src->n; dst->time = src->time; dst->flags = src->flags;
-        dst->velocity = src->vel; dst->hit = src->hit; dst->accent = src->acc;
+        dst->velocity = src->vel; dst->hit = 0u; dst->accent = 0u;
         dst->probability = src->probability;
     }
     ric_sequence_capture_track(&sequence->rings, &trk[PROJ_TRACK_RINGS]);
@@ -1018,6 +1018,7 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
     panic_req = (1u << NTRK) - 1u;
     fm1_irq_off();
     seq_stop();
+    motion_end();
     transport_req = 0u;
     marbles_project_prepare_load();
     rings_channel = song.mch[PROJ_TRACK_RINGS];
@@ -1045,7 +1046,6 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
             track->p[P_SSWING] = timing->swing;
             track->p[P_SGATE] = timing->gate;
             track->p[P_SQNT] = timing->quantize;
-            motion_restore(track);
         }
         motion = ric_motion_apply_scratch;
         memset(motion_active, 0, sizeof motion_active);
