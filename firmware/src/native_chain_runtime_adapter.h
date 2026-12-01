@@ -6,7 +6,7 @@
 #define RIC_NATIVE_CHAIN_RUNTIME_ADAPTER_H
 #include <stdint.h>
 #include "core.h"
-#include "native_chain_source.h"
+#include "native_chain_source_store.h"
 
 typedef int (*ric_native_chain_motion_check_fn)(uint8_t project_track,
                                                   uint8_t param,
@@ -135,6 +135,37 @@ static inline int ric_native_chain_song_to_runtime(
         rows_out[i].slot[1] = RIC_SONG_CHAIN_SILENT;
         rows_out[i].repeat = 1u;
     }
+    return 1;
+}
+
+/* Complete non-publishing preparation boundary: load each distinct slot,
+ * preflight every source, and stage the two-lane runtime arrangement. Caller
+ * output is written only after every load and validation has succeeded. */
+static inline int ric_native_chain_sources_prepare(
+    const ric_song_chain_state_t *song,
+    ric_native_chain_source_t staged[4],
+    ric_project_bundle_state_t *bundle,
+    uint8_t *encoded, size_t encoded_capacity,
+    ric_native_chain_slot_read_fn read_slot, void *read_context,
+    ric_native_chain_motion_check_fn check_motion, void *motion_context,
+    uint8_t *count_out, chain_live_row_t rows_out[RIC_SONG_CHAIN_ROWS],
+    uint8_t *loaded_mask_out)
+{
+    chain_live_row_t rows[RIC_SONG_CHAIN_ROWS];
+    uint8_t count, loaded;
+    unsigned i;
+    if (!count_out || !rows_out || !loaded_mask_out ||
+        !ric_native_chain_sources_load(song, staged, bundle, encoded,
+                                       encoded_capacity, read_slot,
+                                       read_context, &loaded) ||
+        !ric_native_chain_sources_preflight(song, staged, loaded,
+                                            check_motion, motion_context) ||
+        !ric_native_chain_song_to_runtime(song, &count, rows))
+        return 0;
+    *count_out = count;
+    *loaded_mask_out = loaded;
+    for (i = 0; i < RIC_SONG_CHAIN_ROWS; ++i)
+        rows_out[i] = rows[i];
     return 1;
 }
 
