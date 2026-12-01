@@ -60,3 +60,12 @@ On any failure, leave the previous prepared cache/config unchanged and leave bot
 - The chain does not change active Rings/Drums sound patches, Clouds settings, Marbles state or global mix.
 - Chain preparation failure never sets `chain.armed` or `transport_req`.
 - Run the complete host suite, target build and memory diagnostics after integration. Audio DSP routing remains separately gated.
+
+
+## Field-wise source extractor added (Dec 1 follow-up)
+
+`firmware/src/native_chain_source.h` now provides a pure, failure-atomic extractor for one already-decoded eight-section bundle. It copies only Rings steps, Drums steps, both timing/quantization tuples and live motion; it intentionally does not copy the Drums kit/lane settings or any Rings/Clouds/Marbles/global sound state. Motion places are remapped from native live-part 0/1 to the frozen runtime project-track indices 0/3, preserving lock bits and signed values.
+
+`tests/native_chain_source_test.c` exercises the extraction, last-step data, both timing tuples, motion lock/value preservation, Rings/Drums remapping and unchanged destination on malformed motion. It is registered in `tests/run_tests.sh`.
+
+This is a tested-design seam, not yet the live `chain_prepare()` path. It handles one decoded source at a time and does not solve the all-slots atomic publication/memory budget. The live chain remains on legacy FUN until the complete source set can be staged or validated and published without partial cache mutation. No test execution or CI pass is claimed for this commit.
