@@ -876,7 +876,7 @@ static void proj_fetch(uint32_t slot)
 }
 #endif
 
-/* Capture the native Rings / Marbles / Clouds / Drums / Global bundle from
+/* Capture the native Rings / Marbles / Clouds / Drums / Global / Song bundle from
  * the live runtime. This boundary is intentionally separate from FUN10 flash
  * persistence until the new project transaction is fully integrated. */
 int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
