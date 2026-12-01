@@ -49,6 +49,14 @@ On any failure, leave the previous prepared cache/config unchanged and leave bot
 - The A/B storage callback must use `st_load(OBJ_PROJECT0 + slot, ...)` and must return the exact native envelope length. It must not call legacy `proj_import()`.
 - Do not share a staging buffer with autosave/editor transfer paths unless their main-loop exclusion is explicit.
 
+### Measured-layout planning note (Dec 1 follow-up)
+
+The compact one-slot extractor result is about 1,814 bytes: 64 Rings steps, 64 Drums performance steps, two timing tuples and up to 128 three-byte motion events. Four such results are about 7.3 KiB, substantially smaller than four full decoded project bundles. This makes a four-source staging array a plausible route to failure-atomic publication, but it is not yet approved for target use.
+
+The current `ric_project_bundle_decode()` also allocates both a 2,112-byte payload array and a complete decoded bundle state as local variables. That is roughly 4.2 KiB of nested stack use before accounting for the caller. Do not call it from a deep UI/main-loop stack until this footprint is moved to explicit caller-owned/static scratch or proven safe against the target stack budget.
+
+The last target diagnostic reported 15,424 bytes free in `.data + .bss` and 9,456 bytes free in POOL. A compact four-source staging array plus one bundle scratch may fit the former on paper, but padding, other static growth and stack use must be checked by a fresh target memory diagnostic. Do not assume the old margin is still available after adding it.
+
 ## Required tests before enabling the path
 
 - Four native slots with different Rings and Drums patterns, timing, quantization and motion are extracted into the correct cache indices.
