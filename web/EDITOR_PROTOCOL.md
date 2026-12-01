@@ -1,5 +1,7 @@
 # Felucca editor protocol (SysEx over USB-MIDI)
 
+> **Current firmware compatibility note (FM6 removal):** engine IDs 1 (former DIGITAL) and 12 (former FM6) remain reserved for stored-format compatibility but resolve to silent, non-selectable slots. No DIGITAL-to-FM6 conversion is performed. Current INFO omits the former FM6 capability tags `46`, `50`, and `56`; commands 68–71 and 74–77 are unsupported. Backup object IDs 8 and 9 remain in legacy manifests, export empty, and are CRC-checked then discarded on restore. Legacy project patch bytes are reserved and ignored.
+
 The firmware side is `firmware/src/editor.c`. Commands 1-15, track selection, dumps, step reads
 and parameter writes (27, 29, 30, 31) were checked on hardware. `tests/editor_test.c` also exercises the real C
 handler, malformed transfers and stop timeouts against simulated flash. User-preset
@@ -57,8 +59,7 @@ before 1.2 (max 64, at most a track's first 64 records), op 8 lists them all. A 
 ratchet. A song's rows became sections with a slot per track (`SONG` ops 4..7; ops 0..3 as before). Projects are FUN10
 (3840 bytes). See "1.2: LFO 2, NUDGE, 128 records (FUN10)" and "1.2: song sections" below.
 
-**1.4.1 (FM6's voice bank; INFO `56 01 32`):** FM6's SLOT (P_E0 + 7) runs to 40: 9..40 = B1..B32, the voices of a
-32-voice bank the editor writes whole (cmds 74..77). Nothing else changed. See "FM6 voice bank (74-77)" below.
+**1.4.1 (historical FM6 voice-bank feature):** this capability was removed. Current firmware does not emit INFO `56 01 32` and does not implement commands 74..77; see the historical protocol section below.
 
 **1.5 (111 parameters, FUN10 as it was):** seven track parameters went in before the engine parameters, which moved
 from 96..103 to 103..110: P_COUNT 111, P_E0 103. The INSERT, `INSRT` `INS A` `INS B` `INS C` `MIX` (96..100, a per-track
@@ -97,7 +98,7 @@ watches (v2, `WATCH`), the device also sends push frames (cmds 23, 24, 26) at an
 | string | ASCII bytes, ended by a 0 byte |
 | scope | 0 = parameter of the selected track (`P_*`, 0..P_COUNT−1); 1 = global parameter (`G_*`, 0..G_COUNT−1) |
 | track | 0..3: tracks 1..4 (synth parts) |
-| engine byte | 0..NENGINES−1 (firmware before 1.0: NENGINES = its drum track, no engine). The numbers are fixed, new engines are appended: 0 ANALOG, 1 reserved (DIGITAL before 1.0: see below), 2 PHASE, 3 LOFI, 4 SAMPLE, 5 VOICE, 6 TRIO, 7 WHEEL, 8 GRAIN, 9 PHYS, 10 DRUM, 11 NOISE, 12 FM6, 13 SLICE (NENGINES 14; a build with `FELUCCA_SLICE=0` has 13). The device and the editor list them in another order (ANALOG FM6 PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS NOISE SLICE DRUM: `ENGINE_ORDER`); the numbers stay |
+| engine byte | 0..NENGINES−1. Numbers remain fixed: 0 ANALOG, 1 reserved (former DIGITAL), 2 PHASE, 3 LOFI, 4 SAMPLE, 5 VOICE, 6 TRIO, 7 WHEEL, 8 GRAIN, 9 PHYS, 10 DRUM, 11 NOISE, 12 reserved (former FM6), 13 SLICE when enabled, ADPCM follows the optional engines (index 13 or 14). IDs 1 and 12 are silent and not selectable. The current selectable `ENGINE_ORDER` omits both reserved slots. |
 
 The engine parameters are `P_E0..P_E7`: P_COUNT−8 .. P_COUNT−1 (106..113 since 1.8; 103..110 in 1.5 .. 1.7; 96..103 in 1.2 .. 1.4; 91..98 in
 1.1), and `INFO` gives `P_E0`.
@@ -118,21 +119,12 @@ P_COUNT 69): slot k (1..4) is `SRCk`, `DSTk`, `AMTk` at ids 49 + 3 (k − 1) .. 
 (a factory preset sets all twelve to 0). The modulation never changes the stored values: `GET`,
 `DUMP` and the pushes report what was set.
 
-**DIGITAL (engine 1) was replaced by FM6 (Dexed-based)** in 1.0. The number stays reserved: `INFO` names it
-"-" (a build with `FELUCCA_FM4=1` has DIGITAL back, named "DIGITAL"), `NAMES 1` lists no presets, its EDIT
-descriptors are "-" with DIGITAL's ranges, and no track ever has it. Whatever brings a DIGITAL sound plays it as
-FM6 with a patch converted from its values (`firmware/src/fm4_convert.c`; the patch is the track's own, `FM6_GET`
-reads it, a project keeps it): `SET` of `G_ENGSEL` = 1 (DIGITAL's first preset), `PRESET` 1 k (its preset k),
-`UP_LOAD` of a slot stored with engine 1 (`UP_PUT` still takes engine 1: the record keeps the DIGITAL values, every
-load converts them), projects with DIGITAL tracks (their motion on E1..E8 and ids 61..80 is dropped). The track
-reports engine 12 (FM6) and the FM6 preset that covers the sound. The editor converts DIGITAL patches of library
-files the same way (it equals the firmware's, `test_web.mjs`).
+**Retired engine IDs 1 and 12:** engine 1 was formerly DIGITAL and engine 12 was formerly FM6. Current firmware keeps both numbers reserved so old projects and user presets retain their stored engine IDs, but both map to silent placeholders. No DIGITAL-to-FM6 conversion or patch migration occurs; a restored track or preset using either ID remains silent and neither ID appears in the selectable engine list.
 
-The four FM operator envelopes (the DIGITAL engine's OP1..OP4 ENV and OP LEVEL pages, `eng_digital.c`) are
-twenty track parameters at ids 61..80, five per operator: operator k (1..4) has `ATK`, `DEC`, `SUS`, `REL`,
-`LVL` at ids 61 + 5 (k − 1) .. 65 + 5 (k − 1). Since DIGITAL was retired they are inert: no page and no editor
-layout shows them, only the conversion of a DIGITAL sound reads them (its FM6 tracks hold the defaults). The ids
-and labels stay (library files key values by label).
+The former DIGITAL operator envelopes and levels (ids 61..80) remain reserved for old project and preset
+formats: five parameters per operator, `ATK`, `DEC`, `SUS`, `REL`, and `LVL`. Current firmware does not expose
+these pages or use the values in audio; motion records referring to them are ignored. The ids and labels remain
+stable for file compatibility.
 
 | id | label | fmt, range, default |
 | --- | --- | --- |
@@ -192,7 +184,7 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
-| 1 INFO | — | version string, NENGINES, P_COUNT, G_COUNT, NSTEP, P_E0, then NENGINES engine-name strings, then (v3) NTRK (4), then (v6) CHAIN_ROWS (16), then the tagged blocks `55 01 uiCaps`, `4D 01 64 01`, `42 01 3`, `46 01 nfactory nbank`, `53 01 3`, (1.0.3) `50 01 3` and (1.0.4) `4E 01 count` (MENU settings; 12, 1.1: 15, 1.2: 17, 1.1.5: 18, 1.2: 23, 1.3: 24, 1.5: 25, 1.5.5: 32) and (1.0.5) `52 01 4` (ratchet) and (1.1) `4C 01 1` (parameter locks) and (1.2) `41 01 00 01` (128 motion records: two 7-bit bytes, LSB first; `4D 01 64 01` keeps saying 64) and `54 01 16` (a step's nudge, 1/16 of a step) and `57 01 4` (song sections: a slot per track, SONG ops 4..7) and (1.4.1) `56 01 32` (FM6's voice bank: cmds 74..77, SLOT 9..40) and (1.5) `43 01 16` (MIDI LEARN's map: cmds 78, 79) and (1.5.5) `4B 01 NCOND` (a step's condition) and (1.6) `45 01 5` (CUSTOM palette: cmds 80, 81) (below); older firmware ends earlier |
+| 1 INFO | — | version string, NENGINES, P_COUNT, G_COUNT, NSTEP, P_E0, engine-name strings, NTRK, CHAIN_ROWS, then current tagged blocks `55 01 uiCaps`, `4D 01 64 01`, `42 01 3`, `53 01 3`, `4E 01 count`, `52 01 4`, `4C 01 1`, `41 01 00 01`, `54 01 16`, `57 01 4`, `43 01 16`, `4B 01 NCOND`, `45 01 5`. The former FM6 tags `46`, `50`, and `56` are not emitted by current firmware. |
 | 2 GET | scope, id | scope, id, v14 |
 | 3 SET | scope, id, v14 | scope, id, v14 (the value after clamping). Setting global `G_ENGSEL` (id from DESC label "ENG") changes the engine: its defaults, then its first preset (as on the device) |
 | 4 DUMP | — | engine, preset, then P_COUNT × v14 (the selected track), then G_COUNT × v14 (globals) |
@@ -584,7 +576,7 @@ when the track's engine is not the saved one).
   - A pattern load and a pattern clear on the device drop the track's motion; the device's UNDO brings it back.
     `MOTION` clear does the same through the same undo copy. A sound load (a preset, `PRESET`, `G_ENGSEL`, `UP_LOAD`,
     INIT SOUND) keeps it since 1.1.5 when the engine stays the same; when the engine changes the records on the
-    engine's own ids (E1..E8 `P_E0..P_E7`, DIGITAL's 61..80, the DRUM lane levels) go and the rest (both kinds)
+    engine's own ids (E1..E8 `P_E0..P_E7`, retired operator parameters 61..80, the DRUM lane levels) go and the rest (both kinds)
     stays, PLAY as it was (until 1.1 a sound load dropped the whole motion). Poll `MOTION` after a load.
   - The device's own lock edits (a step held + a knob, SEQ > AUTOMATION (1.1.5's AUTO LIST)) go through its UNDO; `MOTION` ops
     3..7 do not (the protocol is unchanged in 1.1.5).
@@ -602,13 +594,13 @@ when the track's engine is not the saved one).
   and are bounded to today's ranges. A count smaller than P_COUNT is mapped as for user presets, and so are the
   motion events' ids: a FUN7 of 89 parameters has its engine parameters' events at 81..88, which load as 83..90
   (the ids below its P_E0 stay). 68 + 4 × (91 + 2 + 576) + chain + motion = 3040 bytes: 332 to spare.
-- **Projects (FUN8, with FM6).** FUN7 laid out the same way, `46 55 4E 38` ("FUN8"), size 3584: the data up to
-  byte 3040 as above (16 bytes to spare), the four tracks' FM6 patches as packed 128-byte records (see "FM6
+- **Projects (FUN8, legacy FM6 patch area).** FUN7 laid out the same way, `46 55 4E 38` ("FUN8"), size 3584: the data up to
+  byte 3040 as above (16 bytes to spare), the four tracks' legacy FM6 patch bytes as packed 128-byte records (ignored by current firmware) (see "FM6
   patches") at bytes 3056..3567, the name at 3568..3579, the hash last. FUN7 (3388) and older load with the
   init patch on every track. Backups, `PROJECT` and the editor's project files carry the 3584 bytes.
 - **Projects (FUN9, since 1.1).** FUN8 laid out the same way, `46 55 4E 39` ("FUN9"), size 3648: P_COUNT 99 made
-  the data 68 + 4 × (99 + 2 + 576) + chain + motion = 3072 bytes, which no longer fit before FUN8's patches. The
-  FM6 patches at 3120..3631 (48 bytes to spare before them), the name at 3632..3643, the hash last. FUN8 (3584,
+  the data 68 + 4 × (99 + 2 + 576) + chain + motion = 3072 bytes, which no longer fit before FUN8's legacy patch area. The
+  legacy patch area at 3120..3631 (48 bytes to spare before them), the name at 3632..3643, the hash last. FUN8 (3584,
   91 parameters) loads mapped by count (the lane levels 127, the engine values and their motion events and locks
   from 83..90 to 91..98, a lock's bit 7 kept); FUN7 and older as before. Firmware 1.0.x refuses a FUN9 (its size, magic and P_COUNT). Backups,
   `PROJECT` and the editor's project files carry the 3648 bytes; a backup `PUT` takes 3648, 3584 or 3388.
@@ -616,7 +608,7 @@ when the track's engine is not the saved one).
   3840 (a whole storage object): P_COUNT 104 at byte 66 and 104 bytes per track (103 in builds before SPREAD: loaded by count); each step's nudge (−8..+7, two's
   complement in 4 bits) in bit 7 of its four note bytes (bit j of the nudge in note j; every older format wrote them 0);
   the motion block 388 bytes: count, on mask, 2 reserved, 128 × (track << 6 | step, id (bit 7 a lock), value as a signed
-  byte −64..127); the song's chain is its sections (84 bytes, see "1.2: song sections"). 68 + 4 × (104 + 2 + 576) + chain + motion = 3268; the FM6 patches at 3312..3823 (44 bytes to spare
+  byte −64..127); the song's chain is its sections (84 bytes, see "1.2: song sections"). 68 + 4 × (104 + 2 + 576) + chain + motion = 3268; the legacy patch area at 3312..3823 (44 bytes to spare
   before them), the name at 3824..3835, the hash last. FUN9 (3648, 99 parameters, 64 records of 4 bytes) loads mapped by
   count (LFO 2 off, QUANTIZE ON, SPREAD 0, the engine values and their motion from 91..98 to 96..103), every nudge 0; FUN8 and
   older as before. Firmware before 1.2 refuses a FUN10 (its size and magic), so an editor must not send one there
@@ -774,7 +766,7 @@ ignored (the slots set them; STOP restores the editable values).
 
 Projects (FUN10) store the sections: 4 + 16 × 5 = 84 bytes (count, 3 reserved, then per section the four slots and the
 repeats) right after the tracks' steps, before the motion: 68 + 4 × (104 + 2 + 576) + 84 + 388 = 3268, 44 bytes to spare
-before the FM6 patches at 3312. FUN9 and older store rows {slot, repeat} (36 bytes); they load as sections with the four
+before the legacy patch area at 3312. FUN9 and older store rows {slot, repeat} (36 bytes); they load as sections with the four
 tracks on the row's slot: the same song.
 
 ## 1.5: filter TYPE, ENV SYNC
@@ -802,7 +794,7 @@ these names and its knob steps one name a detent, landing on the first value of 
 raw value when it goes OFF: the same number is a time again). The attack reaches the top after that time, the decay
 (to SUS) and the release fall 40 dB in it.
 
-Projects: FUN10 unchanged; one written by 1.5 holds 111 at byte 66 (16 bytes to spare before the FM6 patches, room for 4
+Projects: FUN10 unchanged; one written by 1.5 holds 111 at byte 66 (16 bytes to spare before the legacy patch area, room for 4
 more). A FUN10 of 104 (1.2 .. 1.4) loads by count (the INSERT OFF, TYPE LP, ESYNC OFF; engine values and their motion
 moved up by seven). Firmware 1.2 .. 1.4 refuses a FUN10 of 111 (more parameters than it has: its slot shows EMPTY, a
 backup PUT of one answers rc 1); user presets of 111 load there by count (the seven left out). Library files of 104 map
@@ -819,34 +811,25 @@ this firmware sends 3. Requests name objects, never flash addresses.
 | 1 | settings (palette, speaker, HOLD time, favorites, panel calibration, ...) | the settings record's size |
 | 2..5 | PROJECT slots 1..4 (FUN10; 1.1: FUN9, 3648; 1.0.x: FUN8, 3584) | 3840, or 0 if empty |
 | 6, 7 | user preset banks (slots 1..16, 17..32) | the bank's size, or 0 if empty |
-| 8 | the FM6 patch bank of 1.0..1.0.2 (B1..B27). Since 1.0.3 always listed empty (see below) | 3472, or 0 if empty |
-| 9 | the user presets' FM6 patches (1.0.3; `up_fm6.c`: per slot a tag and the packed patch) | 3728, or 0 if none |
+| 8 | reserved legacy FM6 bank payload; current firmware always exports empty and discards restored data | 0 |
+| 9 | reserved legacy FM6 user-preset patch payload; current firmware always exports empty and discards restored data | 0 |
 | 32..34 | user sample slots 1..3: header (512 bytes) then ADPCM data | 512 + data length, or 0 if empty |
 
-Reading: `BACKUP_LIST` (no arguments) stops the transport, then takes a snapshot of the runtime object and
-answers `1, rc, count` (13 since 1.0.3, 12 with FM6 up to 1.0.2, 11 before) and, per object in the order above, `id, size u32, crc u32` (CRC-32, zlib). The other objects are read as
-they are in RAM or flash. Then `BACKUP_GET` reads an object in pieces: `id, offset u32, count lo, count hi`
-(count 1..256, LSB first 7 bit pair) answers `id, rc, offset u32, count lo, count hi` and the data as pack7. Check each object's CRC
-against the list; if it differs the device changed, so start again.
+Reading: `BACKUP_LIST` (no arguments) stops the transport and snapshots the runtime object. Current firmware
+reports 13 objects in the order above; IDs 8 and 9 are always listed with size 0. `BACKUP_GET` reads a nonempty
+object in pieces: `id, offset u32, count lo, count hi` (count 1..256, LSB-first 7-bit pair), and answers with
+the id, rc, offset, count, and pack7 data. Check each object's CRC against the list; if it differs, start again.
 
-Restoring: `BACKUP_PUT` takes ids 0..9 (firmware before 1.0.3: 0..8, id 9 answers rc 1 at begin and nothing is written) (the samples are written with `SMP_BEGIN` / `SMP_WRITE` / `SMP_END`,
-or `SMP_ERASE` for an empty slot). Begin: `0, id, size u32, crc u32`: size is 3840 (FUN10), 3648 (FUN9), 3584 (FUN8) or 3388 (FUN7, FUN6) for id 0,
-the settings record's size for id 1, 3840, 3648, 3584, 3388 or 0 (empty the slot) for ids 2..5, the bank's size or 0 for 6 and 7,
-3472 or 0 for 8 (the FM6 bank: its magic, layout and every byte below 128 are checked), 3728 or 0 for 9 (its magic,
-version and slot count checked; 0 clears the patches). FUN9, FUN8, FUN7 and FUN6 become FUN10 (1.2; firmware before
-1.2 refuses a 3840-byte project at begin, rc 1).
-An archive without id 8 (written before FM6) still restores; the web editor reads all three kinds (11, 12, 13 objects).
-Since 1.0.3 an id 8 with data (an archive of 1.0..1.0.2) is not stored: like the first boot after the update, every FM6
-user preset whose stored SLOT is a B slot (8..34) and has no patch yet gets that bank slot's patch, and id 9 is written.
-So restore ids 6 and 7 before 8 (the web editor does); an empty id 8 is taken and ignored (rc 0). Old archives
-therefore restore on both old and new firmware; a 1.0.3 archive on older firmware loses only id 9 (the web editor
-skips it when the device answers rc 1). Data: `1, id, offset u32, pack7` with the next offset (they must follow each other)
-and at most 256 decoded bytes (256-byte pieces are fine at full speed, one request at a time: see "Notes for
-the editor"; a piece that gets no reply was not taken: abort and begin the object again). Commit: `2, id`: the device checks the length and the CRC, validates the
-content, and then writes. Abort: `3, id`. Id 0 replaces the music now playing (RAM only, no flash);
-ids 1..9 are written to flash (settings and presets are applied too). Nothing is written before the commit.
-The web editor sends ids 2..7 and the samples first, then 1, then 0 last. A failed restore can leave
-earlier objects restored; the file is still the source.
+Restoring: `BACKUP_PUT` accepts object IDs 0..9. Begin: `0, id, size u32, crc u32`; data: `1, id, offset u32,
+pack7`; commit: `2, id`; abort: `3, id`. IDs 0..7 retain their project, settings, and user-preset behavior.
+Legacy IDs 8 and 9 are accepted for archive compatibility: their bounded transfer and CRC are checked, then their
+payloads are discarded without writing an FM6 bank or user-preset patch. Current firmware lists both IDs empty.
+The web editor accepts the older 11-, 12-, and 13-object manifest shapes, omits IDs 8 and 9 from new backups, and
+skips those objects when restoring an older archive. Samples (IDs 32..34) use `SMP_BEGIN` / `SMP_WRITE` /
+`SMP_END`, or `SMP_ERASE` for an empty slot. ID 0 replaces the music now playing (RAM only); IDs 1..7 are
+written to flash. Nothing is written before commit. A failed restore can leave earlier objects restored; the file
+remains the source of truth.
+The web editor sends IDs 2..7 and samples first, then ID 1, then ID 0 last.
 
 | rc | Meaning |
 | --- | --- |
@@ -860,9 +843,9 @@ earlier objects restored; the file is still the source.
 `BACKUP_LIST` answers `1, rc, 0` when rc is not 0. `GET` and `PUT` answer id 127 when they got no arguments.
 A `LIST` replaces the snapshot, and a `PUT` begin ends it: a `GET` after a begin gets rc 5.
 
-## FM6 patches (68-71)
+## FM6 patches (68-71; historical only)
 
-The FM6 engine (12) plays a 6-operator patch per track; its eight EDIT parameters are macros on top of it
+Historical protocol only: current firmware has no FM6 engine and does not implement commands 68..71 or reply to them. The following describes older firmware; it is not a current capability.
 (ALG 0 = the patch's algorithm, 1..32 another; FB, MLVL, MRAT, MEG, VMOD offsets; DTUN; SLOT). The patch itself
 only travels through these commands. INFO advertises `46 01 nfactory nbank` after the backup tag (1.0.3:
 `46 01 08 00`; 1.0..1.0.2: `46 01 08 1B`); firmware without it has no FM6 and does not answer 68..71.
@@ -927,13 +910,12 @@ read too. Pick a voice, edit it, send it to a track (target 0); to keep it, SAVE
 project) on the device. It exports single voices. Its librarian reads and writes a user preset's patch (target 3)
 with the record when the firmware has FM6 v2 bit 1, and keeps it in library files as `fm6` (128 numbers).
 
-## FM6 voice bank (74-77; 1.4.1)
+## FM6 voice bank (74-77; historical only)
 
 32 voices in flash, written whole from the editor (a 32-voice SysEx file: its 128-byte packed records, the format
 `FM6_PUT` takes), picked on the device with SLOT B1..B32 (9..40). Loading one copies it into the track's patch as F1..F8
 do: the patch is the track's from then on, saved with projects and user presets (`FM6_GET` target 0 reads it), so a
-project made with a bank voice sounds the same after the bank was replaced. INFO advertises `56 01 32` (32 voices)
-after `57 01 4`; firmware without the tag answers none of 74..77 and has SLOT 0..8.
+Historical protocol only: current firmware does not emit INFO `56 01 32`, does not implement commands 74..77, and keeps engine ID 12 reserved and silent.
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
@@ -1056,7 +1038,7 @@ favorite ranges so the editor rejects replies to a different request.
 ## MENU settings (72, 73; 1.0.4)
 
 The device describes the settings of its MENU (HOME held) to the editor, which builds its settings from what it
-is told: no list of settings is fixed in the editor. INFO advertises `4E 01 count` after the FM6 v2 tag
+is told: no list of settings is fixed in the editor. INFO advertises `4E 01 count` after the existing capability tags
 (`50 01 caps`): `count` items, MENU_DESC index 0..count−1. Firmware without the tag answers neither command.
 
 | cmd | Request args | Reply args |
@@ -1202,7 +1184,7 @@ aftertouch, note-offs, Program Change, SysEx (the editor's too) and channels no 
 flags byte, bit 5, set for PANEL: every older record reads +MIDI; older firmware keeps it and ignores it). Applied at
 once.
 
-MIDI IN TRACK in a project (FUN10, no format change): the last 3 of the 16 spare bytes before the FM6 patches
+MIDI IN TRACK in a project (FUN10, no format change): the last 3 of the 16 spare bytes before the legacy patch area
 (`PROJ_MIDI_OFF` = 3309), 24 bits little-endian. Bits 5k..5k+4: track k's channel as stored, 0..15 = the channel
 (k + v) mod 16 (so 0, what every older project holds, is channel k + 1), 16 OMNI, 17 OFF (18..31: read as 0); bit 23:
 MIDI IN is TRACK (then global 14 holds the fallback block, see Global ids). Covered by the project's hash as the rest.

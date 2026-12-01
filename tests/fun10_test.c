@@ -522,7 +522,7 @@ static int formats(void)
             if ((*id & 0x7Fu) >= P_E0)
                 *id = (uint8_t)(*id - drop);            /* (the lock bit kept) */
         }
-        memcpy(so.raw + PROJ_FM6_OFF, st.raw + PROJ_FM6_OFF, PROJ_STORE_SIZE - 4u - PROJ_FM6_OFF);
+        memcpy(so.raw + PROJ_LEGACY_OFF, st.raw + PROJ_LEGACY_OFF, PROJ_STORE_SIZE - 4u - PROJ_LEGACY_OFF);
         i = proj_hash(so.raw, PROJ_STORE_SIZE - 4u);
         memcpy(so.raw + PROJ_STORE_SIZE - 4u, &i, 4);
         ok &= so.raw[66] == (from == P_SPRD ? 103u : 104u) && proj_import(&b, &so, sizeof so) && !memcmp(&a, &b, sizeof a) &&
@@ -613,12 +613,10 @@ static int formats(void)
     a.sum = proj_sum(&a);
     ok = old_pack(v8, &a, OLD_FUN8, 91u) == sizeof v8 && proj_import(&b, v8, sizeof v8) && !memcmp(&a, &b, sizeof a);
     bad += check("FUN8 (1.0.x, 91 parameters): exactly the project", ok);
-    for (k = 0; k < NTRK; k++)
-        memcpy(a.fm6[k], FM6_INIT, FM6_PACKED);
     a.g[G_RTYPE] = 1;                                /* (a FUN7 knew ROOM and SPRING: above, the old drum channel) */
     a.sum = proj_sum(&a);
     ok = old_pack(v7, &a, OLD_FUN7, 91u) == sizeof v7 && proj_import(&b, v7, sizeof v7) && !memcmp(&a, &b, sizeof a);
-    bad += check("FUN7 (91 parameters): exactly the project, the init patches", ok);
+    bad += check("FUN7 (91 parameters): exactly the project", ok);
     for (i = 0; i < 2u; i++) {                        /* a retained slot of 3840 holding the older records */
         static project_store_t slot;
         memset(&slot, 0xA5, sizeof slot);
@@ -681,8 +679,8 @@ static int midi_track_fmt(void)
     memset(song.mch, 0, sizeof song.mch);
     song.g[G_ROUTE] = 0;
     project_capture(&a);
-    ok = proj_pack(&st, &a) && PROJ_MIDI_OFF == PROJ_FM6_OFF - 3u && end <= PROJ_MIDI_OFF && PROJ_FM6_OFF - end == 4u;
-    for (i = end; i < PROJ_FM6_OFF; i++)
+    ok = proj_pack(&st, &a) && PROJ_MIDI_OFF == PROJ_LEGACY_OFF - 3u && end <= PROJ_MIDI_OFF && PROJ_LEGACY_OFF - end == 4u;
+    for (i = end; i < PROJ_LEGACY_OFF; i++)
         ok &= st.raw[i] == 0u;
     ok &= proj_import(&b, &st, sizeof st) && !memcmp(&a, &b, sizeof a) && !b.mch[0] && !b.mch[3] && !b.g[G_ROUTE];
     bad += check("MIDI IN TRACK (1.5.5): CH1-4 and the default channels pack as before (the 4 spare bytes all 0)", ok);

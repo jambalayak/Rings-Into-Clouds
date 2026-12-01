@@ -165,36 +165,50 @@ static int motion_locks(void)
     return bad;
 }
 
+static int contains_sequence(uint32_t n, const uint8_t *seq, uint32_t len)
+{
+    uint32_t i;
+    for (i = 5; i + len <= n; i++)
+        if (!memcmp(host_wire + i, seq, len)) return 1;
+    return 0;
+}
+static int contains_info_tag(uint32_t n, uint8_t tag)
+{
+    uint32_t i;
+    for (i = 5; i + 1u < n; i++)
+        if (host_wire[i] == tag && host_wire[i + 1u] == 1u) return 1;
+    return 0;
+}
+
 static int preferences(void)
 {
     int bad = 0;
     uint8_t a[4] = {0, 7, 0, 0};
     reset();
     uint32_t n = request(ED_INFO, a, 0);
-    uint32_t e = n - 6u;                                  /* (1.5.5: 4B 01 NCOND, 1.6: 45 01 5 last, below) */
-    bad += check("INFO explicitly tags display capabilities after SONG without changing command 33",
+    static const uint8_t ui_caps[] = {0x55, 1, 9};
+    static const uint8_t motion[] = {0x4D, 1, 64, 1};
+    static const uint8_t backup[] = {0x42, 1, 3};
+    static const uint8_t live_sync[] = {0x53, 1, 3};
+    static const uint8_t menu[] = {0x4E, 1, MENU_N};
+    static const uint8_t ratchet[] = {0x52, 1, 4};
+    static const uint8_t locks[] = {0x4C, 1, 1};
+    static const uint8_t records[] = {0x41, 1, 0, 1};
+    static const uint8_t nudge[] = {0x54, 1, NUDGE_DIV};
+    static const uint8_t song[] = {0x57, 1, NTRK};
+    static const uint8_t midi[] = {0x43, 1, ML_N};
+    static const uint8_t condition[] = {0x4B, 1, NCOND};
+    static const uint8_t palette[] = {0x45, 1, 5};
+    bad += check("INFO advertises current capabilities and omits retired engine metadata",
         ED_SONG == 33 && ED_UI_STATE == 34 && ED_FAV_SET == 38 &&
-        host_wire[e - 47] == CHAIN_ROWS && host_wire[e - 46] == 0x55 &&
-        host_wire[e - 45] == 1 && host_wire[e - 44] == 9 &&
-        host_wire[e - 43] == 0x4d && host_wire[e - 42] == 1 &&
-        host_wire[e - 41] == 64u && host_wire[e - 40] == 1 &&   /* (64 kept: 41 01 says 128) */
-        host_wire[e - 39] == 0x42 && host_wire[e - 38] == 1 && host_wire[e - 37] == 3 &&
-        host_wire[e - 36] == 0x46 && host_wire[e - 35] == 1 && host_wire[e - 34] == FM6_NFACTORY &&
-        host_wire[e - 33] == 0 &&                        /* (no bank since 1.0.3) */
-        host_wire[e - 32] == 0x53 && host_wire[e - 31] == 1 && host_wire[e - 30] == 3 &&
-        host_wire[e - 29] == 0x50 && host_wire[e - 28] == 1 && host_wire[e - 27] == 3 &&   /* FM6 v2: no bank, preset patches */
-        host_wire[e - 26] == 0x4E && host_wire[e - 25] == 1 && host_wire[e - 24] == MENU_N &&   /* MENU settings: 33 items (1.6.1: 2ND CORE; a FELUCCA_CPU2=0 build 32) */
-        host_wire[e - 23] == 0x52 && host_wire[e - 22] == 1 && host_wire[e - 21] == 4 &&   /* RATCH */
-        host_wire[e - 20] == 0x4C && host_wire[e - 19] == 1 && host_wire[e - 18] == 1 &&   /* 1.1 parameter locks */
-        host_wire[e - 17] == 0x41 && host_wire[e - 16] == 1 && host_wire[e - 15] == 0 && host_wire[e - 14] == 1 &&   /* 1.2: 128 */
-        host_wire[e - 13] == 0x54 && host_wire[e - 12] == 1 && host_wire[e - 11] == NUDGE_DIV &&   /* 1.2: NUDGE */
-        host_wire[e - 10] == 0x57 && host_wire[e - 9] == 1 && host_wire[e - 8] == NTRK &&   /* 1.2: SONG lanes */
-        host_wire[e - 7] == 0x56 && host_wire[e - 6] == 1 && host_wire[e - 5] == 32 &&   /* 1.4.1: FM6 voice bank */
-        host_wire[e - 4] == 0x43 && host_wire[e - 3] == 1 && host_wire[e - 2] == ML_N);   /* 1.5: MIDI LEARN */
-    bad += check("INFO 1.5.5: 4B 01 11, a step's condition after its nudge",
-        host_wire[n - 7] == 0x4B && host_wire[n - 6] == 1 && host_wire[n - 5] == NCOND);
-    bad += check("INFO 1.6: 45 01 5, CUSTOM's colours, last",
-        host_wire[n - 4] == 0x45 && host_wire[n - 3] == 1 && host_wire[n - 2] == 5);
+        contains_sequence(n, ui_caps, sizeof ui_caps) && contains_sequence(n, motion, sizeof motion) &&
+        contains_sequence(n, backup, sizeof backup) && contains_sequence(n, live_sync, sizeof live_sync) &&
+        contains_sequence(n, menu, sizeof menu) && contains_sequence(n, ratchet, sizeof ratchet) &&
+        contains_sequence(n, locks, sizeof locks) && contains_sequence(n, records, sizeof records) &&
+        contains_sequence(n, nudge, sizeof nudge) && contains_sequence(n, song, sizeof song) &&
+        contains_sequence(n, midi, sizeof midi) && contains_sequence(n, condition, sizeof condition) &&
+        contains_sequence(n, palette, sizeof palette) &&
+        !contains_info_tag(n, 0x46) && !contains_info_tag(n, 0x50) && !contains_info_tag(n, 0x56));
     request(ED_UI_SET, a, 2);
     bad += check("UI_SET updates the actual palette and reports RAM-only saving",
         host_wire[5] == 3 && settings.palette == 7 && T_BG == UI_PALETTES[7].c1);
@@ -513,122 +527,18 @@ static int malformed_saves(void)
     return bad;
 }
 
-/* FM6 patches (cmds 68..71): a track's own patch, the retired bank ("no bank"), the factory patches, the user presets'
- * patches (target 3), malformed frames */
-static int fm6_patches(void)
+/* Retired FM6 patch and voice-bank commands (68..71, 74..77) are no longer implemented. */
+static int retired_engine_commands(void)
 {
     int bad = 0;
-    uint8_t a[2 + FM6_PACKED], pk[FM6_PACKED];
-    uint32_t n, i;
+    uint32_t cmd, engine;
     reset();
-    upf_empty();
-    a[0] = ED_FM6_FACTORY; a[1] = 3;
-    n = request(ED_FM6_GET, a, 2);
-    bad += check("FM6_GET factory 4: the packed record", n == 5u + 3u + FM6_PACKED + 1u && host_wire[7] == 0 &&
-                 !memcmp(host_wire + 8, FM6_FACTORY[3], FM6_PACKED));
-    memcpy(pk, FM6_FACTORY[3], FM6_PACKED);
-    memcpy(pk + 118, "MY PATCH  ", 10);
-    trk[2].eng_req = ENGI_FM6;
-    trk[2].p[P_E7] = 3;
-    a[0] = ED_FM6_TRACK; a[1] = 2; memcpy(a + 2, pk, FM6_PACKED);
-    n = request(ED_FM6_PUT, a, sizeof a);
-    bad += check("FM6_PUT track 3: rc 0, the track's patch, SLOT OWN (not F4: the name differs)", n == 9u &&
-                 host_wire[7] == 0 && !memcmp(fm6_patch[2] + FP_NAME, "MY PATCH  ", 10) &&
-                 trk[2].p[P_E7] == FM6_OWN && fm6_slot[2] == FM6_OWN);
-    fm6_poll();
-    bad += check("  .. the main loop keeps it", !memcmp(fm6_patch[2] + FP_NAME, "MY PATCH  ", 10));
-    a[1] = 2;
-    n = request(ED_FM6_GET, a, 2);
-    bad += check("FM6_GET track 3: as sent", host_wire[7] == 0 && !memcmp(host_wire + 8, pk, FM6_PACKED));
-    a[0] = ED_FM6_TRACK; a[1] = 2; memcpy(a + 2, FM6_FACTORY[5], FM6_PACKED);
-    request(ED_FM6_PUT, a, sizeof a);
-    bad += check("FM6_PUT of a factory patch unchanged: SLOT shows it (F6)", trk[2].p[P_E7] == 5 && fm6_slot[2] == 5u);
-    trk[2].p[P_E7] = FM6_OWN;                            /* (back to MY PATCH for the SLOT trip below) */
-    a[0] = ED_FM6_TRACK; a[1] = 2; memcpy(a + 2, pk, FM6_PACKED);
-    request(ED_FM6_PUT, a, sizeof a);
-    trk[2].p[P_E7] = 1;
-    fm6_poll();
-    bad += check("SLOT OWN -> F2 loads the factory patch", !memcmp(fm6_patch[2] + FP_NAME, FM6_FACTORY[1] + 118, 10));
-    trk[2].p[P_E7] = 6;
-    fm6_poll();
-    trk[2].p[P_E7] = FM6_OWN;
-    fm6_poll();
-    bad += check("  .. and back to OWN brings the own patch back", !memcmp(fm6_patch[2] + FP_NAME, "MY PATCH  ", 10) &&
-                 fm6_slot[2] == FM6_OWN);
-    trk[2].p[P_E7] = 20;                                 /* (a 1.0.2 B slot that escaped a clamp) */
-    fm6_poll();
-    bad += check("a SLOT past OWN is OWN: the patch stays, nothing reloads", trk[2].p[P_E7] == FM6_OWN &&
-                 !memcmp(fm6_patch[2] + FP_NAME, "MY PATCH  ", 10));
-    for (i = 0; i < 3u; i++) {                           /* the bank: GET, PUT, ERASE answer "no bank" (3) */
-        a[0] = ED_FM6_BANK; a[1] = 4; memcpy(a + 2, pk, FM6_PACKED);
-        if (i < 2u)
-            request(i ? ED_FM6_PUT : ED_FM6_GET, a, i ? sizeof a : 2u);
-        else {
-            a[0] = 4;
-            request(ED_FM6_ERASE, a, 1);
-        }
-        bad += check(i == 0u ? "FM6_GET of the bank: rc 3, no bank" : i == 1u ? "FM6_PUT to the bank: rc 3, no bank" :
-                               "FM6_ERASE: rc 3, no bank", host_wire[i == 2u ? 6 : 7] == 3u);
-    }
-    n = request(ED_FM6_LIST, a, 0);
-    {   /* factory 8, bank 0, then used + name per factory slot */
-        uint32_t p = 7, k, ok = host_wire[5] == FM6_NFACTORY && host_wire[6] == 0;
-        for (k = 0; k < FM6_NFACTORY && p < n; k++) {
-            ok &= host_wire[p++] == 1u;
-            while (host_wire[p]) p++;
-            p++;
-        }
-        bad += check("FM6_LIST: 8 factory names, nbank 0", ok && k == FM6_NFACTORY && p == n - 1u);
-    }
-    /* target 3: an FM6 user preset's patch */
-    song.sel = 2;
-    up_store(5, "MINE");                                 /* track 3 (MY PATCH, OWN) -> slot 6 */
-    a[0] = ED_FM6_USER; a[1] = 5;
-    request(ED_FM6_GET, a, 2);
-    bad += check("UP_STORE of an FM6 track: FM6_GET user 6 gives its patch", host_wire[7] == 0 &&
-                 !memcmp(host_wire + 8 + 118, "MY PATCH  ", 10));
-    memcpy(a + 2, pk, FM6_PACKED);
-    memcpy(a + 2 + 118, "EDITOR    ", 10);
-    a[2 + 14] = 120;                                     /* OP6 output level 120: stored as 99 */
-    request(ED_FM6_PUT, a, sizeof a);
-    i = host_wire[7];
-    request(ED_FM6_GET, a, 2);
-    bad += check("FM6_PUT user 6, then GET: stored in range (a level of 120 -> 99)", i == 0u && host_wire[7] == 0 &&
-                 host_wire[8 + 14] == 99 && !memcmp(host_wire + 8 + 118, "EDITOR    ", 10));
-    fm6_load_slot(2, 0);
-    up_load(5);
-    bad += check("  .. UP_LOAD 6 plays it, SLOT OWN", !memcmp(fm6_patch[2] + FP_NAME, "EDITOR    ", 10) &&
-                 trk[2].p[P_E7] == FM6_OWN);
-    up_rename(5, "RENAMED");
-    a[0] = ED_FM6_USER; a[1] = 5;
-    request(ED_FM6_GET, a, 2);
-    bad += check("  .. a rename keeps it", host_wire[7] == 0 && !memcmp(host_wire + 8 + 118, "EDITOR    ", 10));
-    trk[0].eng_req = ENGI_DRUM;
-    song.sel = 0;
-    up_store(6, "KIT");
-    a[0] = ED_FM6_USER; a[1] = 6; memcpy(a + 2, pk, FM6_PACKED);
-    request(ED_FM6_GET, a, 2);
-    i = host_wire[7];
-    request(ED_FM6_PUT, a, sizeof a);
-    bad += check("a DRUM user preset has no patch: GET rc 2, PUT rc 1", i == 2u && host_wire[7] == 1u);
-    a[1] = 9;                                            /* an empty slot */
-    request(ED_FM6_PUT, a, sizeof a);
-    i = host_wire[7];
-    a[1] = UP_SLOTS;
-    request(ED_FM6_GET, a, 2);
-    bad += check("an empty user slot: PUT rc 1; past the slots: GET rc 1", i == 1u && host_wire[7] == 1u);
-    up_put(5, 0);
-    a[1] = 5;
-    request(ED_FM6_GET, a, 2);
-    bad += check("an erased preset's patch is gone (GET rc 2)", host_wire[7] == 2u);
-    a[0] = ED_FM6_TRACK; a[1] = 4;
-    request(ED_FM6_PUT, a, sizeof a);
-    i = host_wire[7];
-    request(ED_FM6_PUT, a, 20);
-    bad += check("FM6_PUT: a fifth track or a short record: rc 1", i == 1u && host_wire[7] == 1u);
-    a[0] = 4; a[1] = 0;
-    request(ED_FM6_GET, a, 2);
-    bad += check("FM6_GET of an unknown target: rc 1", host_wire[7] == 1u);
+    engine = TSEL->eng_req;
+    for (cmd = 68; cmd <= 71; cmd++)
+        bad += check("retired FM6 patch command has no handler", request(cmd, 0, 0) == 0u);
+    for (cmd = 74; cmd <= 77; cmd++)
+        bad += check("retired FM6 bank command has no handler", request(cmd, 0, 0) == 0u);
+    bad += check("retired commands leave the selected engine unchanged", TSEL->eng_req == engine);
     return bad;
 }
 
@@ -1348,7 +1258,7 @@ static int custom_palette(void)
 int main(void)
 {
     int bad = preferences() + motion_locks() + framing() + uart_recovery() + steps() + samples() + song_protocol() + malformed_saves() +
-              fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired() +
+              retired_engine_commands() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired() +
               learn_protocol() + custom_palette();
     printf("%s\n", bad ? "EDITOR TEST FAILED" : "editor test passed");
     return bad != 0;
