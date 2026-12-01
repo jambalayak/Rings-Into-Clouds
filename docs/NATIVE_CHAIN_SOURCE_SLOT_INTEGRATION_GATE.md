@@ -84,4 +84,12 @@ The last target diagnostic reported 15,424 bytes free in `.data + .bss` and 9,45
 
 `tests/native_chain_source_test.c` exercises the extraction, last-step data, both timing tuples, motion lock/value preservation, Rings/Drums remapping and unchanged destination on malformed motion. It is registered in `tests/run_tests.sh`.
 
-This is a tested-design seam, not yet the live `chain_prepare()` path. It handles one decoded source at a time and does not solve the all-slots atomic publication/memory budget. The live chain remains on legacy FUN until the complete source set can be staged or validated and published without partial cache mutation. No test execution or CI pass is claimed for this commit.
+This is a tested-design seam, not yet the live `chain_prepare()` path. It handles one decoded source at a time and does not solve the all-slots atomic publication/memory budget. The live chain remains on legacy FUN until the complete source set can be staged or validated and published without partial cache mutation.
+
+### All-source native staging helper added (Dec 1 follow-up)
+
+`firmware/src/native_chain_source_store.h` adds `ric_native_chain_sources_load()`. It validates the native two-lane arrangement, derives the distinct non-silent A-D source mask, reads each required slot once through the native slot-store view loader, decodes the complete eight-section bundle, and extracts only its Rings/Drums performance data into caller-owned disposable staging. It leaves the live chain cache and arrangement entirely outside its write set. The caller may publish the complete staged set only after success; on failure it must discard the staging array. A successful `loaded_mask` identifies exactly the valid staging entries.
+
+`tests/native_chain_source_store_test.c` covers distinct A-D sources, duplicate references loaded once, silent-lane handling, a missing final source, and the fact that the loader does not touch a separately held published-cache fixture. It is registered in `tests/run_tests.sh`. The fixture is authored but has not been run locally or by CI.
+
+This helper does not yet perform the conversion into the existing `chain_pattern_t`, publish the two-lane runtime arrangement, validate timing against live parameter descriptors, filter instrument-specific motion against the currently loaded sound, or replace `chain_prepare()`. The live chain therefore still uses legacy FUN. No test execution or CI pass is claimed for this commit.
