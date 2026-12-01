@@ -15,7 +15,8 @@ typedef struct {
     uint8_t note[4], n, time, flags, velocity, hit, accent, probability;
 } ric_sequence_step_t;
 typedef struct {
-    uint8_t length, division, swing, gate, quantize;
+    int16_t length, division, swing, gate;
+    uint8_t quantize;
 } ric_sequence_timing_t;
 typedef struct {
     ric_sequence_step_t rings_step[RIC_SEQUENCE_STEP_COUNT];
@@ -32,8 +33,8 @@ static inline int ric_sequence_step_valid(const ric_sequence_step_t *s, int ring
 }
 static inline int ric_sequence_timing_valid(const ric_sequence_timing_t *t)
 {
-    return t && t->length>=1u && t->length<=64u && t->division<=31u &&
-           t->swing<=100u && t->gate>=1u && t->gate<=127u && t->quantize<=1u;
+    return t && t->length>=1 && t->length<=64 && t->division>=0 && t->division<=31 &&
+           t->swing>=0 && t->swing<=100 && t->gate>=1 && t->gate<=127 && t->quantize<=1u;
 }
 static inline int ric_sequence_project_valid(const ric_sequence_project_state_t *s)
 {
@@ -52,9 +53,11 @@ static inline int ric_sequence_project_encode(uint8_t *out,size_t cap,const ric_
         out[o++]=p->n;out[o++]=p->time;out[o++]=p->flags;out[o++]=p->velocity;
         out[o++]=p->hit;out[o++]=p->accent;out[o++]=p->probability;
     }
-#define RIC_SEQ_TIMING(T) do { out[o++]=(T).length;out[o++]=(T).division;out[o++]=(T).swing;out[o++]=(T).gate;out[o++]=(T).quantize; } while(0)
+#define RIC_SEQ_PUT16(V) do { uint16_t q=(uint16_t)(V);out[o++]=(uint8_t)q;out[o++]=(uint8_t)(q>>8); } while(0)
+#define RIC_SEQ_TIMING(T) do { RIC_SEQ_PUT16((T).length);RIC_SEQ_PUT16((T).division);RIC_SEQ_PUT16((T).swing);RIC_SEQ_PUT16((T).gate);out[o++]=(T).quantize; } while(0)
     RIC_SEQ_TIMING(s->rings);RIC_SEQ_TIMING(s->drums);
 #undef RIC_SEQ_TIMING
+#undef RIC_SEQ_PUT16
     return o==RIC_SEQUENCE_PROJECT_CODEC_SIZE;
 }
 static inline int ric_sequence_project_decode(const uint8_t *in,size_t n,ric_sequence_project_state_t *out)
@@ -67,9 +70,11 @@ static inline int ric_sequence_project_decode(const uint8_t *in,size_t n,ric_seq
         p->n=in[o++];p->time=in[o++];p->flags=in[o++];p->velocity=in[o++];
         p->hit=in[o++];p->accent=in[o++];p->probability=in[o++];
     }
-#define RIC_SEQ_READ(T) do { (T).length=in[o++];(T).division=in[o++];(T).swing=in[o++];(T).gate=in[o++];(T).quantize=in[o++]; } while(0)
+#define RIC_SEQ_GET16() ((int16_t)((uint16_t)in[o++]|((uint16_t)in[o++]<<8)))
+#define RIC_SEQ_READ(T) do { (T).length=RIC_SEQ_GET16();(T).division=RIC_SEQ_GET16();(T).swing=RIC_SEQ_GET16();(T).gate=RIC_SEQ_GET16();(T).quantize=in[o++]; } while(0)
     RIC_SEQ_READ(v.rings);RIC_SEQ_READ(v.drums);
 #undef RIC_SEQ_READ
+#undef RIC_SEQ_GET16
     if(o!=n||!ric_sequence_project_valid(&v))return 0;
     *out=v;return 1;
 }
