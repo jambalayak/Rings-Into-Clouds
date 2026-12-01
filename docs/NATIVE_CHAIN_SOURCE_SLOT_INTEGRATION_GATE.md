@@ -230,3 +230,6 @@ The runtime adapter now includes an all-source preflight and a combined, non-pub
 - The source-store regression now exercises the combined preparation boundary, including unique-slot loading and the two-lane row mapping.
 
 The combined helper is still a staging seam, not production chain playback. It is not called by `chain_prepare()`; project flash slots still contain the legacy FUN record, and production persistence migration, target RAM/stack measurement of the four-source staging array, and final transport-consumer publication proof remain outstanding. The existing playback cache is not written by any of these helpers.
+
+
+The firmware-side current-instrument motion policy is now present in `project.c` as `project_native_chain_motion_policy()`. It rejects invalid/masked IDs before descriptor access, applies the existing `motion_param()` eligibility policy, drops retired FM6 operator automation, validates engine indices before engine-specific descriptor lookup, and rejects values outside the current descriptor range. It is intentionally not called from legacy `chain_prepare()`; the source loader and production persistence migration must be switched together.
