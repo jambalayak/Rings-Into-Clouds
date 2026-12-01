@@ -42,6 +42,9 @@ static inline int ric_project_runtime_capture(
         !ric_global_project_capture(&scratch->global, project_name, bpm, swing,
                                     clock, tune, midi_route, rings_channel, drums_channel))
         return 0;
+    /* The firmware-facing capture adds the live chain arrangement after this
+     * module-level capture. Host adapter callers get a deterministic empty chain. */
+    scratch->song = (ric_song_chain_state_t){0};
     *out = *scratch;
     return 1;
 }
