@@ -31,6 +31,7 @@ int main(void)
     motion_policy_t policy = {99u, 6u};
     unsigned i;
 
+    (void)trk; /* core.h owns a static runtime fixture in this host translation unit */
     memset(&bundle, 0, sizeof bundle);
     bundle.sequence.rings = (ric_sequence_timing_t){16, 2, 12, 64, 1, 0};
     bundle.sequence.drums = (ric_sequence_timing_t){32, 3, 25, 96, 0, 0};
@@ -80,14 +81,19 @@ int main(void)
 
     old_motion = motion;
     memcpy(old_rings, rings, sizeof rings);
+    source_before = source;
     source.timing[1].division = 10; /* no clamping: reject before destination mutation */
-    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
+    source_before.timing[1].division = 10;
+    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy));
+    assert(!memcmp(&source_before, &source, sizeof source));
     assert(!memcmp(&old_motion, &motion, sizeof motion));
     assert(!memcmp(old_rings, rings, sizeof rings));
 
     source.timing[1].division = 3;
     policy.reject_id = 7u;
-    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
+    source_before = source;
+    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy));
+    assert(!memcmp(&source_before, &source, sizeof source));
     assert(!memcmp(&old_motion, &motion, sizeof motion));
 
     /* All distinct referenced slots must be loaded and preflighted before
