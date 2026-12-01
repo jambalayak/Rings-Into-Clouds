@@ -33,7 +33,7 @@ static inline int ric_sequence_step_valid(const ric_sequence_step_t *s, int ring
 }
 static inline int ric_sequence_timing_valid(const ric_sequence_timing_t *t)
 {
-    return t && t->length>=1 && t->length<=64 && t->division>=0 && t->division<=31 &&
+    return t && t->length>=1 && t->length<=64 && t->division>=0 && t->division<=9 &&
            t->swing>=0 && t->swing<=100 && t->gate>=1 && t->gate<=127 && t->quantize<=1u && t->reserved==0u;
 }
 static inline int16_t ric_sequence_read_i16(const uint8_t *in,size_t *offset)
