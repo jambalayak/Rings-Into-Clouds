@@ -52,13 +52,17 @@ int main(void)
     assert(ric_native_chain_source_extract(&bundle, &source));
     memset(rings, 0xa5, sizeof rings);
     memset(drums, 0x5a, sizeof drums);
-    assert(ric_native_chain_source_preflight(&source, check_motion, &policy, &motion));
+    assert(ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
+    assert(source.motion.count == 2u && source.motion.on == 9u);
+    assert(source.motion.event[0].place == 7u);
+    assert(source.motion.event[0].param == (uint8_t)(RIC_MOTION_LOCK | 5u));
+    assert(source.motion.event[0].value == -12);
+    assert(source.motion.event[1].place == 198u && source.motion.event[1].param == 7u);
+    assert(source.motion.event[1].value == 64);
+    ric_native_chain_motion_convert(&source, &motion);
     assert(motion.count == 2u && motion.on == 9u);
-    assert(motion.event[0].place == 7u);
     assert(motion.event[0].param == (uint8_t)(RIC_MOTION_LOCK | 5u));
-    assert(motion.event[0].value == -12);
-    assert(motion.event[1].place == 198u && motion.event[1].param == 7u);
-    assert(motion.event[1].value == 64);
+    assert(motion.event[0].value == -12 && motion.event[1].value == 64);
 
     ric_native_chain_source_convert(&source, rings, drums, rt, dt, &rq, &dq);
     assert(rings[63].note[0] == source.rings_step[63].note[0]);
@@ -73,13 +77,13 @@ int main(void)
     old_motion = motion;
     memcpy(old_rings, rings, sizeof rings);
     source.timing[1].division = 10; /* no clamping: reject before destination mutation */
-    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &motion));
+    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
     assert(!memcmp(&old_motion, &motion, sizeof motion));
     assert(!memcmp(old_rings, rings, sizeof rings));
 
     source.timing[1].division = 3;
     policy.reject_id = 7u;
-    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &motion));
+    assert(!ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
     assert(!memcmp(&old_motion, &motion, sizeof motion));
     return 0;
 }
