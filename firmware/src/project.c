@@ -825,6 +825,12 @@ static int16_t ric_drum_capture_params[P_COUNT] __attribute__((section(".pool"))
 static step_t ric_drum_capture_steps[NSTEP] __attribute__((section(".pool")));
 static ric_project_bundle_state_t ric_project_capture_scratch
     __attribute__((section(".pool")));
+static ric_sequence_project_state_t ric_sequence_capture_scratch
+    __attribute__((section(".pool")));
+static ric_motion_project_state_t ric_motion_capture_scratch
+    __attribute__((section(".pool")));
+static motion_store_t ric_motion_apply_scratch
+    __attribute__((section(".pool")));
 /* +1 whenever proj_wire is rewritten (a backup's runtime copy lives there). */
 
 static void proj_steps(step_t *s)            /* a loaded sequence stays inside its fixed fields */
@@ -879,15 +885,46 @@ static void proj_fetch(uint32_t slot)
 /* Capture the native Rings / Marbles / Clouds / Drums / Global / Song bundle from
  * the live runtime. This boundary is intentionally separate from FUN10 flash
  * persistence until the new project transaction is fully integrated. */
+static void ric_sequence_capture_track(ric_sequence_timing_t *dst, const track_t *track)
+{
+    dst->length = motion_base_value(track, P_SLEN);
+    dst->division = motion_base_value(track, P_SDIV);
+    dst->swing = motion_base_value(track, P_SSWING);
+    dst->gate = motion_base_value(track, P_SGATE);
+    dst->quantize = (uint8_t)motion_base_value(track, P_SQNT);
+    dst->reserved = 0u;
+}
+
+static int ric_sequence_apply_values_valid(const ric_sequence_project_state_t *sequence)
+{
+    const ric_sequence_timing_t *timing[NPART_LIVE] = {&sequence->rings, &sequence->drums};
+    uint32_t part, j;
+    if (!ric_sequence_project_valid(sequence)) return 0;
+    for (part = 0; part < NPART_LIVE; part++) {
+        for (j = 0; j < 4u; j++) {
+            uint32_t id = P_SLEN + j;
+            int32_t value = j == 0u ? timing[part]->length :
+                            j == 1u ? timing[part]->division :
+                            j == 2u ? timing[part]->swing : timing[part]->gate;
+            if (param_fit(&TP[id], value) != value) return 0;
+        }
+        if (param_fit(&TP[P_SQNT], timing[part]->quantize) != timing[part]->quantize)
+            return 0;
+    }
+    return 1;
+}
+
 int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
 {
     uint32_t i;
     int ok;
     ric_song_chain_state_t native_song = {0};
+    ric_sequence_project_state_t *sequence = &ric_sequence_capture_scratch;
+    ric_motion_project_state_t *native_motion = &ric_motion_capture_scratch;
     if (!out || song.playing || transport_req != 0u)
         return 0;
     fm1_irq_off();
-    if (chain_config.count > RIC_SONG_CHAIN_ROWS) {
+    if (chain_config.count > RIC_SONG_CHAIN_ROWS || !motion_valid(&motion)) {
         fm1_irq_on();
         return 0;
     }
@@ -898,6 +935,37 @@ int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
         native_song.row[i].repeat = chain_config.row[i].repeat;
     }
     if (!ric_song_chain_valid(&native_song)) {
+        fm1_irq_on();
+        return 0;
+    }
+    memset(sequence, 0, sizeof *sequence);
+    for (i = 0; i < NSTEP; i++) {
+        const step_t *src = &trk[PROJ_TRACK_RINGS].step[i];
+        ric_sequence_step_t *dst = &sequence->rings_step[i];
+        memcpy(dst->note, src->note, sizeof dst->note);
+        dst->n = src->n; dst->time = src->time; dst->flags = src->flags;
+        dst->velocity = src->vel; dst->hit = src->hit; dst->accent = src->acc;
+        dst->probability = src->probability;
+    }
+    ric_sequence_capture_track(&sequence->rings, &trk[PROJ_TRACK_RINGS]);
+    ric_sequence_capture_track(&sequence->drums, &trk[PROJ_TRACK_DRUMS]);
+    if (!ric_sequence_apply_values_valid(sequence)) {
+        fm1_irq_on();
+        return 0;
+    }
+    memset(native_motion, 0, sizeof *native_motion);
+    native_motion->on = project_motion_mask_to_live(motion.on);
+    for (i = 0; i < motion.count; i++) {
+        uint8_t live_place;
+        const motion_event_t *src = &motion.event[i];
+        if (!project_motion_place_to_live(src->place, &live_place))
+            continue;
+        native_motion->event[native_motion->count].place = live_place;
+        native_motion->event[native_motion->count].param = src->param;
+        native_motion->event[native_motion->count].value = src->value;
+        native_motion->count++;
+    }
+    if (!ric_motion_project_valid(native_motion)) {
         fm1_irq_on();
         return 0;
     }
@@ -912,19 +980,39 @@ int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
         song.g[G_BPM], song.g[G_SWING], song.g[G_CLOCK], song.g[G_TUNE],
         song.g[G_ROUTE], song.mch[PROJ_TRACK_RINGS],
         song.mch[PROJ_TRACK_DRUMS], &marbles_ui, &marbles_engine);
-    if (ok) out->song = native_song;
+    if (ok) {
+        out->song = native_song;
+        out->sequence = *sequence;
+        out->motion = *native_motion;
+    }
     fm1_irq_on();
     return ok;
 }
 
-/* Apply a fully decoded native bundle as one stopped-transport operation.
- * The legacy FUN10 save/load entry points deliberately remain untouched. */
+/* Apply only an empty arrangement until native A-D source-slot loading is ready. */
 int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
 {
     int ok;
     int16_t rings_channel, drums_channel;
+    uint32_t i, part;
+    track_t *live_track[NPART_LIVE] = {&trk[PROJ_TRACK_RINGS], &trk[PROJ_TRACK_DRUMS]};
     if (!state || song.playing || transport_req != 0u ||
-        trk[PROJ_TRACK_DRUMS].eng_req != ENGI_DRUM)
+        trk[PROJ_TRACK_DRUMS].eng_req != ENGI_DRUM ||
+        !ric_sequence_apply_values_valid(&state->sequence) ||
+        !ric_motion_project_valid(&state->motion) ||
+        !ric_song_chain_valid(&state->song) || state->song.count != 0u)
+        return 0;
+    memset(&ric_motion_apply_scratch, 0, sizeof ric_motion_apply_scratch);
+    ric_motion_apply_scratch.count = state->motion.count;
+    ric_motion_apply_scratch.on = live_motion_mask_to_project(state->motion.on);
+    for (i = 0; i < state->motion.count; i++) {
+        if (!live_motion_place_to_project(state->motion.event[i].place,
+                                          &ric_motion_apply_scratch.event[i].place))
+            return 0;
+        ric_motion_apply_scratch.event[i].param = state->motion.event[i].param;
+        ric_motion_apply_scratch.event[i].value = state->motion.event[i].value;
+    }
+    if (!motion_valid(&ric_motion_apply_scratch))
         return 0;
     transport_req = 2u;
     panic_req = (1u << NTRK) - 1u;
@@ -941,9 +1029,34 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
         &song.g[G_ROUTE], &rings_channel, &drums_channel,
         &marbles_ui, &marbles_engine);
     if (ok) {
+        for (i = 0; i < NSTEP; i++) {
+            const ric_sequence_step_t *src = &state->sequence.rings_step[i];
+            step_t *dst = &trk[PROJ_TRACK_RINGS].step[i];
+            memcpy(dst->note, src->note, sizeof dst->note);
+            dst->n = src->n; dst->time = src->time; dst->flags = src->flags;
+            dst->vel = src->velocity; dst->hit = src->hit; dst->acc = src->accent;
+            dst->probability = src->probability;
+        }
+        for (part = 0; part < NPART_LIVE; part++) {
+            const ric_sequence_timing_t *timing = part ? &state->sequence.drums : &state->sequence.rings;
+            track_t *track = live_track[part];
+            track->p[P_SLEN] = timing->length;
+            track->p[P_SDIV] = timing->division;
+            track->p[P_SSWING] = timing->swing;
+            track->p[P_SGATE] = timing->gate;
+            track->p[P_SQNT] = timing->quantize;
+            motion_restore(track);
+        }
+        motion = ric_motion_apply_scratch;
+        memset(motion_active, 0, sizeof motion_active);
+        memset(motion_locked, 0, sizeof motion_locked);
+        motion_base_valid = 0u;
+        motion_full = 0u;
+        chain_defaults(&chain_config);
         song.mch[PROJ_TRACK_RINGS] = (uint8_t)rings_channel;
         song.mch[PROJ_TRACK_DRUMS] = (uint8_t)drums_channel;
         marbles_project_resume_after_load();
+        pat_sig[PROJ_TRACK_RINGS] = ~steps_sig(&trk[PROJ_TRACK_RINGS]);
         pat_sig[PROJ_TRACK_DRUMS] = ~steps_sig(&trk[PROJ_TRACK_DRUMS]);
         sync_reload = 1u;
         ui.force = 1u;
@@ -952,7 +1065,6 @@ int ric_project_runtime_apply_live(const ric_project_bundle_state_t *state)
     fm1_irq_on();
     return ok;
 }
-
 
 
 static void project_capture(project_t *p)
