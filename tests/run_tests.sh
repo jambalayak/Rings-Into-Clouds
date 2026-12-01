@@ -312,6 +312,10 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "native project slot: full schema validation and legacy FUN rejection over A/B flash" "$OUT/project_slot_store_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/song_chain_project_codec_test" tests/song_chain_project_codec_test.c
     run "native song chain: two-lane arrangement round trip and malformed-input atomicity" "$OUT/song_chain_project_codec_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/sequence_project_codec_test" tests/sequence_project_codec_test.c
+    run "native sequence: Rings steps, both timing tuples and quantization" "$OUT/sequence_project_codec_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/motion_project_codec_test" tests/motion_project_codec_test.c
+    run "native motion: two-live-part automation and lock round trip" "$OUT/motion_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
     run "native RINGS INTO CLOUDS required section validation" "$OUT/project_sections_test"
     $CC -std=c99 -Wall -Wextra -Werror -Wno-unused-variable -Ifirmware/src -o "$OUT/two_part_boundary_test" tests/two_part_boundary_test.c
