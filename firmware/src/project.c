@@ -819,6 +819,7 @@ static uint8_t proj_wire_gen;
  * DSP mailbox submission remains separate and is not enabled by this bridge. */
 #include "project_runtime_live.h"
 #include "project_runtime_adapter.h"
+#include "native_chain_runtime_adapter.h"
 /* Staging arrays live in the firmware pool, not on the audio/main stack. The
  * C control-state model keeps this bridge available in the ordinary image. */
 static int16_t ric_drum_capture_params[P_COUNT] __attribute__((section(".pool")));
@@ -1441,6 +1442,31 @@ static void persist_boot(void)                    /* before settings_init / pane
 }
 
 static int project_used(uint32_t slot) { return proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t)); }
+
+/* Native chain motion validation against the currently loaded instrument.
+ * IDs are masked and bounded before descriptor lookup. The retired FM6
+ * operator range is valid legacy metadata but never applies to Rings/Drums. */
+static int project_native_chain_motion_policy(uint8_t owner, uint8_t param,
+                                               int8_t value, void *context)
+{
+    uint32_t id = (uint32_t)(param & 0x7fu), engine = 0u;
+    const param_desc_t *desc;
+    (void)context;
+    if ((owner != PROJ_TRACK_RINGS && owner != PROJ_TRACK_DRUMS) ||
+        id >= P_COUNT || !motion_param(id))
+        return -1;
+    if (id >= P_FM1_ATK && id <= P_FM4_LEVEL)
+        return 0;
+    if (id >= P_E0) {
+        engine = trk[owner].eng_req;
+        if (engine >= NENGINES)
+            return -1;
+    }
+    desc = param_desc_of(engine, id);
+    if (!desc || value < desc->min || value > desc->max)
+        return -1;
+    return 1;
+}
 
 
 /* Main loop only: no flash access or copies when the ISR changes rows. */
