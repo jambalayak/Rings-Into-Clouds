@@ -35,16 +35,15 @@ static inline int ric_native_chain_source_extract(const ric_project_bundle_state
     memcpy(staged.rings_step, bundle->sequence.rings_step,
            sizeof staged.rings_step);
     for (i = 0; i < RIC_DRUM_STEP_COUNT; ++i) {
-        const typeof(bundle->drums.step[0]) *src = &bundle->drums.step[i];
         ric_native_chain_drum_step_t *dst = &staged.drums_step[i];
-        for (j = 0; j < 4u; ++j) dst->note[j] = src->note[j];
-        dst->n = src->n;
-        dst->time = src->time;
-        dst->flags = src->flags;
-        dst->velocity = src->velocity;
-        dst->hit = src->hit;
-        dst->accent = src->accent;
-        dst->probability = src->probability;
+        for (j = 0; j < 4u; ++j) dst->note[j] = bundle->drums.step[i].note[j];
+        dst->n = bundle->drums.step[i].n;
+        dst->time = bundle->drums.step[i].time;
+        dst->flags = bundle->drums.step[i].flags;
+        dst->velocity = bundle->drums.step[i].velocity;
+        dst->hit = bundle->drums.step[i].hit;
+        dst->accent = bundle->drums.step[i].accent;
+        dst->probability = bundle->drums.step[i].probability;
     }
     staged.timing[0] = bundle->sequence.rings;
     staged.timing[1] = bundle->sequence.drums;
