@@ -64,9 +64,6 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 #ifndef FELUCCA_SLICE
 #define FELUCCA_SLICE 1          /* the SLICE engine (eng_slice.c), engine 13; FELUCCA_SLICE=0 builds without it */
 #endif
-#ifndef FELUCCA_FM4
-#define FELUCCA_FM4 0          /* legacy protocol switch; DIGITAL DSP is no longer built */
-#endif
 #ifndef FELUCCA_CPU2
 #define FELUCCA_CPU2 1           /* the second core (src/felucca.c): 1 = built in, MENU > 2ND CORE ON lets it render
                                   * some parts; 0 = none of it */
@@ -85,9 +82,9 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 #define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
                                                          * numbers */
 #define ENGI_ADPCM 14u
-#define ENGI_DIGITAL 1u          /* reserved legacy engine slot */
-#define ENGI_FM6 12u              /* reserved retired engine slot; never selectable */
-#define NENG_SHOWN (NENGINES - 2u) /* DIGITAL and FM6 slots are reserved, not selectable */
+#define ENGI_RESERVED_1 1u        /* retired engine slot; never selectable */
+#define ENGI_RESERVED_12 12u     /* retired engine slot; never selectable */
+#define NENG_SHOWN (NENGINES - 2u) /* retired engine slots are reserved, not selectable */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 
 /* ------------------------------------------------------- parameters --- */

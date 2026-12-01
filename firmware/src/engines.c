@@ -44,9 +44,10 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
+static const engine_t ENG_RETIRED = {.name = "-"};
 static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
-&ENG_FM4_GONE,               /* 1: reserved legacy DIGITAL slot */
+&ENG_RETIRED,               /* 1: reserved legacy DIGITAL slot */
     &ENG_PHASE,                  /* 2 */
     &ENG_LOFI,                   /* 3 */
     &ENG_SAMPLE,                 /* 4 */
@@ -57,7 +58,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_PHYS,                   /* 9 (ENGI_PHYS) */
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
     &ENG_NOISE,                  /* 11 */
-    &ENG_FM4_GONE,               /* 12: reserved retired FM6 slot */
+    &ENG_RETIRED,               /* 12: reserved retired FM6 slot */
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
 #endif
@@ -110,7 +111,7 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
 }
 
 /* the order the engines are shown in (PRESETS browsing and its ENG knob, the EDIT layer's keys, the editor's list):
- * engine indices, never DIGITAL's reserved 1 (with FELUCCA_FM4 it follows FM6). The indices stay as they are (the
+ * engine indices, never reserved engine IDs 1 and 12. The indices stay as they are (the
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     0,                           /* ANALOG */
@@ -125,9 +126,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
 };
 
-/* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
+/* the engines one can pick (reserved engine IDs 1 and 12 excluded), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && e != ENGI_DIGITAL && e != ENGI_FM6; }
+static int eng_ok(uint32_t e) { return e < NENGINES && e != ENGI_RESERVED_1 && e != ENGI_RESERVED_12; }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {
@@ -191,5 +192,5 @@ static const struct {
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {0, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
-                                                                       * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */
+                                                                       * ANALOG PAD, LOFI PULSE LD, DRUM KIT */
 static uint32_t trk_def_engine(uint32_t i) { return TRK_DEF[i % NPART][0]; }
