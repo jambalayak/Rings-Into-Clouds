@@ -506,13 +506,6 @@ static void span_mod_dst(const card_span_t *sp, int32_t v, char *val)   /* MOD's
 {
     str_cpy(val, mod_dst_name((const track_t *)sp->p, v), 16);
 }
-static void span_fop(const card_span_t *sp, int32_t v, char *val)       /* FM6's operator pages: card ctx's byte = v */
-{
-    const char *l, *u;
-    int32_t r;
-    uint32_t ic;
-    (void)fop_card_at((uint32_t)sp->ctx, v, &l, val, &u, &r, &ic);
-}
 static void card_span_by(void (*fn)(const card_span_t *, int32_t, char *), const void *p, int32_t lo, int32_t hi, int32_t ctx)
 {
     card_span.fn = fn;
@@ -809,9 +802,7 @@ static uint32_t foot_rename(void)
     return 0;
 }
 
-/* the sound's name on the track: a user preset or the engine's preset (b holds 16). FM6 (#309): on a bank slot
- * (B1..B32) the name of the bank voice it plays; on OWN the patch's own name when it is not the name of the factory
- * patch of the track's preset (an edited factory patch keeps the preset's name) */
+/* the sound's name on the track: a user preset or the engine's factory preset (b holds 16). */
 static void sound_name(const track_t *t, char *b)
 {
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
@@ -819,20 +810,6 @@ static void sound_name(const track_t *t, char *b)
     if (user_of(t) < UP_SLOTS) {
         up_name(user_of(t), b);
         return;
-    }
-    if (t->eng_req == ENGI_FM6) {
-        uint32_t tr = (uint32_t)(t - trk) % NTRK, k;
-        int32_t s = fm6_slot[tr];
-        const uint8_t *nm = fm6_patch[tr] + FP_NAME;
-        if (fm6_bank_slot(s) >= 0 ||
-            (s == (int32_t)FM6_OWN && memcmp(nm, FM6_FACTORY[t->preset % FM6_NFACTORY] + 118, 10))) {
-            for (k = 0; k < 10u; k++)                    /* upper case, as a user preset's (up_name) */
-                b[k] = (char)(nm[k] >= 'a' && nm[k] <= 'z' ? nm[k] - 32u : nm[k]);
-            for (b[10] = 0; k && b[k - 1] == ' '; k--)
-                b[k - 1] = 0;
-            if (b[0])
-                return;
-        }
     }
     if (e->npresets)
         str_cpy(b, e->presets[t->preset % e->npresets].name, 16);
@@ -1190,23 +1167,6 @@ static void draw_columns(void)
         return;
     }
 #endif
-    if (fop_page(cur_page()->graph)) {                   /* FM6: OP, then three of its bytes (ui_fm6op.c) */
-        for (c = 0; c < 4u; c++) {
-            const char *lb, *u;
-            int32_t r;
-            uint32_t ic;
-            int on;
-            if (!fop_ok()) {                             /* (the engine changed before ui_draw left the page) */
-                draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
-                continue;
-            }
-            on = fop_card(c, &lb, val, &u, &r, &ic);
-            if (fop_field(c) != FO_OP && fop_field(c) != FO_STG)   /* (OP, STAGE: 1..6, 1..4) */
-                card_span_by(span_fop, 0, 0, (int32_t)fm6_max(fop_byte(fop_field(c))), (int32_t)c);
-            draw_column(c, lb, val, u, on ? VAL(c) : T_DIM, r, ic);
-        }
-        return;
-    }
     if (cur_page()->graph == GR_MOD) {                   /* SLOT, then that slot's SRC DST AMT */
         const track_t *t = TSEL;
         uint32_t id = P_M1SRC + 3u * mod_ui_slot;
@@ -1688,8 +1648,7 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
-    if (!ui.home && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without
-                                                         * FELUCCA_FM4: any track): EDIT 1 */
+    if (!ui.home && !page_visible(ui.page)) {          /* a page no longer valid for this engine: EDIT 1 */
         ui.page = (uint8_t)page_first(FAM_EDIT);
         page_entered();
     }

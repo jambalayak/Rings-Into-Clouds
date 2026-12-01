@@ -392,11 +392,10 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 
 /* a part's cost for the second core's split (mix_split, after Jangada's): its voices x its engine's cost per
  * voice (ENG_VCOST: the host's instructions per sample, tests/regress.c CPU at 8 notes held less the idle mix, over the
- * engine's voices), and the DIST / INSERT / stereo mix while it sounds or its tail runs. ENGINES[] order; DIGITAL as FM6
- * when built, nothing when retired. An estimate: it only steers the split, the sound does not depend on it */
+ * engine's voices), and the DIST / INSERT / stereo mix while it sounds or its tail runs. ENGINES[] order; retired engine IDs have zero cost. An estimate: it only steers the split, the sound does not depend on it */
 #if FELUCCA_CPU2
 static uint16_t part_cost[NTRK];                        /* the last block's, per part */
-static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134,
+static const uint16_t ENG_VCOST[NENGINES] = {163, 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134,
                                              181,
 #if FELUCCA_SLICE
                                              129,
