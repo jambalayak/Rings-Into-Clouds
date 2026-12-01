@@ -8,12 +8,15 @@
  *
  * This is a native-format seam; project.c save/load/autosave/boot and the
  * song-chain source-slot loader must use it before native persistence is live.
- */ 
+ */
 #ifndef RIC_PROJECT_SLOT_STORE_H
 #define RIC_PROJECT_SLOT_STORE_H
 #include <stddef.h>
 #include <stdint.h>
 #include "project_bundle.h"
+
+typedef int (*ric_project_slot_read_fn)(void *context, uint8_t *dst, size_t capacity);
+typedef int (*ric_project_slot_write_fn)(void *context, const uint8_t *src, size_t size);
 
 /* Returns 1 only for one exact, fully validated native bundle. The destination
  * is unchanged for empty, legacy, truncated, corrupt or unknown-schema slots. */
