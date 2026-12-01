@@ -100,6 +100,17 @@ int main(void)
     assert(loaded==0xA5u);
     assert(((uint8_t *)published)[0]==0x5Au);
 
+    /* The combined preparation API must also leave all publication outputs
+     * untouched when a later source is unavailable. */
+    memset(runtime_rows,0x6B,sizeof runtime_rows);
+    runtime_count=0xA5u;loaded=0xA5u;
+    assert(!ric_native_chain_sources_prepare(&song,staged,&bundle,encoded,sizeof encoded,
+                                             read_slot,0,accept_motion,0,
+                                             &runtime_count,runtime_rows,&loaded));
+    assert(runtime_count==0xA5u&&loaded==0xA5u);
+    for(i=0;i<sizeof runtime_rows;i++)
+        assert(((uint8_t *)runtime_rows)[i]==0x6Bu);
+
     /* An all-silent arrangement needs no flash reads. */
     memset(reads,0,sizeof reads);
     song.count=1u;
