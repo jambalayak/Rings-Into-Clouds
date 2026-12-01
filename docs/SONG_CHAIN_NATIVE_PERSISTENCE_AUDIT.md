@@ -102,3 +102,13 @@ With sections 7 and 8, the envelope becomes 2,128 bytes: current 1,002-byte enve
 Native source-slot loading must stage and validate every distinct referenced A–D slot before publishing any part of `chain.source[]`. For each slot, decode its complete native bundle, extract Rings steps, Drums steps, both timing tuples, both quantization flags and live motion, and only then copy into the transient cache. Keep the current filter that excludes engine-specific motion if the source project's instrument engine does not match the currently loaded instrument. Missing, corrupt or unsupported source slots must fail before `chain.armed` or `transport_req` is set. Do not partially overwrite a previously prepared cache on a failed attempt.
 
 The source slot's native Rings sound patch is not switched by chain playback: the current runtime design keeps the current instruments and only loads pattern/timing/motion. The native source bundle still contains its sound state for ordinary project recall; chain preparation must intentionally extract only the performance fields described above.
+
+
+### Standalone performance codec progress
+
+Two additional field-wise codecs now exist, with focused host tests registered in `tests/run_tests.sh`:
+
+- `firmware/src/sequence_project_codec.h` — fixed 722-byte candidate Section 7. It stores 64 Rings steps (11 bytes each), then both live parts' four timing values as signed 16-bit little-endian fields plus quantization and a zero reserved byte in the in-memory state. The wire record is 9 bytes per part. The division field is range-limited conservatively in the standalone codec; the firmware adapter must validate it against the authoritative `N_DIV` / `TP[P_SDIV]` descriptor.
+- `firmware/src/motion_project_codec.h` — fixed 388-byte candidate Section 8. It stores a two-bit live-part mask and up to 128 three-byte events. The place byte uses live part 0/1 plus the six-bit step index; retired project Tracks 2/3 cannot be represented. Decode validates duplicate parameter records, values, reserved bytes and zero-filled unused event slots.
+
+The corresponding tests are `tests/sequence_project_codec_test.c` and `tests/motion_project_codec_test.c`. They are registered but have not yet been executed in a verified CI run. These are standalone codec candidates only: Sections 7 and 8 are not yet part of `project_sections.h`, `project_bundle.h`, the slot-store envelope, or the live runtime adapters. The six-section/1002-byte bundle remains the active experimental bundle until those integrations and schema tests are completed together.
