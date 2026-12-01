@@ -883,9 +883,24 @@ int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
 {
     uint32_t i;
     int ok;
+    ric_song_chain_state_t native_song = {0};
     if (!out || song.playing || transport_req != 0u)
         return 0;
     fm1_irq_off();
+    if (chain_config.count > RIC_SONG_CHAIN_ROWS) {
+        fm1_irq_on();
+        return 0;
+    }
+    native_song.count = chain_config.count;
+    for (i = 0; i < native_song.count; i++) {
+        native_song.row[i].rings_slot = chain_config.row[i].slot[PROJ_TRACK_RINGS];
+        native_song.row[i].drums_slot = chain_config.row[i].slot[PROJ_TRACK_DRUMS];
+        native_song.row[i].repeat = chain_config.row[i].repeat;
+    }
+    if (!ric_song_chain_valid(&native_song)) {
+        fm1_irq_on();
+        return 0;
+    }
     marbles_project_prepare_load();
     for (i = 0; i < P_COUNT; ++i)
         ric_drum_capture_params[i] = motion_base_value(&trk[PROJ_TRACK_DRUMS], i);
@@ -897,21 +912,7 @@ int ric_project_runtime_capture_live(ric_project_bundle_state_t *out)
         song.g[G_BPM], song.g[G_SWING], song.g[G_CLOCK], song.g[G_TUNE],
         song.g[G_ROUTE], song.mch[PROJ_TRACK_RINGS],
         song.mch[PROJ_TRACK_DRUMS], &marbles_ui, &marbles_engine);
-    if (ok) {
-        ric_song_chain_state_t native_song = {0};
-        if (chain_config.count > RIC_SONG_CHAIN_ROWS) {
-            ok = 0;
-        } else {
-            native_song.count = chain_config.count;
-            for (i = 0; i < native_song.count; i++) {
-                native_song.row[i].rings_slot = chain_config.row[i].slot[PROJ_TRACK_RINGS];
-                native_song.row[i].drums_slot = chain_config.row[i].slot[PROJ_TRACK_DRUMS];
-                native_song.row[i].repeat = chain_config.row[i].repeat;
-            }
-            if (!ric_song_chain_valid(&native_song)) ok = 0;
-            else out->song = native_song;
-        }
-    }
+    if (ok) out->song = native_song;
     fm1_irq_on();
     return ok;
 }
