@@ -21,6 +21,7 @@ int main(void)
     ric_project_bundle_state_t bundle;
     ric_native_chain_source_t source;
     motion_store_t motion, old_motion;
+    ric_native_chain_source_t source_before;
     step_t rings[NSTEP], drums[NSTEP], old_rings[NSTEP];
     int16_t rt[4], dt[4];
     uint8_t rq = 0xffu, dq = 0xffu;
@@ -52,7 +53,7 @@ int main(void)
     assert(ric_native_chain_source_extract(&bundle, &source));
     memset(rings, 0xa5, sizeof rings);
     memset(drums, 0x5a, sizeof drums);
-    assert(ric_native_chain_source_preflight(&source, check_motion, &policy, &source));
+    assert(ric_native_chain_source_preflight(&source, check_motion, &policy));
     assert(source.motion.count == 2u && source.motion.on == 9u);
     assert(source.motion.event[0].place == 7u);
     assert(source.motion.event[0].param == (uint8_t)(RIC_MOTION_LOCK | 5u));
