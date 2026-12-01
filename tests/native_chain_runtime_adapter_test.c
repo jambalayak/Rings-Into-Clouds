@@ -92,6 +92,7 @@ int main(void)
 
     /* All distinct referenced slots must be loaded and preflighted before
      * runtime arrangement output is touched. */
+    policy.reject_id = 98u;
     memset(&song, 0, sizeof song);
     song.count = 2u;
     song.row[0] = (ric_song_chain_row_t){0u, 3u, 2u};
