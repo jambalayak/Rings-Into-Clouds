@@ -67,3 +67,38 @@ failure-atomicity. The test is registered in `tests/run_tests.sh`.
 The arrangement codec is now integrated as required section ID 6 in the six-section bundle and the fixed-size native project slot-store validator. Bundle size is 1002 bytes. The firmware-facing live capture bridge now maps the current two-lane arrangement from the sequencer's chain configuration into the native Song state. Runtime apply deliberately rejects non-empty arrangements until source-slot existence checks and playback-cache rebuilding can be performed atomically. Project save/load, autosave and boot restore remain on the legacy path.
 Do not treat native song-chain persistence as complete until that integration
 and the four referenced project slots' native performance data are verified.
+
+
+## Source-slot payload completeness audit (Dec 1 follow-up)
+
+The current six-section native bundle is **not yet a complete chain source-slot format**. A source-slot audit against `chain_prepare()`, `chain_pattern_t`, `step_t` and `motion_store_t` found these exact gaps:
+
+| Runtime data consumed by `chain_prepare()` | Current native storage | Status |
+|---|---|---|
+| Rings patch/model/polyphony/bypass | Rings section, 19 bytes | Present |
+| Rings 64-step note/performance pattern | No section | Missing |
+| Drums kit, lane levels and 64-step hit pattern | Drums section, 720 bytes | Present |
+| Rings and Drums sequence timing (LEN, DIV, SWING, GATE) | No section | Missing |
+| Rings and Drums quantization (P_SQNT) | No section | Missing |
+| Live-track automation and parameter locks | No section | Missing |
+| Clouds and Marbles module settings | Their own sections | Present, but not source-cache data |
+| Prepared `chain.source[4]` cache | RAM-only | Correctly transient; rebuild it |
+
+The current Rings section stores only the four resonator floats, model, polyphony and bypass. It does not store the Rings `step_t[64]` pattern. The Drums section stores its complete 64-step grid, but neither track's four sequence-timing parameters or quantization flag are stored. The current bundle has no motion section, although the runtime chain cache copies each source project's motion and filters it to the two live tracks.
+
+### Required next schema increment
+
+Add two required, field-wise sections before native source-slot loading is enabled:
+
+- **Section 7 — Sequencing (722 bytes):** 64 Rings steps × 11 bytes (four note bytes, note count, time, flags, velocity, hit, accent, probability); then four signed 16-bit timing values for Rings (LEN, DIV, SWING, GATE), four for Drums, and one quantization flag per live part. The Drums steps remain in section 4 and are not duplicated.
+- **Section 8 — Motion (388 bytes):** count, two-bit live-part enable mask, two zero reserved bytes, and 128 fixed three-byte events. Each event stores a remapped live-part/step place byte (live part 0=Rings, 1=Drums; low six bits are step), parameter ID with the lock bit, and signed value. Unused records must be all zero. The codec must reject retired-track references, duplicate (part, step, parameter) records, invalid values, and nonzero reserved/unused bytes.
+
+The section 7 timing values are stored as signed 16-bit fields and validated against the authoritative `TP[P_SLEN..P_SGATE]` descriptors at the firmware adapter boundary; DIV is an enum and must be range-checked against the firmware's `N_DIV` value, not guessed by the standalone codec. Quantization is a strict 0/1 flag. Step fields use the same semantic constraints as the existing Drums step codec, with the Rings pattern requiring no duplicated drum lane-hit semantics at apply time.
+
+With sections 7 and 8, the envelope becomes 2,128 bytes: current 1,002-byte envelope + 8-byte Sequencing header + 722 bytes + 8-byte Motion header + 388 bytes. This remains below the existing 3,840-byte flash object payload. The six-section experimental format must not be treated as a shipped compatibility target; all eight required sections should be introduced as one coordinated schema update, with matching bundle, section-validator, slot-store, docs and tests.
+
+### Chain preparation safety requirements for native slots
+
+Native source-slot loading must stage and validate every distinct referenced A–D slot before publishing any part of `chain.source[]`. For each slot, decode its complete native bundle, extract Rings steps, Drums steps, both timing tuples, both quantization flags and live motion, and only then copy into the transient cache. Keep the current filter that excludes engine-specific motion if the source project's instrument engine does not match the currently loaded instrument. Missing, corrupt or unsupported source slots must fail before `chain.armed` or `transport_req` is set. Do not partially overwrite a previously prepared cache on a failed attempt.
+
+The source slot's native Rings sound patch is not switched by chain playback: the current runtime design keeps the current instruments and only loads pattern/timing/motion. The native source bundle still contains its sound state for ordinary project recall; chain preparation must intentionally extract only the performance fields described above.
