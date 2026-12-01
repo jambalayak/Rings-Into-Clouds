@@ -86,11 +86,11 @@ int main(void)
     bad += check("UP_PUT slot 32 -> args", up_parse(a, n, &r, &slot) == 1);
     n = put_frame(a, 0, NENGINES, "X", 0);
     bad += check("UP_PUT bad engine -> args", up_parse(a, n, &r, &slot) == 1);
-    n = put_frame(a, 3, ENGI_DIGITAL, "OLD FM", 0);   /* (DIGITAL, retired: a record keeps it, its load converts) */
-    bad += check("UP_PUT engine 1 (DIGITAL): kept as it is", up_parse(a, n, &r, &slot) == 0 && slot == 3u &&
-                                                        r.engine == ENGI_DIGITAL && up_valid(&r));
+    n = put_frame(a, 3, ENGI_RESERVED_1, "OLD FM", 0);   /* (retired engine ID, preserved on disk) */
+    bad += check("UP_PUT retired engine ID 1: preserved as serialized metadata", up_parse(a, n, &r, &slot) == 0 && slot == 3u &&
+                                                        r.engine == ENGI_RESERVED_1 && up_valid(&r));
     up_migrate(&r);
-    bad += check("  a bank read keeps it engine 1 (its values DIGITAL's)", r.engine == ENGI_DIGITAL && up_value(&r, P_E4) ==
+    bad += check("  a bank read preserves retired engine ID 1 metadata", r.engine == ENGI_RESERVED_1 && up_value(&r, P_E4) ==
                                                                        (int16_t)P_E4);
     n = put_frame(a, 0, 0, "", 0);
     bad += check("UP_PUT empty name -> args", up_parse(a, n, &r, &slot) == 1);
