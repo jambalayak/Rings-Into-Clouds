@@ -28,10 +28,11 @@ static int same(const ric_project_bundle_state_t*a,const ric_project_bundle_stat
  if(memcmp(&a->drums,&b->drums,sizeof a->drums)||memcmp(&a->global,&b->global,sizeof a->global)||a->song.count!=b->song.count||memcmp(a->song.row,b->song.row,sizeof a->song.row)||memcmp(&a->sequence,&b->sequence,sizeof a->sequence)||memcmp(&a->motion,&b->motion,sizeof a->motion)) return 0;
  return 1;
 }
-int main(void){ric_project_bundle_state_t a,b,old;uint8_t bytes[RIC_PROJECT_BUNDLE_SIZE],payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE],badbytes[RIC_PROJECT_BUNDLE_SIZE];size_t written=0,payload_size=0;int bad=0;
+int main(void){ric_project_bundle_state_t a,b,old,scratch;uint8_t bytes[RIC_PROJECT_BUNDLE_SIZE],payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE],workspace_payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE],badbytes[RIC_PROJECT_BUNDLE_SIZE];size_t written=0,payload_size=0;int bad=0;
  init_state(&a);memset(&b,0,sizeof b);
  bad+=check("complete eight-section native project encodes",ric_project_bundle_encode(bytes,sizeof bytes,&a,&written)&&written==sizeof bytes);
  bad+=check("Rings, Marbles, Clouds, Drums, Global, Song, Sequencing and Motion all round-trip",ric_project_bundle_decode(bytes,written,&b)&&same(&a,&b));old=b;
+ memset(&scratch,0xA5,sizeof scratch);bad+=check("caller-workspace decoder round-trips without bundle-sized local staging",ric_project_bundle_decode_scratch(bytes,written,workspace_payload,sizeof workspace_payload,&scratch)&&same(&a,&scratch));
  bad+=check("truncated complete project rejected without changing destination",!ric_project_bundle_decode(bytes,written-1u,&b)&&same(&old,&b));
  bad+=check("bad envelope checksum rejected without changing destination",(memcpy(badbytes,bytes,sizeof bytes),badbytes[sizeof badbytes-1u]^=1u,!ric_project_bundle_decode(badbytes,sizeof badbytes,&b)&&same(&old,&b)));
  bad+=check("complete project payload size is fixed and bounded",ric_project_unpack(bytes,written,payload,sizeof payload,&payload_size)&&payload_size==sizeof payload);return bad?1:0;}
