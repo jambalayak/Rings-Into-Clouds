@@ -330,7 +330,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "Clouds four-mode full-quality native project codec" "$OUT/clouds_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/rings_project_codec_test" tests/rings_project_codec_test.c
     run "Rings five-model native project state codec" "$OUT/rings_project_codec_test"
-    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/rings_project_adapter_test" tests/rings_project_adapter_test.c
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/rings_project_adapter_test" tests/rings_project_adapter_test.c firmware/src/rings_clouds_control_state.c
     run "Rings native project/runtime adapter contract" "$OUT/rings_project_adapter_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/rings_ui_control_test" tests/rings_ui_control_test.c firmware/src/rings_clouds_control_state.c
     run "Rings FM-1 UI control mapping and validation" "$OUT/rings_ui_control_test"
