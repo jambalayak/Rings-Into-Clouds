@@ -55,6 +55,10 @@ The compact one-slot extractor result is about 1,814 bytes: 64 Rings steps, 64 D
 
 The current `ric_project_bundle_decode()` also allocates both a 2,112-byte payload array and a complete decoded bundle state as local variables. That is roughly 4.2 KiB of nested stack use before accounting for the caller. Do not call it from a deep UI/main-loop stack until this footprint is moved to explicit caller-owned/static scratch or proven safe against the target stack budget.
 
+A caller-workspace alternative is now available: `ric_project_bundle_decode_scratch()` accepts a caller-owned payload buffer and disposable decoded state. `ric_project_slot_load_scratch()` wraps the exact-length flash read with that decoder. These functions deliberately do not promise destination preservation on failure; the caller must treat the decoded state as invalid unless the function returns success. The original failure-atomic decoder and slot helper remain available for non-constrained callers.
+
+The one-slot source extractor was also changed to validate all three relevant sections before touching its output, then write directly into caller-owned output. This removes its former approximately 1.8 KiB local staged record while retaining unchanged-output behavior for validation failures. Neither workspace API nor extractor is yet connected to `chain_prepare()`.
+
 The last target diagnostic reported 15,424 bytes free in `.data + .bss` and 9,456 bytes free in POOL. A compact four-source staging array plus one bundle scratch may fit the former on paper, but padding, other static growth and stack use must be checked by a fresh target memory diagnostic. Do not assume the old margin is still available after adding it.
 
 ## Required tests before enabling the path
