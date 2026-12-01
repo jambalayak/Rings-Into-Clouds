@@ -16,7 +16,7 @@ typedef struct {
     ric_sequence_step_t rings_step[RIC_SEQUENCE_STEP_COUNT];
     ric_native_chain_drum_step_t drums_step[RIC_DRUM_STEP_COUNT];
     ric_sequence_timing_t timing[2]; /* live part 0 Rings, live part 1 Drums */
-    ric_motion_project_state_t motion; /* places remapped to runtime tracks 0 / 3 */
+    ric_motion_project_state_t motion; /* places and enable mask use runtime tracks 0 / 3 */
 } ric_native_chain_source_t;
 
 /* The bundle must already have passed ric_project_bundle_decode(). */
@@ -49,7 +49,10 @@ static inline int ric_native_chain_source_extract(const ric_project_bundle_state
     staged.timing[1] = bundle->sequence.drums;
 
     staged.motion.count = bundle->motion.count;
-    staged.motion.on = bundle->motion.on;
+    /* Native enable bits are compact (bit 0 Rings, bit 1 Drums); the frozen
+     * runtime motion_store_t indexes the four project tracks (0 and 3). */
+    staged.motion.on = (uint8_t)((bundle->motion.on & 1u) |
+                                 ((bundle->motion.on & 2u) << 2));
     for (i = 0; i < bundle->motion.count; ++i) {
         const ric_motion_event_t *src = &bundle->motion.event[i];
         ric_motion_event_t *dst = &staged.motion.event[i];
