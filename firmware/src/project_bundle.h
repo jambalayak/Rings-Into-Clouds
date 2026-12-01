@@ -52,6 +52,35 @@ static inline int ric_project_bundle_encode(uint8_t *out,size_t cap,const ric_pr
     if(o!=sizeof payload)return 0;
     return ric_project_pack(out,cap,payload,sizeof payload,written);
 }
+/* Workspace decoder for callers that own disposable staging state.
+ * Unlike ric_project_bundle_decode(), this deliberately does not preserve
+ * `s` on failure: the caller must discard it unless this returns 1.
+ * Supplying payload scratch avoids the 2,112-byte payload array on the stack;
+ * decoding directly into caller-owned state avoids a second bundle-sized
+ * local object. Section views remain a small bounded local array.
+ */
+static inline int ric_project_bundle_decode_scratch(const uint8_t *in,size_t n,
+                                                     uint8_t *payload,size_t payload_capacity,
+                                                     ric_project_bundle_state_t *s)
+{
+    size_t payload_size=0;
+    ric_project_section_view_t v[RIC_SECTION_COUNT];
+    if(!s||!payload||payload_capacity<RIC_PROJECT_BUNDLE_PAYLOAD_SIZE||
+       !ric_project_unpack(in,n,payload,payload_capacity,&payload_size)||
+       !ric_project_sections_validate(payload,payload_size,v))return 0;
+    if(v[0].size!=RIC_RINGS_PROJECT_CODEC_SIZE||v[1].size!=RIC_MARBLES_PROJECT_CODEC_SIZE||
+       v[2].size!=RIC_CLOUDS_PROJECT_CODEC_SIZE||v[3].size!=RIC_DRUM_PROJECT_CODEC_SIZE||
+       v[4].size!=RIC_GLOBAL_PROJECT_CODEC_SIZE||v[5].size!=RIC_SONG_CHAIN_PROJECT_CODEC_SIZE||
+       v[6].size!=RIC_SEQUENCE_PROJECT_CODEC_SIZE||v[7].size!=RIC_MOTION_PROJECT_CODEC_SIZE)return 0;
+    return ric_rings_project_decode(v[0].data,v[0].size,&s->rings)&&
+       ric_marbles_project_decode(v[1].data,v[1].size,&s->marbles_control,&s->marbles_engine)&&
+       ric_clouds_project_decode(v[2].data,v[2].size,&s->clouds)&&
+       ric_drum_project_decode(v[3].data,v[3].size,&s->drums)&&
+       ric_global_project_decode(v[4].data,v[4].size,&s->global)&&
+       ric_song_chain_decode(v[5].data,v[5].size,&s->song)&&
+       ric_sequence_project_decode(v[6].data,v[6].size,&s->sequence)&&
+       ric_motion_project_decode(v[7].data,v[7].size,&s->motion);
+}
 static inline int ric_project_bundle_decode(const uint8_t *in,size_t n,ric_project_bundle_state_t *s)
 {
     uint8_t payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE];size_t payload_size=0;
