@@ -29,6 +29,7 @@ Section IDs:
 - `0x0003` — Clouds processor state, including mode and freeze/buffer controls (required)
 - `0x0004` — Drums kit, lane levels and patterns (required)
 - `0x0005` — Global project state: project name, tempo, swing, clock source, master tuning and MIDI input routing (required)
+- `0x0006` — Song arrangement: up to 16 two-lane Rings/Drums rows, slot references A–D or silent, and repeat counts (required)
 
 Each known section begins at schema version 1. Section-specific field encoding must use explicit fixed-width little-endian integers or documented byte arrays; never persist native C structs, pointers, padding, enums without fixed widths, or compiler-dependent bitfields.
 
@@ -104,12 +105,12 @@ in this section. Decode stages and validates the full section before assignment.
 
 ## Validation and forward compatibility
 
-- Exactly one of each required section must be present.
+- Exactly one of each required section (IDs 1..6) must be present.
 - Duplicate required or known section IDs are invalid.
 - The high bit of the 16-bit section ID is the optional flag. Unknown IDs with bit 15 set are skipped; unknown IDs with bit 15 clear are required and rejected. Known IDs are defined with bit 15 clear; setting the optional bit on a known ID is invalid.
 - Unknown section versions are rejected for known required sections. They must not be partially interpreted.
 - Every section length must fit in the remaining payload; integer arithmetic must be checked before advancing.
-- All five sections are validated into staging state before any live state is changed.
+- All six sections are validated into staging state before any live state is changed.
 - After full validation, apply the staged state atomically at the project-load boundary. On any failure, leave the currently loaded project unchanged.
 - Missing optional fields inside a known section receive documented defaults; required fields must be present.
 - The schema contains no legacy FUN1..FUNA records, FM6 patches, DIGITAL conversion, SLOOP track arrays, or import path.
@@ -122,7 +123,7 @@ in this section. Decode stages and validates the full section before assignment.
 - Drums section: dedicated eight-lane drum performance state and its kit/pattern data.
 - Global section: project name, BPM, swing, clock source, master tuning and MIDI input routing. Track scale settings remain with the Rings part; transient transport state is reset.
 
-The two audio parts remain Rings (part 0) and Drums (part 1). Marbles and Clouds remain module state, not additional parts.
+The two audio parts remain Rings (part 0) and Drums (part 1). Marbles and Clouds remain module state, not additional parts. Song is arrangement metadata, not an audio part.
 
 ## Implementation gate
 
@@ -200,3 +201,11 @@ The current five-section bundle is 929 bytes of payload (40 bytes of section hea
 `firmware/src/project_runtime_adapter.h` composes the Rings, Clouds, Drums and Global adapters with the live Marbles control/generator structs into one complete five-section bundle. Capture and apply both require stopped transport and audio-IRQ exclusion. The linked host ABI test exercises whole-bundle capture, mutation, restore, recapture, invalid-bundle rejection and capture failure atomicity.
 
 `firmware/src/project.c` now exposes the firmware-facing staging boundary declared in `firmware/src/project_runtime_live.h`: `ric_project_runtime_capture_live()` snapshots the two-part runtime into a caller-provided bundle, using pool-backed scratch storage and the DRUM track's motion base values; `ric_project_runtime_apply_live()` stops the sequencer, validates/applies a decoded bundle, resets Marbles' transient scheduler/event queue, and arms the one-time saved-generator resume on the next PLAY. Both operations require stopped transport and exclude the audio IRQ while touching live state. The live boundary still does not replace the legacy FUN10 save/load or flash path, and it does not activate the Rings/Clouds audio route or add UI save/load workflows.
+
+### Song section version 1 arrangement layout
+
+The standalone field-wise codec is `firmware/src/song_chain_project_codec.h`. The required section has a fixed 49-byte payload so the native bundle and A/B flash-store record remain fixed-size. Byte 0 is the row count (0..16). Bytes 1..48 contain 16 three-byte row slots: Rings project slot (0..4), Drums project slot (0..4), repeat count (1..16). Used rows are validated; every unused byte must be zero. Slot values 0..3 reference the four independently saved native project slots A..D; value 4 is silent. The RAM-only prepared source cache is not serialized.
+
+With this addition, the section headers occupy 48 bytes, section data 938 bytes, payload 986 bytes, and the complete RICP envelope is 1002 bytes. This remains within the existing 3840-byte flash object payload. The project envelope version remains 1 because this native format is still experimental and has not been shipped; do not treat earlier five-section experimental bundles as compatible.
+
+The arrangement is now included in standalone whole-bundle encode/decode and flash-slot validation tests. Runtime capture/apply must still be extended to read/write the live two-lane chain configuration, and each referenced source slot must preserve Rings/Drums patterns, timing, quantization and live motion before the legacy FUN save/load path can be retired.
