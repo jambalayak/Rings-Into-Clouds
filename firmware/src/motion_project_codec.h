@@ -23,7 +23,7 @@ static inline int ric_motion_project_valid(const ric_motion_project_state_t *s)
     if(!s||s->count>RIC_MOTION_EVENT_MAX||(s->on&0xfcu))return 0;
     for(i=0;i<s->count;i++){
         const ric_motion_event_t *e=&s->event[i];
-        if((e->place>>6)>1u||e->value < -64 || e->value > 127)return 0;
+        if((e->place>>6)>1u||e->value < -64)return 0;
         for(j=0;j<i;j++)
             if(s->event[j].place==e->place&&
                (s->event[j].param&RIC_MOTION_ID_MASK)==(e->param&RIC_MOTION_ID_MASK))return 0;
