@@ -547,8 +547,8 @@ int main(void)
         project_t a, c;
         project_store_t st, st2;
         uint32_t i, zero = 1;
-        bad += check("FUN10 name at the end of the reserved tail, the FM6 patches before it, after the data (4 spare)",
-                     PROJ_NAME_OFF == 3824u && PROJ_FM6_OFF == 3312u && 68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) +
+        bad += check("FUN10 name at the end of the reserved tail, the fixed legacy area before the name, after the data (4 spare)",
+                     PROJ_NAME_OFF == 3824u && PROJ_LEGACY_OFF == 3312u && 68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) +
                      sizeof(chain_config_t) + sizeof(motion_store_t) + 4u == PROJ_FM6_OFF);
         memset(&a, 0, sizeof a);
         a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
@@ -583,190 +583,27 @@ int main(void)
         bad += check("FUN6..FUN1 imports: no name", !q2.name[0] && !q.name[0]);
     }
 
-    {   /* FUN8: each track's FM6 patch travels with the project; FUN7 and older get the init patch */
-        project_t a, c;
-        static project_store_t st, slot;
-        static uint8_t v7[PROJ_STORE_V7];
-        uint32_t i, k, init = 1, sum;
-        memset(&a, 0, sizeof a);
-        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
-        chain_defaults(&a.chain);
-        for (k = 0; k < NTRK; k++) {
-            memcpy(a.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED);
-            a.t[k].engine = ENGI_FM6;
-            a.t[k].p[P_E7] = (int16_t)(k * 2u);
-        }
-        memcpy(a.name, "FM SONG", 7);
-        a.sum = proj_sum(&a);
-        ok = proj_pack(&st, &a) && ((uint32_t *)st.raw)[0] == 0x46554E41u && proj_import(&c, &st, sizeof st);
-        for (k = 0; k < NTRK; k++)
-            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6 &&
-                  !memcmp(st.raw + PROJ_FM6_OFF + k * FM6_PACKED, FM6_FACTORY[k * 2u], FM6_PACKED);
-        bad += check("FUN10: the four FM6 patches round trip (bytes at PROJ_FM6_OFF)", ok && !memcmp(c.name, "FM SONG", 7));
-        st.raw[PROJ_FM6_OFF + 5] ^= 1u;
-        bad += check("FUN10: a patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
-        st.raw[PROJ_FM6_OFF + 5] ^= 1u;
-        {   /* FUN8 as 1.0.x wrote it (3584 bytes, 91 parameters: E0..E7 at 83..90, the patches at 3056): the DRUM
-             * lane levels 100 %, E0..E7 and their motion at today's P_E0.., the patches and the name kept */
-            static uint8_t v8[3584];
-            uint32_t pos = 68u, pos9 = 68u, j;
-            project_t e = a;
-            e.t[3].engine = ENGI_DRUM; e.t[3].p[P_E3] = 30;
-            e.motion.count = 2; e.motion.on = 8;
-            e.motion.event[0] = (motion_event_t){3u << 6 | 2u, P_E3, 99};
-            e.motion.event[1] = (motion_event_t){3u << 6 | 4u, P_REV, 50};
-            {   /* FUN10 holds parameter locks (bit 7 of the id): on a DRUM lane level and on an engine value */
-                project_t f = e, g;
-                f.motion.count = 4;
-                f.motion.event[2] = (motion_event_t){3u << 6 | 5u, (uint8_t)(P_LN2 | MOTION_LOCK), 40};
-                f.motion.event[3] = (motion_event_t){3u << 6 | 6u, (uint8_t)(P_E5 | MOTION_LOCK), -3};
-                f.sum = proj_sum(&f);
-                ok = proj_pack(&st, &f) && proj_import(&g, &st, sizeof st) && !memcmp(&f.motion, &g.motion, sizeof f.motion);
-                bad += check("FUN10 round trip: locks on a lane level (P_LN2) and an engine value (P_E5) kept", ok &&
-                             st.raw[68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) + sizeof(chain_config_t) + 4u + 6u + 1u] ==
-                             (P_LN2 | MOTION_LOCK) && g.motion.event[3].param == (P_E5 | MOTION_LOCK));
-            }
-            e.motion.count = 3;   /* a FUN8 of a 1.1 development build (91 parameters) could hold a lock: its E5 then */
-            e.motion.event[2] = (motion_event_t){3u << 6 | 6u, (uint8_t)(P_E5 | MOTION_LOCK), -3};
-            e.sum = proj_sum(&e);
-            ok = old_pack(v8, &e, OLD_FUN8, 91u) == sizeof v8;   /* (its E3 at 86, its E5 lock at 88) */
-            ok = ok && proj_import(&c, v8, sizeof v8);
-            for (k = 0; ok && k < NTRK; k++) {
-                for (j = P_LN0; j <= P_LN7; j++) ok &= c.t[k].p[j] == 127;
-                ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED);
-            }
-            bad += check("FUN8 of 1.0.x (91 parameters): lane levels 100 %, E0..E7 at P_E0, patches and name kept", ok &&
-                         c.t[3].engine == ENGI_DRUM && c.t[3].p[P_E3] == 30 && c.t[2].p[P_E7] == 4 &&
-                         !memcmp(c.name, "FM SONG", 7));
-            bad += check("  its motion: E3 (86 then) at P_E3, REV kept", c.motion.count == 3u &&
-                         c.motion.event[0].param == P_E3 && c.motion.event[0].value == 99 && c.motion.event[1].param == P_REV);
-            bad += check("  a lock on its E5 (88 then): at P_E5, still a lock", c.motion.event[2].param == (P_E5 | MOTION_LOCK) &&
-                         c.motion.event[2].value == -3);
-            bad += check("  one byte short: refused", !proj_import(&c, v8, sizeof v8 - 1u));
-            memset(&slot, 0xA5, sizeof slot);
-            memcpy(slot.raw, v8, sizeof v8);
-            bad += check("  in a retained (longer) slot: loads", proj_import(&c, &slot, sizeof slot) && c.t[3].p[P_E3] == 30);
-        }
-        /* the same music as FUN7 (3388 bytes, 91 parameters, no patches): the name at 3372 */
-        ok = old_pack(v7, &a, OLD_FUN7, 91u) == sizeof v7 && proj_import(&c, v7, sizeof v7);
-        for (k = 0; k < NTRK; k++)
-            init &= !memcmp(c.fm6[k], FM6_INIT, FM6_PACKED);
-        bad += check("FUN7 -> FUN10: the music and name kept, every track the init patch",
-                     ok && init && c.t[2].engine == ENGI_FM6 && c.t[2].p[P_E7] == 4 && !memcmp(c.name, "FM SONG", 7));
-        {   /* REVERB TYPE (id 24) of a FUN7 holding the old drum channel (10): ROOM; SPRING (1) kept */
-            int16_t g24 = 10;
-            memcpy(v7 + 8u + 2u * G_RTYPE, &g24, 2);
-            sum = proj_hash(v7, PROJ_STORE_V7 - 4u);
-            memcpy(v7 + PROJ_STORE_V7 - 4u, &sum, 4);
-            ok = proj_import(&c, v7, sizeof v7) && c.g[G_RTYPE] == 0 && proj_ok(&c);
-            g24 = 1;
-            memcpy(v7 + 8u + 2u * G_RTYPE, &g24, 2);
-            sum = proj_hash(v7, PROJ_STORE_V7 - 4u);
-            memcpy(v7 + PROJ_STORE_V7 - 4u, &sum, 4);
-            ok &= proj_import(&c, v7, sizeof v7) && c.g[G_RTYPE] == 1;
-            bad += check("FUN7 REVERB TYPE above SPRING (an old drum channel): ROOM", ok);
-        }
-        ok = proj_import(&c, v7, sizeof v7 - 1u);
-        bad += check("FUN7 one byte short: refused", !ok);
-        /* the retained cache after an update: slot 1's FUN7 record, longer slot, garbage after it */
-        memset(&slot, 0xA5, sizeof slot);
-        memcpy(slot.raw, v7, sizeof v7);
-        bad += check("a retained 3840-byte slot holding a FUN7 record loads it", proj_import(&c, &slot, sizeof slot) &&
-                     c.t[2].p[P_E7] == 4 && !memcmp(c.fm6[0], FM6_INIT, FM6_PACKED));
-        memset(&slot, 0xA5, sizeof slot);
-        bad += check("a retained slot of garbage is empty", !proj_import(&c, &slot, sizeof slot));
-        for (i = 0; i < FM6_PACKED; i++) a.fm6[1][i] = (uint8_t)(i | 0x80u);
-        a.sum = proj_sum(&a);
-        bad += check("FUN8: a patch byte above 127 cannot be packed", !proj_pack(&st, &a));
-        memcpy(a.fm6[1], FM6_INIT, FM6_PACKED);
-        a.t[0].step[3].n = 1; a.t[0].step[3].note[0] = 200; a.t[0].step[3].note[2] = 128;
-        a.t[0].step[3].vel = 255; a.t[0].step[3].hit = 0x05; a.t[0].step[3].acc = 0xF7;
-        a.sum = proj_sum(&a);
-        ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
-        bad += check("FUN8: a step out of range packs inside it (note, velocity 127; accents on hits): it loads",
-                     ok && c.t[0].step[3].note[0] == 127u && c.t[0].step[3].note[2] == 127u && c.t[0].step[3].vel == 127u &&
-                     c.t[0].step[3].hit == 0x05u && c.t[0].step[3].acc == 0x05u);
-    }
-
-#if !FELUCCA_FM4
-    {   /* DIGITAL tracks (engine 1, retired: src/fm4_convert.c) in FUN8 / FUN7 / FUN4 / FUN1 projects load as FM6 with
-         * the converted patch as the track's own; their motion on the EDIT or OP ENV values goes, the rest stays */
-        project_t a, c, d;
-        static project_store_t st;
-        static uint8_t v7[PROJ_STORE_V7];
-        static project_v4_t w4;
-        static project_v1_t w1;
-        uint8_t v[FP_SIZE + 1u], pk[FM6_PACKED];
-        int16_t p[P_COUNT];
-        uint32_t i, sum;
-        memset(&a, 0, sizeof a);
-        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
-        chain_defaults(&a.chain);
-        for (t = 0; t < NTRK; t++) {
-            for (i = 0; i < P_COUNT; i++)
-                a.t[t].p[i] = param_desc_of(t == 1u ? ENGI_DIGITAL : 0u, i)->def;
-            a.t[t].engine = t == 1u ? ENGI_DIGITAL : 0u;
-            a.t[t].preset = t == 1u ? 5u : 0u;
-            memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
-        }
-        fm4_preset_values(a.t[1].p, 5);                 /* DIGITAL PAD, an OP ENV edit on op 2 */
-        a.t[1].p[P_FM2_ATK] = 30;
-        a.t[1].p[P_FM2_LEVEL] = 100;
-        a.t[1].p[P_LEVEL] = 90;
-        a.t[1].p[P_CHOR] = a.t[1].p[P_DLY] = a.t[1].p[P_REV] = 0; /* retired global sends are inert in the current project */
-        memcpy(p, a.t[1].p, sizeof p);
-        fm4_convert(p, v);
-        fm6_pack(v, pk);
-        a.motion.count = 5;
-        a.motion.event[0] = (motion_event_t){1u << 6 | 3u, P_E4, 20};          /* track 2: INDEX */
-        a.motion.event[1] = (motion_event_t){1u << 6 | 4u, P_FM1_LEVEL, 50};   /* track 2: OP LEVEL */
-        a.motion.event[2] = (motion_event_t){1u << 6 | 5u, P_DIST, 60};        /* track 2: a send: stays */
-        a.motion.event[3] = (motion_event_t){0u << 6 | 3u, P_E4, 70};          /* track 1 (ANALOG): stays */
-        a.motion.event[4] = (motion_event_t){1u << 6 | 9u, P_E7, 0};           /* track 2: E7 */
-        a.sum = proj_sum(&a);
-#define FM4_OK(c) ((c).t[1].engine == ENGI_FM6 && (c).t[1].preset == 4u && !memcmp((c).fm6[1], pk, FM6_PACKED) && \
-                   !memcmp((c).t[1].p, p, sizeof p) && (c).t[0].engine == 0u && !memcmp((c).fm6[0], FM6_INIT, FM6_PACKED))
-        ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
-        bad += check("FUN8 with a DIGITAL track: FM6, the converted patch its own, PTCH / preset FM6 PAD", ok && FM4_OK(c));
-        bad += check("  its motion on INDEX / OP LEVEL / E7 goes; DIST and the other track's stay",
-                     c.motion.count == 2u && c.motion.event[0].param == P_DIST && c.motion.event[1].place == 3u &&
-                     c.motion.event[1].param == P_E4 && motion_valid(&c.motion) && proj_ok(&c));
-        bad += check("  imported again: as it is (FM6 now)", proj_import(&d, &c, sizeof c) && !memcmp(&d, &c, sizeof d));
-        (void)sum;                                      /* the same as FUN7 (as the FUN8 block above) */
-        bad += check("FUN7 with a DIGITAL track: the same", old_pack(v7, &a, OLD_FUN7, 91u) == sizeof v7 &&
-                     proj_import(&c, v7, sizeof v7) && FM4_OK(c) &&
-                     c.motion.count == 2u);
-        memset(&a.motion, 0, sizeof a.motion);
-        a.sum = proj_sum(&a);
-        to_v4(&w4, &a);
-        memcpy(&buf, &w4, sizeof w4);
-        memcpy(p, a.t[1].p, sizeof p);                  /* (FUN4 had no OP ENV values: they load as defaults) */
-        for (i = P_FM1_ATK; i <= P_FM4_LEVEL; i++)
-            p[i] = TP[i].def;
-        p[P_CHOR] = p[P_DLY] = p[P_REV] = 0;       /* retired global sends are inert in the current project */
-        fm4_convert(p, v);
-        fm6_pack(v, pk);
-        ok = proj_import(&c, &buf, (int)sizeof w4) && FM4_OK(c);
-        bad += check("FUN4 with a DIGITAL track (no OP ENV then: their defaults): FM6, converted", ok);
-        memset(&w1, 0, sizeof w1);
-        w1.magic = PROJ_MAGIC_V1;
-        w1.size = sizeof w1;
-        for (i = 0; i < PROJ_NG_V2; i++)
-            w1.g[i] = GP[i].def;
-        for (i = 0; i < PROJ_NP_V2 - 8u; i++)
-            w1.t.p[i] = TP[i].def;
-        for (i = 0; i < 8u; i++)
-            w1.t.p[PROJ_NP_V2 - 8u + i] = DIGITAL_PRESETS[1].e[i];   /* BELL */
-        w1.t.engine = ENGI_DIGITAL;
-        w1.t.preset = 1;
-        w1.sum = proj_hash(&w1, sizeof w1 - 4u);
-        memcpy(&buf, &w1, sizeof w1);
-        ok = proj_import(&c, &buf, (int)sizeof w1) && c.t[0].engine == ENGI_FM6 && c.t[0].preset == 1u &&
-             c.t[1].engine == ENGI_FM6 && c.t[1].preset == PROJ_DEF_SOUND;   /* (track 2: the power-on FM6 PAD) */
-        bad += check("FUN1 with DIGITAL: track 1 FM6 (BELL), track 2 the power-on sound (FM6 now)", ok);
-#undef FM4_OK
-    }
-#endif
+     {   /* Retired engine payloads are discarded; the fixed FUN8..FUNA area is always zero on save. */
+         project_t a, c;
+         static project_store_t st;
+         uint32_t k, i;
+         memset(&a, 0, sizeof a);
+         a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+         chain_defaults(&a.chain);
+         for (k = 0; k < NTRK; k++) {
+             for (i = 0; i < P_COUNT; i++) a.t[k].p[i] = param_desc_of(0u, i)->def;
+             a.t[k].engine = 0u;
+         }
+         a.t[0].engine = ENGI_RESERVED_12;
+         a.t[0].p[P_E0] = 31;
+         memset(a.reserved_patch, 0xA5, sizeof a.reserved_patch);
+         a.sum = proj_sum(&a);
+         ok = proj_pack(&st, &a);
+         for (i = 0; i < NTRK * 128u; i++) ok &= st.raw[PROJ_LEGACY_OFF + i] == 0u;
+         ok &= proj_import(&c, &st, sizeof st);
+         bad += check("FUN10: retired FM6 engine falls back to ANALOG; fixed 512-byte legacy area is zero",
+                      ok && c.t[0].engine == 0u && c.t[0].p[P_E0] == param_desc_of(0u, P_E0)->def);
+     }
     {   /* SAMPLE tracks of SET 4 (PERC, the GM kit, retired after 1.0.2) in FUN8 / FUN4 projects load as DRUM with its
          * default kit: the E values the kit's, the rest of the sound, the steps and the preset byte's meaning kept; their
          * motion on the EDIT values goes, the rest stays; another SAMPLE set stays SAMPLE. Idempotent */
