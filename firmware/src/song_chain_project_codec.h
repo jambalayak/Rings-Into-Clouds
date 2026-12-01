@@ -9,6 +9,7 @@
 #define RIC_SONG_CHAIN_SILENT 4u
 #define RIC_SONG_CHAIN_ROW_SIZE 3u
 #define RIC_SONG_CHAIN_MAX_SIZE (1u + RIC_SONG_CHAIN_ROWS * RIC_SONG_CHAIN_ROW_SIZE)
+#define RIC_SONG_CHAIN_PROJECT_CODEC_SIZE RIC_SONG_CHAIN_MAX_SIZE
 typedef struct {
     uint8_t rings_slot;
     uint8_t drums_slot;
@@ -28,14 +29,15 @@ static inline int ric_song_chain_valid(const ric_song_chain_state_t *s)
             !s->row[i].repeat || s->row[i].repeat > 16u) return 0;
     return 1;
 }
-/* Variable-length payload: count, then {Rings slot, Drums slot, repeats}. */
+/* Fixed 49-byte section: count, used rows, then zero-filled unused rows. */
 static inline int ric_song_chain_encode(uint8_t *out,size_t capacity,
                                         const ric_song_chain_state_t *s,size_t *written)
 {
     size_t i,n;
     if (!out || !written || !ric_song_chain_valid(s)) return 0;
-    n=1u+(size_t)s->count*RIC_SONG_CHAIN_ROW_SIZE;
+    n=RIC_SONG_CHAIN_PROJECT_CODEC_SIZE;
     if (capacity<n) return 0;
+    for(i=0;i<n;i++) out[i]=0;
     out[0]=s->count;
     for(i=0;i<s->count;i++) {
         out[1u+3u*i]=s->row[i].rings_slot;
@@ -45,13 +47,12 @@ static inline int ric_song_chain_encode(uint8_t *out,size_t capacity,
     *written=n;
     return 1;
 }
-/* Exact length and all rows validate before destination is changed. */
+/* Exact fixed length, zero padding and all rows validate before destination changes. */
 static inline int ric_song_chain_decode(const uint8_t *in,size_t n,ric_song_chain_state_t *out)
 {
     ric_song_chain_state_t staged;
     size_t i;
-    if(!in||!out||!n||in[0]>RIC_SONG_CHAIN_ROWS||
-       n!=1u+(size_t)in[0]*RIC_SONG_CHAIN_ROW_SIZE) return 0;
+    if(!in||!out||n!=RIC_SONG_CHAIN_PROJECT_CODEC_SIZE||in[0]>RIC_SONG_CHAIN_ROWS) return 0;
     staged=(ric_song_chain_state_t){0};
     staged.count=in[0];
     for(i=0;i<staged.count;i++) {
@@ -60,6 +61,7 @@ static inline int ric_song_chain_decode(const uint8_t *in,size_t n,ric_song_chai
         staged.row[i].repeat=in[3u+3u*i];
     }
     if(!ric_song_chain_valid(&staged)) return 0;
+    for(i=1u+3u*staged.count;i<n;i++) if(in[i]!=0u) return 0;
     *out=staged;
     return 1;
 }
