@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Whole-project staging codec: five validated sections inside the RIC envelope.
+ * Whole-project staging codec: six validated sections inside the RIC envelope.
  * This is a standalone serialization layer, not wired to live project.c. */
 #ifndef RIC_PROJECT_BUNDLE_H
 #define RIC_PROJECT_BUNDLE_H
