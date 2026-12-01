@@ -34,17 +34,15 @@
  * DUST (dropped: it loads as MODAL bowed, eng_phys.c phys_legacy); 1 MODEL 4 was DRUM (the kit is the DRUM
  * engine since: such a track loads as DRUM, core.h drum_from_phys); 2 (PROJ_PHYS) as today. proj_phys.
  *
- * Format 8 ("FUN8", written since 1.0) = FUN7 with each track's FM6 patch (eng_fm6.c, the 128-byte packed
- * record, 4 x 128 bytes just before the name): a project is self-contained. On load an FM6 track's SLOT shows F n
- * when its patch is that factory one, else OWN (eng_fm6.c fm6_adopt; a stored 9..40, the B slots of the patch bank
- * before 1.0.3 or of 1.4.1's voice bank, is OWN too: the project has the patch).
+ * Format 8 ("FUN8", written since 1.0) = FUN7 with a fixed 512-byte legacy patch area before the name. Its
+ * contents are discarded on load and zeroed on save; the area remains only to preserve later format offsets.
  * It is 3584 bytes (FUN7: 3388); FUN7 is read (its tracks get the init patch). The retained cache (proj_slot,
  * .noinit) grew with it: after an update its slot 1 still starts with a FUN7 record, which is read; the other
  * slots fail their hash and come back from flash (persist_boot).
  *
  * Format 9 ("FUN9", written since 1.1) = FUN8 with 64 more bytes: the DRUM lane levels (P_LN0..P_LN7, #97) made
  * P_COUNT 99 (P_E0 91), and 68 + 4 x (99 + 2 + 576) + chain + motion = 3072 no longer fit before FUN8's patches
- * (3056). 3648 bytes, the patches at PROJ_FM6_OFF (3120): 48 spare, room for 12 more track parameters. FUN8 (3584,
+ * (3056). 3648 bytes, the patches at PROJ_LEGACY_OFF (3120): 48 spare, room for 12 more track parameters. FUN8 (3584,
  * its 91 parameters mapped by count: the lane levels 100 %) and FUN7 are read; the retained cache grew again (its
  * slot 1 still starts with the older record, read as above).
  *
@@ -60,7 +58,7 @@
  *   - the song's sections (core.h chain_row_t): a slot per track (A..D or "-") and the repeats, 5 bytes a row: the
  *     chain is 4 + 16 x 5 = 84 bytes (FUN6..FUN9: 36, rows {slot, repeat}, chain_v9_t; they load as sections with the
  *     four tracks on the row's slot, song_chain.c chain_from_v9: the same song).
- * 68 + 4 x (104 + 2 + 576) + chain + motion = 3268; the patches at PROJ_FM6_OFF (3312): 44 spare, room for 11 more
+ * 68 + 4 x (104 + 2 + 576) + chain + motion = 3268; the patches at PROJ_LEGACY_OFF (3312): 44 spare, room for 11 more
  * track parameters. 1.5 took seven of them (no format change, FUN10 as it was): the INSERT (P_ITYPE .. P_IMIX, 96..100),
  * ANALOG's filter TYPE (P_FTYPE, 101) and ENV SYNC (P_ESYNC, 102), before the engine values (P_COUNT 111, P_E0 103; 16
  * spare, room for 4). A FUN10 of 1.2 .. 1.4 (104) loads by count: the INSERT OFF, TYPE LP, ENV SYNC OFF (as they
@@ -83,9 +81,8 @@
  * and no format or size changed. Firmware before RATCH refuses a project that holds a ratchet (those bytes out
  * of their range), as it would a newer format. FUN6..FUN1 have none (x1).
  *
- * DIGITAL (engine 1) was retired in 1.0 (fm4_convert.c): a track of it, in any format, loads as FM6 with the
- * patch converted from its values as the track's own (proj_fm4, on every import; the stored record keeps what it
- * holds until saved again). Its motion events on the EDIT or OP ENV values are dropped.
+ * Engine IDs 1 (DIGITAL) and 12 (FM6) are retired. Their engine-specific data is discarded on import; affected
+ * tracks load as ANALOG with default engine parameters.
  *
  * SAMPLE's SET 4, PERC (the GM drum kit), was retired after 1.0.2: a SAMPLE track that selects it, in any
  * format, loads as the DRUM engine with its default kit (core.h drum_from_perc: the same GM key map, its steps
@@ -149,7 +146,7 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * The tail's last 12 bytes (PROJ_NAME_OFF, just before the hash) are the project's name since 1.0:
  * ASCII 32..126 (upper case), 0-padded, all 0 = no name ("PROJECT A"). Firmware before wrote them 0 and
  * never reads them, so every FUN7 file stays valid both ways; FUN6..FUN1 imports get no name.
- * FUN8: the same, 3584 bytes, the four packed FM6 patches at PROJ_FM6_OFF (before the name); 16 bytes of the
+ * FUN8: the same, 3584 bytes, the fixed legacy area at PROJ_LEGACY_OFF (before the name); 16 bytes of the
  * reserved tail were left for parameters added later. FUN9: the same, 3648 bytes (see the top). */
 #define PROJ_STORE_SIZE 3840u                  /* FUN10: a whole storage object (storage.c ST_PAYLOAD_MAX) */
 #define PROJ_STORE_V9 3648u                    /* FUN9 */
@@ -157,14 +154,14 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_STORE_V8 3584u                    /* FUN8 */
 #define PROJ_STORE_V7 3388u                    /* FUN7 */
 #define PROJ_NAME_OFF (PROJ_STORE_SIZE - 4u - PROJ_NAME_LEN)
-#define PROJ_FM6_OFF (PROJ_NAME_OFF - NTRK * 128u) /* fixed legacy area; contents discarded */
+#define PROJ_LEGACY_OFF (PROJ_NAME_OFF - NTRK * 128u) /* fixed legacy area; contents discarded */
 /* 1.5.5 (#202): MIDI IN TRACK, the last 3 of FUN10's 16 spare bytes (just before the patches: the parameters a later
  * version adds grow from the other end, 13 bytes, 3 more track parameters). 24 bits LE: bits 5k..5k+4 track k's channel
  * as song.mch holds it (0..15 its distance up from channel k + 1, 16 OMNI, 17 OFF; 18..31 read as 0), bit 23 set: MIDI IN
  * is TRACK. Then the globals' G_ROUTE holds the block TRACK falls back to (proj_route_fallback: the block its four
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
-#define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
+#define PROJ_MIDI_OFF (PROJ_LEGACY_OFF - 3u)
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 _Static_assert(G_COUNT == 27u, "FUN7 globals retain original IDs");
 _Static_assert(sizeof(project_store_t) == 3840u && PROJ_STORE_V7 == sizeof(project_v6_t), "FUN10 / FUN7 sizes");
@@ -443,7 +440,7 @@ static void proj_reserved_zero(project_t *q)
 }
 static int proj_import_old(project_t *q, const void *b, int n);
 static int proj_import_any(project_t *q, const void *b, int n);
-/* every track's engine one this firmware has (DIGITAL, 1, is one: it converts): a project of another number
+/* every track's engine one this firmware has (reserved engine IDs are normalized): a project of another number
  * is not one (it never was: no engine number past the last was ever stored) */
 static int proj_engines_ok(const project_t *q)
 {
@@ -453,13 +450,41 @@ static int proj_engines_ok(const project_t *q)
             return 0;
     return 1;
 }
-/* n bytes of a stored project (any format) -> q as today's, DIGITAL and SAMPLE PERC tracks converted; 0 = not a
+/* n bytes of a stored project (any format) -> q as today's, retired engine IDs and SAMPLE PERC tracks normalized; 0 = not a
  * project */
+/* Retired engine IDs are accepted only as legacy file metadata. Discard their engine-specific state. */
+static void proj_retired_engines(project_t *q)
+{
+    uint32_t t, i, hit = 0, n = 0;
+    for (t = 0; t < NTRK; t++) {
+        if (q->t[t].engine != ENGI_RESERVED_1 && q->t[t].engine != ENGI_RESERVED_12)
+            continue;
+        q->t[t].engine = 0u;
+        q->t[t].preset = 0u;
+        for (i = P_E0; i <= P_E7; i++)
+            q->t[t].p[i] = param_desc_of(0u, i)->def;
+        for (i = P_FM1_ATK; i <= P_FM4_LEVEL; i++)
+            q->t[t].p[i] = param_desc_of(0u, i)->def;
+        hit |= 1u << t;
+    }
+    if (!hit) return;
+    for (i = 0; i < q->motion.count && i < MOTION_MAX; i++) {
+        const motion_event_t *e = &q->motion.event[i];
+        uint32_t owner = e->place >> 6;
+        if (owner < NTRK && (hit & (1u << owner)) && MOTION_ID(e) >= P_E0) continue;
+        q->motion.event[n++] = *e;
+    }
+    for (i = n; i < q->motion.count && i < MOTION_MAX; i++)
+        memset(&q->motion.event[i], 0, sizeof q->motion.event[i]);
+    q->motion.count = (uint8_t)n;
+    q->sum = proj_sum(q);
+}
 static int proj_import(project_t *q, const void *b, int n)
 {
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
     proj_perc(q);
+    proj_retired_engines(q);
     return 1;
 }
 static int proj_import_any(project_t *q, const void *b, int n)
@@ -573,12 +598,10 @@ static void proj_midi_unpack(project_t *q, const uint8_t *b)
 }
 
 /* A stable serialized schema: first header retains FUN6's fields; at byte66
- * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
+ * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the fixed legacy area at PROJ_LEGACY_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
 {
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
-    for (t = 0; t < NTRK; t++)
-        
     if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = P_COUNT;
@@ -1379,8 +1402,7 @@ static void persist_boot(void)                    /* before settings_init / pane
 static int project_used(uint32_t slot) { return proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t)); }
 
 /* Native chain motion validation against the currently loaded instrument.
- * IDs are masked and bounded before descriptor lookup. The retired FM6
- * operator range is valid legacy metadata but never applies to Rings/Drums. */
+ * IDs are masked and bounded before descriptor lookup. Retired parameter IDs remain reserved and inert. */
 static int project_native_chain_motion_policy(uint8_t owner, uint8_t param,
                                                int8_t value, void *context)
 {
