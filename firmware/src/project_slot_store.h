@@ -34,6 +34,20 @@ static inline int ric_project_slot_load(ric_project_bundle_state_t *state,
     return ric_project_bundle_decode(staging, (size_t)n, state);
 }
 
+/* Smallest staging variant: one exact-size encoded envelope plus caller-owned
+ * disposable decoded state. Section payload is viewed in-place after CRC validation. */
+static inline int ric_project_slot_load_view(ric_project_bundle_state_t *state,
+                                             uint8_t *encoded,size_t encoded_capacity,
+                                             ric_project_slot_read_fn read_slot,
+                                             void *context)
+{
+    int n;
+    if(!state||!encoded||encoded_capacity<RIC_PROJECT_BUNDLE_SIZE||!read_slot)return 0;
+    n=read_slot(context,encoded,encoded_capacity);
+    if(n!=(int)RIC_PROJECT_BUNDLE_SIZE)return 0;
+    return ric_project_bundle_decode_view(encoded,(size_t)n,state);
+}
+
 /* Lower-stack variant for synchronous main-loop staging. Both encoded and
  * payload buffers are caller-owned; state is disposable and may be partially
  * overwritten on failure. Never publish it unless this returns 1. */
