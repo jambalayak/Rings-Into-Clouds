@@ -83,7 +83,6 @@ static int settings_import(persist_t *p, int n)
         favorites.factory[ENGI_SAMPLE][0] &= (uint8_t)~(1u << SMP_SET_PERC);
     }
 #endif
-#endif
     if (p->panel.magic == PANEL_MAGIC) panel = p->panel;
     return current ? 1 : 2;
 }
