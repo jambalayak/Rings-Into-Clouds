@@ -25,7 +25,7 @@ static inline int ric_native_chain_source_preflight(
 {
     ric_motion_project_state_t staged = {0};
     unsigned i, j;
-    if (!src || !src_mutable || src != src_mutable || !check_motion ||
+    if (!src || !check_motion ||
         src->timing[0].length < 1 || src->timing[0].length > 64 ||
         src->timing[0].division < 0 || src->timing[0].division > 9 ||
         src->timing[0].swing < 0 || src->timing[0].swing > 100 ||
@@ -79,7 +79,7 @@ static inline int ric_native_chain_source_preflight(
         ++staged.count;
     }
     staged.on = src->motion.on;
-    src_mutable->motion = staged;
+    src->motion = staged;
     return 1;
 }
 
