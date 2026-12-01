@@ -2,7 +2,13 @@
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
-#include "../firmware/src/native_chain_source_store.h"
+#include "../firmware/src/native_chain_runtime_adapter.h"
+
+static int accept_motion(uint8_t owner,uint8_t param,int8_t value,void *context)
+{
+    (void)param;(void)value;(void)context;
+    return owner==PROJ_TRACK_RINGS||owner==PROJ_TRACK_DRUMS ? 1 : -1;
+}
 
 static uint8_t slot_bytes[4][RIC_PROJECT_BUNDLE_SIZE];
 static uint8_t slot_present[4];
@@ -46,6 +52,8 @@ int main(void)
     ric_native_chain_source_t staged[4],published[4];
     ric_project_bundle_state_t bundle;
     uint8_t encoded[RIC_PROJECT_BUNDLE_SIZE],loaded=0xA5u;
+    uint8_t runtime_count=0xA5u;
+    chain_live_row_t runtime_rows[RIC_SONG_CHAIN_ROWS];
     unsigned i;
     memset(reads,0,sizeof reads);
     memset(slot_present,0,sizeof slot_present);
@@ -65,6 +73,19 @@ int main(void)
     assert(staged[3].rings_step[63].note[0]==53u);
     assert(staged[2].drums_step[63].note[0]==38u);
     assert(((uint8_t *)published)[0]==0x5Au); /* loader never publishes live cache */
+
+    /* Combined loader + all-source preflight + arrangement conversion publishes
+     * its outputs only after every referenced native slot has passed. */
+    memset(reads,0,sizeof reads);
+    memset(runtime_rows,0x5A,sizeof runtime_rows);
+    runtime_count=0xA5u;loaded=0xA5u;
+    assert(ric_native_chain_sources_prepare(&song,staged,&bundle,encoded,sizeof encoded,
+                                            read_slot,0,accept_motion,0,
+                                            &runtime_count,runtime_rows,&loaded));
+    assert(loaded==0x0Fu&&runtime_count==3u);
+    assert(runtime_rows[0].slot[0]==0u&&runtime_rows[0].slot[1]==1u);
+    assert(runtime_rows[1].slot[0]==0u&&runtime_rows[1].slot[1]==3u&&runtime_rows[1].repeat==2u);
+    assert(runtime_rows[2].slot[0]==4u&&runtime_rows[2].slot[1]==2u);
 
     /* A missing final source fails after earlier slots stage; caller must discard
      * staging and leave the separately published cache untouched. */
