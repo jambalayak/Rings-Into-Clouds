@@ -5,7 +5,6 @@
 #ifndef RIC_NATIVE_CHAIN_RUNTIME_ADAPTER_H
 #define RIC_NATIVE_CHAIN_RUNTIME_ADAPTER_H
 #include <stdint.h>
-#include <string.h>
 #include "core.h"
 #include "native_chain_source.h"
 
