@@ -24,7 +24,6 @@ int main(void)
         expect("lowcut negative feedback remainder", out == -93 && dc == 93 && err == 12);
         dc = err = 0; out = lowcut1(-32768, &dc, &err, 6);
         expect("lowcut negative full-scale input", out == -32256 && dc == -512 && err == 0);
-    }
     puts(failures ? "SIGNED AUDIO SCALING FAILED" : "SIGNED AUDIO SCALING PASSED");
     return failures != 0;
 }
