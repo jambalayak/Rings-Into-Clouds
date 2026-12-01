@@ -529,7 +529,7 @@ static int proj_import_old(project_t *q, const void *b, int n)
             for (i = 0; i < NTRK; i++) {
                 int16_t def[P_COUNT];
                 if (v->t[i].engine >= NENGINES) return 0;
-                for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of(v->t[i].engine, k)->def;
+                for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of((v->t[i].engine == ENGI_RESERVED_1 || v->t[i].engine == ENGI_RESERVED_12) ? 0u : v->t[i].engine, k)->def;
                 params_by_count(q->t[i].p, v->t[i].p, 69u, def);
                 q->t[i].engine = v->t[i].engine; q->t[i].preset = v->t[i].preset;
                 for (k = 0; k < NSTEP; k++) {
@@ -696,7 +696,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         for (i = 0; i < np; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
         q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
         if (q->t[t].engine >= NENGINES) return 0;
-        for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of(q->t[t].engine, i)->def;
+        for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of((q->t[t].engine == ENGI_RESERVED_1 || q->t[t].engine == ENGI_RESERVED_12) ? 0u : q->t[t].engine, i)->def;
         params_by_count(q->t[t].p, values, np, def);
         for (i = 0; i < NSTEP; i++) {
             step_t *s = &q->t[t].step[i]; uint32_t meta, nd = 0;
@@ -823,7 +823,8 @@ static void proj_bound(project_t *q)
             if (s->probability >= COND_FIRST + NCOND) s->probability = 0;
         }
         for (i = 0; i < P_COUNT; i++) {
-            const param_desc_t *d = param_desc_of(q->t[t].engine % NENGINES, i);
+            uint32_t e = q->t[t].engine % NENGINES;
+            const param_desc_t *d = param_desc_of((e == ENGI_RESERVED_1 || e == ENGI_RESERVED_12) ? 0u : e, i);
             q->t[t].p[i] = (int16_t)param_fit(d, q->t[t].p[i]);   /* (a retired KIT: the kit it plays) */
         }
     }
