@@ -316,6 +316,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "native sequence: Rings steps, both timing tuples and quantization" "$OUT/sequence_project_codec_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/motion_project_codec_test" tests/motion_project_codec_test.c
     run "native motion: two-live-part automation and lock round trip" "$OUT/motion_project_codec_test"
+    $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/native_chain_source_test" tests/native_chain_source_test.c
+    run "native chain source: Rings/Drums performance extraction and motion track remapping" "$OUT/native_chain_source_test"
     $CC -std=c99 -Wall -Wextra -Werror -Ifirmware/src -o "$OUT/project_sections_test" tests/project_sections_test.c
     run "native RINGS INTO CLOUDS required section validation" "$OUT/project_sections_test"
     $CC -std=c99 -Wall -Wextra -Werror -Wno-unused-variable -Ifirmware/src -o "$OUT/two_part_boundary_test" tests/two_part_boundary_test.c
