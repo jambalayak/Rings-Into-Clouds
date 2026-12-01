@@ -19,9 +19,8 @@ typedef int (*ric_native_chain_motion_check_fn)(uint8_t project_track,
  * destination. Once this returns success, the field-wise conversion below has
  * no remaining failure path. */
 static inline int ric_native_chain_source_preflight(
-    const ric_native_chain_source_t *src,
-    ric_native_chain_motion_check_fn check_motion, void *context,
-    ric_native_chain_source_t *src_mutable)
+    ric_native_chain_source_t *src,
+    ric_native_chain_motion_check_fn check_motion, void *context)
 {
     ric_motion_project_state_t staged = {0};
     unsigned i, j;
