@@ -83,6 +83,61 @@ static inline int ric_native_chain_source_preflight(
     return 1;
 }
 
+/* Validate every distinct referenced source before the caller writes any
+ * live playback cache. loaded_mask must exactly match the arrangement's
+ * non-silent A-D references; partial staging is disposable on failure. */
+static inline int ric_native_chain_sources_preflight(
+    const ric_song_chain_state_t *song,
+    ric_native_chain_source_t staged[4], uint8_t loaded_mask,
+    ric_native_chain_motion_check_fn check_motion, void *context)
+{
+    uint8_t needed = 0u;
+    unsigned row, slot;
+    if (!song || !staged || !check_motion ||
+        !ric_song_chain_valid(song) || !song->count)
+        return 0;
+    for (row = 0; row < song->count; ++row) {
+        if (song->row[row].rings_slot < RIC_SONG_CHAIN_SILENT)
+            needed |= (uint8_t)(1u << song->row[row].rings_slot);
+        if (song->row[row].drums_slot < RIC_SONG_CHAIN_SILENT)
+            needed |= (uint8_t)(1u << song->row[row].drums_slot);
+    }
+    if (needed != loaded_mask)
+        return 0;
+    for (slot = 0; slot < 4u; ++slot)
+        if ((needed & (uint8_t)(1u << slot)) &&
+            !ric_native_chain_source_preflight(&staged[slot], check_motion, context))
+            return 0;
+    return 1;
+}
+
+/* Convert the validated native two-lane arrangement to the frozen runtime
+ * row type. Stage locally so invalid arrangements leave caller output intact. */
+static inline int ric_native_chain_song_to_runtime(
+    const ric_song_chain_state_t *song, uint8_t *count_out,
+    chain_live_row_t rows_out[RIC_SONG_CHAIN_ROWS])
+{
+    chain_live_row_t staged[RIC_SONG_CHAIN_ROWS];
+    unsigned i;
+    if (!song || !count_out || !rows_out ||
+        !ric_song_chain_valid(song) || !song->count)
+        return 0;
+    for (i = 0; i < song->count; ++i) {
+        staged[i].slot[0] = song->row[i].rings_slot;
+        staged[i].slot[1] = song->row[i].drums_slot;
+        staged[i].repeat = song->row[i].repeat;
+    }
+    *count_out = song->count;
+    for (i = 0; i < song->count; ++i)
+        rows_out[i] = staged[i];
+    for (; i < RIC_SONG_CHAIN_ROWS; ++i) {
+        rows_out[i].slot[0] = RIC_SONG_CHAIN_SILENT;
+        rows_out[i].slot[1] = RIC_SONG_CHAIN_SILENT;
+        rows_out[i].repeat = 1u;
+    }
+    return 1;
+}
+
 /* Convert the already-preflighted, compacted native motion to the frozen
  * runtime layout. This is field-wise and cannot fail. */
 static inline void ric_native_chain_motion_convert(
