@@ -29,7 +29,7 @@ int main(void)
     assert(out.rings_step[63].note[0] == bundle.sequence.rings_step[63].note[0]);
     assert(out.drums_step[63].hit == bundle.drums.step[63].hit);
     assert(out.timing[0].length == 16 && out.timing[1].length == 32);
-    assert(out.motion.count == 2u && out.motion.on == 3u);
+    assert(out.motion.count == 2u && out.motion.on == 9u);
     assert(out.motion.event[0].place == 3u);       /* Rings remains runtime track 0 */
     assert(out.motion.event[0].param == 0x84u && out.motion.event[0].value == -12);
     assert(out.motion.event[1].place == (uint8_t)(3u * 64u + 5u)); /* Drums -> runtime track 3 */
