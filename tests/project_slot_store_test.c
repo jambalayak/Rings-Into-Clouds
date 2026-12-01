@@ -46,8 +46,8 @@ static int same_bundle(const ric_project_bundle_state_t *a,const ric_project_bun
 }
 int main(void) {
     slot_context_t c={OBJ_PROJECT0,0};
-    ric_project_bundle_state_t a,b,before;
-    uint8_t staging[RIC_PROJECT_BUNDLE_SIZE],compare[RIC_PROJECT_BUNDLE_SIZE];
+    ric_project_bundle_state_t a,b,before,scratch;
+    uint8_t staging[RIC_PROJECT_BUNDLE_SIZE],compare[RIC_PROJECT_BUNDLE_SIZE],payload[RIC_PROJECT_BUNDLE_PAYLOAD_SIZE];
     uint8_t old[3840],bad[RIC_PROJECT_BUNDLE_SIZE];
     size_t n=0;int fails=0;
     memset(nor,0xFF,sizeof nor);init_bundle(&a);init_bundle(&b);
@@ -57,6 +57,8 @@ int main(void) {
     memset(&b,0xA5,sizeof b);
     fails+=check("native slot loads as complete eight-section bundle",
         ric_project_slot_load(&b,staging,sizeof staging,slot_read,&c)&&same_bundle(&a,&b,staging,compare));
+    fails+=check("caller-workspace slot loader validates a native source without large stack locals",
+        ric_project_slot_load_scratch(&scratch,staging,sizeof staging,payload,sizeof payload,slot_read,&c)&&same_bundle(&a,&scratch,staging,compare));
     before=b;
     memset(old,0x5A,sizeof old);old[0]='F';old[1]='U';old[2]='N';old[3]='A';
     fails+=check("legacy FUN10 payload rejected without migration",
