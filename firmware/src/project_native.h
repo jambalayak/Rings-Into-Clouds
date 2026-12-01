@@ -101,4 +101,24 @@ static inline int ric_project_unpack(const uint8_t *src, size_t src_size,
     *payload_size = n;
     return 1;
 }
+#
+/* Validate an envelope and return a read-only payload view without copying.
+ * The view aliases src and remains valid only while src remains unchanged. */
+static inline int ric_project_unpack_view(const uint8_t *src,size_t src_size,
+                                          const uint8_t **payload,size_t *payload_size)
+{
+    uint32_t n,expected,actual;
+    if(!src||!payload||!payload_size||src_size<RIC_PROJECT_HEADER_SIZE)return 0;
+    if(ric_project_get32(src)!=RIC_PROJECT_MAGIC||
+       ric_project_get16(src+4u)!=RIC_PROJECT_VERSION||
+       ric_project_get16(src+6u)!=RIC_PROJECT_HEADER_SIZE)return 0;
+    n=ric_project_get32(src+8u);
+    if(!n||(size_t)n!=src_size-RIC_PROJECT_HEADER_SIZE)return 0;
+    expected=ric_project_get32(src+12u);
+    actual=ric_project_crc32(src,src+RIC_PROJECT_HEADER_SIZE,n);
+    if(actual!=expected)return 0;
+    *payload=src+RIC_PROJECT_HEADER_SIZE;
+    *payload_size=(size_t)n;
+    return 1;
+}
 #endif
