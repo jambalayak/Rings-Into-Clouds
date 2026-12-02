@@ -445,14 +445,26 @@ const parse = {
     o.fm6 = null;                                 /* FM6 patches (cmds 68..71): the factory and bank slot counts */
     o.syncCaps = 0;                               /* live sync: bit 0 WATCH while on keeps pending pushes, bit 1 no RELOAD */
     o.ratchet = 0;                                /* a step's ratchet (STEP_SET's byte after the chance), 0 = none */
-    for (const p of [8, 11]) if (o.motionMax && trailer[p] === 0x46 && trailer[p + 1] === 1) {   /* for the editor's */
-      o.fm6 = { factory: trailer[p + 2], bank: trailer[p + 3], caps: 0 };                         /* PRESET / G_ENGSEL */
-      if (trailer[p + 4] === 0x53 && trailer[p + 5] === 1) o.syncCaps = trailer[p + 6] & 3;
-      /* FM6 v2 (1.0.3): bit 0 no bank (SLOT F1..F8, 8 = OWN), bit 1 the user presets carry their patch (target 3) */
-      if (trailer[p + 7] === 0x50 && trailer[p + 8] === 1) o.fm6.caps = trailer[p + 9] & 3;
-      let r = trailer[p + 7] === 0x50 ? p + 10 : p + 7;                                   /* RATCH after FM6 v2 */
-      if (trailer[r] === 0x4E && trailer[r + 1] === 1) r += 3;                            /* and the MENU settings (1.0.4) */
-      if (o.syncCaps && trailer[r] === 0x52 && trailer[r + 1] === 1) o.ratchet = trailer[r + 2];   /* RATCH: max hits */
+    if (o.motionMax) {
+      /* These are independent INFO tags: current firmware has SYNC / RATCH without the retired FM6 tag. */
+      for (let i = 8; i + 2 < trailer.length;) {
+        if (trailer[i + 1] !== 1) { i++; continue; }
+        if (trailer[i] === 0x46 && i + 3 < trailer.length) {       /* FM6 factory / bank counts */
+          o.fm6 = { factory: trailer[i + 2], bank: trailer[i + 3], caps: 0 };
+          i += 4;
+        } else if (trailer[i] === 0x53) {                         /* SYNC */
+          o.syncCaps = trailer[i + 2] & 3;
+          i += 3;
+        } else if (trailer[i] === 0x50) {                         /* FM6 v2 capabilities */
+          if (o.fm6) o.fm6.caps = trailer[i + 2] & 3;
+          i += 3;
+        } else if (trailer[i] === 0x4E) {                         /* MENU settings capability */
+          i += 3;
+        } else if (trailer[i] === 0x52) {                         /* RATCH: maximum hits */
+          if (o.syncCaps) o.ratchet = trailer[i + 2];
+          i += 3;
+        } else i++;
+      }
     }
     return o;
   },
@@ -1155,9 +1167,9 @@ function readLibraryFile(obj, ctx) {
     }
     return idx;
   };
-  const safePatch = (pt, e) => {
-    if (e === 1 || e === 12) {
-      pt.engine = e; pt.engineName = "-";
+  const safePatch = (pt, retired) => {
+    if (retired) {
+      pt.engineName = "-";
       pt.p = Array.from(pt.p || pt.params || [], () => null);
       delete pt.fm6; delete pt.fm4; delete pt.params;
     }
@@ -1165,13 +1177,15 @@ function readLibraryFile(obj, ctx) {
   };
   if (obj.format === "felucca-patch") {
     if (!Array.isArray(obj.p) || !Number.isInteger(obj.engine)) throw new Error("felucca-patch without engine / p");
+    const sourceName = obj.engineName || (ctx.engines || [])[obj.engine] || "";
+    const retired = sourceName === "DIGITAL" || sourceName === "FM6" || (sourceName === "-" && (obj.engine === 1 || obj.engine === 12));
     const e = engIndex(obj.engineName, obj.engine);
     if (e < 0) return { patches: [], skipped: 1, keys: null };
     const p = ctx.keys && ctx.pe0 && obj.p.length !== ctx.keys.length ? tailParams(obj.p, ctx.keys.length, ctx.pe0)
       : obj.p.slice(0, ctx.keys ? ctx.keys.length : obj.p.length);
     const pt = safePatch({ name: obj.presetName || obj.engineName || "PATCH", engine: e,
-      engineName: (e === 1 || e === 12) ? "-" : (ctx.engines || [])[e] || obj.engineName || "",
-      p, pattern: Array.isArray(obj.steps) ? patternFromSteps(obj.steps) : null, tags: ["file"] }, e);
+      engineName: retired ? "-" : (ctx.engines || [])[e] || sourceName || "",
+      p, pattern: Array.isArray(obj.steps) ? patternFromSteps(obj.steps) : null, tags: ["file"] }, retired);
     return pt ? { patches: [cleanPatch(perc(pt, ctx.keys && ctx.pe0 ? ctx.pe0 : p.length - 8))], skipped: 0, keys: null }
       : { patches: [], skipped: 1, keys: null };
   }
@@ -1184,12 +1198,13 @@ function readLibraryFile(obj, ctx) {
   for (const x of obj.patches) {
     if (!x || !Array.isArray(x.params)) { skipped++; continue; }
     const nm = x.engineName || (obj.engines || [])[x.engine | 0];
+    const retired = nm === "DIGITAL" || nm === "FM6" || (nm === "-" && ((x.engine | 0) === 1 || (x.engine | 0) === 12));
     const e = engIndex(x.engineName, x.engine | 0, obj.engines);
     if (e < 0) { skipped++; continue; }
     const p = remapParams(x.params, fileKeys, ctx.keys, ctx.pe0);
     const pe0 = ctx.keys && ctx.pe0 ? ctx.pe0 : obj.pE0 ?? p.length - 8;
     const pt = safePatch(cleanPatch({ ...x, engine: e,
-      engineName: (e === 1 || e === 12) ? "-" : (ctx.engines || [])[e] || nm || "", p }), e);
+      engineName: retired ? "-" : (ctx.engines || [])[e] || nm || "", p }), retired);
     const converted = perc(pt, pe0);
     if (!converted) { skipped++; continue; }
     out.push(cleanPatch(converted));
