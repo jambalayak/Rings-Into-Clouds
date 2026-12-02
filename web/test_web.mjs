@@ -53,7 +53,7 @@ async function editorMock() {
   inp.onmidimessage = (e) => link.receive(e.data);
   const rq = async (r, o) => link.request(r, o);
   const info = E.parse[E.CMD.INFO](await rq(E.req.info()));
-  ok(info.nengines === 14 && info.engines[1] === "-" && info.engines[12] === "FM6" && info.engines[13] === "SLICE"
+  ok(info.nengines === 14 && info.engines[1] === "-" && info.engines[12] === "-" && info.engines[13] === "SLICE" && !info.fm6
  && info.engines[5] === "VOICE" && info.engines[6] === "TRIO" && info.engines[7] === "WHEEL" && info.engines[8] === "GRAIN" && info.engines[9] === "PHYS" && info.engines[10] === "DRUM" && info.engines[11] === "NOISE" && info.pcount === 114 && info.pe0 === 106 && info.engines[4] === "SAMPLE",
     "editor: INFO");
   let descs = 0;
@@ -151,17 +151,17 @@ async function editorMock() {
   await rq(E.req.upErase(31));
   prefs = await E.readDevicePreferences(rq, info, names, prefs);
   ok(!prefs.favorites[info.nengines][31] && !E.devicePresetRows(info, names, prefs).some((r) => r.user), "editor: erased slot disappears and loses star");
-  {   /* the lists in the device's order (engines.c ENGINE_ORDER): FM6 second, DRUM last, "-" never; the numbers stay */
+  {   /* The current firmware order (engines.c ENGINE_ORDER): PHASE second, DRUM last; retired IDs stay reserved. */
     const shown = E.engineOrder(info.engines).map((i) => info.engines[i]);
-    ok(shown.join() === "ANALOG,FM6,PHASE,LOFI,SAMPLE,VOICE,TRIO,WHEEL,GRAIN,PHYS,NOISE,SLICE,DRUM" &&
-       E.engineOrder(info.engines)[1] === 12 && E.engineOrder(info.engines)[12] === 10,
-       "editor: engines listed FM6 second, DRUM last (indices kept)");
+    ok(shown.join() === "ANALOG,PHASE,LOFI,SAMPLE,VOICE,TRIO,WHEEL,GRAIN,PHYS,NOISE,SLICE,DRUM" &&
+       E.engineOrder(info.engines)[1] === 2 && E.engineOrder(info.engines)[11] === 10,
+       "editor: current engines follow firmware ENGINE_ORDER; FM6 and DIGITAL omitted");
     ok(E.engineOrder(["ANALOG", "X", "-", "DRUM", "FM6"]).join() === "0,4,3,1", "editor: an unknown engine follows the known ones");
     m.state.favorites[10][0] = m.state.favorites[12][0] = true;
     await rq(E.req.uiSet(3, 0));
     prefs = await E.readDevicePreferences(rq, info, names, prefs);
     const rows = E.devicePresetRows(info, names, prefs).filter((r) => !r.user), eng = [...new Set(rows.map((r) => r.engine))];
-    ok(eng[0] === 0 && eng[1] === 12 && eng[eng.length - 1] === 10, "editor: device presets in the device's engine order");
+    ok(eng[0] === 0 && eng[1] === 2 && eng[eng.length - 1] === 10, "editor: device presets in the current firmware engine order");
   }
   const none = await E.readDevicePreferences(() => { throw new Error("unexpected request"); }, { uiCaps: 0 }, []);
   ok(none === null, "editor: old firmware receives no unsupported preference requests");
@@ -541,7 +541,7 @@ function attachMock(opt, linkOpt = {}) {
 const emptyStep = { n: 0, notes: [0, 0, 0, 0], time: 2, flags: 0, vel: 0 };
 
 async function editorLibrarian() {
-  const { m, rq, done } = attachMock({});
+  const { m, rq, done } = attachMock({ fm6Legacy: true });
   const C = E.CMD;
   const info = E.parse[C.INFO](await rq(E.req.info()));
   const pdesc = [];
@@ -797,7 +797,7 @@ async function editorRatchet() {
 
 async function editorLive() {
   const C = E.CMD;
-  const { m, link, rq, sent, ev, done } = attachMock({ watchMs: 250 });
+  const { m, link, rq, sent, ev, done } = attachMock({ watchMs: 250, fm6Legacy: true });
   const info = E.parse[C.INFO](await rq(E.req.info()));
   ok(await E.startWatch(rq), "live: WATCH on");
 
@@ -824,7 +824,7 @@ async function editorLive() {
   ok(info.syncCaps === 3 && ev.pushes.filter((f) => f.cmd === C.RELOAD).length === nr && !ev.pushes.some((f) => f.cmd === C.STEP_CHANGED && f.a[0] === 9),
     "live: INFO 53 01 03, no RELOAD echo of an editor PRESET, nothing after its STEP_SET");
   {
-    const o = attachMock({ watchMs: 250, noSync: true });
+    const o = attachMock({ watchMs: 250, noSync: true, fm6Legacy: true });
     const oi = E.parse[C.INFO](await o.rq(E.req.info()));
     await E.startWatch(o.rq);
     await o.rq(E.req.preset(1, 2));
@@ -1077,7 +1077,7 @@ async function editorFm6() {
   ok(F6.carriers(0).join() === "1,3" && F6.carriers(31).length === 6 && F6.feedbackOp(0) === 6 && F6.feedbackOp(1) === 2,
     "FM6: carriers and the feedback operator of an algorithm");
 
-  const m = E.makeMockDevice({ auto: false });
+  const m = E.makeMockDevice({ auto: false, fm6Legacy: true });
   const link = new E.Link((d) => [...m.access.outputs.values()][0].send(d), { timeout: 200 });
   [...m.access.inputs.values()][0].onmidimessage = (e) => link.receive(e.data);
   const rq = (x) => link.request(x), C = E.CMD;
@@ -1125,16 +1125,19 @@ async function editorFm6() {
   rc = await E.bank.put(rq, 22, { ...u, name: "OLD FW", fm6: other }, { ...info, fm6: { ...info.fm6, caps: 0 } });
   g = E.parse[C.FM6_GET](await rq(E.req.fm6Get(3, 22)));
   ok(rc === 0 && g.rc === 2, "FM6: firmware without preset patches (1.0.2): UP_PUT only");
-  const lf = E.readLibraryFile(JSON.parse(JSON.stringify(E.libraryFile("library", [{ ...u, fm6: other }], { engines: info.engines }))), { engines: info.engines });
+  const currentMock = E.makeMockDevice({ auto: false });
+  const currentEngines = currentMock.tables.ENG.map((x) => x.name);
+  const lf = E.readLibraryFile(JSON.parse(JSON.stringify(E.libraryFile("library", [{ ...u, fm6: other }], { engines: currentEngines }))), { engines: currentEngines });
+  currentMock.stop();
   ok(lf.patches.length === 1 && lf.patches[0].engine === 12 && lf.patches[0].engineName === "-" &&
-     !("fm6" in lf.patches[0]) && !("fm4" in lf.patches[0]), "FM6 library import/export: ID 12 stays reserved; its patch payload is discarded");
+     !("fm6" in lf.patches[0]) && !("fm4" in lf.patches[0]), "FM6 library import/export: current firmware keeps ID 12 reserved and discards its patch payload");
   g = E.parse[C.FM6_GET](await rq(E.req.fm6Get(3, 0)));
   p = E.parse[C.FM6_PUT](await rq(E.req.fm6Put(3, 0, other)));
   ok(g.rc === 2 && p.rc === 1, "FM6: a user preset of another engine: GET rc 2, PUT rc 1");
   p = E.parse[C.FM6_PUT](await rq([C.FM6_PUT, [0, 9, 1, 2, 3]]));
   ok(p.rc === 1, "FM6: a short record or a fifth track: rc 1");
   link.close(); m.stop();
-  const old = E.makeMockDevice({ auto: false, noFm6: true });
+  const old = E.makeMockDevice({ auto: false, fm6Legacy: true, noFm6: true });
   const l2 = new E.Link((d) => [...old.access.outputs.values()][0].send(d));
   [...old.access.inputs.values()][0].onmidimessage = (ev) => l2.receive(ev.data);
   ok(E.parse[C.INFO](await l2.request(E.req.info())).fm6 === null, "FM6: firmware without it: no tag (the tab shows a hint)");
@@ -1147,7 +1150,7 @@ async function editorFm6() {
 async function editorFm6Bank() {
   if (!E.fm6Bank) { console.log("FM6 bank: (editor.html has no voice bank sender)".padEnd(64) + " skip"); return; }
   const F6 = E.FM6, C = E.CMD;
-  const m = E.makeMockDevice({ auto: false });
+  const m = E.makeMockDevice({ auto: false, fm6Legacy: true });
   const link = new E.Link((d) => [...m.access.outputs.values()][0].send(d), { timeout: 200 });
   [...m.access.inputs.values()][0].onmidimessage = (e) => link.receive(e.data);
   const rq = (x, o) => link.request(x, o);
@@ -1209,7 +1212,7 @@ async function editorFm6Bank() {
   list = await E.fm6Bank.list(rq);
   ok(rc === 0 && list.valid && list.voices.every((v) => !v.used), "FM6 bank: an empty bank (no WRITE, CRC of nothing) clears it");
   link.close(); m.stop();
-  const old = E.makeMockDevice({ auto: false, noVbank: true });
+  const old = E.makeMockDevice({ auto: false, fm6Legacy: true, noVbank: true });
   const l2 = new E.Link((d) => [...old.access.outputs.values()][0].send(d), { timeout: 100 });
   [...old.access.inputs.values()][0].onmidimessage = (ev) => l2.receive(ev.data);
   const i2 = E.parse[C.INFO](await l2.request(E.req.info()));
@@ -1221,7 +1224,7 @@ async function editorFm6Bank() {
 async function editorMidiLearn() {
   if (!E.midiLearn) { console.log("MIDI LEARN: (editor.html has no learn map)".padEnd(64) + " skip"); return; }
   const C = E.CMD;
-  const m = E.makeMockDevice({ auto: false });
+  const m = E.makeMockDevice({ auto: false, fm6Legacy: true });
   const link = new E.Link((d) => [...m.access.outputs.values()][0].send(d), { timeout: 200 });
   [...m.access.inputs.values()][0].onmidimessage = (e) => link.receive(e.data);
   const rq = (x, o) => link.request(x, o);
@@ -1246,7 +1249,7 @@ async function editorMidiLearn() {
   ok(r.rc === 0 && !r.entries[0].used && r.entries.filter((e) => e.used).length === 15 && all.rc === 0 &&
      all.entries.every((e) => !e.used), "MIDI LEARN: clear one CC, clear all");
   link.close(); m.stop();
-  const old = E.makeMockDevice({ auto: false, noLearn: true });
+  const old = E.makeMockDevice({ auto: false, fm6Legacy: true, noLearn: true });
   const l2 = new E.Link((d) => [...old.access.outputs.values()][0].send(d), { timeout: 100 });
   [...old.access.inputs.values()][0].onmidimessage = (ev) => l2.receive(ev.data);
   const i2 = E.parse[C.INFO](await l2.request(E.req.info()));
