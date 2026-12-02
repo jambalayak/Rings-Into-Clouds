@@ -9,7 +9,6 @@ on:
       - rings-single-rings-oz-clouds-buf-exp
       - rings-two-part-rings-drums-exp
       - rings-remove-fm6
-      - scratch/fm6-removal-7879
   workflow_dispatch:
 
 permissions:

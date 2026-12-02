@@ -40,6 +40,7 @@ jobs:
           python3 tests/retained_tables_compare.py build/gen/tables.before.h build/gen/tables.after.h
           rm tools/gen_tables.before.py
       - name: Generate host-test headers only (no firmware or package build)
+        id: host_headers
         run: |
           python3 -c 'import sys; sys.path.insert(0, "tools"); import build; build.generate()'
           test ! -e build/felucca.fwsc
@@ -51,7 +52,20 @@ jobs:
           FELUCCA_COLLECT_FAILURES: '1'
           SANITIZE: '1'
         run: bash tests/run_tests.sh
+      - name: Prove the 4-track MASTER MIX with legacy Track 2 silenced on development
+        id: song_mix_proof
+        if: always() && steps.host_headers.outcome == 'success'
+        run: bash tests/song_mix_proof.sh ef68828915be1d67edf1e9c683fcea08916b4593
+      - name: Upload both MASTER MIX proof renders and hashes
+        if: always() && steps.song_mix_proof.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: song-4track-mix-proof-${{ github.sha }}
+          path: build/song-mix-proof/
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify no installable or target artifacts were produced
+        if: always()
         run: |
           test ! -e build/felucca.fwsc
           test ! -e build/felucca.bin

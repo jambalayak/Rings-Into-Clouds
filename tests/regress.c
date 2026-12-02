@@ -981,6 +981,19 @@ int main(int argc, char **argv)
     char name[64], s[64];
     if (jobs_at_once < 1u || jobs_at_once > 64u)
         jobs_at_once = 8;
+    if (getenv("SONG_PROOF_ONLY")) {
+        job_t proof;
+        memset(&proof, 0, sizeof proof);
+        proof.kind = J_SONG;
+        snprintf(proof.name, sizeof proof.name, "song/4track_mix");
+        run_jobs(&proof, 1, 1);
+        if (proof.crashed) {
+            fprintf(stderr, "SONG_PROOF_MASTER_MIX: render child crashed\n");
+            return 2;
+        }
+        printf("SONG_PROOF_MASTER_MIX=%016llx\n", (unsigned long long)proof.r.hash);
+        return 0;
+    }
 
     /* 1 + 2: the golden renders */
     g0 = nj;
