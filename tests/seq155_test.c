@@ -538,8 +538,8 @@ static int test_euclid(void)
     btn_up(B_SEQ); frame();
     ok &= !eu.on && eu_rest_but(t, 16, 4, 16, 2) && !ui.layer;
     bad += check("  the layer let go with it open: applied", ok);
-    {   /* a MIDI Program Change for T2 while EUCLID is open on T1 (its load takes the undo copy): T1 keeps its own */
-        track_t *t2 = &trk[1];
+    {   /* a MIDI Program Change for live T4 while EUCLID is open on T1: T1 keeps its own */
+        track_t *t2 = &trk[3];
         step_t ref2[NSTEP];
         uint32_t pc_eu_open, pc_undo, pc_t2_same, first_turn, first_back, second_pc_undo, second_turn;
         t = melody(1u | 1u << 5);
@@ -553,10 +553,10 @@ static int test_euclid(void)
         eu.steps = 0;
         btn_down(B_SEQ); frame();
         tkey(7);
-        ui.mpc[1] = 0x80u | 2u;                       /* (the ISR's note of it: midi_control.c mpc_io) */
+        ui.mpc[3] = 0x80u | 2u;                       /* (the ISR's note of it: midi_control.c mpc_io) */
         frame();
         pc_eu_open = eu.on; pc_undo = undo.trk; pc_t2_same = !memcmp(t2->step, ref2, sizeof ref2);
-        ok = eu.on && undo.trk == 2u;                  /* (the load's copy now) */
+        ok = eu.on && undo.trk == 4u;                  /* (the load's copy now) */
         kt(EN_K1, 1);                                  /* 5 / 16 from T1's own steps */
         first_turn = eu_rest_but(t, 16, 5, 16, 0) && t->step[0].note[0] == 60 && t->step[1].time == ST_TIE &&
                      t->step[4].note[0] == 60 && !memcmp(t2->step, ref2, sizeof ref2);
@@ -567,7 +567,7 @@ static int test_euclid(void)
         first_back = !eu.on && !memcmp(t->step, ref, sizeof ref) && !memcmp(t2->step, ref2, sizeof ref2);
         ok &= first_back;
         tkey(7);
-        ui.mpc[1] = 0x80u | 3u;
+        ui.mpc[3] = 0x80u | 3u;
         frame();
         second_pc_undo = undo.trk;
         kt(EN_K1, 1);                                  /* (5 kept: 6 / 16) */
@@ -577,10 +577,10 @@ static int test_euclid(void)
         ok &= second_turn;
         btn_up(B_SEQ); frame();
         if (!ok)
-            printf("EUCLID Program Change diagnostic: touched track index=1 engine_id=%u; expected PC1(eu_open,undo,T2same)=(1,2,1) actual=(%u,%u,%u); expected first_turn=1 actual=%u; expected first_back=1 actual=%u; expected PC2 undo.trk=2 actual=%u; expected second_turn=1 actual=%u\n",
+            printf("EUCLID Program Change diagnostic: touched track index=1 engine_id=%u; expected PC1(eu_open,undo,T4same)=(1,4,1) actual=(%u,%u,%u); expected first_turn=1 actual=%u; expected first_back=1 actual=%u; expected PC2 undo.trk=4 actual=%u; expected second_turn=1 actual=%u\n",
                    t2->eng_req, pc_eu_open, pc_undo, pc_t2_same, first_turn, first_back, second_pc_undo, second_turn);
-        bad += check("  a Program Change for T2 while open (its load's undo copy): T1 turned from its own steps, OCT- "
-                     "puts them back, OCT+ applies; T2's steps untouched", ok);
+        bad += check("  a Program Change for T4 while open (its load's undo copy): T1 turned from its own steps, OCT- "
+                     "puts them back, OCT+ applies; T4's steps untouched", ok);
     }
     {   /* DRUM: the selected lane only */
         uint32_t m;

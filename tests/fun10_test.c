@@ -559,8 +559,11 @@ static int formats(void)
 
     /* FUN9 (1.1), FUN8 (1.0.x), FUN7: as before; the four parameters at their defaults, every nudge 0 */
     memset(&a.motion, 0, sizeof a.motion);
-    for (i = 0; i < 64u; i++)
-        a.motion.event[i] = (motion_event_t){(uint8_t)((i % 4u) << 6 | i / 4u), (uint8_t)(i % 5u ? P_REV : P_E0 + 3), (int8_t)(i % 5u ? i : 2)};
+    for (i = 0; i < 64u; i++) {
+        uint32_t owner = (i & 1u) ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
+        uint32_t id = (i & 2u) ? P_REV : P_E0 + 3u;
+        a.motion.event[i] = (motion_event_t){(uint8_t)(owner << 6 | i / 4u), (uint8_t)id, (int8_t)(id == P_REV ? i : 2)};
+    }
     a.motion.count = 64; a.motion.on = 15;
     a.motion.event[7].param = P_PAN; a.motion.event[7].value = -40;
     a.motion.event[9].param |= MOTION_LOCK;
