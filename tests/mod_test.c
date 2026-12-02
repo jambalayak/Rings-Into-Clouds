@@ -385,41 +385,75 @@ static int pan_e2e(void)                       /* MODW -> PAN moves the pan the 
 
 static void test_midi(void)
 {
-    static const uint8_t TRS[] = {0xB0, 1, 0x40, 1, 0x7F, 0xF8, 11, 0x20, 0xD2, 0x33, 0x34, 0x90, 60, 0, 0xB4, 1, 9};
+    static const uint8_t TRS[] = {
+        0xB0, 1, 0x40, 1, 0x7F, 0xF8, 11, 0x20, /* ch 1 CC1, running status, realtime, CC11 */
+        0xD3, 0x33, 0x34,                       /* ch 4 aftertouch, running status */
+        0x90, 60, 0,                            /* ch 1 note-on velocity 0 */
+        0xB1, 1, 9,                             /* ch 2: retired Track 2 */
+        0xB2, 1, 8                              /* ch 3: retired Track 3 */
+    };
+    static const uint8_t SEL_CH5[] = {0xB4, 1, 9};
     uint32_t i;
+    track_t *rings = &trk[PROJ_TRACK_RINGS], *drums = &trk[PROJ_TRACK_DRUMS];
+
     fresh(0, 0);
-    song.sel = 1;
-    pkt(0xB0, 1, 100);                           /* ch 1 CC1 */
-    pkt(0xB2, 11, 40);                           /* ch 3 CC11 */
-    pkt(0xD3, 77, 0);                            /* ch 4 aftertouch */
-    pkt(0xB6, 1, 55);                            /* ch 7: ignored with ROUT CH1-4 (#68) */
-    pkt(0xB0, 7, 10);                            /* other CCs: ignored */
+    song.sel = PROJ_TRACK_RINGS;
+    pkt(0xB0, 1, 100);                          /* ch 1 CC1 -> Rings (legacy Track 1) */
+    pkt(0xB3, 11, 40);                          /* ch 4 CC11 -> Drums (legacy Track 4) */
+    pkt(0xD3, 77, 0);                           /* ch 4 aftertouch -> Drums */
+    pkt(0xB1, 1, 55);                           /* ch 2 -> retired Track 2: ignored */
+    pkt(0xB2, 1, 44);                           /* ch 3 -> retired Track 3: ignored */
+    pkt(0xB6, 1, 66);                           /* ch 7: outside ROUT CH1-4 */
+    pkt(0xB0, 7, 10);                           /* unrelated CC: ignored by the matrix */
     blocks(1);
-    check("USB: CC1 ch 1 -> part 1, CC11 ch 3 -> part 3, AT ch 4 -> part 4",
-          trk[0].mw == 100 && trk[2].ex_off == 127 - 40 && trk[3].at == 77 && trk[0].at == 0 && trk[0].ex_off == 0);
-    check("USB: ROUT CH1-4: CC1 on ch 7 reaches no track", trk[1].mw == 0 && trk[2].mw == 0);
-    song.g[G_ROUTE] = 1;
-    pkt(0xB6, 1, 55);                            /* ROUT SEL: ch 7 -> the selected track (2) */
+    check("USB ROUT CH1-4: ch 1 CC1 reaches Rings; ch 4 CC11 and AT reach Drums",
+          rings->mw == 100 && drums->ex_off == 127 - 40 && drums->at == 77);
+    check("USB ROUT CH1-4: retired Tracks 2/3 and channels outside 1-4 receive no MIDI",
+          trk[1].mw == 0 && trk[2].mw == 0 && rings->at == 0 && rings->ex_off == 0 && drums->mw == 0);
+
+    song.g[G_ROUTE] = ROUTE_SEL;
+    song.sel = PROJ_TRACK_DRUMS;
+    pkt(0xB6, 1, 55);                           /* ROUT SEL: every channel -> selected Drums track */
     blocks(1);
-    check("USB: ROUT SEL: CC1 on ch 7 -> the selected track (2)", trk[1].mw == 55 && trk[2].mw == 0);
+    check("USB ROUT SEL: channel 7 reaches selected Drums Track 4, not Rings or retired tracks",
+          drums->mw == 55 && rings->mw == 100 && trk[1].mw == 0 && trk[2].mw == 0);
+    song.sel = 1;                               /* retired Track 2 must not become a ROUT SEL destination */
+    pkt(0xB6, 1, 77);
+    blocks(1);
+    check("USB ROUT SEL: selecting inactive Track 2 rejects channel voice messages",
+          trk[1].mw == 0 && trk[2].mw == 0 && drums->mw == 55 && rings->mw == 100);
+
     song.g[G_ROUTE] = 0;
-    pkt(0xB0, 121, 0);                           /* reset all controllers */
+    pkt(0xB0, 121, 0);                          /* reset all controllers on Rings' channel */
     blocks(1);
-    check("CC121 resets MODW / AT / EXPR of the channel's track", trk[0].mw == 0 && trk[1].mw == 55);
+    check("CC121 resets Rings channel MODW while preserving Drums' independent controller state",
+          rings->mw == 0 && drums->mw == 55);
+
     fresh(0, 0);
-    song.sel = 1;
+    song.sel = PROJ_TRACK_RINGS;
     for (i = 0; i < sizeof TRS; i++)
         um_byte(TRS[i]);
     blocks(1);
-    check("TRS: CC1, running status, realtime between, CC11, AT (1 data byte, running status) -> parts",
-          trk[0].mw == 0x7F && trk[0].ex_off == 127 - 0x20 && trk[2].at == 0x34 && trk[0].at == 0);
-    check("TRS: ROUT CH1-4: ch 5 is ignored", trk[1].mw == 0);
-    song.g[G_ROUTE] = 1;
-    for (i = 14; i < sizeof TRS; i++)           /* the ch 5 CC1 again with ROUT SEL */
-        um_byte(TRS[i]);
+    check("TRS ROUT CH1-4: running status/realtime CC1 reaches Rings; CC11 and AT reach Drums",
+          rings->mw == 0x7F && drums->ex_off == 127 - 0x20 && drums->at == 0x34);
+    check("TRS ROUT CH1-4: retired Tracks 2/3 receive no MIDI", trk[1].mw == 0 && trk[2].mw == 0);
+    for (i = 0; i < sizeof SEL_CH5; i++)
+        um_byte(SEL_CH5[i]);
     blocks(1);
-    song.g[G_ROUTE] = 0;
-    check("TRS: ROUT SEL: ch 5 -> the selected track (2)", trk[1].mw == 9);
+    check("TRS ROUT CH1-4: channel 5 is ignored", trk[1].mw == 0 && trk[2].mw == 0 && drums->mw == 0);
+    song.g[G_ROUTE] = ROUTE_SEL;
+    song.sel = PROJ_TRACK_DRUMS;
+    for (i = 0; i < sizeof SEL_CH5; i++)
+        um_byte(SEL_CH5[i]);
+    blocks(1);
+    check("TRS ROUT SEL: channel 5 reaches selected Drums Track 4", drums->mw == 9);
+    song.sel = 2;                               /* retired Track 3 must not become a ROUT SEL destination */
+    um_byte(0xB4);
+    um_byte(1);
+    um_byte(77);
+    blocks(1);
+    check("TRS ROUT SEL: selecting inactive Track 3 rejects channel voice messages",
+          trk[1].mw == 0 && trk[2].mw == 0 && drums->mw == 9);
     check("MODW -> PAN +63 through MIDI: the part is on the right (fresh FX)", in_child(pan_e2e));
 }
 /* ------------------------------------------------------------------ 4 --- */
