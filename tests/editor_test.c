@@ -1078,15 +1078,15 @@ static int learn_protocol(void)
         ok &= !memcmp(&host_wire[6u + 4u * i], "\0\0\0\0", 4);
     bad += check("LEARN_GET: 16 entries, all empty at first", ok);
     {
-        const uint8_t a[] = {0, 74, 3, P_E0 + 2}, b[] = {0, 20, 0, P_LEVEL}, c[] = {0, 20, 1, P_PAN};
+        const uint8_t a[] = {0, 74, 1, P_E0 + 2}, b[] = {0, 20, 0, P_LEVEL}, c[] = {0, 20, 1, P_PAN};
         n = request(ED_LEARN_SET, a, 4);
         ok = n == 6u + 2u + 4u * ML_N && host_wire[4] == ED_LEARN_SET && (host_wire[5] == 0u || host_wire[5] == 3u) &&
-             host_wire[6] == ML_N && !memcmp(&host_wire[7], (const uint8_t[]){1, 74, 3, P_E0 + 2}, 4);   /* (rc, then GET's) */
+             host_wire[6] == ML_N && !memcmp(&host_wire[7], (const uint8_t[]){1, 74, 1, P_E0 + 2}, 4);   /* (rc, then GET's) */
         request(ED_LEARN_SET, b, 4);
         request(ED_LEARN_SET, c, 4);                     /* (CC20 again: T2 PAN in place of T1 LEVEL) */
         n = request(ED_LEARN_GET, 0, 0);
         ok &= learn_entry(0, 1, 74, 3, P_E0 + 2) && learn_entry(1, 1, 20, 1, P_PAN) && learn_entry(2, 0, 0, 0, 0);
-        bad += check("LEARN_SET op 0: learns (DRUM's TONE on CC74); CC20 again replaces its parameter", ok);
+        bad += check("LEARN_SET op 0: learns (DRUM track 2 TONE on CC74); CC20 again replaces its parameter", ok);
     }
     {
         const uint8_t bad1[] = {0, 64, 0, 1}, bad2[] = {0, 21, 4, 1}, bad3[] = {0, 21, 0, P_COUNT}, bad4[] = {0, 120, 0, 1};
