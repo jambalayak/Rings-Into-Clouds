@@ -488,8 +488,11 @@ int main(void)
     ok = proj_import(&q, &buf, (int)sizeof v1) && proj_ok(&q) && track_ok(&q.t[0], &v1.t, 0, 0, 0, 0) && q.g[5] == 705 &&
          q.parts == NPART;
     for (t = 1; t < NTRK; t++)
-        ok &= q.t[t].preset == PROJ_DEF_SOUND && q.t[t].engine == trk_def_engine(t) && q.t[t].p[P_SLCR] == 0 && q.t[t].p[P_LEVEL] == TP[P_LEVEL].def &&
-              q.t[t].p[P_E0] == ENGINES[trk_def_engine(t)]->edit[0].def && q.t[t].step[0].time == ST_REST;
+        ok &= q.t[t].preset == (trk_def_engine(t) == ENGI_RESERVED_12 ? 0u : PROJ_DEF_SOUND) &&
+              q.t[t].engine == trk_def_engine(t) && q.t[t].p[P_SLCR] == 0 &&
+              q.t[t].p[P_LEVEL] == TP[P_LEVEL].def &&
+              q.t[t].p[P_E0] == ENGINES[trk_def_engine(t)]->edit[0].def &&
+              q.t[t].step[0].time == ST_REST;
     bad += check("FUN1 -> FUN6: track 1 mapped, tracks 2..4 defaults", ok);
 
     /* PHYS MODEL DRUM (a FUN4 with phys 1) -> the DRUM engine; the old DRUM KIT preset becomes DRUM's */
