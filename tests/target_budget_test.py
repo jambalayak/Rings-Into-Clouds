@@ -158,7 +158,7 @@ class CommandLineFixtures(unittest.TestCase):
                 result = self.cli(update=update)
                 self.assert_status(result, 1)
                 self.assertIn("FAIL analog_render not found", result.stdout)
-        self.assertNotIn("analog_render", self.budget.read_text())
+        self.assertNotIn("analog_render ", self.budget.read_text())
 
     def test_empty_required_function_is_missing(self):
         self.write_dis(omit=("analog_render",))
@@ -214,7 +214,7 @@ class CommandLineFixtures(unittest.TestCase):
     def test_zero_cost_update_round_trip(self):
         text = self.dis.read_text()
         start = text.index("analog_render:\n")
-        end = text.index("phase_render:\n", start)
+        end = text.index("analog_render_x:\n", start)
         self.dis.write_text(text[:start] + "analog_render:\n 100: 00 00  ret\n" + text[end:])
         self.assert_status(self.cli(update="1"), 0)
         self.assertIn("analog_render 0\n", self.budget.read_text())
