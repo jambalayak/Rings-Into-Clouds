@@ -48,6 +48,7 @@ jobs:
       - name: Run full host regression suite
         env:
           FELUCCA_HOST_ONLY: '1'
+          FELUCCA_COLLECT_FAILURES: '1'
           SANITIZE: '1'
         run: bash tests/run_tests.sh
       - name: Verify no installable or target artifacts were produced

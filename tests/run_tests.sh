@@ -178,7 +178,26 @@ mkdir -p "$OUT"
 HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"   # (src: uac_fir.h, which bsp/chip/usb.c includes)
 CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
 fail=0
-run() { name=$1; shift; echo "== $name"; "$@"; rc=$?; if [ "$rc" -ne 0 ]; then echo "FAILED ($rc): $name"; fail=1; else echo "PASS: $name"; fi; }
+failed_tests=
+run() {
+    name=$1; shift
+    echo "== $name"
+    if [ "${FELUCCA_COLLECT_FAILURES:-0}" = 1 ]; then
+        if "$@"; then
+            echo "PASS: $name"
+        else
+            rc=$?
+            echo "FAILED ($rc): $name"
+            failed_tests="${failed_tests}${failed_tests:+
+}${name} (exit ${rc})"
+            fail=1
+        fi
+    else
+        "$@"
+        rc=$?
+        if [ "$rc" -ne 0 ]; then echo "FAILED ($rc): $name"; fail=1; else echo "PASS: $name"; fi
+    fi
+}
 
 $CC -o "$OUT/marbles_control_test" tests/marbles_control_test.c
 run "Marbles control mapping, independent banks, clamping and bounded jitter" "$OUT/marbles_control_test"
@@ -595,4 +614,13 @@ else
         node web/emu/emu_test.mjs build/emu/felucca.wasm "$OUT/emu_native.f32"
 fi
 
-[ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }
+if [ "$fail" -eq 0 ]; then
+    echo "ALL HOST TESTS PASSED"
+else
+    if [ "${FELUCCA_COLLECT_FAILURES:-0}" = 1 ]; then
+        echo "FAILED HOST TESTS:"
+        printf '%s\n' "$failed_tests"
+    fi
+    echo "HOST TESTS FAILED"
+    exit 1
+fi

@@ -386,7 +386,8 @@ static int pan_e2e(void)                       /* MODW -> PAN moves the pan the 
 static void test_midi(void)
 {
     static const uint8_t TRS[] = {
-        0xB0, 1, 0x40, 1, 0x7F, 0xF8, 11, 0x20, /* ch 1 CC1, running status, realtime, CC11 */
+        0xB0, 1, 0x40, 1, 0x7F, 0xF8,         /* ch 1 CC1, running status, realtime */
+        0xB3, 11, 0x40, 11, 0x20,                /* ch 4 CC11, running status */
         0xD3, 0x33, 0x34,                       /* ch 4 aftertouch, running status */
         0x90, 60, 0,                            /* ch 1 note-on velocity 0 */
         0xB1, 1, 9,                             /* ch 2: retired Track 2 */
@@ -434,11 +435,11 @@ static void test_midi(void)
     for (i = 0; i < sizeof TRS; i++)
         um_byte(TRS[i]);
     blocks(1);
-    printf("mod: TRS CC1 -> Rings: actual=%u expected=%u\\n", (unsigned)rings->mw, 0x7Fu);
+    printf("mod: TRS CC1 -> Rings: actual=%u expected=%u\n", (unsigned)rings->mw, 0x7Fu);
     check("TRS ROUT CH1-4: CC1 reaches Rings", rings->mw == 0x7F);
-    printf("mod: TRS CC11 -> Drums: actual=%u expected=%u\\n", (unsigned)drums->ex_off, 127u - 0x20u);
+    printf("mod: TRS CC11 -> Drums: actual=%u expected=%u\n", (unsigned)drums->ex_off, 127u - 0x20u);
     check("TRS ROUT CH1-4: CC11 reaches Drums", drums->ex_off == 127 - 0x20);
-    printf("mod: TRS AT -> Drums: actual=%u expected=%u\\n", (unsigned)drums->at, 0x34u);
+    printf("mod: TRS AT -> Drums: actual=%u expected=%u\n", (unsigned)drums->at, 0x34u);
     check("TRS ROUT CH1-4: channel aftertouch reaches Drums", drums->at == 0x34);
     check("TRS ROUT CH1-4: retired Tracks 2/3 receive no MIDI", trk[1].mw == 0 && trk[2].mw == 0);
     for (i = 0; i < sizeof SEL_CH5; i++)
