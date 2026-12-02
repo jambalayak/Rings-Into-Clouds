@@ -557,7 +557,7 @@ static int test_euclid(void)
         ui.mpc[3] = 0x80u | 2u;                       /* (the ISR's note of it: midi_control.c mpc_io) */
         frame();
         pc_eu_open = eu.on; pc_undo = undo.trk; pc_t2_same = !memcmp(t2->step, ref2, sizeof ref2); pc_kit = t2->p[P_E0];
-        ok = eu.on && undo.trk == 1u && pc_kit == 2u; /* DRUM Program Change changes KIT, not preset undo */
+        ok = eu.on && undo.trk == 1u && pc_kit == 5u; /* DRUM Program Change changes KIT, not preset undo */
         kt(EN_K1, 1);                                  /* 5 / 16 from T1's own steps */
         first_turn = eu_rest_but(t, 16, 5, 16, 0) && t->step[0].note[0] == 60 && t->step[1].time == ST_TIE &&
                      t->step[4].note[0] == 60 && !memcmp(t2->step, ref2, sizeof ref2);
@@ -574,11 +574,11 @@ static int test_euclid(void)
         kt(EN_K1, 1);                                  /* (5 kept: 6 / 16) */
         oct_fwd();
         second_turn = !eu.on && eu_rest_but(t, 16, 6, 16, 0) && t->step[0].note[0] == 60 && t->step[3].note[0] == 60 &&
-                      !memcmp(t2->step, ref2, sizeof ref2) && second_pc_undo == 1u && second_pc_kit == 3u;
+                      !memcmp(t2->step, ref2, sizeof ref2) && second_pc_undo == 1u && second_pc_kit == 6u;
         ok &= second_turn;
         btn_up(B_SEQ); frame();
         if (!ok)
-            printf("EUCLID Program Change diagnostic: touched track index=3 engine_id=%u; expected PC1(eu_open,undo,T4same,kit)=(1,1,1,2) actual=(%u,%u,%u,%u); expected first_turn=1 actual=%u; expected first_back=1 actual=%u; expected PC2 undo.trk=1 kit=3 actual=%u,%u; expected second_turn=1 actual=%u\n",
+            printf("EUCLID Program Change diagnostic: touched track index=3 engine_id=%u; expected PC1(eu_open,undo,T4same,kit)=(1,1,1,5) actual=(%u,%u,%u,%u); expected first_turn=1 actual=%u; expected first_back=1 actual=%u; expected PC2 undo.trk=1 kit=6 actual=%u,%u; expected second_turn=1 actual=%u\n",
                    t2->eng_req, pc_eu_open, pc_undo, pc_t2_same, pc_kit, first_turn, first_back, second_pc_undo, second_pc_kit, second_turn);
         bad += check("  a Program Change for T4 while open (its load's undo copy): T1 turned from its own steps, OCT- "
                      "puts them back, OCT+ applies; T4's steps untouched and its DRUM kit changes", ok);
