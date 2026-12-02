@@ -434,8 +434,12 @@ static void test_midi(void)
     for (i = 0; i < sizeof TRS; i++)
         um_byte(TRS[i]);
     blocks(1);
-    check("TRS ROUT CH1-4: running status/realtime CC1 reaches Rings; CC11 and AT reach Drums",
-          rings->mw == 0x7F && drums->ex_off == 127 - 0x20 && drums->at == 0x34);
+    printf("mod: TRS CC1 -> Rings: actual=%u expected=%u\\n", (unsigned)rings->mw, 0x7Fu);
+    check("TRS ROUT CH1-4: CC1 reaches Rings", rings->mw == 0x7F);
+    printf("mod: TRS CC11 -> Drums: actual=%u expected=%u\\n", (unsigned)drums->ex_off, 127u - 0x20u);
+    check("TRS ROUT CH1-4: CC11 reaches Drums", drums->ex_off == 127 - 0x20);
+    printf("mod: TRS AT -> Drums: actual=%u expected=%u\\n", (unsigned)drums->at, 0x34u);
+    check("TRS ROUT CH1-4: channel aftertouch reaches Drums", drums->at == 0x34);
     check("TRS ROUT CH1-4: retired Tracks 2/3 receive no MIDI", trk[1].mw == 0 && trk[2].mw == 0);
     for (i = 0; i < sizeof SEL_CH5; i++)
         um_byte(SEL_CH5[i]);
