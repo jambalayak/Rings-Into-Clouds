@@ -2762,6 +2762,7 @@ let tab = (() => {
 })();
 const hasTracks = () => !!dev && !!dev.info && !!dev.info.ntrk;
 function showTab(name) {
+  if (name === "fm6" && dev && dev.info && !dev.info.fm6) name = "sound";
   if (!TABS.includes(name)) name = "sound";
   const prev = tab;
   tab = name;
@@ -2775,13 +2776,14 @@ function showTab(name) {
 function renderPanels() {
   /* the Tracks tab only with a four-track firmware */
   const tracksOk = !dev || hasTracks() || !dev.info;
-  const fm6Off = !!dev && !!dev.info && !dev.info.fm6;             /* the 6-OP FM tab: a hint without FM6 firmware */
-  const want = tab === "tracks" && dev && dev.info && !hasTracks() ? "sound" : tab;
+  const fm6Off = !!dev && !!dev.info && !dev.info.fm6;             /* hide the 6-OP FM tab when connected firmware has no FM6 support */
+  const want = (tab === "fm6" && fm6Off) || (tab === "tracks" && dev && dev.info && !hasTracks()) ? "sound" : tab;
   for (const b of $("tabs").querySelectorAll("button[data-tab]")) {
     const on = b.dataset.tab === want;
     b.setAttribute("aria-selected", on ? "true" : "false");
     b.tabIndex = on ? 0 : -1;
     if (b.dataset.tab === "tracks") b.hidden = !tracksOk;
+    if (b.dataset.tab === "fm6") b.hidden = fm6Off;
   }
   const ready = !!dev && !!dev.dump;
   let hint = "";

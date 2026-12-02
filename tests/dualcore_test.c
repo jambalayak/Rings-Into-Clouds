@@ -137,15 +137,15 @@ int main(void)
             sc[n++].morph = 0;
         }
     }
-    sc[n++] = (scen_t){"PHYS FM6 ANALOG DRUM", {ENGI_PHYS, ENGI_FM6, 0, ENGI_DRUM}, {1, 4, 7, 0}, 0};
+    sc[n++] = (scen_t){"PHYS TRIO ANALOG DRUM", {ENGI_PHYS, 6, 0, ENGI_DRUM}, {1, 0, 7, 0}, 0};
     sc[n++] = (scen_t){"GRAIN NOISE VOICE LOFI", {8, 11, 5, 3}, {1, 4, 7, 10}, 0};
-    sc[n++] = (scen_t){"TRIO WHEEL PHASE FM6", {6, 7, 2, ENGI_FM6}, {1, 4, 7, 10}, 0};
+    sc[n++] = (scen_t){"TRIO WHEEL PHASE SAMPLE", {6, 7, 2, ENGI_SAMPLE}, {1, 4, 7, 0}, 0};
     sc[n++] = (scen_t){"PHYS morph + DRUM GRAIN ANALOG", {ENGI_PHYS, ENGI_DRUM, 8, 0}, {2, 1, 3, 5}, 1};
 #if FELUCCA_SLICE
     sc[n++] = (scen_t){"SAMPLE SLICE GRAIN PHASE", {ENGI_SAMPLE, 13, 8, 2}, {2, 1, 3, 5}, 0};
-    sc[n++] = (scen_t){"SLICE FM6 SAMPLE DRUM", {13, ENGI_FM6, ENGI_SAMPLE, ENGI_DRUM}, {0, 2, 3, 4}, 0};
+    sc[n++] = (scen_t){"SLICE TRIO SAMPLE DRUM", {13, 6, ENGI_SAMPLE, ENGI_DRUM}, {0, 0, 3, 4}, 0};
 #else
-    sc[n++] = (scen_t){"SAMPLE FM6 GRAIN PHASE", {ENGI_SAMPLE, ENGI_FM6, 8, 2}, {2, 1, 3, 5}, 0};
+    sc[n++] = (scen_t){"SAMPLE TRIO GRAIN PHASE", {ENGI_SAMPLE, 6, 8, 2}, {2, 0, 3, 5}, 0};
 #endif
     for (i = 0; i < n; i++) {
         uint64_t ref;

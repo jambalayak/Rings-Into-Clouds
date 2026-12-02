@@ -1266,7 +1266,7 @@ static void setup(int s)
     case S_SCL_PEEK: go_title("ENV"); ui.layer = LAYER_SCL; break;
     case S_SCL_ACTIVE: go_home(); ui.layer = LAYER_SCL; TSEL->p[P_ROOT] = 3; TSEL->p[P_SCALE] = 2; ui.hot_col = 1; ui.hot_t = 30; break;
     case S_EDIT_PEEK: go_title("EDIT 1"); ui.layer = LAYER_EDIT; break;
-    case S_EDIT_ACTIVE: eng(E_FM); apply_preset_to(TSEL, 2); favorite_set(E_FM, 2, 1); go_home(); ui.layer = LAYER_EDIT;
+    case S_EDIT_ACTIVE: eng(2u); apply_preset_to(TSEL, 2); favorite_set(2u, 2, 1); go_home(); ui.layer = LAYER_EDIT;
         ui.hot_col = 0; ui.hot_t = 30; break;
     case S_EDIT_USER: song.playing = 0; eng(6); up_store(6, "MY LONG TRIO NAME"); up_load(6); favorite_set(NENGINES, 6, 1);
         go_home(); ui.layer = LAYER_EDIT; break;
@@ -2274,7 +2274,7 @@ int main(int argc, char **argv)
                lg_nspan, lg_njump, lg_nface[0], lg_nface[1], lg_nface[2]);
         if (lg_nspan < 100u) { fprintf(stderr, "ui_render: LARGE swept %u knobs tall only\n", lg_nspan); return 1; }
     }
-    {   /* sweep_columns();
+    /* sweep_columns(); */
     roll_frames(argc > 2 ? argv[2] : 0);
     al_off = 1;                                     /* (the alignment check is not timed) */
     /* draw cost: a full redraw of a screen (all strips), and HOME frame by frame (the scope, every other frame) */
@@ -2378,9 +2378,39 @@ int main(int argc, char **argv)
     if (!nmotion) { fprintf(stderr, "ui_render: the MOTION sweep marked no card\n"); nfind++; }
     if (!nsong_txt) { fprintf(stderr, "ui_render: SONG's bands checked no text\n"); nfind++; }
     fclose(rep);
+    fprintf(stderr, "ui_render: result counts: lint=%u inks=%u GREY/MONO=%u alignment=%u; motion=%u song_text=%u\n",
+            nfind, nink, mono_bad, al_fail, nmotion, nsong_txt);
+    if (nfind || nink) {
+        FILE *f = fopen(path, "r");
+        char line[512];
+        uint32_t shown = 0;
+        if (f) {
+            while (shown < 80u && fgets(line, sizeof line, f))
+                if (!strncmp(line, "FIND", 4) || !strncmp(line, "INK", 3)) {
+                    fputs(line, stderr);
+                    shown++;
+                }
+            fclose(f);
+        }
+    }
+    if (al_fail) {
+        char ap[600], line[512];
+        FILE *f;
+        uint32_t shown = 0;
+        snprintf(ap, sizeof ap, "%s/align.txt", out);
+        f = fopen(ap, "r");
+        if (f) {
+            while (shown < 80u && fgets(line, sizeof line, f))
+                if (!strncmp(line, "OFF ", 4)) {
+                    fputs(line, stderr);
+                    shown++;
+                }
+            fclose(f);
+        }
+    }
     printf("ui_render: %u screens x %u palettes + the page/value sweep; %u lint findings, %u ellipsised free texts (%u distinct), "
            "%u inks on their own colour, %u GREY / MONO pixels off gray / neutral; report %s\n",
-           mono_bad, path);
+           S_COUNT, NPALETTES, nfind, nfree, nfree_seen, nink, mono_bad, path);
     printf("ui_render: alignment: %u measurements of %u places, %u off by 1 px or more%s\n", al_count, al_nst - 1u, al_fail,
            al_fail ? " (see align.txt)" : "");
     return nfind || nink || mono_bad || al_fail ? 1 : 0;

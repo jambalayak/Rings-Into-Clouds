@@ -1312,12 +1312,43 @@ function fm6Tolerant(F6, voices, bank, one) {
   ok(inrange, "FM6 import: every voice sanitized (all 7F bank)");
 }
 
-/* the 6-OP FM tab without the bank (1.0.3): import -> pick -> edit -> send to track; factory patches into the editor */
+/* Legacy FM6 tab is available only to older firmware; import compatibility is tested independently. */
 function fm6TabNoBank() {
   const tab = html.slice(html.indexOf('<section class="panel" id="p-fm6"'), html.indexOf("</section>", html.indexOf('id="p-fm6"')));
   const code = html.slice(html.indexOf("let fm6v = FM6.init();"), html.indexOf('$("connect").addEventListener'));
+  const panelSource = html.slice(html.indexOf("function renderPanels()"), html.indexOf('$("tabs").addEventListener("click"'));
+  function panelState(info) {
+    const buttons = ["sound", "fm6", "sequencer", "tracks", "library", "samples", "projects", "settings"].map((name) => ({
+      dataset: { tab: name }, hidden: false, tabIndex: 0, setAttribute() {}
+    }));
+    const panels = ["sound", "fm6"].map((name) => ({ dataset: { tab: name, dev: "" }, hidden: true }));
+    const els = { tabs: { querySelectorAll: () => buttons }, hint: { hidden: true, textContent: "" }, trackbar: { hidden: true } };
+    vm.runInNewContext(panelSource + "; renderPanels();", {
+      tab: "fm6", dev: { info, dump: {} }, TABS: ["sound", "fm6", "sequencer", "tracks", "library", "samples", "projects", "settings"],
+      hasTracks: () => true, $: (id) => els[id], document: { querySelectorAll: () => panels },
+      TRACK_TABS: new Set(["sound", "fm6", "sequencer", "tracks"]), fm6List: null, fm6Asked: false,
+      t: (key) => key, op: () => {}, fm6Refresh: () => {}
+    });
+    return { buttons, panels };
+  }
+  const current = panelState({ nengines: 14, ntrk: 4, fm6: null });
+  const currentTab = vm.runInNewContext(html.slice(html.indexOf("function showTab(name)"), html.indexOf("function renderPanels()")) +
+    '; showTab("fm6"); tab;', {
+      tab: "sound", dev: { info: { fm6: null } }, TABS: ["sound", "fm6"], TAB_KEY: "tab",
+      localStorage: { setItem() {} }, location: { hash: "", pathname: "/", search: "" },
+      history: { replaceState() {} }, samplesLeave() {}, renderPanels() {}, hasTracks: () => true,
+      TRACK_TABS: new Set(), op() {}, fm6Listing: false, fm6Refresh() {}
+    });
+  const currentPanel = current.panels.find((p) => p.dataset.tab === "fm6");
+  const currentButton = current.buttons.find((b) => b.dataset.tab === "fm6");
+  ok(currentButton.hidden && currentPanel.hidden && !current.panels.find((p) => p.dataset.tab === "sound").hidden && currentTab === "sound",
+    "FM6 tab and controls are hidden and cannot be opened on current firmware");
+  const legacy = panelState({ nengines: 14, ntrk: 4, fm6: { factory: 8, bank: 0 } });
+  ok(!legacy.buttons.find((b) => b.dataset.tab === "fm6").hidden && !legacy.panels.find((p) => p.dataset.tab === "fm6").hidden,
+    "legacy FM6 tab remains available when firmware advertises FM6");
   ok(["fm6import", "fm6file", "fm6imported", "fm6send", "fm6read", "fm6slot", "fm6load", "fm6keep"].every((id) => tab.includes(`id="${id}"`))
-    && !["fm6store", "fm6erase", "fm6bankexp"].some((id) => html.includes(`"${id}"`)), "FM6 tab: import, voices, send, factory load and the hint; no store / erase / bank export");
+    && !["fm6store", "fm6erase", "fm6bankexp"].some((id) => html.includes(`"${id}"`)),
+    "FM6 tab: import, voices, send, factory load and the hint; no store / erase / bank export");
   ok(!/TARGET\.BANK|fm6Erase|fm6Store|defaultSlot/.test(code), "FM6 tab: no bank requests");
   const tb = html.slice(html.indexOf("const TEXT = {"), html.indexOf("\n};", html.indexOf("const TEXT = {")) + 2);
   const T = vm.runInNewContext(tb.replace("const TEXT =", "(") + ")"), en = T.en, ja = T.ja;

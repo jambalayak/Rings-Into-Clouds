@@ -277,7 +277,7 @@ static void presets(const char *dir)
     }
     {                                               /* cost: 8 sustained voices, next to the other engines' */
         static const struct { uint32_t e, p; const char *nm; } B[] = {
-            {ENGI_SAMPLE, 2, "SAMPLE FLUTE (loops)"}, {0, 0, "ANALOG SAW LEAD"}, {ENGI_FM6, 4, "FM6 PAD"},
+            {ENGI_SAMPLE, 2, "SAMPLE FLUTE (loops)"}, {0, 0, "ANALOG SAW LEAD"}, {6u, 0u, "TRIO"},
             {ENGI_ADPCM, 0, "ADPCM ECHO PAD"}, {ENGI_ADPCM, 0, "ADPCM SQUARE LEAD"}};
         uint32_t k;
         for (k = 0; k < NELEM(B); k++) {
