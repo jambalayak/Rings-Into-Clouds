@@ -31,6 +31,9 @@ class SpanFixtures(unittest.TestCase):
         # Literal expected observations: insns, loop, div, call, cost.
         expected = {
             "analog_render": (4, 2, 0, 0, 2),       # simple loop
+            "analog_render_x": (4, 2, 0, 0, 2),    # retained ANALOG modulation path
+            "analog_render_f": (4, 2, 0, 0, 2),    # retained ANALOG filter path
+            "phase_xfade": (6, 4, 0, 0, 10),       # retained PHASE crossfade loop
             "phase_render": (6, 4, 0, 0, 10),      # nested loop
             "lofi_render": (7, 4, 0, 0, 4),        # siblings, no nesting
             "sample_render": (6, 4, 0, 0, 4),      # split back edges, same head

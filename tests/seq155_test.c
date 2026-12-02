@@ -554,6 +554,9 @@ static int test_euclid(void)
         tkey(7);
         ui.mpc[1] = 0x80u | 2u;                       /* (the ISR's note of it: midi_control.c mpc_io) */
         frame();
+        if (!eu.on || undo.trk != 2u || memcmp(t2->step, ref2, sizeof ref2))
+            printf("EUCLID Program Change diagnostic: touched track index=1 engine_id=%u; expected EUCLID open=1 actual=%u; expected undo.trk=2 actual=%u; expected other-track pattern unchanged=1 actual=%u\n",
+                   t2->eng_req, eu.on, undo.trk, !memcmp(t2->step, ref2, sizeof ref2));
         ok = eu.on && undo.trk == 2u;                  /* (the load's copy now) */
         kt(EN_K1, 1);                                  /* 5 / 16 from T1's own steps */
         ok &= eu_rest_but(t, 16, 5, 16, 0) && t->step[0].note[0] == 60 && t->step[1].time == ST_TIE &&
@@ -570,6 +573,9 @@ static int test_euclid(void)
         ok &= !eu.on && eu_rest_but(t, 16, 6, 16, 0) && t->step[0].note[0] == 60 && t->step[3].note[0] == 60 &&
               !memcmp(t2->step, ref2, sizeof ref2);
         btn_up(B_SEQ); frame();
+        if (!ok)
+            printf("EUCLID Program Change diagnostic: track index=1 engine_id=%u; expected T2 pattern unchanged=1 actual=%u; expected T1 step0=60 actual=%u; expected T1 step4=60 actual=%u; expected EUCLID closed=1 actual=%u\n",
+                   t2->eng_req, !memcmp(t2->step, ref2, sizeof ref2), t->step[0].note[0], t->step[4].note[0], !eu.on);
         bad += check("  a Program Change for T2 while open (its load's undo copy): T1 turned from its own steps, OCT- "
                      "puts them back, OCT+ applies; T2's steps untouched", ok);
     }

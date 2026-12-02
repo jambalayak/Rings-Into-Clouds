@@ -575,7 +575,28 @@ static int formats(void)
     a.chain.count = 3;
     a.chain.row[0] = chain_row_of(0, 4); a.chain.row[1] = chain_row_of(3, 16); a.chain.row[2] = chain_row_of(1, 1);
     a.sum = proj_sum(&a);
-    ok = old_pack(v9, &a, OLD_FUN9, 99u) == sizeof v9 && proj_import(&b, v9, sizeof v9) && !memcmp(&a, &b, sizeof a);
+    {
+        int packed = old_pack(v9, &a, OLD_FUN9, 99u) == sizeof v9;
+        int imported = packed && proj_import(&b, v9, sizeof v9);
+        ok = packed && imported && !memcmp(&a, &b, sizeof a);
+        if (!ok) {
+            printf("FUN9 diagnostic: expected pack=1 actual=%d; expected import=1 actual=%d; expected project_equal=1 actual=%d\n",
+                   packed, imported, imported ? !memcmp(&a, &b, sizeof a) : 0);
+            if (imported) for (k = 0; k < NTRK; k++)
+                printf("FUN9 diagnostic: track index=%u engine_id expected=%u actual=%u; E3 expected=%d actual=%d; LFO2 sync expected=%d actual=%d; quantize expected=%d actual=%d\n",
+                       k, a.t[k].eng_req, b.t[k].eng_req, a.t[k].p[P_E0 + 3], b.t[k].p[P_E0 + 3],
+                       a.t[k].p[P_LSYNC], b.t[k].p[P_LSYNC], a.t[k].p[P_SQNT], b.t[k].p[P_SQNT]);
+            for (i = 0; i < 64u; i++) {
+                uint32_t ti = a.motion.event[i].place >> 6;
+                uint32_t id = a.motion.event[i].param & 0x7Fu;
+                printf("FUN9 diagnostic: motion event=%u track index=%u engine_id=%u param=%u expected value=%d actual value=%d expected lock=%u actual lock=%u\n",
+                       i, ti, a.t[ti].eng_req, id, a.motion.event[i].value,
+                       imported ? b.motion.event[i].value : 0,
+                       !!(a.motion.event[i].param & MOTION_LOCK),
+                       imported ? !!(b.motion.event[i].param & MOTION_LOCK) : 0);
+            }
+        }
+    }
     bad += check("FUN9 (1.1, 64 records of 4 bytes): exactly the project (LFO 2 / QUANTIZE defaults, nudges 0)", ok);
     {
         uint8_t c9[3648];

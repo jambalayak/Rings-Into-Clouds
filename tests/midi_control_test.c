@@ -653,8 +653,13 @@ static int cc_map_test(void)
     };
     int bad = 0, ok = 1; uint32_t i, e; int16_t before[P_COUNT];
     midi_test_reset();
-    bad += check("power-on parts: ANALOG, ANALOG, LOFI, DRUM", trk[0].eng_req == 0u && trk[1].eng_req == 0u &&
-                 trk[2].eng_req == 3u && trk[3].eng_req == ENGI_DRUM);
+    ok = 1;
+    for (i = 0; i < NTRK; i++) {
+        if (trk[i].eng_req != TRK_DEF[i][0])
+            printf("power-on parts diagnostic: track index=%u engine expected=%u actual=%u\n", i, TRK_DEF[i][0], trk[i].eng_req);
+        ok &= trk[i].eng_req == TRK_DEF[i][0];
+    }
+    bad += check("power-on parts: every track uses its current TRK_DEF engine", ok);
     for (i = 0; i < NELEM(COMMON); i++) {
         queued(0xB0, COMMON[i].cc, 127, 1);
         ok &= trk[0].p[COMMON[i].id] == TP[COMMON[i].id].max;

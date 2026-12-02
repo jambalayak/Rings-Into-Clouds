@@ -35,8 +35,10 @@ Existing policies remain: missing disassembly skips, missing budgets warn and
 pass, numeric extra entries are ignored, short budget lines are skipped, and any
 nonempty `BUDGET_UPDATE` value (including `0`) rewrites. Updates omit optional
 functions and bypass growth checks, but missing required functions still fail.
-The parser hardening does not change `FUNCS`, `OPTIONAL`, `ONE_CORE`, loop-span
-merging, weights, tolerance or checked-in budgets.
+The retained-engine symbol inventory in `FUNCS` is kept aligned with the pinned
+Felucca-Engines submodule; synthetic loop fixtures cover the additional retained
+ANALOG and PHASE render helpers. This does not change `OPTIONAL`, `ONE_CORE`,
+loop-span merging, weights, tolerance or checked-in budget values.
 
 Adapted from Felucca fork commits `2200f31`, `02d8b56` and `50e2315` by
 Jan Kampling and Claude; the commit trailers retain donor attribution.

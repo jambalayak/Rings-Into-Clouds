@@ -73,3 +73,20 @@ mod_begin:
  b00: 00 00  call <trio_pass>
  b02: 00 00  r0 = r1 / r2
  b04: 00 00  ret
+analog_render_x:
+ c00: 00 00  r0 = 0
+ c02: 00 00  r0 += 1
+ c04: 00 00  if r0 < r1 goto -2 <analog_render_x: c02 >
+ c06: 00 00  ret
+analog_render_f:
+ d00: 00 00  r0 = 0
+ d02: 00 00  r0 += 1
+ d04: 00 00  if r0 < r1 goto -2 <analog_render_f: d02 >
+ d06: 00 00  ret
+phase_xfade:
+ e00: 00 00  r0 = 0
+ e02: 00 00  r1 = 0
+ e04: 00 00  r1 += 1
+ e06: 00 00  if r1 < r2 goto -2 <phase_xfade: e04 >
+ e08: 00 00  if r0 < r3 goto -6 <phase_xfade: e02 >
+ e0a: 00 00  ret

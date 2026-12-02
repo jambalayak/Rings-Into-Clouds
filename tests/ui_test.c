@@ -2480,6 +2480,16 @@ static int test_chain(void)
     ok = !song.playing && !chain.running && song.rec == ((1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS));
     for (i = 0; i < NTRK; i++) ok &= !trk[i].seq_n && !memcmp(trk[i].step, before[i], sizeof before[i]) &&
         !memcmp(&trk[i].p[P_SLEN], timing[i], sizeof timing[i]);
+    if (!ok) {
+        printf("SONG end diagnostic: expected playing=0 actual=%u; expected chain.running=0 actual=%u; expected record arms=0x%02x actual=0x%02x\n",
+               song.playing, chain.running, (1u << PROJ_TRACK_RINGS) | (1u << PROJ_TRACK_DRUMS), song.rec);
+        for (i = 0; i < NTRK; i++)
+            printf("SONG end diagnostic: track index=%u engine_id=%u; seq_n expected=0 actual=%u; pattern_equal expected=1 actual=%u; timing expected=[%d,%d,%d,%d] actual=[%d,%d,%d,%d] equal=%u\n",
+                   i, trk[i].eng_req, trk[i].seq_n, !memcmp(trk[i].step, before[i], sizeof before[i]),
+                   timing[i][0], timing[i][1], timing[i][2], timing[i][3],
+                   trk[i].p[P_SLEN], trk[i].p[P_SDIV], trk[i].p[P_SSWING], trk[i].p[P_SGATE],
+                   !memcmp(&trk[i].p[P_SLEN], timing[i], sizeof timing[i]));
+    }
     bad += check("SONG end: stops and restores editable patterns, timing and record arms", ok);
     bad += check("SONG source projects stay unchanged", project_used(0) && project_used(1) && stored_note(0, 0, 0) == 60);
     chain_config.row[0].repeat = 1;
