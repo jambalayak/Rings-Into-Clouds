@@ -170,7 +170,7 @@ static void one_step(void)
     } else if (a < 79) {                                  /* the drum track's engine / the synth's */
         fz_what = "engine switch";
         k = rnd(NENGINES);
-        if (k == ENGI_DIGITAL) k = ENGI_DRUM;
+        if (k == ENGI_RESERVED_1 || k == ENGI_RESERVED_12) k = ENGI_DRUM;
         set_engine_of(&trk[rnd(3) ? 3 : 0], k);
     } else if (a < 84) {                                  /* a layer: SEQ held (SEQ TOOLS) or another, keys, knobs */
         static const uint8_t L[] = {B_SEQ, B_SEQ, B_SEQ, B_SCL, B_ARP, B_ENV, B_LFO, B_EDIT, B_SAVE, B_REC};
@@ -281,7 +281,7 @@ int main(int argc, char **argv)
 #endif
     for (s = s0; s < s0 + ns; s++) {
         uint32_t synth = s % NENGINES;
-        if (synth == ENGI_DIGITAL) synth = ENGI_FM6;
+        if (synth == ENGI_RESERVED_1 || synth == ENGI_RESERVED_12) synth = ENGI_PHYS;
         if (synth == ENGI_DRUM) synth = ENGI_PHYS;
         fz_seed = s;
         rs = s * 2654435761u + 1u;
