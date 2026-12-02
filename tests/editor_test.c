@@ -1083,7 +1083,7 @@ static int learn_protocol(void)
         ok = n == 6u + 2u + 4u * ML_N && host_wire[4] == ED_LEARN_SET && (host_wire[5] == 0u || host_wire[5] == 3u) &&
              host_wire[6] == ML_N && !memcmp(&host_wire[7], (const uint8_t[]){1, 74, 3, P_E0 + 2}, 4);   /* (rc, then GET's) */
         request(ED_LEARN_SET, b, 4);
-        request(ED_LEARN_SET, c, 4);                     /* (CC20 again: T2 PAN in place of T1 LEVEL) */
+        request(ED_LEARN_SET, c, 4);                     /* (CC20 again: legacy T4 PAN in place of T1 LEVEL) */
         n = request(ED_LEARN_GET, 0, 0);
         ok &= learn_entry(0, 1, 74, 3, P_E0 + 2) && learn_entry(1, 1, 20, 3, P_PAN) && learn_entry(2, 0, 0, 0, 0);
         bad += check("LEARN_SET op 0: learns (DRUM legacy track 4 TONE on CC74); CC20 again replaces its parameter", ok);
@@ -1100,7 +1100,7 @@ static int learn_protocol(void)
             const uint8_t f[] = {0, (uint8_t)(40u + i), 3, (uint8_t)i};
             request(ED_LEARN_SET, f, 4);
         }
-        { const uint8_t f[] = {0, 90, 2, 40}; ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 5u; }
+        { const uint8_t f[] = {0, 90, 3, 40}; ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 5u; }
         bad += check("LEARN_SET refuses reserved CCs, out-of-range track and parameter (rc 1); a 17th: rc 5 (full)", ok);
     }
     {
