@@ -268,15 +268,17 @@ EOF
         "$OUT/usb_desc_test"
 done
 
-[ -f build/felucca.fwsc ] || { echo "run ./build.sh first"; exit 1; }
-
-$CC -DOWN_PKG=1 -o "$OUT/ota_test" tests/ota_test.c
-run "M-UPGRADE entry (own loader)" "$OUT/ota_test" build/felucca.fwsc
-
-head -c 200000 build/felucca.bin > "$OUT/old_app.bin"
-python3 tools/fm1pkg_make.py "$OUT/old_app.bin" build/loader/ota.bin "$OUT/old.fwsc" >/dev/null
-$CC -o "$OUT/ldr_test" tests/ldr_test.c
-run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" build/felucca.fwsc
+if [ "${FELUCCA_HOST_ONLY:-0}" = 1 ]; then
+    echo "== host-only: skip package-dependent OTA tests (requires build.sh / .fwsc)"
+else
+    [ -f build/felucca.fwsc ] || { echo "run ./build.sh first"; exit 1; }
+    $CC -DOWN_PKG=1 -o "$OUT/ota_test" tests/ota_test.c
+    run "M-UPGRADE entry (own loader)" "$OUT/ota_test" build/felucca.fwsc
+    head -c 200000 build/felucca.bin > "$OUT/old_app.bin"
+    python3 tools/fm1pkg_make.py "$OUT/old_app.bin" build/loader/ota.bin "$OUT/old.fwsc" >/dev/null
+    $CC -o "$OUT/ldr_test" tests/ldr_test.c
+    run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" build/felucca.fwsc
+fi
 
 if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/hostsim" tests/hostsim.c -lm
@@ -539,10 +541,14 @@ else
 
     $STRICT_CC -o "$A/uart_dma_test_strict" tests/uart_dma_test.c -lm
     run "Strict ASan/UBSan (no exclusions): uart_dma_test" "$A/uart_dma_test_strict"
-    $SCC -o "$A/ldr_test" tests/ldr_test.c
-    run "ASan/UBSan: update loader (other app -> this build)" "$A/ldr_test" "$OUT/old.fwsc" build/felucca.fwsc
-    $SCC -DOWN_PKG=1 -o "$A/ota_test" tests/ota_test.c
-    run "ASan/UBSan: M-UPGRADE entry (own loader)" "$A/ota_test" build/felucca.fwsc
+    if [ -f build/felucca.fwsc ] && [ -f build/felucca.bin ]; then
+        $SCC -o "$A/ldr_test" tests/ldr_test.c
+        run "ASan/UBSan: update loader (other app -> this build)" "$A/ldr_test" "$OUT/old.fwsc" build/felucca.fwsc
+        $SCC -DOWN_PKG=1 -o "$A/ota_test" tests/ota_test.c
+        run "ASan/UBSan: M-UPGRADE entry (own loader)" "$A/ota_test" build/felucca.fwsc
+    else
+        echo "== skip sanitizer OTA tests (host-only: no package or target app)"
+    fi
     for t in editor_test project_test backup_test robust_test fun10_test midi_drift_test; do
         $SCC -o "$A/$t" tests/$t.c firmware/src/rings_clouds_control_state.c -lm
         run "ASan/UBSan: $t" "$A/$t"
@@ -559,8 +565,12 @@ fi
 
 run "target budget: parser, cost and CLI fixtures" python3 tests/target_budget_test.py
 
-run "regression: target cost of the render loops (pi32v2 disassembly)" python3 tests/target_budget.py \
-    build/felucca.dis tests/target_budget.txt
+if [ "${FELUCCA_HOST_ONLY:-0}" = 1 ]; then
+    echo "== host-only: skip target disassembly budget (no target build)"
+else
+    run "regression: target cost of the render loops (pi32v2 disassembly)" python3 tests/target_budget.py \
+        build/felucca.dis tests/target_budget.txt
+fi
 
 run "installer CLI (fm1_install.py) against a simulated FM-1" python3 tests/install_test.py
 
@@ -571,7 +581,9 @@ else
     echo "== skip web tests (no node)"
 fi
 
-if ! command -v emcc >/dev/null 2>&1; then
+if [ "${FELUCCA_HOST_ONLY:-0}" = 1 ]; then
+    echo "== host-only: skip browser emulator build"
+elif ! command -v emcc >/dev/null 2>&1; then
     echo "== skip the browser emulator (no emcc: Emscripten builds web/emu)"
 elif ! command -v node >/dev/null 2>&1 || [ ! -f build/gen/felucca_tables.h ]; then
     echo "== skip the browser emulator (needs node and build/gen)"

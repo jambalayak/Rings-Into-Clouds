@@ -421,7 +421,10 @@ static void mono_remove(track_t *t, uint32_t note)
 
 static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
-    uint32_t any = 0, i, mode = trk_vmode(t);
+    uint32_t any = 0, i, mode;
+    if (!eng_ok(t->eng_req))                         /* reserved engine IDs: accept no notes, even during a switch */
+        return;
+    mode = trk_vmode(t);
     if (t->p[P_MUTE])
         return;
     if (t->xf_on || t->eng_req != t->engine) {          /* engine switch under way: after the fade */
@@ -688,9 +691,14 @@ static __attribute__((noinline)) void spread_sum(int32_t *out)
 static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
-    const engine_t *e = ENGINES[t->engine];
+    const engine_t *e;
     const int16_t *p = t->p;
     uint32_t i;
+    if (!eng_ok(t->engine)) {                         /* reserved IDs are truly silent: no stale engine callback/control */
+        for (i = 0; i < n; i++) out[i] = 0;
+        return 0;
+    }
+    e = ENGINES[t->engine];
     int32_t lfo = mulq15(t->lfo_val, t->lfo_fade);
     /* TUNE in cents: whole 1/16 semitones in the pitch, the rest as a fine factor (no dead zone) */
     int32_t tune = song.g[G_TUNE] >= 0 ? song.g[G_TUNE] * 16 / 100 : -((-song.g[G_TUNE] * 16 + 99) / 100);

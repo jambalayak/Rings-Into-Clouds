@@ -463,149 +463,67 @@ function mockTables() {
      "editor: SWG 100 shows 100 % (not 79), 0..127 percents unchanged");
 }
 
-/* ------------------------------------------------------------------ DIGITAL retired --- */
-/* DIGITAL (engine 1, four-operator FM) was replaced by FM6 (src/fm4_convert.c): the editor's conversion == the
-   firmware's (build/host/desc.json "FM4": its presets and 48 sounds), engine 1 is "-" with no presets, G_ENGSEL 1 and
-   PRESET 1 k load the converted sound (FM6, its own patch), library files of DIGITAL sounds (91, 89 and 69 parameters,
-   single-patch files too) import as FM6 with the converted patch, a converted sound put to the device keeps its
-   DIGITAL values in an engine 1 slot (UP_LOAD converts it), the device's DIGITAL slot reads back as FM6 */
-async function editorFm4() {
-  const dj = DESC;
-  if (existsSync(dj)) {
-    const all = JSON.parse(readFileSync(dj, "utf8")), fw = all.FM4, fpe0 = all.P_E0;
-    let bad = 0;
-    for (const c of fw.cases) {
-      const r = E.FM4.convert(c.p, fpe0);
-      if (r.preset !== c.preset || !eq(r.p, c.out) || !eq(Array.from(r.voice), c.voice)) {
-        if (bad++ < 3) console.log("  FM4: E", js(c.p.slice(fpe0)), "voice", js(Array.from(r.voice).map((x, i) => (x !== c.voice[i] ? `${i}:${x}/${c.voice[i]}` : "")).filter(Boolean)));
-      }
-    }
-    ok(fw.cases.length === 48 && !bad, `DIGITAL -> FM6: the editor's conversion == the firmware's (${fw.cases.length} sounds, ${bad} differ)`);
-    ok(eq(E.FM4.TO_FM6, fw.to_fm6) && fw.presets.length === E.FM4.PRESETS.length && fw.presets.every((p, k) => {
-      const q = E.FM4.PRESETS[k];
-      return q.name === p.name && eq(q.e, p.e) && eq(q.env, p.env) && q.fenv === p.fenv && q.mono === p.mono &&
-        eq(q.fx, p.fx.map((x) => x - 1)) && q.pat === p.pat;
-    }), "DIGITAL -> FM6: its presets and the FM6 presets covering them == the firmware's");
-  } else {
-    console.log("DIGITAL -> FM6: == the firmware's (no build/host/desc.json)        skip");
-  }
-  const { m, rq, done } = attachMock({});
-  const C = E.CMD;
-  const info = E.parse[C.INFO](await rq(E.req.info()));
-  const n1 = E.parse[C.NAMES](await rq(E.req.names(1)));
-  ok(info.engines[1] === "-" && !n1.names.length && n1.titles.join() === "-,-", "DIGITAL retired: engine 1 reserved (\"-\", no presets)");
-  const pdesc = [];
-  for (let i = 0; i < info.pcount; i++) pdesc.push(E.parse[C.DESC](await rq(E.req.desc(0, i))));
-  const keys = E.paramKeys(pdesc, info.pe0, info.pcount);
-  const fm6Of = async () => E.parse[C.FM6_GET](await rq(E.req.fm6Get(0, 0))).packed;
-  /* the DIGITAL values of preset k on top of the track's: what the device converts */
-  const digital = (k, base) => E.FM4.presetValues(base.map((v, i) => (i < info.pe0 && ![0, 39, 40].includes(i) && !(i >= 17 && i <= 32) &&
-    !(i >= 45 && i <= 48) && i !== 81 && i !== 82 ? pdesc[i].def : v)), k, info.pe0);
-  let d0 = E.parse[C.DUMP](await rq(E.req.dump()), info);
-  await rq(E.req.set(1, 20, 1));
-  let d = E.parse[C.DUMP](await rq(E.req.dump()), info);
-  const owned = (p) => p.map((v, i) => (i === info.pe0 + 7 ? 8 : v));   /* (1.0.3: the converted patch is the track's own: SLOT OWN) */
-  let want = E.FM4.convert(digital(0, d0.p), info.pe0);
-  ok(d.engine === 12 && d.preset === 0 && eq(d.p, owned(want.p)) && eq(await fm6Of(), E.FM6.pack(want.voice)),
-    "DIGITAL retired: SET G_ENGSEL 1 -> FM6 with E.PIANO converted (its own patch, SLOT OWN, preset TINE EP)");
-  d0 = d;
-  await rq(E.req.preset(1, 5));
-  d = E.parse[C.DUMP](await rq(E.req.dump()), info);
-  want = E.FM4.convert(digital(5, d0.p), info.pe0);
-  ok(d.engine === 12 && d.preset === 4 && eq(d.p, owned(want.p)) && E.FM6.name(E.FM6.unpack(await fm6Of())) === "PAD",
-    "DIGITAL retired: PRESET 1 5 (its PAD) -> FM6, the converted patch named PAD, SLOT OWN, preset FM6 PAD");
-  /* library files of DIGITAL sounds: today's 114 parameters (P_E0 106), 91 (P_E0 83: before the DRUM lane levels),
-     89 (P_E0 81), 69 (P_E0 61, no OP ENV) */
-  const PC = info.pcount, PE = info.pe0;
-  const base = Array.from({ length: PC }, (_, i) => (i < PE ? pdesc[i].def : 0));
-  const pad = E.FM4.presetValues(base.slice(), 5, PE);
-  pad[61] = 20; pad[64] = 100;                      /* op 1 ATK, LVL: an OP ENV edit */
-  const keys91 = [...keys.slice(0, 83), ...keys.slice(PE)];
-  const keys89 = [...keys.slice(0, 81), ...keys.slice(PE)], keys69 = [...keys.slice(0, 61), ...keys.slice(PE)];
-  const p91 = [...pad.slice(0, 83), ...pad.slice(PE)];
-  const p89 = [...pad.slice(0, 81), ...pad.slice(PE)], p69 = [...pad.slice(0, 61), ...pad.slice(PE)];
-  const noLanes = (q) => q.map((v, i) => (i >= 83 && i < PE ? null : v));
-  const engines = info.engines.map((n, i) => (i === 1 ? "DIGITAL" : n));   /* (the files' firmware had DIGITAL) */
-  const file = (pc, labels, p) => ({ format: "felucca-library", version: 1, kind: "library", pCount: pc, pE0: pc - 8, paramLabels: labels,
-    engines, patches: [{ name: "OLD PAD", engine: 1, engineName: "DIGITAL", params: p, pattern: null, tags: [] }] });
-  const ctx = { keys, engines: info.engines, pe0: info.pe0 };
-  const r91 = E.readLibraryFile(file(PC, keys, pad), ctx).patches[0];
-  const rOld = E.readLibraryFile(file(91, keys91, p91), ctx).patches[0];
-  const r89 = E.readLibraryFile(file(89, keys89, p89), ctx).patches[0];
-  const r69 = E.readLibraryFile(file(69, keys69, p69), ctx).patches[0];
-  const one = E.readLibraryFile({ format: "felucca-patch", version: 1, engine: 1, engineName: "DIGITAL", p: p89 }, ctx).patches[0];
-  const conv = (p) => E.FM4.convert(p, PE);
-  const flat = pad.slice(); for (let i = 61; i <= 80; i++) flat[i] = i % 5 === 3 || i % 5 === 0 ? 127 : 0;   /* (61: ATK) */
-  const isFm6 = (r, p) => r && r.engine === 12 && r.engineName === "FM6" && eq(r.fm6, E.FM6.pack(conv(p).voice)) &&
-    eq(r.p.map((v) => v ?? 0), conv(p).p.map((v) => v ?? 0));
-  ok(isFm6(r91, pad), `library file: a DIGITAL patch (${PC} parameters) imports as FM6 with the converted patch`);
-  ok(isFm6(rOld, noLanes(pad)), "library file: .. of 91 parameters (1.0.x, no lane levels then)");
-  ok(isFm6(r89, noLanes(pad).map((v, i) => (i === 81 || i === 82 ? null : v))) && isFm6(one, noLanes(pad).map((v, i) => (i === 81 || i === 82 ? null : v))),
-    "library file: .. of 89 parameters (labelled, and a single-patch file): the OP ENV edit carried");
-  ok(isFm6(r69, flat.map((v, i) => (i >= 61 && i < PE ? null : v))), "library file: .. of 69 parameters (no OP ENV then: the defaults)");
-  const back = E.readLibraryFile(JSON.parse(js(E.libraryFile("library", [r91], ctx))), ctx).patches[0];
-  ok(eq(back.fm6, r91.fm6) && eq(back.fm4, r91.fm4) && back.engineName === "FM6", "library file: the converted patch and its DIGITAL values round trip");
-  /* a library stored on DIGITAL firmware, then a device without it: libAdopt converts its DIGITAL sounds (the layout
-     changed or not), the others keep their engine */
-  {
-    const adopt = html.slice(html.indexOf("async function libAdopt(d)"), html.indexOf("const engineOk"));
-    const L = vm.runInNewContext(proto + `
-      let lib = [], libMeta = {}; const written = [];
-      const store = { setMeta: async () => {} }, renderLib = () => {};
-      async function libWrite(a) { written.push(...a); }
-      ${adopt}
-      ;({ libAdopt, set: (l, m) => { lib = l; libMeta = m; written.length = 0; }, lib: () => lib, written: () => written })`,
-    { setTimeout, clearTimeout, setInterval, clearInterval, console });
-    const dv = { keys, info: { engines: info.engines, pe0: info.pe0 } };
-    const entry = () => [{ id: "a", name: "OLD PAD", engine: 1, engineName: "DIGITAL", p: pad.slice(), pattern: null, tags: ["x"],
-      created: "2026-01-01T00:00:00.000Z", modified: "2026-01-01T00:00:00.000Z" },
-      { id: "b", name: "BASS", engine: 0, engineName: info.engines[0], p: base.slice(), pattern: null, tags: [] }];
-    L.set(entry(), { keys, engines });
-    await L.libAdopt(dv);
-    const [a1, b1] = L.lib();
-    ok(isFm6(a1, pad) && a1.id === "a" && eq(a1.fm4, pad) && a1.tags.join() === "x" && b1.engine === 0 &&
-      L.written().includes(a1), "library: libAdopt on a device without DIGITAL converts its DIGITAL sounds to FM6");
-    L.set(entry(), { keys, engines: info.engines });       /* (adopted before: the layout is the device's already) */
-    await L.libAdopt(dv);
-    ok(isFm6(L.lib()[0], pad) && L.written().length === 1, "library: .. also when the layout is unchanged (only those written)");
-    /* SAMPLE PERC (SET 4, retired after 1.0.2): libAdopt and a library file give DRUM's kit, the rest of the sound kept;
-       another SAMPLE set stays; adopted again: nothing to write */
-    const perc = base.slice(); perc[PE] = 4; perc[PE + 3] = 0; perc[0] = 77; perc[36] = 41;
-    const flute = base.slice(); flute[PE] = 2;
-    const isKit = (r) => r && r.engine === 10 && r.engineName === "DRUM" && eq(r.p.slice(0, PE), perc.slice(0, PE)) &&
-      eq(r.p.slice(PE), E.DRUM_KIT_E);
-    const sm = () => [{ id: "c", name: "OLD PERC", engine: 4, engineName: "SAMPLE", p: perc.slice(), pattern: null, tags: ["d"],
-      created: "2026-01-01T00:00:00.000Z", modified: "2026-01-01T00:00:00.000Z" },
-      { id: "e", name: "FLUTE", engine: 4, engineName: "SAMPLE", p: flute.slice(), pattern: null, tags: [] }];
-    L.set(sm(), { keys, engines: info.engines });
-    await L.libAdopt(dv);
-    const [c1, e1] = L.lib();
-    ok(isKit(c1) && c1.id === "c" && c1.tags.join() === "d" && e1.engine === 4 && eq(e1.p, flute) &&
-      L.written().length === 1 && L.written()[0] === c1, "library: libAdopt turns its SAMPLE PERC sounds into DRUM's kit");
-    await L.libAdopt(dv);
-    ok(isKit(L.lib()[0]) && L.written().length === 1, "library: .. adopted again: as it is (nothing more written)");
-    const fileP = { format: "felucca-library", version: 1, kind: "library", pCount: PC, pE0: PE, paramLabels: keys,
-      engines: info.engines, patches: [{ name: "OLD PERC", engine: 4, engineName: "SAMPLE", params: perc, pattern: null, tags: [] },
-        { name: "FLUTE", engine: 4, engineName: "SAMPLE", params: flute, pattern: null, tags: [] }] };
-    const rp = E.readLibraryFile(fileP, ctx).patches;
-    const one = E.readLibraryFile({ format: "felucca-patch", version: 1, engine: 4, engineName: "SAMPLE", p: perc }, ctx).patches[0];
-    ok(isKit(rp[0]) && rp[1].engine === 4 && eq(rp[1].p, flute) && isKit(one),
-      "library file: a SAMPLE PERC patch imports as DRUM's kit (a single-patch file too)");
-  }
-  /* put to the device: its DIGITAL values as engine 1 (the device converts them on load); read back as FM6 */
-  let rc = await E.bank.put(rq, 9, { ...r91, engine: 1, p: r91.fm4 });
-  const u = await E.bank.get(rq, info, 9), digitalStored = r91.fm4.map((v, i) => i >= 34 && i <= 36 ? 0 : v);
-  await rq(E.req.upLoad(9));
-  d = E.parse[C.DUMP](await rq(E.req.dump()), info);
-  const fm6AfterDigitalLoad = await fm6Of();
-  if (!(rc === 0 && u.engine === 1 && eq(u.p, digitalStored) && d.engine === 12 && eq(fm6AfterDigitalLoad, r91.fm6)))
-    console.log("DIGITAL UP_LOAD DETAIL", {rc,engine:u.engine,pDiff:u.p.map((v,i)=>v===digitalStored[i]?null:[i,digitalStored[i],v]).filter(Boolean).slice(0,30),
-      dumpEngine:d.engine,fm6Diff:fm6AfterDigitalLoad.map((v,i)=>v===r91.fm6[i]?null:[i,r91.fm6[i],v]).filter(Boolean).slice(0,30)});
-  ok(rc === 0 && u.engine === 1 && eq(u.p, digitalStored) && d.engine === 12 && eq(fm6AfterDigitalLoad, r91.fm6),
-    "device slot of a DIGITAL sound (engine 1, its values kept): UP_LOAD plays the converted FM6 patch");
-  done();
-}
+/* ------------------------------------------------ retired engine library imports --- */
+async function editorRetiredImports() {
+  const keys = Array.from({ length: 114 }, (_, i) => `P${i}`);
+  const engines = ["ANALOG", "-", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS", "DRUM", "NOISE", "-", "SLICE"];
+  const oldEngines = engines.slice(); oldEngines[1] = "DIGITAL"; oldEngines[12] = "FM6";
+  const ctx = { keys, engines, pe0: 106 };
+  const p = Array.from({ length: 114 }, (_, i) => i + 1);
+  const file = { format: "felucca-library", version: 1, kind: "library", pCount: 114, pE0: 106,
+    paramLabels: keys, engines: oldEngines, patches: [
+      { name: "OLD DIGITAL", engine: 1, engineName: "DIGITAL", params: p, fm4: p.slice(61, 81), fm6: new Array(128).fill(7), pattern: null, tags: [] },
+      { name: "OLD FM6", engine: 12, engineName: "FM6", params: p, fm6: new Array(128).fill(9), pattern: null, tags: [] },
+    ] };
+  const imported = E.readLibraryFile(file, ctx);
+  const safe = imported.patches.length === 2 && imported.patches[0].engine === 1 && imported.patches[1].engine === 12 &&
+    imported.patches.every((x) => x.engineName === "-" && x.p.every((v) => v === null) && !("fm6" in x) && !("fm4" in x));
+  ok(safe && imported.skipped === 0, "library import: DIGITAL ID 1 and FM6 ID 12 stay reserved; engine state and patch bytes discarded");
+  const one = E.readLibraryFile({ format: "felucca-patch", version: 1, engine: 1, engineName: "DIGITAL", p }, ctx).patches[0];
+  ok(one.engine === 1 && one.engineName === "-" && one.p.every((v) => v === null), "single-patch import: retired DIGITAL stays ID 1 and silent");
+  const exported = E.libraryFile("library", imported.patches, ctx);
+  ok(exported.patches.every((x) => !("fm6" in x) && !("fm4" in x)) && !JSON.stringify(exported).includes('"fm6"') &&
+     !JSON.stringify(exported).includes('"fm4"'), "library export: no retired FM6/FM4 patch payloads copied forward");
+  let calls = 0;
+  const rq = async () => { calls++; return []; };
+  const putRc = await E.bank.put(rq, 0, imported.patches[0], { engines, pcount: 114 });
+  await E.auditionPatch(rq, { engines, pcount: 114 }, imported.patches[1]);
+  ok(putRc === 1 && calls === 0, "retired library patches cannot be written to a device or auditioned as another engine");
 
+  const adopt = html.slice(html.indexOf("async function libAdopt(d)"), html.indexOf("const engineOk"));
+  const L = vm.runInNewContext(proto + `
+    let lib = [], libMeta = {}; const written = [];
+    const store = { setMeta: async () => {} }, renderLib = () => {};
+    async function libWrite(a) { written.push(...a); }
+    ${adopt}
+    ;({ libAdopt, set: (l, m) => { lib = l; libMeta = m; written.length = 0; },
+       lib: () => lib, written: () => written })`,
+    { setTimeout, clearTimeout, setInterval, clearInterval, console });
+  const retiredEntries = imported.patches.map((x, i) => ({ ...x, id: String(i), created: "2026-01-01T00:00:00.000Z",
+    modified: "2026-01-01T00:00:00.000Z" }));
+  const perc = p.slice(); perc[106] = 4; perc[109] = 0; perc[0] = 77; perc[36] = 41;
+  const flute = p.slice(); flute[106] = 2;
+  L.set([...retiredEntries,
+    { id: "perc", name: "OLD PERC", engine: 4, engineName: "SAMPLE", p: perc, pattern: null, tags: ["d"] },
+    { id: "flute", name: "FLUTE", engine: 4, engineName: "SAMPLE", p: flute, pattern: null, tags: [] }],
+    { keys, engines: oldEngines });
+  await L.libAdopt({ keys, info: { engines, pe0: 106 } });
+  const adopted = L.lib(), kit = adopted[2], keptFlute = adopted[3];
+  ok(adopted[0].engine === 1 && adopted[0].engineName === "-" && adopted[0].p.every((v) => v === null) &&
+     adopted[1].engine === 12 && adopted[1].engineName === "-" && adopted[1].p.every((v) => v === null),
+     "library adoption: retired IDs 1 and 12 remain reserved and their stored engine values are cleared");
+  ok(kit.engine === 10 && kit.engineName === "DRUM" && eq(kit.p.slice(0, 106), perc.slice(0, 106)) &&
+     eq(kit.p.slice(106), E.DRUM_KIT_E) && keptFlute.engine === 4 && eq(keptFlute.p, flute),
+     "library adoption: SAMPLE PERC still becomes DRUM's kit; other SAMPLE sets stay unchanged");
+  const sampleFile = { format: "felucca-library", version: 1, kind: "library", pCount: 114, pE0: 106,
+    paramLabels: keys, engines, patches: [
+      { name: "OLD PERC", engine: 4, engineName: "SAMPLE", params: perc, pattern: null, tags: [] },
+      { name: "FLUTE", engine: 4, engineName: "SAMPLE", params: flute, pattern: null, tags: [] }] };
+  const sampleImported = E.readLibraryFile(sampleFile, ctx).patches;
+  ok(sampleImported[0].engine === 10 && sampleImported[0].engineName === "DRUM" &&
+     eq(sampleImported[0].p.slice(106), E.DRUM_KIT_E) && sampleImported[1].engine === 4 && eq(sampleImported[1].p, flute),
+     "library file import: SAMPLE PERC remains DRUM's kit (SAMPLE migration retained)");
+}
 /* ------------------------------------- editor protocol v2: librarian + live --- */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const js = (x) => JSON.stringify(x);
@@ -1209,7 +1127,8 @@ async function editorFm6() {
   g = E.parse[C.FM6_GET](await rq(E.req.fm6Get(3, 22)));
   ok(rc === 0 && g.rc === 2, "FM6: firmware without preset patches (1.0.2): UP_PUT only");
   const lf = E.readLibraryFile(JSON.parse(JSON.stringify(E.libraryFile("library", [{ ...u, fm6: other }], { engines: info.engines }))), { engines: info.engines });
-  ok(lf.patches.length === 1 && eq(lf.patches[0].fm6, other) && !("fm4" in lf.patches[0]), "FM6: a library file keeps an FM6 sound's patch (fm6)");
+  ok(lf.patches.length === 1 && lf.patches[0].engine === 12 && lf.patches[0].engineName === "-" &&
+     !("fm6" in lf.patches[0]) && !("fm4" in lf.patches[0]), "FM6 library import/export: ID 12 stays reserved; its patch payload is discarded");
   g = E.parse[C.FM6_GET](await rq(E.req.fm6Get(3, 0)));
   p = E.parse[C.FM6_PUT](await rq(E.req.fm6Put(3, 0, other)));
   ok(g.rc === 2 && p.rc === 1, "FM6: a user preset of another engine: GET rc 2, PUT rc 1");
@@ -1745,7 +1664,7 @@ await editorFm6();
 await editorFm6Bank();
 await editorMidiLearn();
 fm6TabNoBank();
-await editorFm4();
+await editorRetiredImports();
 editorTabs();
 editorIcons();
 samplesMatch();

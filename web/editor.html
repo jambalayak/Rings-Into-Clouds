@@ -1119,8 +1119,6 @@ function cleanPatch(pt) {
     created: pt.created || now, modified: pt.modified || pt.created || now,
   };
   if (Number.isInteger(pt.slot)) o.slot = pt.slot;
-  if (Array.isArray(pt.fm6) && pt.fm6.length === FM6.PACKED) o.fm6 = pt.fm6.map((x) => (x | 0) & 127);   /* (a converted */
-  if (Array.isArray(pt.fm4)) o.fm4 = pt.fm4.map((v) => (Number.isFinite(v) ? Math.round(v) : null));    /* DIGITAL sound) */
   return o;
 }
 
@@ -1135,8 +1133,6 @@ function libraryFile(kind, patches, ctx) {
       const o = { name: c.name, engine: c.engine, engineName: c.engineName || (ctx.engines || [])[c.engine] || "",
         params: c.p, pattern: c.pattern, tags: c.tags, created: c.created, modified: c.modified };
       if (c.grid) o.grid = c.grid;
-      if (c.fm6) { o.fm6 = c.fm6; if (c.fm4) o.fm4 = c.fm4; }   /* an FM6 sound's own patch (a DIGITAL sound converted: and
-                                                         the DIGITAL values) */
       if (Number.isInteger(x.slot)) o.slot = x.slot;
       return o;
     }),
@@ -1147,28 +1143,37 @@ function libraryFile(kind, patches, ctx) {
    one (the set retired after 1.0.2) as DRUM's kit (fromPerc) */
 function readLibraryFile(obj, ctx) {
   if (!obj || typeof obj !== "object") throw new Error("not JSON");
-  const noFm4 = !(ctx.engines || []).includes("DIGITAL");
   const perc = (pt, pe0) => (pt && fromPerc(pt, ctx.engines, pe0)) || pt;
-  const fm4 = (pt, nm, pe0) => (nm === "DIGITAL" && noFm4 ? fromDigital(pt, ctx.engines, pe0) : perc(pt, pe0));
   const engIndex = (name, idx, fileEngines) => {
     const nm = name || (fileEngines || [])[idx];
+    if (nm === "DIGITAL") return 1;
+    if (nm === "FM6") return 12;
+    if (nm === "-" && (idx === 1 || idx === 12)) return idx;
     if (ctx.engines && ctx.engines.length) {
       if (nm) return ctx.engines.indexOf(nm);
       return idx < ctx.engines.length ? idx : -1;
     }
     return idx;
   };
-  if (obj.format === "felucca-patch") {               /* "Save to file": the whole current sound */
+  const safePatch = (pt, e) => {
+    if (e === 1 || e === 12) {
+      pt.engine = e; pt.engineName = "-";
+      pt.p = Array.from(pt.p || pt.params || [], () => null);
+      delete pt.fm6; delete pt.fm4; delete pt.params;
+    }
+    return pt;
+  };
+  if (obj.format === "felucca-patch") {
     if (!Array.isArray(obj.p) || !Number.isInteger(obj.engine)) throw new Error("felucca-patch without engine / p");
-    const digital = obj.engineName === "DIGITAL" && noFm4;
-    const e = digital ? 1 : engIndex(obj.engineName, obj.engine);
+    const e = engIndex(obj.engineName, obj.engine);
     if (e < 0) return { patches: [], skipped: 1, keys: null };
     const p = ctx.keys && ctx.pe0 && obj.p.length !== ctx.keys.length ? tailParams(obj.p, ctx.keys.length, ctx.pe0)
       : obj.p.slice(0, ctx.keys ? ctx.keys.length : obj.p.length);
-    const pt = fm4({ name: obj.presetName || obj.engineName || "PATCH", engine: e, engineName: obj.engineName, p,
-      pattern: Array.isArray(obj.steps) ? patternFromSteps(obj.steps) : null, tags: ["file"] }, obj.engineName,
-      ctx.keys && ctx.pe0 ? ctx.pe0 : p.length - 8);
-    return pt ? { patches: [cleanPatch(pt)], skipped: 0, keys: null } : { patches: [], skipped: 1, keys: null };
+    const pt = safePatch({ name: obj.presetName || obj.engineName || "PATCH", engine: e,
+      engineName: (e === 1 || e === 12) ? "-" : (ctx.engines || [])[e] || obj.engineName || "",
+      p, pattern: Array.isArray(obj.steps) ? patternFromSteps(obj.steps) : null, tags: ["file"] }, e);
+    return pt ? { patches: [cleanPatch(perc(pt, ctx.keys && ctx.pe0 ? ctx.pe0 : p.length - 8))], skipped: 0, keys: null }
+      : { patches: [], skipped: 1, keys: null };
   }
   if (obj.format !== LIB.FORMAT) throw new Error("unknown format");
   if (!(obj.version >= 1)) throw new Error("version");
@@ -1179,15 +1184,15 @@ function readLibraryFile(obj, ctx) {
   for (const x of obj.patches) {
     if (!x || !Array.isArray(x.params)) { skipped++; continue; }
     const nm = x.engineName || (obj.engines || [])[x.engine | 0];
-    const digital = nm === "DIGITAL" && noFm4;
-    const e = digital ? 1 : engIndex(x.engineName, x.engine | 0, obj.engines);
+    const e = engIndex(x.engineName, x.engine | 0, obj.engines);
     if (e < 0) { skipped++; continue; }
     const p = remapParams(x.params, fileKeys, ctx.keys, ctx.pe0);
     const pe0 = ctx.keys && ctx.pe0 ? ctx.pe0 : obj.pE0 ?? p.length - 8;
-    const pt = digital ? fromDigital({ ...x, engine: e, p }, ctx.engines, pe0)
-      : perc(cleanPatch({ ...x, engine: e, engineName: (ctx.engines || [])[e] || x.engineName || (obj.engines || [])[x.engine], p }), pe0);
-    if (!pt) { skipped++; continue; }
-    out.push(cleanPatch(pt));
+    const pt = safePatch(cleanPatch({ ...x, engine: e,
+      engineName: (e === 1 || e === 12) ? "-" : (ctx.engines || [])[e] || nm || "", p }), e);
+    const converted = perc(pt, pe0);
+    if (!converted) { skipped++; continue; }
+    out.push(cleanPatch(converted));
   }
   return { patches: out, skipped, keys: fileKeys };
 }
@@ -1213,10 +1218,11 @@ const bank = {
       const g = parse[CMD.FM6_GET](await rq(req.fm6Get(FM6.TARGET.USER, slot)));
       if (!g.rc) u.fm6 = g.packed;
     }
+    if (u.used && (u.engine === 1 || (u.engine === 12 && info.engines[u.engine] !== "FM6"))) u.p = u.p.map(() => null);
     return u;
   },
-  /* -> rc (0 ok); with info, an FM6 sound's patch (pt.fm6) goes with it */
   async put(rq, slot, pt, info) {
+    if (pt.engine === 1 || (pt.engine === 12 && (!info || info.engines[pt.engine] !== "FM6"))) return 1;
     const rc = parse[CMD.UP_PUT](await rq(req.upPut(slot, pt), FLASH_OPT)).rc;
     if (rc || !pt.fm6 || !presetPatches(info) || info.engines[pt.engine] !== "FM6") return rc;
     return parse[CMD.FM6_PUT](await rq(req.fm6Put(FM6.TARGET.USER, slot, pt.fm6), FLASH_OPT)).rc;
@@ -1231,15 +1237,16 @@ async function capturePatch(rq, info, name) {
   const dump = parse[CMD.DUMP](await rq(req.dump()), info);
   const steps = [];
   for (let i = 0; i < UP.PAT && i < info.nstep; i++) steps.push(parse[CMD.STEP_GET](await rq(req.stepGet(i))));
-  const drum = info.engines[dump.engine] === "DRUM";   /* (a DRUM track that strikes a lane: its grid) */
-  let fm6 = null;                                      /* an FM6 track: its own patch (the selected track's) */
+  const drum = info.engines[dump.engine] === "DRUM";
+  let fm6 = null;
   if (info.fm6 && info.engines[dump.engine] === "FM6") {
     const sel = info.ntrk ? parse[CMD.TRACK](await rq(req.track())).sel : 0;
     const g = parse[CMD.FM6_GET](await rq(req.fm6Get(FM6.TARGET.TRACK, sel)));
     if (!g.rc) fm6 = g.packed;
   }
-  return { patch: cleanPatch({ name, engine: dump.engine, engineName: info.engines[dump.engine], p: dump.p, pattern: patternFromSteps(steps),
-    grid: drum ? gridFromSteps(steps) : null, fm6 }), dump, steps };
+  const retired = dump.engine === 1 || (dump.engine === 12 && info.engines[dump.engine] !== "FM6");
+  return { patch: cleanPatch({ name, engine: dump.engine, engineName: retired ? "-" : info.engines[dump.engine],
+    p: retired ? dump.p.map(() => null) : dump.p, pattern: patternFromSteps(steps), grid: drum ? gridFromSteps(steps) : null, fm6 }), dump, steps };
 }
 
 /* the track's own parameters, which no sound load changes (ui.c param_kept): LEVEL, the ARP and ARP 2 pages,
@@ -1256,6 +1263,7 @@ const trackOwn = (i, pe0) => TRACK_OWN.has(i) || (pe0 >= 83 && P_CHORD.includes(
    there = undo) and treats the SETs right after G_ENGSEL as part of this load (EDITOR_PROTOCOL.md "undo").
    opt: {gEng: G_ENGSEL id, progress(i, n)} */
 async function auditionPatch(rq, info, pt, opt = {}) {
+  if (pt.engine === 1 || (pt.engine === 12 && info.engines[12] !== "FM6")) return {};
   await rq(req.set(1, opt.gEng ?? 20, pt.engine));
   const dump = parse[CMD.DUMP](await rq(req.dump()), info);
   const n = Math.min(info.pcount, pt.p.length);
@@ -1656,7 +1664,7 @@ function fromPerc(pt, engines, pe0) {
   return { ...pt, engine: drum, engineName: "DRUM", p: q, params: undefined };
 }
 /* an engine's name to show: the reserved engine 1 holds DIGITAL sounds that play as FM6 */
-const engineLabel = (engines, e) => (e === 1 && (engines || [])[1] === "-" ? "FM6" : (engines || [])[e] ?? String(e));
+const engineLabel = (engines, e) => (engines || [])[e] ?? String(e);
 
 function makeMockDevice(opt = {}) {
   const NONOFF = ["OFF", "ON"], NDIV = ["1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR"], NGO = ["--", "GO"], NDASH = ["--"];
@@ -4576,15 +4584,21 @@ async function libUpdate(p) {
 async function libAdopt(d) {
   const keys = d.keys, engines = d.info.engines, changed = [];
   const relayout = (libMeta.keys && !sameKeys(libMeta.keys, keys)) || (libMeta.engines && !sameKeys(libMeta.engines, engines));
-  const noFm4 = (engines || [])[1] === "-";
   for (const p of lib) {
     const name = p.engineName || (libMeta.engines || [])[p.engine];
-    const digital = noFm4 && !p.fm6 && (name === "DIGITAL" || ((!name || name === "-") && p.engine === 1));
-    const pe0 = () => (keys && p.p.length === keys.length ? d.info.pe0 : p.p.length - 8);   /* (E1..E8: the last 8) */
-    const perc = !digital && !!fromPerc({ ...p, engineName: name }, engines, p.p.length - 8);
-    if (!relayout && !digital && !perc) continue;
+    const retired = name === "DIGITAL" || name === "FM6" || p.engine === 1 || p.engine === 12;
     if (relayout) p.p = remapParams(p.p, libMeta.keys, keys);
-    const pt = digital ? fromDigital(p, engines, pe0()) : perc ? fromPerc({ ...p, engineName: name }, engines, pe0()) : null;
+    if (retired) {
+      p.engine = (name === "FM6" || p.engine === 12) ? 12 : 1;
+      p.engineName = "-";
+      p.p = p.p.map(() => null);
+      delete p.fm6; delete p.fm4;
+      changed.push(p);
+      continue;
+    }
+    const perc = !!fromPerc({ ...p, engineName: name }, engines, p.p.length - 8);
+    if (!relayout && !perc) continue;
+    const pt = perc ? fromPerc({ ...p, engineName: name }, engines, p.p.length - 8) : null;
     if (pt) Object.assign(p, cleanPatch(pt));
     else {
       const e = name ? engines.indexOf(name) : p.engine;
@@ -4777,10 +4791,7 @@ function libPut(id, slot) {
   if (!engineOk(p)) { sayK("badEngine", p.engineName || p.engine); return; }
   if (s.used && !confirm(t("confirmOverwrite").replace("{n}", slotName(slot)).replace("{name}", s.name))) return;
   libOp(async (d, rqf) => {
-    const keep4 = p.fm4 && dev.info.engines[1] === "-" && p.fm4.length === dev.info.pcount;   /* a converted DIGITAL sound:
-                                                     its DIGITAL values as engine 1 (the device converts them on load) */
-    checkRc(await bank.put(rqf, slot, keep4 ? { ...p, engine: 1, name: upName(p.name), p: fullParams({ ...p, p: p.fm4 }) }
-      : { ...p, name: upName(p.name), p: fullParams(p) }, dev.info));
+    checkRc(await bank.put(rqf, slot, { ...p, name: upName(p.name), p: fullParams(p) }, dev.info));
     await refreshSlot(slot, d);
     sayK("putDone", `${slotName(slot)} ${upName(p.name)}`);
   });
@@ -4883,9 +4894,10 @@ function bankGet(slot) {
   libOp(async (d, rqf) => {
     const u = await bank.get(rqf, dev.info, slot);
     if (!u.used) { sayK("emptySlot", slotName(slot)); return; }
-    const pt = { name: u.name, engine: u.engine, engineName: dev.info.engines[u.engine], p: u.p, pattern: u.pattern, grid: u.grid, tags: ["device"],
-      fm6: u.fm6 };
-    await libAdd([reservedFm4(dev.info.engines, u.engine) ? fromDigital(pt, dev.info.engines, dev.info.pe0) : pt]);
+    const retired = u.engine === 1 || (u.engine === 12 && dev.info.engines[u.engine] !== "FM6");
+    const pt = { name: u.name, engine: u.engine, engineName: retired ? "-" : dev.info.engines[u.engine],
+      p: retired ? u.p.map(() => null) : u.p, pattern: u.pattern, grid: u.grid, tags: ["device"] };
+    await libAdd([pt]);
     sayK("copiedLib", u.name);
   });
 }
@@ -4912,8 +4924,9 @@ $("bkexport").addEventListener("click", () => libOp(async (d, rqf) => {
     if (!x.used) continue;
     sayK("readingBank", ` ${slotName(x.slot)}`);
     const u = await bank.get(rqf, dev.info, x.slot);
-    if (u.used) out.push({ name: u.name, engine: u.engine, p: u.p, pattern: u.pattern, grid: u.grid, slot: x.slot, fm6: u.fm6,
-      engineName: reservedFm4(dev.info.engines, u.engine) ? "DIGITAL" : dev.info.engines[u.engine] });   /* (DIGITAL's values) */
+    if (u.used) out.push({ name: u.name, engine: u.engine, p: (u.engine === 1 || (u.engine === 12 && dev.info.engines[u.engine] !== "FM6")) ? u.p.map(() => null) : u.p,
+      pattern: u.pattern, grid: u.grid, slot: x.slot,
+      engineName: (u.engine === 1 || (u.engine === 12 && dev.info.engines[u.engine] !== "FM6")) ? "-" : dev.info.engines[u.engine] });
   }
   download(`felucca-bank-${today()}.json`, libraryFile("bank", out, libCtx()));
   sayK("ready");

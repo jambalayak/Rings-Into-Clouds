@@ -599,9 +599,15 @@ int main(void)
          }
          a.t[0].p[P_E0] = 31; a.t[1].p[P_E0] = 47;
          a.t[0].preset = 7; a.t[1].preset = 3;
+         a.motion.count = 3;
+         a.motion.event[0] = (motion_event_t){0u << 6 | 1u, P_E0, 20};
+         a.motion.event[1] = (motion_event_t){1u << 6 | 1u, P_E0 + 2u, 30};
+         a.motion.event[2] = (motion_event_t){2u << 6 | 1u, P_LEVEL, 40};
          a.sum = proj_sum(&a);
          ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
          ok &= c.t[0].engine == ENGI_RESERVED_1 && c.t[1].engine == ENGI_RESERVED_12;
+         ok &= c.motion.count == 1u && c.motion.event[0].place == (2u << 6 | 1u) &&
+               c.motion.event[0].param == P_LEVEL && c.motion.event[0].value == 40;
          ok &= ENGINES[ENGI_RESERVED_1] == &ENG_RETIRED && ENGINES[ENGI_RESERVED_12] == &ENG_RETIRED;
          ok &= !ENGINES[ENGI_RESERVED_1]->npresets && !ENGINES[ENGI_RESERVED_12]->npresets;
          for (k = 0; k < 2u; k++) {
@@ -613,6 +619,8 @@ int main(void)
          ok &= proj_pack(&saved, &c) && proj_import(&d, &saved, sizeof saved);
          ok &= d.t[0].engine == ENGI_RESERVED_1 && d.t[1].engine == ENGI_RESERVED_12;
          ok &= ENGINES[d.t[0].engine] == &ENG_RETIRED && ENGINES[d.t[1].engine] == &ENG_RETIRED;
+         ok &= d.motion.count == 1u && d.motion.event[0].place == (2u << 6 | 1u) &&
+               d.motion.event[0].param == P_LEVEL && d.motion.event[0].value == 40;
          for (k = 0; k < 2u; k++) {
              uint32_t engine = d.t[k].engine;
              for (i = 0; i < P_COUNT; i++)
