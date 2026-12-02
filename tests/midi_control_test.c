@@ -653,7 +653,7 @@ static int cc_map_test(void)
     };
     int bad = 0, ok = 1; uint32_t i, e; int16_t before[P_COUNT];
     midi_test_reset();
-    bad += check("power-on parts: ANALOG, FM6, LOFI, DRUM", trk[0].eng_req == 0u && trk[1].eng_req == ENGI_FM6 &&
+    bad += check("power-on parts: ANALOG, ANALOG, LOFI, DRUM", trk[0].eng_req == 0u && trk[1].eng_req == 0u &&
                  trk[2].eng_req == 3u && trk[3].eng_req == ENGI_DRUM);
     for (i = 0; i < NELEM(COMMON); i++) {
         queued(0xB0, COMMON[i].cc, 127, 1);
@@ -673,11 +673,11 @@ static int cc_map_test(void)
     bad += check("CC10 PAN: 0 left, 64 centre, 127 right", ok);
     queued(0xB0, 74, 127, 1); queued(0xB0, 71, 0, 1);
     bad += check("CC74 / CC71 on ANALOG: CUT / RES", trk[0].p[P_E4] == 127 && trk[0].p[P_E5] == 0);
-    set_engine_of(&trk[0], ENGI_FM6); trk[0].engine = trk[0].eng_req;
+    set_engine_of(&trk[0], ENGI_PHYS); trk[0].engine = trk[0].eng_req;
     queued(0xB0, 74, 64, 1); queued(0xB0, 74, 127, 1);
-    bad += check("CC74 on FM6 (Rings lane): MLVL, bipolar (127: +63)", trk[0].p[P_E2] == 63);
+    bad += check("CC74 on retained PHYS: BRIT", trk[0].p[P_E2] == 127);
     memcpy(before, trk[0].p, sizeof before); queued(0xB0, 71, 99, 1);
-    bad += check("CC71 on FM6 (no resonance): ignored", !memcmp(before, trk[0].p, sizeof before));
+    bad += check("CC71 on PHYS (no resonance): ignored", !memcmp(before, trk[0].p, sizeof before));
     set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req;
     queued(0xB3, 74, 10, 1);
     bad += check("CC74 on DRUM (channel 4): TONE", trk[3].p[P_E2] == 10);
@@ -690,6 +690,7 @@ static int cc_map_test(void)
         }
     }
     bad += check("every engine's CC74 / CC71 target is a continuous EDIT value (or none)", ok);
+    bad += check("retired IDs 1 and 12 have no engine CC targets", MIDI_CC_ENG[ENGI_RESERVED_1] == 0u && MIDI_CC_ENG[ENGI_RESERVED_12] == 0u);
     set_engine_of(&trk[0], 7u); trk[0].engine = trk[0].eng_req; /* WHEEL on the live Rings lane */
     memcpy(before, trk[0].p, sizeof before); queued(0xB0, 74, 3, 1); queued(0xB0, 71, 3, 1);
     bad += check("CC74 / CC71 on WHEEL: ignored", !memcmp(before, trk[0].p, sizeof before));
@@ -890,16 +891,7 @@ static int learn_test(void)
     memset(favorites.factory[14], 0, 32);
     return bad;
 }
-/* 1.5.1 (#179): MIDI Program Change. The audio side only notes it (ui.mpc); the main loop loads it, as PRESETS
- * numbers the engine's sounds (aliases skipped), DRUM's kits (retired variants skipped), FM6's presets then its
- * voice bank; past the last: ignored */
-static uint32_t pc_bank_k;                               /* the bank voice pc_bank_read was last asked for */
-static int pc_bank_read(uint32_t k, uint8_t *pk)
-{
-    pc_bank_k = k;
-    memcpy(pk, FM6_FACTORY[(k + 2u) % FM6_NFACTORY], FM6_PACKED);
-    return 0;
-}
+/* 1.5.1 (#179): MIDI Program Change. The audio side only notes it (ui.mpc); the main loop loads retained-engine presets. */
 static int pc_test(void)
 {
     int bad = 0, ok;
@@ -997,35 +989,6 @@ static int pc_test(void)
         bad += check("  DRUM: 0..8 the nine kits (STD 80 10 66 55 77 DEEP TIGHT PERC; HAND CYM H+CYM skipped), only KIT; 9.. ignored", ok);
     }
 
-    /* FM6: its presets, then the bank's voices */
-    {
-        track_t *f = &trk[0];
-        uint8_t v[FP_SIZE + 1u];
-        set_engine_of(f, ENGI_FM6);
-        pc(0, 4); frame();
-        ok = f->preset == 4 && f->p[P_E7] == 4 && fm6_slot[0] == 4u && f->p[P_E6] == 30;   /* PAD: F5, DTUN 30 */
-        bad += check("  FM6: 0..7 its presets (PC 4: PAD, SLOT F5, its DTUN)", ok);
-        pc(0, 8); frame();
-        ok = f->p[P_E7] == 4 && fm6_slot[0] == 4u;
-        fm6_bank_used = 1u | 1u << 5;
-        fm6_bank_read = pc_bank_read;
-        pc(0, 8); frame();
-        fm6_unpack(FM6_FACTORY[2], v);
-        ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 1u) && fm6_slot[0] == FM6_OWN + 1u && pc_bank_k == 0u &&
-              !memcmp(v, fm6_patch[0], FP_SIZE) && f->p[P_E6] == 30 && f->preset == 4;
-        pc(0, 9); frame();
-        ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 1u);
-        pc(0, 13); frame();
-        ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 6u) && pc_bank_k == 5u;
-        pc(0, 8u + FM6_NBANK); frame();
-        ok &= f->p[P_E7] == (int16_t)(FM6_OWN + 6u);
-        pc(0, 0); frame();
-        ok &= f->p[P_E7] == 0 && fm6_slot[0] == 0u && f->p[P_E6] == 0;
-        fm6_bank_used = 0;
-        fm6_bank_read = 0;
-        bad += check("  FM6: 8.. the voice bank B1..B32 through SLOT (the rest stays), an empty or no bank ignored", ok);
-    }
-
     /* ROUT */
     midi_test_reset();
     set_engine_of(&trk[0], 0); set_engine_of(&trk[1], 0); set_engine_of(&trk[2], 0);
@@ -1067,9 +1030,49 @@ static int pc_test(void)
     bad += check("  MIDI LEARN waiting: a PC is not taken for a CC, it loads", ok);
     return bad;
 }
+
+static int retired_engine_test(void)
+{
+    static const uint8_t retired[] = {ENGI_RESERVED_1, ENGI_RESERVED_12};
+    int bad = 0, ok;
+    uint32_t r, i;
+    int16_t before[P_COUNT];
+    int32_t out[CTL];
+    for (r = 0; r < NELEM(retired); r++) {
+        track_t *t;
+        midi_test_reset();
+        t = &trk[0];
+        t->engine = t->eng_req = retired[r];
+        t->preset = 7u;
+        for (i = 0; i < P_COUNT; i++) t->p[i] = (int16_t)(i + 1u);
+        memcpy(before, t->p, sizeof before);
+        queued(0xB0, 5, 127, 1); queued(0xB0, 7, 0, 1); queued(0xB0, 10, 127, 1);
+        queued(0xB0, 71, 127, 1); queued(0xB0, 74, 127, 1);
+        queued(0xB0, 72, 127, 1); queued(0xB0, 73, 127, 1); queued(0xB0, 75, 127, 1);
+        queued(0xB0, 1, 127, 1); queued(0xB0, 11, 127, 1); queued(0xB0, 64, 127, 1);
+        queued(0xE0, 127, 127, 1); queued(0xD0, 127, 0, 1);
+        queued(0x90, 60, 100, 1); queued(0xC0, 3, 0, 1);
+        ml_arm = 1; queued(0xB0, 5, 64, 1); ml_arm = 0;
+        ok = !memcmp(before, t->p, sizeof before) && MIDI_CC_ENG[retired[r]] == 0u &&
+             !midi_ch[0].wheel && !midi_ch[0].bend && !midi_ch[0].pedal && !ui.mpc[0] && !ml_heard;
+        memset(t->v, 0, sizeof t->v);
+        trk_note_on(t, 60u, 100u);
+        for (i = 0; i < NVOICE; i++) ok &= !t->v[i].active && !t->v[i].gate;
+        for (i = 0; i < CTL; i++) out[i] = 1234567;
+        ok &= track_render(t, out, CTL) == 0u;
+        for (i = 0; i < CTL; i++) ok &= out[i] == 0;
+        frame();
+        ok &= t->engine == retired[r] && t->eng_req == retired[r] && t->preset == 7u;
+        ok &= !memcmp(before, t->p, sizeof before);
+        bad += check(r ? "retired engine ID 12: silent, no CC/PC control or voice callback" :
+                        "retired engine ID 1: silent, no CC/PC control or voice callback", ok);
+    }
+    return bad;
+}
+
 int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + retired_engine_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }

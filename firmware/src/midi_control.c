@@ -219,7 +219,7 @@ static const uint8_t MIDI_CC_MAP[][2] = {
 static const uint8_t MIDI_CC_ENG[NENGINES] = {
     0x56, 0x00, 0x30, 0x80, 0x50, 0x07, 0x67, 0x00,   /* ANALOG CUT RES, -, PHASE DCW, LOFI TONE, SAMPLE CUT, VOICE Q,
                                                        * TRIO CUT RES, WHEEL - */
-    0x80, 0x30, 0x30, 0x34, 0x30,                     /* GRAIN TONE, PHYS BRIT, DRUM TONE, NOISE FREQ RES, FM6 MLVL */
+    0x80, 0x30, 0x30, 0x34, 0x00,                     /* GRAIN TONE, PHYS BRIT, DRUM TONE, NOISE FREQ RES, reserved */
 #if FELUCCA_SLICE
     0x80,                                             /* SLICE TONE */
 #endif
@@ -290,6 +290,8 @@ static int __attribute__((noinline)) midi_learned(uint32_t cc, uint32_t value)
 static void __attribute__((noinline)) midi_cc_map(track_t *t, uint32_t cc, uint32_t value)
 {
     uint32_t i, id = 0xFFFFu, e;
+    if (!eng_ok(t->eng_req))                    /* retired IDs 1 and 12: no common, learned or engine CC controls */
+        return;
     if (midi_learned(cc, value))                /* (a learned CC is the user's: not the map's) */
         return;
     for (i = 0; i < NELEM(MIDI_CC_MAP); i++)
@@ -412,7 +414,7 @@ static void __attribute__((noinline)) midi_route_block(void)
 
 /* Program Change (1.5.1, #179 by renebohne): the track the channel plays (ROUT as for notes) takes program d1. Only
  * noted here, 0x80 | d1 per track (a later one before the main loop wins): a sound load is the main loop's work
- * (undo, motion, FM6's patch), never the audio ISR's. ui.mpc (ui.c; a build without the UI: none) */
+ * (undo, motion, the sound's patch), never the audio ISR's. ui.mpc (ui.c; a build without the UI: none) */
 static volatile uint8_t *const mpc_io;
 
 /* Keep the occasional controller/panic dispatch outside the hot rendering loop. Channel voice messages only
@@ -424,6 +426,8 @@ static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint3
     /* SEL follows the selected legacy track only when it is an active live part. */
     if ((song.g[G_ROUTE] == ROUTE_SEL && !project_track_is_live(song.sel)) ||
         (song.g[G_ROUTE] != ROUTE_SEL && !midi_in_block(ch)))
+        return;
+    if (!eng_ok(midi_track(ch)->eng_req))       /* retired tracks accept no MIDI channel voice messages */
         return;
     if (st == 0x90u || st == 0x80u)
         midi_note_event(ch, d1, st == 0x90u ? d2 : 0);

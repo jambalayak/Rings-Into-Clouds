@@ -1,0 +1,57 @@
+name: FM6 removal gate tests (host only)
+
+on:
+  push:
+    branches:
+      - scratch/fm6-removal-7879
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    if: github.ref == 'refs/heads/scratch/fm6-removal-7879'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout scratch branch and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          ref: scratch/fm6-removal-7879
+          fetch-depth: 0
+          submodules: recursive
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install generator dependencies
+        run: python -m pip install --upgrade Pillow fonttools
+      - name: Compare retained generated tables
+        shell: bash
+        run: |
+          mkdir -p build/gen
+          git show a98eefb1064b769164ca3bd7c457dd28cedf26a4:tools/gen_tables.py > tools/gen_tables.before.py
+          python3 tools/gen_tables.before.py build/gen/tables.before.h
+          python3 tools/gen_tables.py build/gen/tables.after.h
+          python3 tests/retained_tables_compare.py build/gen/tables.before.h build/gen/tables.after.h
+          rm tools/gen_tables.before.py
+      - name: Generate host-test headers only (no firmware or package build)
+        run: |
+          python3 -c 'import sys; sys.path.insert(0, "tools"); import build; build.generate()'
+          test ! -e build/felucca.fwsc
+          test ! -e build/felucca.bin
+          test ! -e build/felucca.dis
+      - name: Run full host regression suite
+        env:
+          FELUCCA_HOST_ONLY: '1'
+          SANITIZE: '1'
+        run: bash tests/run_tests.sh
+      - name: Verify no installable or target artifacts were produced
+        run: |
+          test ! -e build/felucca.fwsc
+          test ! -e build/felucca.bin
+          test ! -e build/felucca.dis
