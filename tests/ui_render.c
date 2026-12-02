@@ -2208,7 +2208,6 @@ int main(int argc, char **argv)
                 for (s = 0; s < S_COUNT; s++) {
             if (screen_retired(s)) continue;
                     char name[64], tag[24];
-                        continue;
                     snprintf(tag, sizeof tag, "%s_%s", ST_N[st], UI_PALETTES[p].name);
                     snprintf(name, sizeof name, "%s/%s", tag, S_NAME[s]);
                     cur_name = name;
@@ -2238,7 +2237,6 @@ int main(int argc, char **argv)
                 for (s = 0; s < S_COUNT; s++) {
             if (screen_retired(s)) continue;
                     char name[64], tag[24];
-                        continue;
                     snprintf(tag, sizeof tag, "%s_%s", ST_N[st], UI_PALETTES[p].name);
                     snprintf(name, sizeof name, "%s/%s", tag, S_NAME[s]);
                     cur_name = name;
