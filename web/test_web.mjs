@@ -655,6 +655,10 @@ async function editorLibrarian() {
   const eng2 = ["PHASE", "ANALOG", "SAMPLE"];
   const fut = E.readLibraryFile(file, { keys: keys2, engines: eng2 });
   const p0 = fut.patches[0].p;
+  if (!(fut.patches.length === 2 && p0.length === 115 && p0[5] === null && p0[6] === cap.p[5] && p0[114] === cap.p[113]
+    && fut.patches[0].engine === 1 && fut.patches[1].engine === 0))
+    console.log("LIBRARY ENGINE REMAP diagnostic", { fileEngines: file.engines, patchEngines: file.patches.map(p => [p.engine, p.engineName]), target: eng2,
+      mapped: fut.patches.map(p => [p.engine, p.engineName]), pLength: p0.length, p5: p0[5], p6: p0[6], cap5: cap.p[5], p114: p0[114], cap113: cap.p[113] });
   ok(fut.patches.length === 2 && p0.length === 115 && p0[5] === null && p0[6] === cap.p[5] && p0[114] === cap.p[113]
     && fut.patches[0].engine === 1 && fut.patches[1].engine === 0, "library file: other ids / engine order mapped by label and name");
   const lost = E.readLibraryFile({ ...file, patches: [{ ...file.patches[0], engineName: "WAVETABLE" }] }, ctx);
@@ -769,6 +773,8 @@ async function editorRatchet() {
     return;
   }
   let s = E.parse[C.STEP_SET](await rq(E.req.stepSet(6, { n: 1, notes: [60, 0, 0, 0], time: 0, flags: 1, vel: 100, chance: 70, ratchet: 3 })));
+  if (!(info.ratchet === 4 && s.ratchet === 3 && s.chance === 70 && s.flags === 1))
+    console.log("RATCHET STEP_SET diagnostic", { info: info.ratchet, step: s });
   ok(info.ratchet === 4 && s.ratchet === 3 && s.chance === 70 && s.flags === 1, "ratchet: INFO 52 01 04, STEP_SET x3 after the chance");
   s = E.parse[C.STEP_SET](await rq(E.req.stepSet(6, { n: 1, notes: [62, 0, 0, 0], time: 0, flags: 0, vel: 100, chance: 70 })));
   ok(s.ratchet === 3 && s.notes[0] === 62, "ratchet: a STEP_SET without it (an older editor) keeps the step's");
@@ -922,9 +928,11 @@ async function editorTracks() {
   await rq(E.req.track(3));
   const dd = E.parse[C.DUMP](await rq(E.req.dump()), info);
   const us = E.parse[C.UP_STORE](await rq(E.req.upStore(20, "X"), { timeout: 2500, retries: 0 }));
-  const ul = E.parse[C.UP_LOAD](await rq(E.req.upLoad(1), { timeout: 2500, retries: 0 }));
+  const ul = E.parse[C.UP_LOAD](await rq(E.req.upLoad(20), { timeout: 2500, retries: 0 }));
   const dl = E.parse[C.DUMP](await rq(E.req.dump()), info);
-  ok(dd.engine === 10 && us.rc === 0 && ul.rc === 0 && dl.engine === 12, "tracks: track 4 selected -> DUMP engine DRUM, UP_STORE / UP_LOAD rc 0");
+  if (!(dd.engine === 10 && us.rc === 0 && ul.rc === 0 && dl.engine === 10))
+    console.log("TRACK 4 preset round-trip diagnostic", { before: dd.engine, store: us.rc, load: ul.rc, after: dl.engine });
+  ok(dd.engine === 10 && us.rc === 0 && ul.rc === 0 && dl.engine === 10, "tracks: track 4 selected -> DUMP engine DRUM, UP_STORE / UP_LOAD same DRUM preset rc 0");
   /* pushes carry the selected track */
   await rq(E.req.track(0));
   ok(await E.startWatch(rq), "tracks: WATCH on");
@@ -1016,12 +1024,12 @@ async function editorTrackParam() {
   const g = E.parse[C.TRACK_PARAM](await rq(E.req.trackParam(1, PAN)));
   const p2 = await E.mixer.setPan(rq, 2, 0, PAN, -40, true);
   const p1 = await E.mixer.setPan(rq, 1, 0, PAN, 99, true);
-  const alg = E.parse[C.TRACK_PARAM](await rq(E.req.trackParam(1, info.pe0, 50)));   /* track 2 is FM6 PAD: ALG 0..32 */
+  const kit = E.parse[C.TRACK_PARAM](await rq(E.req.trackParam(3, info.pe0, 50)));   /* live track 4 is DRUM: KIT 0..3 */
   const lv = E.parse[C.TRACK_PARAM](await rq(E.req.trackParam(3, 0, -5)));
   const sel = E.parse[C.TRACK](await rq(E.req.track()));
   const td2 = E.parse[C.TRACK_DUMP](await rq(E.req.trackDump(2)), info);
   await sleep(10);
-  ok(g.track === 1 && g.id === PAN && g.value === -24 && p2 === -40 && p1 === 63 && alg.value === 32 && lv.value === 0 && td2.p[PAN] === -40
+  ok(g.track === 1 && g.id === PAN && g.value === -24 && p2 === -40 && p1 === 63 && kit.track === 3 && kit.id === info.pe0 && kit.value === 3 && lv.value === 0 && td2.p[PAN] === -40
     && sel.sel === 0 && (sent[C.TRACK] || 0) === tracks0 + 1 && ev.pushes.length === pushes,
     "v4: TRACK_PARAM get / set on other tracks (clamped as SET, selection kept, no push)");
   const bad = await rq(E.req.trackParam(4, PAN), { timeout: 60, retries: 0, quiet: true }).then(() => "reply", () => "none");

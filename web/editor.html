@@ -1783,7 +1783,11 @@ function makeMockDevice(opt = {}) {
         E("MODE", ["ONE", "GATE", "LOOP"], 0), E("REV", ["OFF", "ON"], 0), D("DCAY", F.TIME, 0, 127, 127), D("TONE", F.INT, 0, 127, 127)],
       presets: [P("CHOP", [0, 2, 0, 0, 0, 0, 127, 127], [0, 127, 127, 30], 0, 9), P("STUTTER", [0, 1, 0, 0, 1, 0, 90, 110], [0, 127, 127, 12], 0, 10)] },
   ];
-  if (!opt.fm6Legacy) ENG[12] = { name: "-", titles: ["", ""], edit: Array.from({ length: 8 }, () => D("", F.INT, 0, 0, 0)), presets: [] };
+  if (!opt.fm6Legacy) {
+    const retired = () => ({ name: "-", titles: ["", ""], edit: Array.from({ length: 8 }, () => D("", F.INT, 0, 0, 0)), presets: [] });
+    ENG[1] = retired();                       /* DIGITAL is reserved on current firmware */
+    ENG[12] = retired();                      /* FM6 is reserved on current firmware */
+  }
   const FM6_E = ENG.findIndex((e) => e.name === "FM6"), FM6_OWN = FM6.FACTORY_PK.length, DRUM_E = ENG.findIndex((e) => e.name === "DRUM");
   /* factory PATTERNS[] (engines.c; the device loads them from SAVE > PHRASES, presets only suggest one): absolute
      notes, 0 rest; flags 1 accent, 2 slide, 4 tie (holds the previous note) */
