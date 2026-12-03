@@ -321,7 +321,7 @@ if legacy_before_fm6 and legacy_seq_only and same_set_stable and all_prefx_same 
 else:
     decision = "STOP: the combined original and revised proof does not satisfy the decision rule. Do not update any golden or budget baseline."
 first_text += ["## Decision", "", decision, ""]
-(out / "first-change.txt").write_text("\\n".join(first_text))
+(out / "first-change.txt").write_text("\n".join(first_text))
 
 print((out / "table.md").read_text())
 print((out / "first-change.txt").read_text())
