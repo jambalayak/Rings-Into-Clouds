@@ -56,7 +56,7 @@ proof_track = """    if (getenv("SONG_PROOF_TRACK")) {
 if proof_track not in s:
     if needle not in s:
         raise SystemExit("regress.c: song drum setup insertion point missing")
-    s = s.replace(needle, needle + "\\n" + proof_track, 1)
+    s = s.replace(needle, needle + "\n" + proof_track, 1)
 p.write_text(s)
 PY
 }
