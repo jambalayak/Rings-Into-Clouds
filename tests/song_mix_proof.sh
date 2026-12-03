@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Compare the 4-track MASTER MIX on this branch with ef688289 after a
-# test-only mutes of retired legacy Tracks 2 and 3. No firmware or package is built.
+# Compare retained Track 1 and Track 4 independently against ef688289.
+# Other parts are muted only inside this host proof. No firmware/package build.
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -15,7 +15,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-patch_dev_regress() {
+patch_proof_regress() {
   python3 - "$1" <<'PY'
 from pathlib import Path
 import sys
@@ -40,18 +40,23 @@ if "SONG_PROOF_ONLY" not in s:
     if marker not in s:
         raise SystemExit("development regress.c: proof-only insertion point missing")
     s = s.replace(marker, marker + "\n" + proof, 1)
-needle2 = "    host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]);"
-mute2 = "    t2->p[P_LEVEL] = 0; /* proof-only runtime mute: retired legacy Track 2 */"
-if mute2 not in s:
-    if needle2 not in s:
-        raise SystemExit("development regress.c: legacy Track 2 preset line missing")
-    s = s.replace(needle2, needle2 + "\n" + mute2, 1)
-needle3 = "    host_preset(t3, 3, 0);"
-mute3 = "    t3->p[P_LEVEL] = 0; /* proof-only runtime mute: retired legacy Track 3 */"
-if mute3 not in s:
-    if needle3 not in s:
-        raise SystemExit("development regress.c: legacy Track 3 preset line missing")
-    s = s.replace(needle3, needle3 + "\n" + mute3, 1)
+needle = "    host_drums(td);"
+proof_track = """    if (getenv("SONG_PROOF_TRACK")) {
+        char *end = 0;
+        long only = strtol(getenv("SONG_PROOF_TRACK"), &end, 10);
+        uint32_t p;
+        if (!end || *end || (only != 1 && only != 4)) {
+            fprintf(stderr, "SONG_PROOF_TRACK must be 1 or 4\\n");
+            exit(2);
+        }
+        for (p = 0; p < NPART; p++)
+            if (p != (uint32_t)(only - 1))
+                trk[p].p[P_LEVEL] = 0; /* proof-only: isolate retained part */
+    }"""
+if proof_track not in s:
+    if needle not in s:
+        raise SystemExit("regress.c: song drum setup insertion point missing")
+    s = s.replace(needle, needle + "\\n" + proof_track, 1)
 p.write_text(s)
 PY
 }
@@ -69,6 +74,7 @@ HOST_HAL_INC="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifir
 (
   cd "$ROOT"
   python3 -c 'import sys; sys.path.insert(0, "tools"); import build; build.generate()'
+  patch_proof_regress "$ROOT/tests/regress.c"
   mkdir -p build/host
   cc -O1 -Wall -Wno-unused-function $HOST_HAL_INC -O2 -w -Ibuild/gen -Ifirmware/src \
     -o build/host/song_mix_proof tests/regress.c -lm
@@ -76,27 +82,29 @@ HOST_HAL_INC="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifir
 (
   cd "$DEV"
   python3 -c 'import sys; sys.path.insert(0, "tools"); import build; build.generate()'
-  patch_dev_regress "$DEV/tests/regress.c"
+  patch_proof_regress "$DEV/tests/regress.c"
   mkdir -p build/host
   cc -O1 -Wall -Wno-unused-function $HOST_HAL_INC -O2 -w -Ibuild/gen -Ifirmware/src \
     -o build/host/song_mix_proof tests/regress.c -lm
 )
 
-SONG_PROOF_ONLY=1 "$DEV/build/host/song_mix_proof" > "$OUT/development-track2-muted.log"
-SONG_PROOF_ONLY=1 "$ROOT/build/host/song_mix_proof" > "$OUT/branch.log"
-DEV_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/development-track2-muted.log" | tail -n 1)"
-BRANCH_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/branch.log" | tail -n 1)"
-if [[ ! "$DEV_HASH" =~ ^[0-9a-f]{16}$ || ! "$BRANCH_HASH" =~ ^[0-9a-f]{16}$ ]]; then
-  echo "MASTER MIX proof did not produce two valid 64-bit hashes" >&2
-  cat "$OUT/development-track2-muted.log" "$OUT/branch.log" >&2
-  exit 1
-fi
-{
-  printf 'development ef688289 (legacy Tracks 2 and 3 test-muted via LVL=0): %s\n' "$DEV_HASH"
-  printf 'scratch branch %s: %s\n' "$(git -C "$ROOT" rev-parse --short HEAD)" "$BRANCH_HASH"
-} | tee "$OUT/hashes.txt"
-if [[ "$DEV_HASH" != "$BRANCH_HASH" ]]; then
-  echo "MASTER MIX proof FAILED: development and scratch-branch hashes differ" >&2
-  exit 1
-fi
-echo "MASTER MIX proof PASSED: both hashes are identical"
+for TRACK in 1 4; do
+  SONG_PROOF_ONLY=1 SONG_PROOF_TRACK="$TRACK" "$DEV/build/host/song_mix_proof" > "$OUT/development-track\${TRACK}.log"
+  SONG_PROOF_ONLY=1 SONG_PROOF_TRACK="$TRACK" "$ROOT/build/host/song_mix_proof" > "$OUT/branch-track\${TRACK}.log"
+  DEV_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/development-track\${TRACK}.log" | tail -n 1)"
+  BRANCH_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/branch-track\${TRACK}.log" | tail -n 1)"
+  if [[ ! "$DEV_HASH" =~ ^[0-9a-f]{16}$ || ! "$BRANCH_HASH" =~ ^[0-9a-f]{16}$ ]]; then
+    echo "Track $TRACK proof did not produce two valid 64-bit hashes" >&2
+    cat "$OUT/development-track\${TRACK}.log" "$OUT/branch-track\${TRACK}.log" >&2
+    exit 1
+  fi
+  {
+    printf 'Track %s development ef688289: %s\n' "$TRACK" "$DEV_HASH"
+    printf 'Track %s scratch branch %s: %s\n' "$TRACK" "$(git -C "$ROOT" rev-parse --short HEAD)" "$BRANCH_HASH"
+  } | tee -a "$OUT/hashes.txt"
+  if [[ "$DEV_HASH" != "$BRANCH_HASH" ]]; then
+    echo "Track $TRACK proof FAILED: development and scratch-branch hashes differ" >&2
+    exit 1
+  fi
+done
+echo "Retained Track 1 and Track 4 proofs PASSED: both pairs of hashes are identical"
