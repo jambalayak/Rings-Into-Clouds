@@ -53,19 +53,27 @@ PY
 git -C "$ROOT" worktree add --detach "$DEV" "$BASE_SHA"
 git -C "$DEV" submodule update --init --recursive
 
-# Generate each checkout's own host headers and compile only the host renderer.
+# Match tests/run_tests.sh's host HAL include paths and regression compiler flags.
+# fm1_cc.h is committed in the firmware/bsp submodule at chip/fm1_cc.h;
+# it is not generated into build/gen or copied between revisions.
+HOST_HAL_INC="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"
+
+# Generate each checkout's own host headers and compile the same tests/regress.c
+# renderer used by tests/run_tests.sh (no target firmware or package build).
 (
   cd "$ROOT"
   python3 -c 'import sys; sys.path.insert(0, "tools"); import build; build.generate()'
   mkdir -p build/host
-  cc -O2 -w -Ibuild/gen -Ifirmware/src -o build/host/song_mix_proof tests/regress.c -lm
+  cc -O1 -Wall -Wno-unused-function $HOST_HAL_INC -O2 -w -Ibuild/gen -Ifirmware/src \
+    -o build/host/song_mix_proof tests/regress.c -lm
 )
 (
   cd "$DEV"
   python3 -c 'import sys; sys.path.insert(0, "tools"); import build; build.generate()'
   patch_dev_regress "$DEV/tests/regress.c"
   mkdir -p build/host
-  cc -O2 -w -Ibuild/gen -Ifirmware/src -o build/host/song_mix_proof tests/regress.c -lm
+  cc -O1 -Wall -Wno-unused-function $HOST_HAL_INC -O2 -w -Ibuild/gen -Ifirmware/src \
+    -o build/host/song_mix_proof tests/regress.c -lm
 )
 
 SONG_PROOF_ONLY=1 "$DEV/build/host/song_mix_proof" > "$OUT/development-track2-muted.log"
