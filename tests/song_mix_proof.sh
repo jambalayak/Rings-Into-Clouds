@@ -89,13 +89,13 @@ HOST_HAL_INC="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifir
 )
 
 for TRACK in 1 4; do
-  SONG_PROOF_ONLY=1 SONG_PROOF_TRACK="$TRACK" "$DEV/build/host/song_mix_proof" > "$OUT/development-track\${TRACK}.log"
-  SONG_PROOF_ONLY=1 SONG_PROOF_TRACK="$TRACK" "$ROOT/build/host/song_mix_proof" > "$OUT/branch-track\${TRACK}.log"
-  DEV_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/development-track\${TRACK}.log" | tail -n 1)"
-  BRANCH_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/branch-track\${TRACK}.log" | tail -n 1)"
+  SONG_PROOF_ONLY=1 SONG_PROOF_TRACK="$TRACK" "$DEV/build/host/song_mix_proof" > "$OUT/development-track${TRACK}.log"
+  SONG_PROOF_ONLY=1 SONG_PROOF_TRACK="$TRACK" "$ROOT/build/host/song_mix_proof" > "$OUT/branch-track${TRACK}.log"
+  DEV_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/development-track${TRACK}.log" | tail -n 1)"
+  BRANCH_HASH="$(sed -n 's/^SONG_PROOF_MASTER_MIX=//p' "$OUT/branch-track${TRACK}.log" | tail -n 1)"
   if [[ ! "$DEV_HASH" =~ ^[0-9a-f]{16}$ || ! "$BRANCH_HASH" =~ ^[0-9a-f]{16}$ ]]; then
     echo "Track $TRACK proof did not produce two valid 64-bit hashes" >&2
-    cat "$OUT/development-track\${TRACK}.log" "$OUT/branch-track\${TRACK}.log" >&2
+    cat "$OUT/development-track${TRACK}.log" "$OUT/branch-track${TRACK}.log" >&2
     exit 1
   fi
   {
