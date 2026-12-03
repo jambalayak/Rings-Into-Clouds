@@ -39,7 +39,7 @@ main_proof = """    if (getenv("SONG_PROOF_ONLY")) {
 if "SONG_PROOF_MASTER_MIX" not in s:
     if main_marker not in s:
         raise SystemExit("regress.c: proof-only insertion point missing")
-    s = s.replace(main_marker, main_marker + "\\n" + main_proof, 1)
+    s = s.replace(main_marker, main_marker + "\n" + main_proof, 1)
 
 # Suppress step events, rather than zeroing P_LEVEL. Muted tracks still allocate voices
 # and can steal from retained parts. Track 2 is omitted in every proof render.
@@ -60,7 +60,7 @@ isolate = """    if (getenv("SONG_PROOF_ONLY") || getenv("SONG_PROOF_TRACK")) {
 if "retired Track 2: no events" not in s:
     if song_marker not in s:
         raise SystemExit("regress.c: song proof isolation insertion point missing")
-    s = s.replace(song_marker, isolate + "\\n" + song_marker, 1)
+    s = s.replace(song_marker, isolate + "\n" + song_marker, 1)
 p.write_text(s)
 PY
 }
