@@ -1,12 +1,16 @@
 /*
  * Test-only fragment included inside job_song(), immediately before the
- * normal transport start. The fork keeps the golden master render untouched:
- * the child replays the same fixture, optionally removes Track 2 step events,
- * and hashes each retained part's raw track_render() output before track FX.
+ * normal transport start. Clear both retired project tracks before either
+ * the master render or the isolated pre-FX child. Older revisions still tick
+ * four parts; live revisions tick only Rings (project Track 1) and Drums
+ * (project Track 4). Hash only those two retained parts before track FX.
  *
  * The block order mirrors mix_block()/mix_part(): events_block, perf_begin,
  * mod_begin, T_SPREAD, track_render, mod_end, then track_lfo_end.
  */
+memset(t2->step, 0, sizeof t2->step);
+memset(t3->step, 0, sizeof t3->step);
+
 if (getenv("SONG_PROOF_PRE_FX")) {
     pid_t proof_pid;
     int proof_status = 0;
@@ -22,14 +26,11 @@ if (getenv("SONG_PROOF_PRE_FX")) {
         uint32_t proof_p, proof_i, proof_byte;
         uint32_t proof_tail_end;
         int32_t proof_out[CTL];
-        const char *proof_remove_track2 = getenv("SONG_PROOF_REMOVE_TRACK2");
 
         for (proof_p = 0; proof_p < NPART; proof_p++)
             proof_hash[proof_p] = 14695981039346656037ull;
 
-        /* Only the pre-FX child is isolated. The parent retains the real song. */
-        if (proof_remove_track2 && proof_remove_track2[0] == '1')
-            memset(t2->step, 0, sizeof t2->step);
+        /* The parent and child use the same two-track event fixture. */
 
 #if FELUCCA_CPU2
 #define RIC_PROOF_LFO_END() do { \
@@ -94,8 +95,6 @@ if (getenv("SONG_PROOF_PRE_FX")) {
 
         printf("SONG_PROOF_TRACK_1_PRE_FX=%016llx\n",
                (unsigned long long)proof_hash[0]);
-        printf("SONG_PROOF_TRACK_3_PRE_FX=%016llx\n",
-               (unsigned long long)proof_hash[2]);
         printf("SONG_PROOF_TRACK_4_PRE_FX=%016llx\n",
                (unsigned long long)proof_hash[3]);
         fflush(stdout);
