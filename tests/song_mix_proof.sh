@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compare the 4-track MASTER MIX on this branch with ef688289 after a
-# test-only mute of its legacy Track 2. No firmware or package is built.
+# test-only mutes of retired legacy Tracks 2 and 3. No firmware or package is built.
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -40,12 +40,18 @@ if "SONG_PROOF_ONLY" not in s:
     if marker not in s:
         raise SystemExit("development regress.c: proof-only insertion point missing")
     s = s.replace(marker, marker + "\n" + proof, 1)
-needle = "    host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]);"
-mute = "    t2->p[0] = 0; /* proof-only runtime mute: silence legacy Track 2 */"
-if mute not in s:
-    if needle not in s:
+needle2 = "    host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]);"
+mute2 = "    t2->p[P_LEVEL] = 0; /* proof-only runtime mute: retired legacy Track 2 */"
+if mute2 not in s:
+    if needle2 not in s:
         raise SystemExit("development regress.c: legacy Track 2 preset line missing")
-    s = s.replace(needle, needle + "\n" + mute, 1)
+    s = s.replace(needle2, needle2 + "\n" + mute2, 1)
+needle3 = "    host_preset(t3, 3, 0);"
+mute3 = "    t3->p[P_LEVEL] = 0; /* proof-only runtime mute: retired legacy Track 3 */"
+if mute3 not in s:
+    if needle3 not in s:
+        raise SystemExit("development regress.c: legacy Track 3 preset line missing")
+    s = s.replace(needle3, needle3 + "\n" + mute3, 1)
 p.write_text(s)
 PY
 }
@@ -86,7 +92,7 @@ if [[ ! "$DEV_HASH" =~ ^[0-9a-f]{16}$ || ! "$BRANCH_HASH" =~ ^[0-9a-f]{16}$ ]]; 
   exit 1
 fi
 {
-  printf 'development ef688289 (Track 2 test-muted via LVL=0): %s\n' "$DEV_HASH"
+  printf 'development ef688289 (legacy Tracks 2 and 3 test-muted via LVL=0): %s\n' "$DEV_HASH"
   printf 'scratch branch %s: %s\n' "$(git -C "$ROOT" rev-parse --short HEAD)" "$BRANCH_HASH"
 } | tee "$OUT/hashes.txt"
 if [[ "$DEV_HASH" != "$BRANCH_HASH" ]]; then
