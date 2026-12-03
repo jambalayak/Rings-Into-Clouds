@@ -2,7 +2,7 @@
 # Scratch-only commit sweep for song/4track_mix and retained pre-FX audio.
 # Every revision gets its own detached worktree. Only tests/regress.c receives
 # one Python-inserted include line; no old revision is repaired.
-set -uo pipefail
+set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 OUT="$ROOT/build/song-mix-proof"
