@@ -325,7 +325,7 @@ first_text += ["## Decision", "", decision, ""]
 
 print((out / "table.md").read_text())
 print((out / "first-change.txt").read_text())
-if not (before_fm6 and tick_transition and same_set_stable and all_prefx_same and all_built_deterministic):
+if not (legacy_before_fm6 and legacy_seq_only and same_set_stable and all_prefx_same and all_built_deterministic and head_built):
     raise SystemExit(1)
 PY
 
