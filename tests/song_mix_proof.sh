@@ -128,7 +128,7 @@ PY
           "$D/regress_$suffix" tests/golden.txt tests/cpu_baseline.txt
       ) > "$D/run_$suffix.log" 2>&1
       rc=$?
-      set -u
+      set -euo pipefail
       printf '%s\n' "$rc" > "$D/run_$suffix.exit"
     done
     rm -f "$D/regress_a" "$D/regress_b"
