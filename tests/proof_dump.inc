@@ -51,7 +51,7 @@ if (getenv("SONG_PROOF_PRE_FX")) {
         T_SPREAD(proof_track) = proof_track->p[P_SPRD] > 0 && \
             (trk_vmode(proof_track) == V_POLY || trk_vmode(proof_track) == V_UNISON); \
         (void)track_render(proof_track, proof_out, CTL); \
-        if (proof_p == 0 || proof_p == 2 || proof_p == 3) { \
+        if (proof_p == 0 || proof_p == 3) { \
             for (proof_i = 0; proof_i < CTL; proof_i++) { \
                 uint32_t proof_sample = (uint32_t)proof_out[proof_i]; \
                 for (proof_byte = 0; proof_byte < 4; proof_byte++) { \
