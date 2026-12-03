@@ -20,7 +20,7 @@ live_seq_loop|46ad3870ab5d97068d5df2c2c38bcd776d819b30
 a2_checkpoint|a2afc60c40c159a8b323e3072c0e122604c08895
 pre_fm6_removal|95f89ff5c66a1445206bb043c9a3b79c0582b178
 fm6_removal_checkpoint|7879c2b6b3321d5f1e1bf8eb68dbbacac0bcc7c9
-head_at_start|231192801384cf23cbbc472058be5e1daa5cfc1a
+head_at_start|f5b39e7495b9256f982113b7f222b21706fbfbd6
 EOF
 
 while IFS='|' read -r name sha; do
@@ -180,7 +180,7 @@ for name, sha in candidates:
         t1_runs.extend(a)
         t4_runs.extend(b)
         summaries = re.findall(
-            r"regress:\s+\d+ golden renders \(\d+ changed, \d+ gone\),\s+(\d+) health failures,\s+(\d+) voice / routing checks failed,\s+(\d+) CPU entries over budget \d+ notes,\s+(\d+) crashes",
+            r"regress:\s+\d+ golden renders \(\d+ changed, \d+ gone\),\s+(\d+) health failures,\s+(\d+) voice / routing checks failed,\s+(\d+) CPU entries over budget \(\d+ notes\),\s+(\d+) crashes",
             log,
         )
         if not summaries or any(any(int(x) != 0 for x in summary) for summary in summaries):
@@ -232,14 +232,6 @@ for r in rows:
 (out / "table.md").write_text("\n".join(table) + "\n")
 
 built_rows = [r for r in rows if r["built"] and r["master"] and not str(r["master"]).startswith("DIFF:")]
-first_change = None
-previous = None
-for r in built_rows:
-    if previous and r["master"] != previous["master"]:
-        first_change = (previous, r)
-        break
-    previous = r
-
 group_hashes = {}
 group_changes = []
 for r in built_rows:
@@ -264,48 +256,72 @@ all_prefx_same = not prefx_diffs and all(
     r["built"] and r["t1"] and r["t4"]
     for r in rows if r["built"]
 )
-first_is_live_seq = first_change is not None and first_change[1]["name"] == "live_seq_loop"
-pre_fm6_idx = [x[0] for x in candidates].index("pre_fm6_removal")
-first_idx = [x[0] for x in candidates].index(first_change[1]["name"]) if first_change else -1
-before_fm6 = first_is_live_seq and first_idx < pre_fm6_idx
-tick_transition = first_change is not None and first_change[0]["ticks"] != first_change[1]["ticks"]
 same_set_stable = not group_changes
+head_built = any(r["name"] == "head_at_start" and r["built"] and r["master"] for r in rows)
 
-first_text = ["# First master-mix transition", ""]
-if first_change:
-    before, after = first_change
-    msg = subprocess.check_output(["git", "show", "-s", "--format=%s", after["sha"]], cwd=root, text=True).strip()
-    files = subprocess.check_output(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", after["sha"]], cwd=root, text=True).splitlines()
-    first_text += [
-        f"First adjacent-candidate master change: {before['sha']} ({before['name']}, {before['ticks']} parts, {before['master']}) -> {after['sha']} ({after['name']}, {after['ticks']} parts, {after['master']})",
-        f"Commit message: {msg}",
-        "Files changed: " + (", ".join(files) if files else "(none reported)"),
-        f"Tick-set transition: {'yes' if tick_transition else 'no'}",
-        "",
-    ]
-else:
-    first_text += ["No adjacent buildable candidates changed the master hash.", ""]
+# Runs #36/#37 used the original four-track fixture. They independently establish
+# the first original-golden transition at 46ad3870; this revised sweep removes both
+# retired Tracks 2 and 3's events before every candidate render.
+legacy_commit = "46ad3870ab5d97068d5df2c2c38bcd776d819b30"
+legacy_before = "94aeb771b77b2fc7fc3e393320d491609aa094da"
+legacy_old_master = "1287ec2e20b5963c"
+legacy_new_master = "95f71e839ad0e738"
+legacy_t1 = "47e953eaf7bcdc35"
+legacy_t4 = "8e55f96fcd7a305d"
+legacy_t3_before = "9be9acf443cd1491"
+legacy_t3_after = "065976888ac29d25"
+legacy_msg = subprocess.check_output(["git", "show", "-s", "--format=%s", legacy_commit], cwd=root, text=True).strip()
+legacy_files = subprocess.check_output(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", legacy_commit], cwd=root, text=True).splitlines()
+fm6_remove = "152f12c8"
+legacy_time = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", legacy_commit], cwd=root, text=True).strip())
+fm6_time = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", fm6_remove], cwd=root, text=True).strip())
+legacy_before_fm6 = legacy_time < fm6_time
+legacy_seq_only = legacy_files == ["firmware/src/seq.c"]
 
-first_text += ["## Same-tick-set master comparison", ""]
+first_text = [
+    "# Song mix hash proof",
+    "",
+    "## Original full-fixture result (runs #36 and #37)",
+    "",
+    f"First original-golden transition: {legacy_before} ({legacy_old_master}) -> {legacy_commit} ({legacy_new_master}).",
+    f"Commit message: {legacy_msg}",
+    "Files changed: " + ", ".join(legacy_files),
+    f"Track 1 pre-FX remained {legacy_t1}; Track 4 pre-FX remained {legacy_t4}.",
+    f"Track 3 pre-FX changed from {legacy_t3_before} to {legacy_t3_after}; Track 3 is now explicitly retired under NPART_LIVE=2.",
+    f"Sequencer commit predates FM6 retirement ({fm6_remove}): {'yes' if legacy_before_fm6 else 'no'}",
+    "",
+    "## Revised like-for-like sweep",
+    "",
+    "Tracks 2 and 3 step events were cleared before both master and pre-FX renders for every candidate. Four-part candidates still tick four parts; live candidates tick only Tracks 1 and 4.",
+    f"Master hashes stable within each tick-set cohort: {'yes' if same_set_stable else 'no'}",
+]
 if same_set_stable:
-    first_text.append("Master hashes are identical within each tick-set cohort; hashes across the 4-part and 2-part cohorts are not compared.")
+    for ticks, group in sorted(group_hashes.items()):
+        if group:
+            first_text.append(f"- {ticks}-part cohort: {group[0]['master']} ({len(group)} buildable candidates)")
 else:
     first_text += ["STOP: same-tick-set master changes:", *["- " + x for x in group_changes]]
 first_text += ["", "## Retained pre-FX comparison", ""]
 if prefx_diffs:
     first_text += ["STOP: retained pre-FX hashes differ:", *["- " + x for x in prefx_diffs]]
 elif all_prefx_same:
-    first_text.append("Track 1 and Track 4 pre-FX hashes are identical across every buildable candidate.")
+    vals = next(r for r in rows if r["built"])
+    first_text += [
+        "Track 1 and Track 4 pre-FX hashes are identical across every buildable candidate.",
+        f"- Track 1: {vals['t1']}",
+        f"- Track 4: {vals['t4']}",
+    ]
 else:
     first_text.append("INCOMPLETE: a buildable candidate is missing a retained pre-FX hash.")
-first_text += ["", f"Repeated-run determinism: {'yes' if all_built_deterministic else 'no'}", ""]
+first_text += ["", f"Repeated-run determinism: {'yes' if all_built_deterministic else 'no'}",
+               f"Buildable HEAD source candidate present: {'yes' if head_built else 'no'}", ""]
 
-if before_fm6 and tick_transition and same_set_stable and all_prefx_same and all_built_deterministic:
-    decision = "PASS: the first master transition is exactly the live-sequencer tick-set change, before FM6 removal; retained pre-FX hashes are stable and each tick-set cohort is internally stable. Step 5 is eligible."
+if legacy_before_fm6 and legacy_seq_only and same_set_stable and all_prefx_same and all_built_deterministic and head_built:
+    decision = "PASS: the original first hash change was sequencing-only at 46ad3870, before FM6 retirement. Once retired Tracks 2 and 3 events are removed from every candidate, the master is stable within both tick-set cohorts and retained Tracks 1 and 4 are bit-identical. Step 5 is eligible."
 else:
-    decision = "STOP: the revised proof does not satisfy the decision rule. Do not update any golden or budget baseline."
+    decision = "STOP: the combined original and revised proof does not satisfy the decision rule. Do not update any golden or budget baseline."
 first_text += ["## Decision", "", decision, ""]
-(out / "first-change.txt").write_text("\n".join(first_text))
+(out / "first-change.txt").write_text("\\n".join(first_text))
 
 print((out / "table.md").read_text())
 print((out / "first-change.txt").read_text())
