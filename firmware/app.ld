@@ -21,15 +21,30 @@ MEMORY
 }
 SECTIONS
 {
-    .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
+    /* Explicit roots for reset/entry, the vector table and hardware ISR wrappers.
+     * The vector table contains absolute addresses consumed by the CPU, not by C relocations. */
+    .text : { KEEP(*(.text.crt0)) KEEP(*(.text.fm1vec*)) KEEP(*(.text.isr*)) KEEP(*(.text.fm1_cpu1*))
+              /* Public DSP bridge entry points are used by the audio callback in a later opt-in build. */
+              KEEP(*(.text.ric_rings_set_project_state)) KEEP(*(.text.ric_rings_get_project_state))
+              KEEP(*(.text.ric_rings_strummer_process)) KEEP(*(.text.ric_rings_process))
+              KEEP(*(.text.ric_clouds_prepare)) KEEP(*(.text.ric_clouds_process))
+              KEEP(*(.text.ric_clouds_set_params)) KEEP(*(.text.ric_clouds_get_params))
+              KEEP(*(.text.ric_clouds_set_options)) KEEP(*(.text.ric_clouds_get_options))
+              KEEP(*(.text.ric_clouds_set_state)) KEEP(*(.text.ric_clouds_get_state))
+              KEEP(*(.text.ric_dsp_abi_version)) KEEP(*(.text.ric_dsp_construct))
+              KEEP(*(.text.ric_dsp_init)) KEEP(*(.text.ric_dsp_get_sizes)) KEEP(*(.text.ric_dsp_link_anchor))
+              *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
     .ram_text : { _rt_start = .; KEEP(*(.ram_text*)) . = ALIGN(4);
                   _c1_start = .; KEEP(*(.c1_text*)) . = ALIGN(4); _c1_end = .; _rt_end = .; } > RAMTEXT AT > XIP
     _rt_load = LOADADDR(.ram_text);
     .data : { . = ALIGN(4); _data_start = .; *(.data*) *(.sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
     _data_load = LOADADDR(.data);
-    .bss (NOLOAD) : { _bss_start = .; *(.bss*) *(.sbss*) *(COMMON) . = ALIGN(4); _bss_end = .; } > RAM
-    .pool (NOLOAD) : { _pool_start = .; *(.pool*) . = ALIGN(4); _pool_end = .; } > POOL
-    .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
+    .bss (NOLOAD) : { _bss_start = .; KEEP(*(.bss.fm1_cpu1*)) *(.bss*) *(.sbss*) *(COMMON) . = ALIGN(4); _bss_end = .; } > RAM
+    /* Pool storage includes the Rings/Clouds bridge objects and buffers. The
+     * audio/render path and runtime-created objects are not all C link roots. */
+    .pool (NOLOAD) : { _pool_start = .; KEEP(*(.pool*)) . = ALIGN(4); _pool_end = .; } > POOL
+    /* Runtime vector table and reset-surviving hardware records are address-based. */
+    .noinit (NOLOAD) : { KEEP(*(.noinit*)) } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
     _guard1 = 0x01C7A000; _sstack_lo = 0x01C7A100; _sstack_top = 0x01C7C000;
     /DISCARD/ : { *(.comment) *(.note*) }
