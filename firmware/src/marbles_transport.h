@@ -114,4 +114,123 @@ static inline uint8_t marbles_event_queue_take(marbles_event_queue_t *q)
     q->pending--;
     return 1u;
 }
+
+/* Sample-positioned transport API. Offsets are zero-based within the elapsed
+ * block. The caller must provide capacity for the maximum number of events
+ * possible in that block; the returned value is the number written.
+ *
+ * External MIDI callers must preserve the sample position of each accepted
+ * F8 pulse and pass those positions in pulse_offsets. A pulse count alone
+ * cannot provide sample-accurate external timing. */
+static inline uint8_t marbles_transport_advance_internal_timed(
+    marbles_transport_t *t, uint32_t elapsed_samples,
+    uint32_t interval_samples, uint32_t *event_offsets, uint8_t capacity)
+{
+    uint32_t rem, due, i, first;
+    if (!t || !t->running || t->external || !interval_samples ||
+        !elapsed_samples || !event_offsets || !capacity) return 0u;
+    if (!t->interval_samples) {
+        t->interval_samples = interval_samples;
+        t->remaining_samples = interval_samples;
+    } else if (t->interval_samples != interval_samples) {
+        uint64_t scaled = (uint64_t)t->remaining_samples * interval_samples;
+        t->remaining_samples = (uint32_t)((scaled + t->interval_samples / 2u) /
+                                           t->interval_samples);
+        if (!t->remaining_samples) t->remaining_samples = 1u;
+        t->interval_samples = interval_samples;
+    }
+    if (elapsed_samples < t->remaining_samples) {
+        t->remaining_samples -= elapsed_samples;
+        return 0u;
+    }
+    first = t->remaining_samples - 1u;
+    rem = elapsed_samples - t->remaining_samples;
+    due = 1u + rem / interval_samples;
+    for (i = 0u; i < due && i < capacity; ++i)
+        event_offsets[i] = first + i * interval_samples;
+    t->remaining_samples = interval_samples - rem % interval_samples;
+    return (uint8_t)(due > capacity ? capacity : due);
+}
+
+/* Sample-positioned external clock adapter. pulse_offsets contains the
+ * offsets of accepted MIDI F8 pulses in this block; one event is emitted for
+ * every sixth pulse, at the position of the sixth pulse. */
+static inline uint8_t marbles_transport_advance_external_timed(
+    marbles_transport_t *t, const uint32_t *pulse_offsets,
+    uint8_t pulse_count, uint32_t *event_offsets, uint8_t capacity)
+{
+    uint8_t i, written = 0u;
+    if (!t || !t->running || !t->external || !pulse_offsets ||
+        !event_offsets || !capacity) return 0u;
+    for (i = 0u; i < pulse_count; ++i) {
+        t->external_phase++;
+        if (t->external_phase >= MARBLES_EXTERNAL_PULSES_PER_STEP) {
+            t->external_phase = 0u;
+            if (written < capacity)
+                event_offsets[written++] = pulse_offsets[i];
+        }
+    }
+    return written;
+}
+
+#define MARBLES_TIMED_QUEUE_CAPACITY 64u
+typedef struct {
+    uint32_t age_samples[MARBLES_TIMED_QUEUE_CAPACITY];
+    uint8_t head;
+    uint8_t count;
+    uint8_t overflow;
+} marbles_timed_event_queue_t;
+
+static inline void marbles_timed_event_queue_init(marbles_timed_event_queue_t *q)
+{
+    if (!q) return;
+    q->head = 0u;
+    q->count = 0u;
+    q->overflow = 0u;
+}
+
+/* Store an event from the just-finished block as its age at the block end.
+ * offset must be a valid zero-based sample position in that block. */
+static inline uint8_t marbles_timed_event_queue_push(
+    marbles_timed_event_queue_t *q, uint32_t offset, uint32_t block_samples)
+{
+    uint8_t tail;
+    if (!q || !block_samples || offset >= block_samples) return 0u;
+    if (q->count >= MARBLES_TIMED_QUEUE_CAPACITY) {
+        q->overflow = 1u;
+        return 0u;
+    }
+    tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
+    q->age_samples[tail] = block_samples - 1u - offset;
+    q->count++;
+    return 1u;
+}
+
+/* Age queued events as audio advances. Saturation keeps old backlog bounded. */
+static inline void marbles_timed_event_queue_advance(
+    marbles_timed_event_queue_t *q, uint32_t elapsed_samples)
+{
+    uint8_t i;
+    if (!q) return;
+    for (i = 0u; i < q->count; ++i) {
+        uint8_t at = (uint8_t)((q->head + i) % MARBLES_TIMED_QUEUE_CAPACITY);
+        uint64_t age = (uint64_t)q->age_samples[at] + elapsed_samples;
+        q->age_samples[at] = age > UINT32_MAX ? UINT32_MAX : (uint32_t)age;
+    }
+}
+
+/* Take the oldest event for this block. Overdue backlog is delivered at
+ * offset zero; events still inside the block retain their original position. */
+static inline uint8_t marbles_timed_event_queue_take(
+    marbles_timed_event_queue_t *q, uint32_t block_samples, uint32_t *offset)
+{
+    uint32_t age;
+    if (!q || !q->count || !block_samples || !offset) return 0u;
+    age = q->age_samples[q->head];
+    *offset = age >= block_samples ? 0u : block_samples - 1u - age;
+    q->head = (uint8_t)((q->head + 1u) % MARBLES_TIMED_QUEUE_CAPACITY);
+    q->count--;
+    return 1u;
+}
+
 #endif
