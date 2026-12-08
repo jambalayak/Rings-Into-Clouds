@@ -167,12 +167,18 @@ static inline uint8_t marbles_transport_advance_internal_timed(
  * every sixth pulse, at the position of the sixth pulse. */
 static inline uint8_t marbles_transport_advance_external_timed(
     marbles_transport_t *t, const uint32_t *pulse_offsets,
-    uint8_t pulse_count, uint32_t *event_offsets, uint8_t capacity)
+    uint8_t pulse_count, uint32_t block_samples,
+    uint32_t *event_offsets, uint8_t capacity)
 {
     uint8_t i, written = 0u;
-    uint32_t total, due;
+    uint32_t total, due, previous = 0u;
     if (!t || !t->running || !t->external || !pulse_offsets ||
-        !event_offsets || !capacity) return 0u;
+        !event_offsets || !capacity || !block_samples) return 0u;
+    for (i = 0u; i < pulse_count; ++i) {
+        if (pulse_offsets[i] >= block_samples ||
+            (i && pulse_offsets[i] < previous)) return 0u;
+        previous = pulse_offsets[i];
+    }
     total = (uint32_t)t->external_phase + pulse_count;
     due = total / MARBLES_EXTERNAL_PULSES_PER_STEP;
     if (due > capacity) return 0u; /* retry without consuming any MIDI pulses */
