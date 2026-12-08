@@ -127,8 +127,11 @@ static inline uint8_t marbles_transport_advance_internal_timed(
     uint32_t interval_samples, uint32_t *event_offsets, uint8_t capacity)
 {
     uint32_t rem, due, i, first;
+    uint32_t old_remaining, old_interval;
     if (!t || !t->running || t->external || !interval_samples ||
         !elapsed_samples || !event_offsets || !capacity) return 0u;
+    old_remaining = t->remaining_samples;
+    old_interval = t->interval_samples;
     if (!t->interval_samples) {
         t->interval_samples = interval_samples;
         t->remaining_samples = interval_samples;
@@ -146,10 +149,17 @@ static inline uint8_t marbles_transport_advance_internal_timed(
     first = t->remaining_samples - 1u;
     rem = elapsed_samples - t->remaining_samples;
     due = 1u + rem / interval_samples;
-    for (i = 0u; i < due && i < capacity; ++i)
+    /* Do not consume time if the caller's output buffer cannot hold every
+     * event. It can retry this exact block with a larger buffer. */
+    if (due > capacity) {
+        t->remaining_samples = old_remaining;
+        t->interval_samples = old_interval;
+        return 0u;
+    }
+    for (i = 0u; i < due; ++i)
         event_offsets[i] = first + i * interval_samples;
     t->remaining_samples = interval_samples - rem % interval_samples;
-    return (uint8_t)(due > capacity ? capacity : due);
+    return (uint8_t)due;
 }
 
 /* Sample-positioned external clock adapter. pulse_offsets contains the
@@ -160,14 +170,17 @@ static inline uint8_t marbles_transport_advance_external_timed(
     uint8_t pulse_count, uint32_t *event_offsets, uint8_t capacity)
 {
     uint8_t i, written = 0u;
+    uint32_t total, due;
     if (!t || !t->running || !t->external || !pulse_offsets ||
         !event_offsets || !capacity) return 0u;
+    total = (uint32_t)t->external_phase + pulse_count;
+    due = total / MARBLES_EXTERNAL_PULSES_PER_STEP;
+    if (due > capacity) return 0u; /* retry without consuming any MIDI pulses */
     for (i = 0u; i < pulse_count; ++i) {
         t->external_phase++;
         if (t->external_phase >= MARBLES_EXTERNAL_PULSES_PER_STEP) {
             t->external_phase = 0u;
-            if (written < capacity)
-                event_offsets[written++] = pulse_offsets[i];
+            event_offsets[written++] = pulse_offsets[i];
         }
     }
     return written;
