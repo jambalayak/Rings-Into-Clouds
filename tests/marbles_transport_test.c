@@ -90,11 +90,13 @@ int main(void)
             CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 8u) == 0u);
             CHECK(marbles_transport_advance_external_timed(&t, p2, 3u, offsets, 8u) == 1u);
             CHECK(offsets[0] == 13u);
-            marbles_transport_set_external(&t, 1u);
-            CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 1u) == 0u);
-            CHECK(t.external_phase == 0u);
-            CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 8u) == 0u);
-            CHECK(t.external_phase == 4u);
+            {
+                const uint32_t p3[11] = {0u, 2u, 4u, 6u, 8u, 10u, 12u, 14u, 16u, 18u, 20u};
+                CHECK(marbles_transport_advance_external_timed(&t, p3, 11u, offsets, 1u) == 0u);
+                CHECK(t.external_phase == 1u);
+                CHECK(marbles_transport_advance_external_timed(&t, p3, 11u, offsets, 8u) == 2u);
+                CHECK(offsets[0] == 8u && offsets[1] == 20u);
+            }
         }
 
         /* A queued event keeps its sample position in the current block;
