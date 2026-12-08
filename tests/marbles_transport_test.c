@@ -72,6 +72,15 @@ int main(void)
         CHECK(marbles_transport_advance_internal_timed(&t, 50u, 100u, offsets, 8u) == 1u);
         CHECK(offsets[0] == 49u);
 
+        /* Insufficient capacity must not consume internal or external time;
+         * the same input can be retried with a larger output array. */
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        CHECK(marbles_transport_advance_internal_timed(&t, 250u, 100u, offsets, 1u) == 0u);
+        CHECK(t.remaining_samples == 0u && t.interval_samples == 0u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 250u, 100u, offsets, 8u) == 2u);
+        CHECK(offsets[0] == 99u && offsets[1] == 199u);
+
         /* External events are placed on the sixth accepted F8 pulse, not
          * approximated from a pulse count or audio-block boundary. */
         marbles_transport_set_external(&t, 1u);
@@ -81,6 +90,11 @@ int main(void)
             CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 8u) == 0u);
             CHECK(marbles_transport_advance_external_timed(&t, p2, 3u, offsets, 8u) == 1u);
             CHECK(offsets[0] == 13u);
+            marbles_transport_set_external(&t, 1u);
+            CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 1u) == 0u);
+            CHECK(t.external_phase == 0u);
+            CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 8u) == 0u);
+            CHECK(t.external_phase == 4u);
         }
 
         /* A queued event keeps its sample position in the current block;
