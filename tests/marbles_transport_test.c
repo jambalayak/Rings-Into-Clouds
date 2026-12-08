@@ -56,6 +56,47 @@ int main(void)
         marbles_event_queue_init(&q);
         CHECK(q.pending == 0u);
     }
+
+    /* Sample-positioned internal events: offsets are zero-based in each
+     * block, and fractional progress carries across block boundaries. */
+    {
+        uint32_t offsets[8], at;
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        CHECK(marbles_transport_advance_internal_timed(&t, 32u, 100u, offsets, 8u) == 0u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 68u, 100u, offsets, 8u) == 1u);
+        CHECK(offsets[0] == 67u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 250u, 100u, offsets, 8u) == 2u);
+        CHECK(offsets[0] == 99u);
+        CHECK(offsets[1] == 199u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 50u, 100u, offsets, 8u) == 1u);
+        CHECK(offsets[0] == 49u);
+
+        /* External events are placed on the sixth accepted F8 pulse, not
+         * approximated from a pulse count or audio-block boundary. */
+        marbles_transport_set_external(&t, 1u);
+        {
+            const uint32_t p1[4] = {2u, 7u, 11u, 18u};
+            const uint32_t p2[3] = {4u, 13u, 27u};
+            CHECK(marbles_transport_advance_external_timed(&t, p1, 4u, offsets, 8u) == 0u);
+            CHECK(marbles_transport_advance_external_timed(&t, p2, 3u, offsets, 8u) == 1u);
+            CHECK(offsets[0] == 13u);
+        }
+
+        /* A queued event keeps its sample position in the current block;
+         * once it falls behind, it is delivered at the next block's start. */
+        marbles_timed_event_queue_t tq;
+        marbles_timed_event_queue_init(&tq);
+        CHECK(marbles_timed_event_queue_push(&tq, 10u, 32u) == 1u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u);
+        CHECK(at == 10u);
+        CHECK(marbles_timed_event_queue_push(&tq, 20u, 32u) == 1u);
+        marbles_timed_event_queue_advance(&tq, 32u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u);
+        CHECK(at == 0u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
