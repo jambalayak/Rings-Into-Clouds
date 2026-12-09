@@ -419,6 +419,97 @@ void TestRejectedOffsetsDoNotProcess() {
 }
 
 
+void TestDistinctEventsAreRejectedWithoutMutation() {
+  PartFixture candidate, control;
+  uint16_t candidate_reverb[kReverbWords] = {};
+  uint16_t control_reverb[kReverbWords] = {};
+  Configure(candidate.get(), candidate_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(control.get(), control_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  rings::StrumEvent distinct[2] = {
+      {17, 1}, {43, 2}
+  };
+  float input[kSamples], candidate_out[kSamples], candidate_aux[kSamples];
+  float control_out[kSamples], control_aux[kSamples];
+  FillInput(input, kSamples, 113);
+  for (size_t i = 0; i < kSamples; ++i) {
+    candidate_out[i] = 123.0f;
+    candidate_aux[i] = -123.0f;
+  }
+  Require(!candidate->ProcessWithStrumEvents(
+      state, patch, input, candidate_out, candidate_aux, kSamples,
+      distinct, 2),
+      "two distinct in-block events must remain rejected until multi-event rendering exists");
+  for (size_t i = 0; i < kSamples; ++i) {
+    Require(candidate_out[i] == 123.0f && candidate_aux[i] == -123.0f,
+            "rejected multi-event request modified output buffers");
+  }
+
+  // A rejected request must not advance any DSP state. Compare the next valid
+  // event against a fresh, identically configured Part.
+  rings::StrumEvent single = {43, 2};
+  stmlib::Random::Seed(kSeed + 2201u);
+  Require(candidate->ProcessWithStrumEvents(
+      state, patch, input, candidate_out, candidate_aux, kSamples, &single, 1),
+      "single event after rejected multi-event request was rejected");
+  stmlib::Random::Seed(kSeed + 2201u);
+  Require(control->ProcessWithStrumEvents(
+      state, patch, input, control_out, control_aux, kSamples, &single, 1),
+      "control single event was rejected");
+  Compare(candidate_out, control_out, kSamples,
+          "rejected multi-event request changed subsequent main DSP state");
+  Compare(candidate_aux, control_aux, kSamples,
+          "rejected multi-event request changed subsequent aux DSP state");
+}
+
+void TestCoincidentT1T2IsOneExcitation() {
+  PartFixture t1, t2, both;
+  uint16_t t1_reverb[kReverbWords] = {};
+  uint16_t t2_reverb[kReverbWords] = {};
+  uint16_t both_reverb[kReverbWords] = {};
+  Configure(t1.get(), t1_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(t2.get(), t2_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(both.get(), both_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  const size_t offset = 29;
+  rings::StrumEvent event_t1 = {static_cast<uint16_t>(offset), 1};
+  rings::StrumEvent event_t2 = {static_cast<uint16_t>(offset), 2};
+  rings::StrumEvent event_both = {static_cast<uint16_t>(offset), 3};
+  float input[kSamples], t1_out[kSamples], t1_aux[kSamples];
+  float t2_out[kSamples], t2_aux[kSamples], both_out[kSamples], both_aux[kSamples];
+  FillInput(input, kSamples, 127);
+
+  stmlib::Random::Seed(kSeed + 2202u);
+  Require(t1->ProcessWithStrumEvents(
+      state, patch, input, t1_out, t1_aux, kSamples, &event_t1, 1),
+      "T1 event was rejected");
+  stmlib::Random::Seed(kSeed + 2202u);
+  Require(t2->ProcessWithStrumEvents(
+      state, patch, input, t2_out, t2_aux, kSamples, &event_t2, 1),
+      "T2 event was rejected");
+  stmlib::Random::Seed(kSeed + 2202u);
+  Require(both->ProcessWithStrumEvents(
+      state, patch, input, both_out, both_aux, kSamples, &event_both, 1),
+      "coincident T1|T2 event was rejected");
+
+  Compare(t1_out, t2_out, kSamples,
+          "T1 and T2 should have the same single-source Rings response");
+  Compare(t1_aux, t2_aux, kSamples,
+          "T1 and T2 should have the same single-source Rings aux response");
+  Compare(t1_out, both_out, kSamples,
+          "coincident T1|T2 caused more than one physical main excitation");
+  Compare(t1_aux, both_aux, kSamples,
+          "coincident T1|T2 caused more than one physical aux excitation");
+}
+
 void TestResonatorFrequencyEventContinuity() {
   rings::Resonator legacy, event_at_zero, event_mid, invalid;
   legacy.Init();
@@ -541,6 +632,8 @@ int main() {
   // keep its baseline isolation diagnostic out of this reproduction run.
   TestModalPolyphonicOffsetTiming();
   TestRejectedOffsetsDoNotProcess();
+  TestDistinctEventsAreRejectedWithoutMutation();
+  TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
   return 0;

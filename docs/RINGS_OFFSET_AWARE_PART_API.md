@@ -15,7 +15,7 @@ struct StrumEvent {
   uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
 };
 
-void ProcessWithStrumEvents(
+bool ProcessWithStrumEvents(
     const PerformanceState& performance_state,
     const Patch& patch,
     const float* in,
@@ -29,6 +29,19 @@ void ProcessWithStrumEvents(
 Keep the existing `Part::Process(...)` signature and behaviour unchanged. The new method must not implement timing by repeatedly calling `Part::Process` or `Strummer::Process`.
 
 The maximum event count is two for the current T1/T2 contract. Events must be sorted, unique by sample offset, and carry a non-zero source mask containing only T1/T2 bits. Coincident T1/T2 events are represented by one event with both bits set: one physical Rings excitation, both source identities retained. This is deliberate because Rings currently has a single strum state and one active voice trigger, not two independent same-sample excitation inputs.
+
+## Current host-overlay status
+
+The additive host API currently accepts zero events or one event. A request
+containing two distinct offsets is deliberately rejected before DSP state or
+output buffers are touched; the current per-block Modal renderer has not yet
+implemented two event dispatches without restarting block-wide state.
+
+A single event may carry source mask `0x03` for coincident T1|T2. The host test
+compares T1, T2, and T1|T2 against identical initial Modal state and fixed RNG
+seeds; all produce the same single physical excitation while the combined
+source identity remains represented in the event mask. This does not prove
+support for two distinct events in one block.
 
 ## Why ordinary segment calls are not safe
 
