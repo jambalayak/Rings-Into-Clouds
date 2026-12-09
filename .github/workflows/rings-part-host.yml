@@ -52,3 +52,4 @@ jobs:
         run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
       - name: Run pure voice-event scheduler tests
         run: /tmp/rings_voice_event_scheduler_test
+# Keep the diagnostic Modal endpoint regression covered by this host workflow.
