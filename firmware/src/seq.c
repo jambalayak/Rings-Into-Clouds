@@ -1540,7 +1540,7 @@ static void events_block(uint32_t n)
             marbles_runtime_playing = 1u;
         }
         {
-            uint8_t due, k;
+            uint8_t due;
             uint32_t event_offset;
             /* Existing backlog is now older than this block; new events retain
              * their actual sample position. Consume at most one per block. */
