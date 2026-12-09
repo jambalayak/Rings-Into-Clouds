@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Isolated PI32v2 compiler probe for Marbles generator code generation.
- * This translation unit is compiled to assembly only; it is never linked. */
+ * This translation unit is compiled to assembly only; it is never linked.
+ * Keep this probe independent of firmware startup and hardware headers. */
 #include "../firmware/src/marbles_engine.h"
 
 __attribute__((used, noinline))
