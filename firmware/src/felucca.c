@@ -99,7 +99,26 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 #include "fx.c"
 
 /* ------------------------------------------------- MIDI, sequencer --- */
+/* High-resolution stamps parallel the BSP's 64-entry MIDI ring. TIMER4
+ * runs at 24 MHz. USB is stamped when its 2 kHz poll reads EP1; TRS when
+ * the UART parser completes a message. */
+static volatile uint32_t ric_midi_in_ticks[64];
+static volatile uint32_t ric_audio_block_start_ticks;
+#define usb_poll ric_usb_poll_raw
 #include "../bsp/chip/usb.c"
+#undef usb_poll
+static void usb_poll(void)
+{
+    uint32_t first = mi_w;
+    uint32_t last, stamp;
+    ric_usb_poll_raw();
+    last = mi_w;
+    stamp = fm1_ticks();
+    while (first != last) {
+        ric_midi_in_ticks[first % 64u] = stamp;
+        first++;
+    }
+}
 #if FELUCCA_UART
 #include "midi_uart.c"
 #endif
