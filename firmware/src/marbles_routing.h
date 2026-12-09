@@ -113,8 +113,8 @@ static inline int16_t marbles_routing_clamp_q15(int32_t value)
     if (value < -32768) value = -32768;
     return (int16_t)value;
 }
-/* Both pitch lanes are summed after independent amount/polarity scaling.
- * The caller adds this bounded offset to the base keyboard/sequence pitch. */
+/* Every continuous lane assigned to PITCH is summed after independent
+ * amount/polarity scaling. Defaults still use X1 and X2. */
 static inline int16_t marbles_routing_pitch_modulation(
     const marbles_routing_t *r, int16_t x1, int16_t x2)
 {
@@ -124,6 +124,22 @@ static inline int16_t marbles_routing_pitch_modulation(
         sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X1], x1);
     if (r->lane[MARBLES_LANE_X2].destination == MARBLES_ROUTE_PITCH)
         sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X2], x2);
+    return marbles_routing_clamp_q15(sum);
+}
+/* Extended form used by the full adapter: all four lanes can target pitch. */
+static inline int16_t marbles_routing_pitch_modulation_all(
+    const marbles_routing_t *r, int16_t x1, int16_t x2, int16_t x3, int16_t y)
+{
+    int32_t sum = 0;
+    if (!r) return 0;
+    if (r->lane[MARBLES_LANE_X1].destination == MARBLES_ROUTE_PITCH)
+        sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X1], x1);
+    if (r->lane[MARBLES_LANE_X2].destination == MARBLES_ROUTE_PITCH)
+        sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X2], x2);
+    if (r->lane[MARBLES_LANE_X3].destination == MARBLES_ROUTE_PITCH)
+        sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X3], x3);
+    if (r->lane[MARBLES_LANE_Y].destination == MARBLES_ROUTE_PITCH)
+        sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_Y], y);
     return marbles_routing_clamp_q15(sum);
 }
 /* Convert the summed Q15 pitch CV to a signed Q8-semitone offset.

@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Isolated Marbles -> pinned Rings parameter adapter.
  * Mirrors upstream rings::PerformanceState and rings::Patch float fields,
- * without including C++ DSP headers or connecting to the audio path.
+ * without including C++ DSP headers or connecting to the audio path. The
+ * parameter structs below are a testable projection, NOT ABI-compatible
+ * replacements for rings::PerformanceState or rings::Patch.
  */
 #ifndef RIC_MARBLES_RINGS_ADAPTER_H
 #define RIC_MARBLES_RINGS_ADAPTER_H
@@ -47,22 +49,25 @@ static inline int marbles_rings_apply(
 
     /* Rings computes note + tonic + fm internally. Modulate its note field
      * so the base tonic/FM controls remain untouched. */
-    base_pitch_q8 = (int32_t)(base->performance.note * 256.0f +
-        (base->performance.note >= 0.0f ? 0.5f : -0.5f));
-    base_pitch_q8 += (int32_t)(base->performance.tonic * 256.0f +
-        (base->performance.tonic >= 0.0f ? 0.5f : -0.5f));
-    base_pitch_q8 += (int32_t)(base->performance.fm * 256.0f +
-        (base->performance.fm >= 0.0f ? 0.5f : -0.5f));
-    if (base_pitch_q8 > 32767) base_pitch_q8 = 32767;
-    if (base_pitch_q8 < -32768) base_pitch_q8 = -32768;
-    mod = marbles_routing_pitch_offset_q8(routing, x1, x2,
-                                           pitch_span_semitones);
-    pitch_q8 = marbles_routing_clamp_q15(base_pitch_q8 + mod);
-    if (quantize_scale_mask & 0x0fffu)
-        pitch_q8 = marbles_routing_quantize_pitch_q8(
-            pitch_q8, quantize_root, quantize_scale_mask);
-    out->performance.note = (float)pitch_q8 / 256.0f -
-        base->performance.tonic - base->performance.fm;
+    mod = marbles_routing_pitch_modulation_all(routing, x1, x2, x3, y);
+    mod = (int16_t)((((int32_t)mod) *
+        (pitch_span_semitones > 48u ? 48u : pitch_span_semitones) * 256) / 32768);
+    /* With no pitch modulation and no quantiser, preserve the base float
+     * bit-for-bit rather than needlessly rounding it to Q8. */
+    if (mod || (quantize_scale_mask & 0x0fffu)) {
+        float base_total = base->performance.note +
+            base->performance.tonic + base->performance.fm;
+        base_pitch_q8 = (int32_t)(base_total * 256.0f +
+            (base_total >= 0.0f ? 0.5f : -0.5f));
+        if (base_pitch_q8 > 32767) base_pitch_q8 = 32767;
+        if (base_pitch_q8 < -32768) base_pitch_q8 = -32768;
+        pitch_q8 = marbles_routing_clamp_q15(base_pitch_q8 + mod);
+        if (quantize_scale_mask & 0x0fffu)
+            pitch_q8 = marbles_routing_quantize_pitch_q8(
+                pitch_q8, quantize_root, quantize_scale_mask);
+        out->performance.note = (float)pitch_q8 / 256.0f -
+            base->performance.tonic - base->performance.fm;
+    }
 
     /* Sum every lane assigned to each real Rings Patch field. Multiple
      * lanes targeting one parameter add together instead of overwriting. */
@@ -83,7 +88,6 @@ static inline int marbles_rings_apply(
     out->patch.position = base->patch.position +
         (float)RIC_DEST_MOD(MARBLES_ROUTE_POSITION) / 32768.0f;
 #undef RIC_DEST_MOD
-#undef RIC_LANE_SOURCE
 #define RIC_CLAMP_PATCH(v) do { if (!(v) || (v) < 0.0f) (v) = 0.0f; \
                                 else if ((v) > 1.0f) (v) = 1.0f; } while (0)
     RIC_CLAMP_PATCH(out->patch.structure);

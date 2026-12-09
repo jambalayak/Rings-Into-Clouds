@@ -38,6 +38,16 @@ static void test_patch_destinations_and_clamps(void) {
  CHECK(marbles_rings_apply(&r,&b,0,0,32767,32767,24,0,0,&o));
  CHECK(o.patch.structure>.99f && o.patch.brightness>.99f);
  CHECK(o.patch.damping==.5f && o.patch.position==.5f);
+ /* All four lanes may be assigned to pitch, not just the default X1/X2. */
+ CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_X3,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_Y,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_rings_apply(&r,&b,0,0,32767,32767,12,0,0,&o));
+ CHECK(o.performance.note>83.9f && o.performance.note<84.1f);
+ /* A no-op route must preserve fractional base pitch exactly. */
+ b.performance.note=60.12345f;
+ marbles_routing_init(&r);
+ CHECK(marbles_rings_apply(&r,&b,0,0,0,0,24,0,0,&o));
+ CHECK(o.performance.note==b.performance.note);
  CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_Y,MARBLES_ROUTE_DAMPING,32767,MARBLES_POLARITY_BIPOLAR));
  CHECK(marbles_rings_apply(&r,&b,0,0,0,32767,24,0,0,&o));
  CHECK(o.patch.damping>.99f && o.patch.brightness==.5f);
