@@ -1,4 +1,6 @@
 diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/dsp/part.h
+--- a/third_party/eurorack/rings/dsp/part.h
++++ b/third_party/eurorack/rings/dsp/part.h
 @@ -49,1 +49,10 @@
  namespace rings {
 +
@@ -10,7 +12,6 @@ diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/
 +  uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
 +};
 +
-diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/dsp/part.h
 @@ -96,1 +96,14 @@
    inline bool bypass() const { return bypass_; }
 +  // Additive, legacy-equivalent event entry point. Currently accepts either
@@ -27,6 +28,8 @@ diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/
 +      size_t event_count);
 +
 diff --git a/third_party/eurorack/rings/dsp/part.cc b/third_party/eurorack/rings/dsp/part.cc
+--- a/third_party/eurorack/rings/dsp/part.cc
++++ b/third_party/eurorack/rings/dsp/part.cc
 @@ -269,1 +269,36 @@
 -void Part::Process(
 +bool Part::ProcessWithStrumEvents(
