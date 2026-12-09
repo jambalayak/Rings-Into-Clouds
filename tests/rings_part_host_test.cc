@@ -132,11 +132,11 @@ void TestNoEventEquivalence(rings::ResonatorModel model, int polyphony) {
 
 void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
                                uint8_t source_mask) {
-  rings::Part legacy, event_api;
+  PartFixture legacy, event_api;
   uint16_t legacy_reverb[kReverbWords] = {};
   uint16_t event_reverb[kReverbWords] = {};
-  Configure(&legacy, legacy_reverb, model, polyphony);
-  Configure(&event_api, event_reverb, model, polyphony);
+  Configure(legacy.get(), legacy_reverb, model, polyphony);
+  Configure(event_api.get(), event_reverb, model, polyphony);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
   state.internal_exciter = true;
@@ -154,10 +154,10 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
       rings::PerformanceState expected = state;
       expected.strum = true;
       stmlib::Random::Seed(kSeed + 100u + block);
-      legacy.Process(expected, patch, input, legacy_out, legacy_aux, kSamples);
+      legacy->Process(expected, patch, input, legacy_out, legacy_aux, kSamples);
     }
     stmlib::Random::Seed(kSeed + 100u + block);
-    Require(event_api.ProcessWithStrumEvents(
+    Require(event_api->ProcessWithStrumEvents(
         state, patch, input, event_out, event_aux, kSamples, &event, 1),
         "offset-zero event rejected");
     CompareNear(legacy_out, event_out, kSamples, "offset-zero output differs from legacy strum", 1.0e-6f);
