@@ -1,4 +1,4 @@
-name: Marbles transport host tests
+name: Marbles transport and generator host tests
 
 on:
   push:
@@ -6,7 +6,10 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "firmware/src/marbles_transport.h"
+      - "firmware/src/marbles_engine.h"
+      - "firmware/src/marbles_control.h"
       - "tests/marbles_transport_test.c"
+      - "tests/marbles_engine_test.c"
       - ".github/workflows/marbles-transport-host.yml"
   workflow_dispatch:
 
@@ -14,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  marbles-transport:
+  marbles-host:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,3 +31,9 @@ jobs:
             -o /tmp/marbles_transport_test tests/marbles_transport_test.c
       - name: Run transport tests
         run: /tmp/marbles_transport_test
+      - name: Compile generator tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 \
+            -o /tmp/marbles_engine_test tests/marbles_engine_test.c
+      - name: Run generator tests
+        run: /tmp/marbles_engine_test

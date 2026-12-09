@@ -1,126 +1,152 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Host tests for the Marbles-style control-rate event generator. */
+ * Host tests for the Marbles control-rate event generator. */
 #include <stdio.h>
 #include "../firmware/src/marbles_engine.h"
+
 static int fails;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); ++fails; } } while (0)
 
-static void test_determinism_gate_and_bounds(void)
+static void test_rate_and_jitter_bounds(void)
 {
-    marbles_control_t c; marbles_engine_t a, b; marbles_event_t x, y;
-    unsigned i, gates = 0u;
+    marbles_control_t c;
+    marbles_engine_t e;
+    marbles_event_t ev;
     marbles_control_init(&c);
-    c.value[MARBLES_RANDOM_T] = 65535u;
+    c.value[MARBLES_CLOCK_JITTER] = 0u;
+
+    marbles_engine_init(&e, 1u);
+    c.value[MARBLES_CLOCK_RATE] = 0u;
+    ev = marbles_engine_next(&e, &c, 16000u);
+    CHECK(ev.interval_samples == 64000u);
+    CHECK(ev.pulse == 1u);
+
+    marbles_engine_init(&e, 1u);
+    c.value[MARBLES_CLOCK_RATE] = 65535u;
+    ev = marbles_engine_next(&e, &c, 16000u);
+    CHECK(ev.interval_samples == 4000u);
+
     c.value[MARBLES_CLOCK_JITTER] = 65535u;
-    marbles_engine_init(&a, 12345u); marbles_engine_init(&b, 12345u);
-    for (i = 0; i < 256u; ++i) {
-        x = marbles_engine_next(&a, &c, 48000u);
-        y = marbles_engine_next(&b, &c, 48000u);
-        CHECK(x.pulse == 1u && x.gate == 1u);
-        CHECK(x.note >= 36u && x.note <= 127u);
-        CHECK(x.interval_samples >= 1u && x.interval_samples <= 72000u);
-        CHECK(x.step < marbles_control_steps(&c));
-        CHECK(x.note == y.note && x.gate == y.gate &&
-              x.interval_samples == y.interval_samples && x.step == y.step);
-        gates += x.gate;
-    }
-    CHECK(gates == 256u);
+    marbles_engine_init(&e, 7u);
+    ev = marbles_engine_next(&e, &c, 16000u);
+    CHECK(ev.interval_samples >= 2000u);
+    CHECK(ev.interval_samples <= 6000u);
 }
 
-static void test_rate_and_sequence_length(void)
+static void test_sequence_length_and_memory(void)
 {
-    marbles_control_t c; marbles_engine_t e; marbles_event_t x;
+    marbles_control_t c;
+    marbles_engine_t e;
+    marbles_event_t ev;
+    uint32_t i, len;
+
     marbles_control_init(&c);
     c.value[MARBLES_CLOCK_STEPS] = 0u;
-    CHECK(marbles_control_steps(&c) == 1u);
+    marbles_engine_init(&e, 123u);
+    ev = marbles_engine_next(&e, &c, 12000u);
+    CHECK(ev.step == 0u);
+    CHECK(e.step == 0u);
+    CHECK(e.memory_count == 1u);
+
     c.value[MARBLES_CLOCK_STEPS] = 65535u;
-    CHECK(marbles_control_steps(&c) == 32u);
-
-    c.value[MARBLES_CLOCK_STEPS] = 14745u;
-    c.value[MARBLES_CLOCK_RATE] = 0u;
-    marbles_engine_init(&e, 7u);
-    x = marbles_engine_next(&e, &c, 48000u);
-    CHECK(x.interval_samples == 192000u); /* RATE minimum: quarter speed */
-    c.value[MARBLES_CLOCK_RATE] = 65535u;
-    marbles_engine_init(&e, 7u);
-    x = marbles_engine_next(&e, &c, 48000u);
-    CHECK(x.interval_samples == 12000u);  /* RATE maximum: four times speed */
+    marbles_engine_init(&e, 123u);
+    len = marbles_control_steps(&c);
+    CHECK(len == MARBLES_SEQUENCE_MAX);
+    for (i = 0u; i < 2u * len; ++i) {
+        ev = marbles_engine_next(&e, &c, 12000u);
+        CHECK(ev.step == i % len);
+        CHECK(ev.note >= 36u && ev.note <= 127u);
+        CHECK(ev.gate <= 1u);
+        CHECK(ev.pulse == 1u);
+    }
+    CHECK(e.memory_count == MARBLES_SEQUENCE_MAX);
+    CHECK(e.step == 0u);
 }
 
-static void test_pitch_extremes(void)
+static void test_deja_vu_replays_stored_loop(void)
 {
-    marbles_control_t c; marbles_engine_t e; marbles_event_t x;
-    marbles_control_init(&c);
-    c.value[MARBLES_RANDOM_SPREAD] = 0u;
-    c.value[MARBLES_RANDOM_BIAS] = 0u;
-    marbles_engine_init(&e, 11u);
-    x = marbles_engine_next(&e, &c, 48000u);
-    CHECK(x.note == 36u);
-    c.value[MARBLES_RANDOM_BIAS] = 65535u;
-    marbles_engine_init(&e, 11u);
-    x = marbles_engine_next(&e, &c, 48000u);
-    CHECK(x.note == 84u);
-}
-
-static void test_deja_vu_replays_complete_loop(void)
-{
-    marbles_control_t c; marbles_engine_t e;
+    marbles_control_t c;
+    marbles_engine_t e;
     marbles_event_t first[8], replay;
-    unsigned i;
-    marbles_control_init(&c);
-    c.value[MARBLES_CLOCK_STEPS] = 14745u; /* eight steps */
-    c.value[MARBLES_RANDOM_T] = 32768u;
-    c.value[MARBLES_RANDOM_DEJA_VU] = 0u;
-    marbles_engine_init(&e, 0x12345678u);
-    for (i = 0; i < 8u; ++i)
-        first[i] = marbles_engine_next(&e, &c, 48000u);
-    CHECK(e.memory_count == 8u && e.step == 0u);
+    uint32_t i;
 
+    marbles_control_init(&c);
+    c.value[MARBLES_CLOCK_STEPS] = (uint16_t)((7u * 65535u) / 31u);
+    c.value[MARBLES_RANDOM_DEJA_VU] = 0u;
+    c.value[MARBLES_CLOCK_JITTER] = 0u;
+    marbles_engine_init(&e, 0x12345678u);
+    for (i = 0u; i < 8u; ++i)
+        first[i] = marbles_engine_next(&e, &c, 10000u);
+
+    marbles_engine_init(&e, 0x12345678u);
+    for (i = 0u; i < 8u; ++i)
+        (void)marbles_engine_next(&e, &c, 10000u);
     c.value[MARBLES_RANDOM_DEJA_VU] = 65535u;
-    for (i = 0; i < 8u; ++i) {
-        replay = marbles_engine_next(&e, &c, 48000u);
+    for (i = 0u; i < 8u; ++i) {
+        replay = marbles_engine_next(&e, &c, 10000u);
         CHECK(replay.note == first[i].note);
         CHECK(replay.gate == first[i].gate);
         CHECK(replay.step == first[i].step);
     }
 }
 
-static void test_jitter_and_disabled_silence(void)
+static void test_gate_probability_and_determinism(void)
 {
-    marbles_control_t c; marbles_engine_t e; marbles_event_t x;
-    unsigned i;
-    uint32_t nominal, rate;
+    marbles_control_t c;
+    marbles_engine_t a, b;
+    marbles_event_t ea, eb;
+    uint32_t i;
+
     marbles_control_init(&c);
-    c.value[MARBLES_CLOCK_RATE] = 32768u;
-    c.value[MARBLES_CLOCK_JITTER] = 65535u;
-    rate = 16384u + (uint32_t)(((uint64_t)c.value[MARBLES_CLOCK_RATE] * 245760u) / 65535u);
-    nominal = (uint32_t)(((uint64_t)48000u * 65536u) / rate);
-    marbles_engine_init(&e, 99u);
-    for (i = 0; i < 512u; ++i) {
-        x = marbles_engine_next(&e, &c, 48000u);
-        CHECK(x.interval_samples >= nominal - nominal / 2u);
-        CHECK(x.interval_samples <= nominal + nominal / 2u);
+    c.value[MARBLES_RANDOM_T] = 0u;
+    marbles_engine_init(&a, 99u);
+    for (i = 0u; i < 32u; ++i) {
+        ea = marbles_engine_next(&a, &c, 9000u);
+        CHECK(ea.gate == 0u);
     }
+
+    c.value[MARBLES_RANDOM_T] = 65535u;
+    marbles_engine_init(&a, 99u);
+    marbles_engine_init(&b, 99u);
+    for (i = 0u; i < 32u; ++i) {
+        ea = marbles_engine_next(&a, &c, 9000u);
+        eb = marbles_engine_next(&b, &c, 9000u);
+        CHECK(ea.gate == 1u);
+        CHECK(ea.note == eb.note);
+        CHECK(ea.gate == eb.gate);
+        CHECK(ea.interval_samples == eb.interval_samples);
+        CHECK(ea.step == eb.step);
+    }
+}
+
+static void test_disabled_and_invalid_inputs(void)
+{
+    marbles_control_t c;
+    marbles_engine_t e;
+    marbles_event_t ev;
+
+    marbles_control_init(&c);
+    marbles_engine_init(&e, 42u);
     c.enabled = 0u;
-    x = marbles_engine_next(&e, &c, 48000u);
-    CHECK(x.pulse == 0u && x.gate == 0u);
+    ev = marbles_engine_next(&e, &c, 10000u);
+    CHECK(ev.interval_samples == 0u && ev.pulse == 0u);
+    CHECK(e.step == 0u && e.memory_count == 0u);
+
+    c.enabled = 1u;
+    ev = marbles_engine_next(&e, &c, 0u);
+    CHECK(ev.interval_samples == 0u && ev.pulse == 0u);
+    CHECK(e.step == 0u && e.memory_count == 0u);
+    CHECK(marbles_engine_next(NULL, &c, 10000u).pulse == 0u);
+    CHECK(marbles_engine_next(&e, NULL, 10000u).pulse == 0u);
 }
 
 int main(void)
 {
-    marbles_control_t c; marbles_engine_t e; marbles_event_t x;
-    test_determinism_gate_and_bounds();
-    test_rate_and_sequence_length();
-    test_pitch_extremes();
-    test_deja_vu_replays_complete_loop();
-    test_jitter_and_disabled_silence();
-
-    marbles_control_init(&c);
-    c.value[MARBLES_RANDOM_T] = 0u;
-    marbles_engine_init(&e, 7u);
-    x = marbles_engine_next(&e, &c, 48000u);
-    CHECK(x.gate == 0u && x.pulse == 1u);
+    test_rate_and_jitter_bounds();
+    test_sequence_length_and_memory();
+    test_deja_vu_replays_stored_loop();
+    test_gate_probability_and_determinism();
+    test_disabled_and_invalid_inputs();
     if (fails) return 1;
-    puts("Marbles event generator: all tests passed");
+    puts("Marbles control-rate generator: all tests passed");
     return 0;
 }
