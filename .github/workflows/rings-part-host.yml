@@ -1,0 +1,44 @@
+name: Pinned Rings C++ host harness
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tests/rings_part_host_test.cc"
+      - "docs/RINGS_OFFSET_AWARE_PART_API.md"
+      - ".github/workflows/rings-part-host.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rings-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out feature branch and pinned DSP submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify exact Rings source revision
+        run: |
+          actual="$(git -C third_party/eurorack rev-parse HEAD)"
+          expected="08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$actual" = "$expected"
+          echo "Rings source: $actual"
+      - name: Compile actual upstream Rings implementation
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror \
+            -Ithird_party/eurorack -Ithird_party/stmlib \
+            tests/rings_part_host_test.cc \
+            third_party/eurorack/rings/dsp/part.cc \
+            third_party/eurorack/rings/dsp/resonator.cc \
+            third_party/eurorack/rings/dsp/string.cc \
+            third_party/eurorack/rings/dsp/fm_voice.cc \
+            third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_host_test
+      - name: Run pinned Rings legacy reference tests
+        run: /tmp/rings_part_host_test
