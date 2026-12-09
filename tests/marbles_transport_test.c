@@ -160,6 +160,37 @@ int main(void)
         CHECK(tq.count == 0u && tq.overflow == 0u);
     }
 
+    /* Batch insertion is atomic and overflow drops stale backlog. */
+    {
+        marbles_timed_event_queue_t tq;
+        uint32_t batch[3] = {2u, 7u, 11u};
+        uint32_t at, i;
+        marbles_timed_event_queue_init(&tq);
+        for (i = 0u; i < MARBLES_TIMED_QUEUE_CAPACITY - 2u; ++i)
+            CHECK(marbles_timed_event_queue_push(&tq, i % 32u, 32u) == 1u);
+        CHECK(marbles_timed_event_queue_push_batch(&tq, batch, 3u, 32u) == 0u);
+        CHECK(tq.count == 0u && tq.head == 0u && tq.overflow == 1u);
+        CHECK(marbles_timed_event_queue_push_batch(&tq, batch, 3u, 32u) == 1u);
+        CHECK(tq.count == 3u && tq.overflow == 1u);
+        for (i = 0u; i < 3u; ++i) {
+            CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u);
+            CHECK(at == batch[i]);
+        }
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+        marbles_timed_event_queue_init(&tq);
+        CHECK(tq.overflow == 0u && tq.count == 0u);
+    }
+
+    /* Invalid offsets reject the complete batch without retaining old work. */
+    {
+        marbles_timed_event_queue_t tq;
+        uint32_t batch[2] = {4u, 32u};
+        marbles_timed_event_queue_init(&tq);
+        CHECK(marbles_timed_event_queue_push(&tq, 8u, 32u) == 1u);
+        CHECK(marbles_timed_event_queue_push_batch(&tq, batch, 2u, 32u) == 0u);
+        CHECK(tq.count == 0u && tq.overflow == 1u);
+    }
+
     /* A queued event survives multiple blocks and becomes due at offset zero. */
     {
         marbles_timed_event_queue_t tq;
