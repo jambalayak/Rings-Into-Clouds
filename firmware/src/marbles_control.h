@@ -33,7 +33,7 @@ static inline void marbles_control_init(marbles_control_t *m)
 }
 static inline uint8_t marbles_control_param(uint8_t bank, uint8_t knob)
 {
-    if (knob >= 4u || bank >= MARBLES_BANK_RANDOM + 1u) return MARBLES_PARAM_COUNT;
+    if (knob >= 4u || bank > MARBLES_BANK_RANDOM) return MARBLES_PARAM_COUNT;
     return (uint8_t)(bank * 4u + knob);
 }
 static inline int marbles_control_set(marbles_control_t *m, uint8_t bank, uint8_t knob, int32_t delta)
