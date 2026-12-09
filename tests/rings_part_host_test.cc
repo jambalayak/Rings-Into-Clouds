@@ -440,10 +440,20 @@ void TestPolyphonicModalLastSampleEventTiming() {
         float ei[kSamples], ef[kSamples], eo[kSamples], ea[kSamples];
         reference->HostCopyVoiceDiagnostics(voice, ri, rf, ro, ra, kSamples);
         event_part->HostCopyVoiceDiagnostics(voice, ei, ef, eo, ea, kSamples);
-        for (size_t sample = 0; sample < offset; ++sample) {
-          Require(ri[sample] == ei[sample] && rf[sample] == ef[sample] &&
-                      ro[sample] == eo[sample] && ra[sample] == ea[sample],
+        const char* stages[] = {"input", "filtered", "voice-main", "voice-aux"};
+        const float* reference_stages[] = {ri, rf, ro, ra};
+        const float* event_stages[] = {ei, ef, eo, ea};
+        for (int stage = 0; stage < 4; ++stage) {
+          for (size_t sample = 0; sample < offset; ++sample) {
+            if (reference_stages[stage][sample] != event_stages[stage][sample]) {
+              std::fprintf(stderr,
+                  "FINAL-DIAG poly=%d exciter=%d voice=%d stage=%s sample=%zu ref=%.9g event=%.9g\\n",
+                  polyphonies[p], exciter, voice, stages[stage], sample,
+                  reference_stages[stage][sample], event_stages[stage][sample]);
+              Require(false,
                   "polyphonic Modal final-sample event changed a voice early");
+            }
+          }
         }
         if (exciter) {
           exact_excitation_seen = exact_excitation_seen ||
