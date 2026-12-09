@@ -285,7 +285,7 @@ void TestModalPolyphonicOffsetTiming() {
               polyphonies[p]);
     rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
     rings::PerformanceState old_state = {};
-    old_state.internal_exciter = true;
+    old_state.internal_exciter = false;
     old_state.note = 48.25f;
     old_state.chord = 4;
     rings::PerformanceState event_state = old_state;
