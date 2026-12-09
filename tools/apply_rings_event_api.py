@@ -141,6 +141,10 @@ implementation = once(implementation, """    float filter_cutoff,
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
+implementation = once(implementation, """  if (performance_state.internal_exciter &&
+      voice == active_voice_ &&
+      performance_state.strum) {""", """  if (performance_state.internal_exciter &&
+      performance_state.strum) {""", "scope Modal impulse to per-voice strum state")
 implementation = once(implementation, """  // Process through filter.
   excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
       resonator_input_, resonator_input_, size);
@@ -231,15 +235,28 @@ if implementation.count(modal_call) != 1:
     raise SystemExit("unexpected Modal render call count")
 implementation = implementation.replace(
     modal_call,
-    """      if (modal_delayed_event && modal_event_voice[voice]) {
-        RenderModalVoice(
-            voice, performance_state, patch, frequency, filter_cutoff, size,
-            modal_strum_offset, modal_previous_frequency[voice],
-            modal_previous_filter_cutoff[voice]);
+    """      PerformanceState voice_performance_state = performance_state;
+      if (modal_delayed_event) {
+        // Scope the excitation edge to the newly allocated voice. Do not
+        // consult active_voice_ again inside the per-voice renderer.
+        voice_performance_state.strum =
+            performance_state.strum && voice == modal_event_new_voice;
+        if (modal_event_voice[voice]) {
+          RenderModalVoice(
+              voice, voice_performance_state, patch, frequency, filter_cutoff,
+              size, modal_strum_offset, modal_previous_frequency[voice],
+              modal_previous_filter_cutoff[voice]);
+        } else {
+          RenderModalVoice(
+              voice, voice_performance_state, patch, frequency, filter_cutoff,
+              size, 0, frequency, filter_cutoff);
+        }
       } else {
+        voice_performance_state.strum =
+            performance_state.strum && voice == active_voice_;
         RenderModalVoice(
-            voice, performance_state, patch, frequency, filter_cutoff, size,
-            0, frequency, filter_cutoff);
+            voice, voice_performance_state, patch, frequency, filter_cutoff,
+            size, 0, frequency, filter_cutoff);
       }""", 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(

@@ -367,16 +367,28 @@ void TestModalPolyphonicOffsetTiming() {
         std::fprintf(stderr, "DIAG-ARG poly=%d exciter=%d voice=%d process-offset=%zu render-offset=%zu delayed=%d event-voice=%d active=%d strum=%d render-active=%d render-strum=%d\\n",
             polyphonies[p], exciter, voice, process_offset, render_offset, delayed, ev, active, strum, render_active, render_strum);
         const float* x[] = {ri, rf, ro, ra}; const float* y[] = {ei, ef, eo, ea};
+        Require(process_offset == offset, "Modal event offset changed before Part render");
+        Require(render_offset == (ev ? offset : 0),
+                "Modal per-voice renderer received the wrong event offset");
         for (int stage = 0; stage < 4; ++stage) {
           size_t first = offset;
           for (size_t i = 0; i < offset; ++i) if (x[stage][i] != y[stage][i]) { first=i; break; }
           if (first < offset) {
-            std::fprintf(stderr, "DIAG poly=%d exciter=%d voice=%d stage=%s first=%zu ref=%.9g event=%.9g\n",
+            std::fprintf(stderr, "DIAG poly=%d exciter=%d voice=%d stage=%s first=%zu ref=%.9g event=%.9g\\n",
                 polyphonies[p], exciter, voice, stages[stage], first, x[stage][first], y[stage][first]);
+            Require(false, "polyphonic Modal event changed a voice before its sample offset");
           } else {
-            std::fprintf(stderr, "DIAG poly=%d exciter=%d voice=%d stage=%s pre-event=identical\n",
+            std::fprintf(stderr, "DIAG poly=%d exciter=%d voice=%d stage=%s pre-event=identical\\n",
                 polyphonies[p], exciter, voice, stages[stage]);
           }
+        }
+        if (exciter && voice == active) {
+          Require(ei[offset] != ri[offset],
+                  "newly allocated Modal voice did not receive its event-sample impulse");
+        }
+        if (exciter && polyphonies[p] == 4 && voice == 2) {
+          Require(ei[0] == ri[0],
+                  "inactive Modal voice received a block-start impulse");
         }
       }
     }
