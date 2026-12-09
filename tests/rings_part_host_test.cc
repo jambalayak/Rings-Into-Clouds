@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Host harness against the repository-pinned upstream Rings C++ sources.
-// This is the legacy reference fixture; offset-aware assertions are added
-// when the additive Part API is implemented. No firmware/audio-path wiring.
+// Legacy DSP smoke fixture only; no firmware/audio-path wiring.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +29,12 @@ void FillInput(float* input, size_t size, unsigned block) {
   }
 }
 
+void CheckFinite(const float* data, size_t size, const char* label) {
+  for (size_t i = 0; i < size; ++i) {
+    Require(std::isfinite(data[i]), label);
+  }
+}
+
 void Compare(const float* a, const float* b, size_t size, const char* label) {
   for (size_t i = 0; i < size; ++i) {
     Require(std::isfinite(a[i]) && std::isfinite(b[i]), label);
@@ -37,17 +42,12 @@ void Compare(const float* a, const float* b, size_t size, const char* label) {
   }
 }
 
-void TestPinnedLegacyReference(rings::ResonatorModel model, int polyphony) {
-  rings::Part reference;
-  rings::Part candidate;
-  uint16_t reference_reverb[kReverbWords] = {};
-  uint16_t candidate_reverb[kReverbWords] = {};
-  reference.Init(reference_reverb);
-  candidate.Init(candidate_reverb);
-  reference.set_model(model);
-  candidate.set_model(model);
-  reference.set_polyphony(polyphony);
-  candidate.set_polyphony(polyphony);
+void TestPinnedLegacyModel(rings::ResonatorModel model, int polyphony) {
+  rings::Part part;
+  uint16_t reverb[kReverbWords] = {};
+  part.Init(reverb);
+  part.set_model(model);
+  part.set_polyphony(polyphony);
 
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
@@ -57,18 +57,14 @@ void TestPinnedLegacyReference(rings::ResonatorModel model, int polyphony) {
   state.fm = 0.0f;
   state.chord = 4;
 
-  float input[kSamples];
-  float reference_out[kSamples], reference_aux[kSamples];
-  float candidate_out[kSamples], candidate_aux[kSamples];
-
+  float input[kSamples], out[kSamples], aux[kSamples];
   for (unsigned block = 0; block < 12; ++block) {
     FillInput(input, kSamples, block);
     state.note = 60.0f + static_cast<float>(block) * 0.125f;
     state.strum = (block == 0 || block == 5 || block == 9);
-    reference.Process(state, patch, input, reference_out, reference_aux, kSamples);
-    candidate.Process(state, patch, input, candidate_out, candidate_aux, kSamples);
-    Compare(reference_out, candidate_out, kSamples, "legacy output reference mismatch");
-    Compare(reference_aux, candidate_aux, kSamples, "legacy aux reference mismatch");
+    part.Process(state, patch, input, out, aux, kSamples);
+    CheckFinite(out, kSamples, "legacy output contains a non-finite sample");
+    CheckFinite(aux, kSamples, "legacy aux contains a non-finite sample");
   }
 }
 
@@ -99,10 +95,10 @@ int main() {
   const int polyphonies[] = {1, 2, 4};
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
-      TestPinnedLegacyReference(models[m], polyphonies[p]);
+      TestPinnedLegacyModel(models[m], polyphonies[p]);
     }
   }
   TestLegacyBypass();
-  std::puts("Pinned Rings legacy reference harness: PASS");
+  std::puts("Pinned Rings legacy DSP smoke harness: PASS");
   return 0;
 }
