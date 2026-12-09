@@ -41,6 +41,9 @@ static void test_pitch_sum_and_base(void) {
  CHECK(marbles_routing_pitch_modulation(&r,32767,32767)==24576);
  CHECK(marbles_routing_clamp_q15(32767+1000)==32767);
  CHECK(marbles_routing_clamp_q15(-32768-1000)==-32768);
+ CHECK(marbles_routing_pitch_offset_q8(&r,32767,32767,24)==4608);
+ CHECK(marbles_routing_pitch_offset_q8(&r,-32768,-32768,24)==-4608);
+ CHECK(marbles_routing_pitch_offset_q8(&r,32767,32767,99)==9216);
  CHECK(marbles_routing_set_lane(&r,1,MARBLES_ROUTE_OFF,8192,MARBLES_POLARITY_BIPOLAR));
  CHECK(marbles_routing_pitch_modulation(&r,12000,12000)==6000);
  CHECK(marbles_routing_apply(&r.lane[0],0,12000)==12000);

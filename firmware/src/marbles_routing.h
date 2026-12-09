@@ -126,6 +126,16 @@ static inline int16_t marbles_routing_pitch_modulation(
         sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X2], x2);
     return marbles_routing_clamp_q15(sum);
 }
+/* Convert the summed Q15 pitch CV to a signed Q8-semitone offset.
+ * span_semitones is the maximum magnitude at either Q15 endpoint; cap at 48. */
+static inline int16_t marbles_routing_pitch_offset_q8(
+    const marbles_routing_t *r, int16_t x1, int16_t x2,
+    uint8_t span_semitones)
+{
+    int32_t q15 = marbles_routing_pitch_modulation(r, x1, x2);
+    int32_t span = span_semitones > 48u ? 48u : span_semitones;
+    return (int16_t)((q15 * span * 256) / 32768);
+}
 /* Optional pitch quantiser. pitch_q8 is semitones in signed Q8; ties choose the lower note. scale_mask
  * uses bits 0..11 relative to root. Empty masks bypass quantisation. */
 static inline int16_t marbles_routing_quantize_pitch_q8(
