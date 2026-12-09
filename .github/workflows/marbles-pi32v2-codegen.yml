@@ -1,0 +1,49 @@
+name: Marbles PI32v2 code-generation audit
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "firmware/src/marbles_engine.h"
+      - "firmware/src/marbles_control.h"
+      - "tests/marbles_engine_profile.c"
+      - ".github/workflows/marbles-pi32v2-codegen.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pi32v2-codegen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v7
+      - name: Install the repository's JieLi toolchain
+        run: sh tools/get_toolchain.sh "$RUNNER_TEMP/jieli"
+      - name: Compile isolated Marbles generator to PI32v2 assembly
+        env:
+          JIELI_TOOLCHAIN: ${{ runner.temp }}/jieli/toolchain
+        run: |
+          "$JIELI_TOOLCHAIN/pi32v2/bin/clang" \
+            -target pi32v2 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wextra -Werror -Ifirmware/src \
+            -S tests/marbles_engine_profile.c \
+            -o "$RUNNER_TEMP/marbles_engine_pi32v2.s"
+          test -s "$RUNNER_TEMP/marbles_engine_pi32v2.s"
+      - name: Report generator symbols and arithmetic helper calls
+        run: |
+          echo "PI32v2 assembly symbol references:"
+          grep -n -E 'marbles_engine_next|ric_profile_marbles_engine_next|__.*(div|mul)' \
+            "$RUNNER_TEMP/marbles_engine_pi32v2.s" || true
+          echo "Full isolated assembly follows:"
+          cat "$RUNNER_TEMP/marbles_engine_pi32v2.s"
+      - name: Preserve assembly for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: marbles-engine-pi32v2-assembly
+          path: ${{ runner.temp }}/marbles_engine_pi32v2.s
+          if-no-files-found: error
+          retention-days: 7
