@@ -188,7 +188,8 @@ int main() {
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
       TestLegacySmoke(models[m], polyphonies[p]);
-      std::fprintf(stderr, "no-event model=%d poly=%d\\n", static_cast<int>(models[m]), polyphonies[p]);\n      TestNoEventEquivalence(models[m], polyphonies[p]);
+      std::fprintf(stderr, "no-event model=%d poly=%d\n", static_cast<int>(models[m]), polyphonies[p]);
+      TestNoEventEquivalence(models[m], polyphonies[p]);
       TestOffsetZeroEquivalence(models[m], polyphonies[p], 1);
       TestOffsetZeroEquivalence(models[m], polyphonies[p], 3);
     }
