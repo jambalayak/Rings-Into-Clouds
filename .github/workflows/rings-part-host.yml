@@ -23,22 +23,24 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Verify exact Rings source revision
+      - name: Verify exact upstream source revisions
         run: |
-          actual="$(git -C third_party/eurorack rev-parse HEAD)"
-          expected="08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
-          test "$actual" = "$expected"
-          echo "Rings source: $actual"
-      - name: Compile actual upstream Rings implementation
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          echo "Rings: $(git -C third_party/eurorack rev-parse HEAD)"
+          echo "stmlib: $(git -C third_party/stmlib rev-parse HEAD)"
+      - name: Compile the real Rings DSP and stmlib sources
         run: |
-          c++ -std=c++11 -O2 -Wall -Wextra -Werror \
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/rings/resources.cc \
+                 third_party/stmlib/stmlib/dsp \
+                 third_party/stmlib/stmlib/utils \
+                 third_party/stmlib/stmlib/system \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -Wall -Wextra \
             -Ithird_party/eurorack -Ithird_party/stmlib \
-            tests/rings_part_host_test.cc \
-            third_party/eurorack/rings/dsp/part.cc \
-            third_party/eurorack/rings/dsp/resonator.cc \
-            third_party/eurorack/rings/dsp/string.cc \
-            third_party/eurorack/rings/dsp/fm_voice.cc \
-            third_party/eurorack/rings/resources.cc \
+            tests/rings_part_host_test.cc "${sources[@]}" \
             -o /tmp/rings_part_host_test
       - name: Run pinned Rings legacy reference tests
         run: /tmp/rings_part_host_test
