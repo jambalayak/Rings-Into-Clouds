@@ -113,3 +113,8 @@ No target firmware build, Harbor package, live Marbles connection, merge or rele
 ### Polyphonic Modal internal-exciter isolation
 
 The polyphonic pre-event mismatch persists with the event-block external input zeroed and with the requested note held at its prior value. A host-only diagnostic that suppresses the Modal internal impulse makes the polyphonic pre-event comparison pass; the test then fails later, as expected, because the impulse-response test observes no impulse. This isolates the regression to the internal-exciter impulse path or its interaction with the delayed renderer, but does not yet establish the exact mechanism. The earlier cutoff hypothesis is not confirmed. Polyphony 2/4 delayed offsets remain rejected in the active overlay until the impulse path is isolated and a complete regression test passes.
+
+
+### Polyphonic Modal impulse ownership diagnostic
+
+A new pinned-source host diagnostic compares polyphony 2 and 4 with the internal Modal exciter enabled and disabled, using the same initial strum and deterministic RNG seed. The first strum rotates the active voice from voice 0 to voice 1. The test observes the two output groups separately: voice 0 (and voice 2 at polyphony 4) must remain unchanged, while the active voice group on the other output must show the internal impulse response. This verifies which voice group owns the impulse in the ordinary block renderer. It does not claim to reproduce the earlier delayed-event experiment or enable polyphonic offsets; those remain rejected pending a separate event-time voice-transition implementation.

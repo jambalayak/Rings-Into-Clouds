@@ -273,6 +273,59 @@ void TestModalOffsetImpulsePlacement() {
 }
 
 
+
+void TestPolyphonicModalImpulseVoiceIsolation() {
+  // With the initial strum, Rings rotates from voice 0 to voice 1.
+  // In polyphony 2 and 4, voice 1 is routed to aux; the internal Modal
+  // impulse must excite that active voice only. The opposite output is a
+  // direct observation of the inactive voice group before any event timing
+  // experiment is attempted.
+  const int polyphonies[] = {2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    PartFixture with_exciter, without_exciter;
+    uint16_t exciter_reverb[kReverbWords] = {};
+    uint16_t silent_reverb[kReverbWords] = {};
+    Configure(with_exciter.get(), exciter_reverb,
+              rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+    Configure(without_exciter.get(), silent_reverb,
+              rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+
+    rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    rings::PerformanceState excited = {};
+    excited.internal_exciter = true;
+    excited.note = 60.0f;
+    excited.chord = 4;
+    excited.strum = true;
+    rings::PerformanceState silent = excited;
+    silent.internal_exciter = false;
+
+    float input[kSamples] = {};
+    float excited_out[kSamples], excited_aux[kSamples];
+    float silent_out[kSamples], silent_aux[kSamples];
+    stmlib::Random::Seed(kSeed + 1500u + polyphonies[p]);
+    with_exciter->Process(excited, patch, input, excited_out,
+                          excited_aux, kSamples);
+    stmlib::Random::Seed(kSeed + 1500u + polyphonies[p]);
+    without_exciter->Process(silent, patch, input, silent_out,
+                             silent_aux, kSamples);
+
+    // Voice 0 (and voice 2, if present) form the main output. They are
+    // inactive after the initial strum and must remain silent.
+    Compare(excited_out, silent_out, kSamples,
+            "polyphonic Modal internal impulse leaked into inactive voices");
+
+    bool active_voice_impulse_seen = false;
+    for (size_t i = 0; i < kSamples; ++i) {
+      Require(std::isfinite(excited_aux[i]) && std::isfinite(silent_aux[i]),
+              "polyphonic Modal active-voice diagnostic is non-finite");
+      active_voice_impulse_seen = active_voice_impulse_seen ||
+          std::fabs(excited_aux[i] - silent_aux[i]) > 1.0e-9f;
+    }
+    Require(active_voice_impulse_seen,
+            "polyphonic Modal internal impulse did not reach active voice group");
+  }
+}
+
 void TestModalMultiVoiceOffsetsRejected() {
   const int polyphonies[] = {2, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
@@ -464,6 +517,7 @@ int main() {
   TestResonatorFrequencyEventContinuity();
   TestModalOffsetPitchAndFilterTiming();
   TestModalOffsetImpulsePlacement();
+  TestPolyphonicModalImpulseVoiceIsolation();
   TestModalMultiVoiceOffsetsRejected();
   TestRejectedOffsetsDoNotProcess();
   TestLegacyBypass();
