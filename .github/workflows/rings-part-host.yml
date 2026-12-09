@@ -5,7 +5,7 @@ on:
     branches:
       - feature/marbles-complete-generator
     paths:
-      - "tests/rings_part_host_test.cc"
+      - "tests/rings_part_host_test.cc"\n      - "tests/rings_voice_event_scheduler_test.cc"\n      - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
       - ".github/workflows/rings-part-host.yml"
       - ".gitmodules"

@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <cstdio>
+#include <cstdlib>
+#include "firmware/src/rings_voice_event_scheduler.h"
+
+namespace {
+using namespace ric::rings_event;
+
+void Require(bool condition, const char* message) {
+  if (!condition) {
+    std::fprintf(stderr, "FAIL: %s\n", message);
+    std::exit(1);
+  }
+}
+
+void TestNoEventAndSingleEvent() {
+  State state;
+  Require(Init(&state, 2), "init polyphony 2");
+  Event event = {0, 1, 60.0f, 64.0f};
+  Transition transition = {};
+  Require(ProcessBlock(&state, 62.0f, NULL, 0, 32, NULL),
+          "no-event block rejected");
+  Require(state.active_voice == 0 && state.notes[0] == 62.0f,
+          "no-event current note not assigned to active voice");
+  Require(ProcessBlock(&state, 65.0f, &event, 1, 32, &transition),
+          "single event rejected");
+  Require(state.notes[0] == 60.0f, "stable note not left on previous voice");
+  Require(state.active_voice == 1 && state.notes[1] == 64.0f,
+          "current note not assigned to next voice");
+  Require(transition.previous_voice == 0 && transition.active_voice == 1 &&
+          transition.sample_offset == 0 && transition.source_mask == 1,
+          "single event transition metadata incorrect");
+}
+
+void TestOrderedEventsAndPolyphony() {
+  const uint8_t polyphonies[] = {1, 2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies); ++p) {
+    State state;
+    Require(Init(&state, polyphonies[p]), "init supported polyphony");
+    Event events[2] = {
+      {3, 1, 50.0f, 51.0f},
+      {11, 2, 52.0f, 53.0f}
+    };
+    Transition transitions[2] = {};
+    Require(ProcessBlock(&state, 49.0f, events, 2, 32, transitions),
+            "two ordered events rejected");
+    const uint8_t first = 0;
+    const uint8_t second = polyphonies[p] == 1 ? 0 : 1;
+    const uint8_t third = polyphonies[p] == 1 ? 0 :
+        static_cast<uint8_t>(2 % polyphonies[p]);
+    Require(transitions[0].previous_voice == first &&
+            transitions[0].active_voice == second &&
+            transitions[1].previous_voice == second &&
+            transitions[1].active_voice == third,
+            "voice rotation incorrect");
+    Require(transitions[0].sample_offset == 3 &&
+            transitions[1].sample_offset == 11,
+            "event order/offset changed");
+    Require(state.notes[first] == 50.0f && state.notes[second] == 52.0f &&
+            state.notes[third] == 53.0f,
+            "per-event stable/current note assignment incorrect");
+  }
+}
+
+void TestThreeVoicePingPatternCompatibility() {
+  State state;
+  Require(Init(&state, 3), "init three voices");
+  Event events[2] = {
+    {1, 1, 40.0f, 41.0f},
+    {2, 2, 42.0f, 43.0f}
+  };
+  Transition transitions[2] = {};
+  Require(ProcessBlock(&state, 39.0f, events, 2, 8, transitions),
+          "three-voice events rejected");
+  Require(transitions[0].active_voice == 1 &&
+          transitions[1].active_voice == 0,
+          "legacy odd-polyphony ping pattern changed");
+}
+
+void TestCoincidentSourcesAndValidationAtomicity() {
+  State state;
+  Require(Init(&state, 4), "init polyphony 4");
+  Event merged = {7, 3, 60.0f, 61.0f};
+  Transition transition = {};
+  Require(ProcessBlock(&state, 60.0f, &merged, 1, 8, &transition),
+          "coincident T1/T2 event rejected");
+  Require(transition.source_mask == 3 && transition.active_voice == 1,
+          "coincident sources were not represented as one transition");
+
+  State before = state;
+  Event invalid[2] = {
+    {5, 1, 62.0f, 63.0f},
+    {4, 2, 64.0f, 65.0f}
+  };
+  Require(!ProcessBlock(&state, 66.0f, invalid, 2, 8, NULL),
+          "unsorted events should be rejected");
+  Require(state.active_voice == before.active_voice &&
+          state.step_counter == before.step_counter,
+          "invalid request mutated scheduler state");
+  for (size_t i = 0; i < kMaxVoices; ++i) {
+    Require(state.notes[i] == before.notes[i],
+            "invalid request mutated voice notes");
+  }
+
+  Event out_of_range = {8, 1, 1.0f, 2.0f};
+  Require(!ProcessBlock(&state, 0.0f, &out_of_range, 1, 8, NULL),
+          "offset equal to block size should be rejected");
+  Event bad_mask = {0, 4, 1.0f, 2.0f};
+  Require(!ProcessBlock(&state, 0.0f, &bad_mask, 1, 8, NULL),
+          "invalid source mask should be rejected");
+}
+
+}  // namespace
+
+int main() {
+  TestNoEventAndSingleEvent();
+  TestOrderedEventsAndPolyphony();
+  TestThreeVoicePingPatternCompatibility();
+  TestCoincidentSourcesAndValidationAtomicity();
+  std::puts("Rings voice-event scheduler tests: PASS");
+  return 0;
+}

@@ -55,7 +55,7 @@ A correct implementation needs a single block context and a continuous sample ti
 
 ## Next implementation sequence
 
-The next code change should not attempt all five models at once. First extract a block-level note/voice-event scheduler from the current `Part::Process()` logic, with tests for event ordering, active voice rotation and note assignment. It should be a pure state transition layer and must not render audio or alter the original legacy path.
+The pure scheduler is now implemented as `firmware/src/rings_voice_event_scheduler.h` and tested independently. It validates the complete event list before mutation, applies stable/current note assignment and active-voice rotation in event order, preserves the upstream three-voice ping pattern, and retains coincident T1|T2 identity as one transition. It does not render audio, call Rings DSP, alter `Part::Process()`, or connect to the firmware audio path. The next stage is to add exact sample-timeline excitation hooks for Modal only, keeping all other models rejected for non-zero offsets.
 
 Then implement the continuous sample-level excitation hooks one model at a time, starting with Modal (the simplest exact impulse case), followed by FM Voice and then the string family. The public event API should continue rejecting unsupported model/event combinations until that model's exact sample-offset tests pass. Only after all five models pass should the API accept general non-zero offsets and multiple distinct events.
 
