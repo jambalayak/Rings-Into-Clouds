@@ -129,6 +129,64 @@ int main(void)
     CHECK(marbles_transport_ticks_to_block_offset(10000u, 10000u, 0u, 32u) == 0u);
     CHECK(marbles_transport_ticks_to_block_offset(10000u, 10000u, 544u, 0u) == 0u);
 
+    /* Timed queue capacity, FIFO ordering and circular-index wraparound. */
+    {
+        marbles_timed_event_queue_t tq;
+        uint32_t i, at;
+        marbles_timed_event_queue_init(&tq);
+        for (i = 0u; i < MARBLES_TIMED_QUEUE_CAPACITY; ++i)
+            CHECK(marbles_timed_event_queue_push(&tq, i % 32u, 32u) == 1u);
+        CHECK(tq.count == MARBLES_TIMED_QUEUE_CAPACITY);
+        CHECK(marbles_timed_event_queue_push(&tq, 0u, 32u) == 0u);
+        CHECK(tq.count == MARBLES_TIMED_QUEUE_CAPACITY && tq.overflow == 1u);
+        for (i = 0u; i < 32u; ++i) {
+            CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u);
+            CHECK(at == i % 32u);
+        }
+        /* head is now 32; the next 32 writes wrap the tail through index 0. */
+        for (i = 0u; i < 32u; ++i)
+            CHECK(marbles_timed_event_queue_push(&tq, 31u - (i % 32u), 32u) == 1u);
+        CHECK(tq.count == MARBLES_TIMED_QUEUE_CAPACITY);
+        for (i = 32u; i < 64u; ++i) {
+            CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u);
+            CHECK(at == i % 32u);
+        }
+        for (i = 0u; i < 32u; ++i) {
+            CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u);
+            CHECK(at == 31u - i);
+        }
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+        marbles_timed_event_queue_init(&tq);
+        CHECK(tq.count == 0u && tq.overflow == 0u);
+    }
+
+    /* A queued event survives multiple blocks and becomes due at offset zero. */
+    {
+        marbles_timed_event_queue_t tq;
+        uint32_t at;
+        marbles_timed_event_queue_init(&tq);
+        CHECK(marbles_timed_event_queue_push(&tq, 31u, 32u) == 1u);
+        CHECK(marbles_timed_event_queue_push(&tq, 0u, 32u) == 1u);
+        marbles_timed_event_queue_advance(&tq, 32u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 0u);
+        marbles_timed_event_queue_advance(&tq, UINT32_MAX);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 0u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+    }
+
+    /* Invalid or unordered MIDI pulse offsets must not advance external phase. */
+    {
+        uint32_t bad_order[2] = {9u, 8u};
+        uint32_t bad_range[1] = {32u};
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        marbles_transport_set_external(&t, 1u);
+        CHECK(marbles_transport_advance_external_timed(&t, bad_order, 2u, 32u, offsets, 8u) == 0u);
+        CHECK(t.external_phase == 0u);
+        CHECK(marbles_transport_advance_external_timed(&t, bad_range, 1u, 32u, offsets, 8u) == 0u);
+        CHECK(t.external_phase == 0u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
