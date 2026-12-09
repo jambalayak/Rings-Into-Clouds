@@ -32,10 +32,13 @@ The maximum event count is two for the current T1/T2 contract. Events must be so
 
 ## Current host-overlay status
 
-The additive host API currently accepts zero events or one event. A request
-containing two distinct offsets is deliberately rejected before DSP state or
-output buffers are touched; the current per-block Modal renderer has not yet
-implemented two event dispatches without restarting block-wide state.
+The additive host API accepts zero events and one event for the staged model
+paths. It now also accepts two sorted, distinct offsets for **single-voice
+Modal only**. Both impulses are inserted into one block input buffer, while
+the excitation filter and resonator retain a single continuous block context.
+The note filter advances once, and the current pitch transition occurs at the
+first event. Polyphonic Modal and the other four models still reject two-event
+requests before DSP state or output buffers are touched.
 
 A single event may carry source mask `0x03` for coincident T1|T2. The host test
 compares T1, T2, and T1|T2 against identical initial Modal state and fixed RNG
@@ -118,8 +121,10 @@ Use fixed RNG seeds and identical initial DSP state for deterministic comparison
 
 ## Current status and scope
 
-This is an API and verification design only. The trigger planner from
-`marbles_rings_trigger_bridge.h` remains the only implementation. No
-`Part`, `Strummer`, resonator, string or FMVoice DSP source was changed.
-There is no connection to `seq.c`, `mix_block`, the Rings C++ ABI or the
-audio path. No firmware build, Harbor package, merge or release was made.
+The two-event Modal path is a project-owned host overlay applied by
+`tools/apply_rings_event_api.py` against the pinned upstream Rings sources.
+It is limited to single-voice Modal; polyphonic Modal, String, Sympathetic
+String, FM Voice and Quantized Sympathetic String remain gated for two-event
+blocks. There is no connection to `seq.c`, `mix_block`, the Rings firmware
+ABI or the audio path. No target firmware build, Harbor package, merge or
+release was made.

@@ -116,6 +116,7 @@ header = once(header, """      float filter_cutoff,
   void RenderStringVoice(""", """      float filter_cutoff,
       size_t size,
       size_t strum_offset,
+      size_t second_strum_offset,
       float previous_frequency,
       float previous_filter_cutoff);
   void RenderStringVoice(""", "modal declaration")
@@ -124,7 +125,7 @@ header = once(header, """  void ConfigureResonators();
   void ProcessInternal(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
-      size_t modal_strum_offset);
+      size_t modal_strum_offset, size_t modal_second_strum_offset);
   void RenderModalVoice(""", "internal declaration")
 
 implementation = once(implementation, """    float filter_cutoff,
@@ -132,6 +133,7 @@ implementation = once(implementation, """    float filter_cutoff,
   // Internal exciter is a pulse, pre-filter.""", """    float filter_cutoff,
     size_t size,
     size_t strum_offset,
+    size_t second_strum_offset,
     float previous_frequency,
     float previous_filter_cutoff) {
 #ifdef TEST
@@ -141,6 +143,16 @@ implementation = once(implementation, """    float filter_cutoff,
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
+implementation = once(implementation, """    resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(
+        filter_cutoff * filter_cutoff * 24.0f) / filter_cutoff;
+  }""", """    resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(
+        filter_cutoff * filter_cutoff * 24.0f) / filter_cutoff;
+    if (second_strum_offset < size) {
+      resonator_input_[second_strum_offset] +=
+          0.25f * SemitonesToRatio(
+              filter_cutoff * filter_cutoff * 24.0f) / filter_cutoff;
+    }
+  }""", "second Modal impulse")
 implementation = once(implementation, """  // Internal exciter is a pulse, pre-filter.
   if (performance_state.internal_exciter &&
       voice == active_voice_ &&
@@ -206,7 +218,8 @@ implementation = once(implementation, """    float* aux,
 
   // Copy inputs to outputs when bypass mode is enabled.""", """    float* aux,
     size_t size,
-    size_t modal_strum_offset) {
+    size_t modal_strum_offset,
+    size_t modal_second_strum_offset) {
 
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
 implementation = once(implementation, """    if (voice == active_voice_) {
@@ -246,19 +259,22 @@ implementation = implementation.replace(
         if (modal_event_voice[voice]) {
           RenderModalVoice(
               voice, voice_performance_state, patch, frequency, filter_cutoff,
-              size, modal_strum_offset, modal_previous_frequency[voice],
+              size, modal_strum_offset, modal_second_strum_offset,
+              modal_previous_frequency[voice],
               modal_previous_filter_cutoff[voice]);
         } else {
           RenderModalVoice(
               voice, voice_performance_state, patch, frequency, filter_cutoff,
-              size, 0, frequency, filter_cutoff);
+              size, 0, modal_second_strum_offset,
+              frequency, filter_cutoff);
         }
       } else {
         voice_performance_state.strum =
             performance_state.strum && voice == active_voice_;
         RenderModalVoice(
             voice, voice_performance_state, patch, frequency, filter_cutoff,
-            size, 0, frequency, filter_cutoff);
+            size, 0, modal_second_strum_offset,
+            frequency, filter_cutoff);
       }""", 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(
@@ -271,23 +287,30 @@ event_api = """bool Part::ProcessWithStrumEvents(
     const StrumEvent* events,
     size_t event_count) {
   // Validate the complete request before touching any DSP state.
-  if (event_count > 1 || (event_count && !events)) return false;
+  if (event_count > 2 || (event_count && !events)) return false;
   if (!event_count) {
     Process(performance_state, patch, in, out, aux, size);
     return true;
   }
-  const StrumEvent& event = events[0];
-  if (event.sample_offset >= size || event.source_mask == 0 ||
-      (event.source_mask & ~0x03u) != 0) return false;
-  if (event.sample_offset != 0 &&
-      (model_ != RESONATOR_MODEL_MODAL ||
-       (polyphony_ != 1 && polyphony_ != 2 && polyphony_ != 4))) {
-    return false;
+  uint16_t previous_offset = 0;
+  for (size_t i = 0; i < event_count; ++i) {
+    const StrumEvent& event = events[i];
+    if (event.sample_offset >= size || event.source_mask == 0 ||
+        (event.source_mask & ~0x03u) != 0 ||
+        (i && event.sample_offset <= previous_offset)) return false;
+    previous_offset = event.sample_offset;
   }
+  if (event_count == 2 &&
+      (model_ != RESONATOR_MODEL_MODAL || polyphony_ != 1)) return false;
+  if (events[0].sample_offset != 0 &&
+      (model_ != RESONATOR_MODEL_MODAL ||
+       (polyphony_ != 1 && polyphony_ != 2 && polyphony_ != 4))) return false;
+  const size_t second_offset =
+      event_count == 2 ? events[1].sample_offset : size;
   PerformanceState event_state = performance_state;
   event_state.strum = true;
   ProcessInternal(event_state, patch, in, out, aux, size,
-                  event.sample_offset);
+                  events[0].sample_offset, second_offset);
   return true;
 }
 
@@ -401,7 +424,7 @@ legacy_wrapper = """void Part::Process(
     float* out,
     float* aux,
     size_t size) {
-  ProcessInternal(performance_state, patch, in, out, aux, size, 0);
+  ProcessInternal(performance_state, patch, in, out, aux, size, 0, size);
 }
 
 """

@@ -443,7 +443,7 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
   Require(!candidate->ProcessWithStrumEvents(
       state, patch, input, candidate_out, candidate_aux, kSamples,
       distinct, 2),
-      "two distinct in-block events must remain rejected until multi-event rendering exists");
+      "two distinct events must remain rejected for polyphonic Modal");
   for (size_t i = 0; i < kSamples; ++i) {
     Require(candidate_out[i] == 123.0f && candidate_aux[i] == -123.0f,
             "rejected multi-event request modified output buffers");
@@ -464,6 +464,41 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
           "rejected multi-event request changed subsequent main DSP state");
   Compare(candidate_aux, control_aux, kSamples,
           "rejected multi-event request changed subsequent aux DSP state");
+}
+
+void TestTwoDistinctModalEventsAtExactOffsets() {
+  PartFixture part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.0f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  const size_t first = 7;
+  const size_t second = 17;
+  rings::StrumEvent events[2] = {
+    {static_cast<uint16_t>(first), 1},
+    {static_cast<uint16_t>(second), 2}
+  };
+  float input[kSamples] = {};
+  float out[kSamples], aux[kSamples];
+  Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, events, 2),
+          "two distinct Modal events should be accepted for single voice");
+  float voice_input[kSamples], filtered[kSamples], voice_out[kSamples], voice_aux[kSamples];
+  part->HostCopyVoiceDiagnostics(0, voice_input, filtered, voice_out, voice_aux, kSamples);
+  for (size_t i = 0; i < kSamples; ++i) {
+    if (i == first || i == second) {
+      Require(voice_input[i] > 0.0f,
+              "Modal event impulse missing at requested sample offset");
+    } else {
+      Require(voice_input[i] == 0.0f,
+              "Modal event impulse appeared outside requested sample offsets");
+    }
+    Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+            "two-event Modal render produced non-finite output");
+  }
 }
 
 void TestCoincidentT1T2IsOneExcitation() {
@@ -633,6 +668,7 @@ int main() {
   TestModalPolyphonicOffsetTiming();
   TestRejectedOffsetsDoNotProcess();
   TestDistinctEventsAreRejectedWithoutMutation();
+  TestTwoDistinctModalEventsAtExactOffsets();
   TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
