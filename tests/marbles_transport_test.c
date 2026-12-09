@@ -178,12 +178,13 @@ int main(void)
     {
         uint32_t bad_order[2] = {9u, 8u};
         uint32_t bad_range[1] = {32u};
+        uint32_t bad_offsets[8];
         marbles_transport_init(&t);
         marbles_transport_start(&t);
         marbles_transport_set_external(&t, 1u);
-        CHECK(marbles_transport_advance_external_timed(&t, bad_order, 2u, 32u, offsets, 8u) == 0u);
+        CHECK(marbles_transport_advance_external_timed(&t, bad_order, 2u, 32u, bad_offsets, 8u) == 0u);
         CHECK(t.external_phase == 0u);
-        CHECK(marbles_transport_advance_external_timed(&t, bad_range, 1u, 32u, offsets, 8u) == 0u);
+        CHECK(marbles_transport_advance_external_timed(&t, bad_range, 1u, 32u, bad_offsets, 8u) == 0u);
         CHECK(t.external_phase == 0u);
     }
 
