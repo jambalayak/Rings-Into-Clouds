@@ -162,6 +162,22 @@ static inline uint8_t marbles_transport_advance_internal_timed(
     return (uint8_t)due;
 }
 
+/* Convert the existing millisecond MIDI-input timestamp into an offset in
+ * the audio block ending at now_ms. This is necessarily millisecond-granular:
+ * the MIDI queue does not retain a hardware sample counter. Old queued events
+ * are clamped to offset zero rather than being placed in a later block. */
+static inline uint32_t marbles_transport_timestamp_offset(
+    uint32_t now_ms, uint32_t event_ms, uint32_t sample_rate,
+    uint32_t block_samples)
+{
+    uint32_t age_ms = now_ms - event_ms; /* unsigned subtraction handles wrap */
+    uint64_t age_samples;
+    if (!block_samples || !sample_rate) return 0u;
+    age_samples = ((uint64_t)age_ms * sample_rate + 500u) / 1000u;
+    if (age_samples >= block_samples) return 0u;
+    return block_samples - 1u - (uint32_t)age_samples;
+}
+
 /* Sample-positioned external clock adapter. pulse_offsets contains the
  * offsets of accepted MIDI F8 pulses in this block; one event is emitted for
  * every sixth pulse, at the position of the sixth pulse. */
