@@ -35,7 +35,6 @@ jobs:
             find third_party/eurorack/rings/dsp \
                  third_party/eurorack/stmlib/dsp \
                  third_party/eurorack/stmlib/utils \
-                 third_party/eurorack/stmlib/system \
                  -type f -name '*.cc' | sort
           )
           c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
