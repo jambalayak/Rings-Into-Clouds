@@ -998,7 +998,27 @@ static void edit_param(uint32_t slot, int32_t steps)
     int32_t v;
     if (pg->graph == GR_MARBLES) {                       /* Marbles lives in the sequencer section */
         marbles_ui_init();
-        marbles_control_set(&marbles_ui, marbles_ui.bank, (uint8_t)slot, steps * 512);
+        if (marbles_ui.bank <= MARBLES_BANK_RANDOM) {
+            marbles_control_set(&marbles_ui, marbles_ui.bank, (uint8_t)slot, steps * 512);
+        } else if (slot < MARBLES_LANE_COUNT) {
+            marbles_route_lane_t *lane = &marbles_route_ui.lane[slot];
+            int32_t v;
+            if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) {
+                v = ((int32_t)lane->destination + steps) % (int32_t)MARBLES_ROUTE_DEST_COUNT;
+                if (v < 0) v += MARBLES_ROUTE_DEST_COUNT;
+                (void)marbles_routing_set_lane(&marbles_route_ui, (uint8_t)slot, (uint8_t)v,
+                                               lane->amount, lane->polarity);
+            } else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) {
+                v = clamp((int32_t)lane->amount + steps * 512, 0, (int32_t)MARBLES_ROUTE_AMOUNT_MAX);
+                (void)marbles_routing_set_lane(&marbles_route_ui, (uint8_t)slot, lane->destination,
+                                               (uint16_t)v, lane->polarity);
+            } else {
+                v = ((int32_t)lane->polarity + steps) % (int32_t)MARBLES_POLARITY_COUNT;
+                if (v < 0) v += MARBLES_POLARITY_COUNT;
+                (void)marbles_routing_set_lane(&marbles_route_ui, (uint8_t)slot, lane->destination,
+                                               lane->amount, (uint8_t)v);
+            }
+        }
         ui.force = 1;
         return;
     }
@@ -1803,7 +1823,12 @@ static void ui_input(void)
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (cur_page()->graph == GR_MARBLES) {
                 marbles_ui_init();
-                marbles_control_select_bank(&marbles_ui, b == B_OCTDN ? MARBLES_BANK_CLOCK : MARBLES_BANK_RANDOM);
+                {
+                    int32_t next = (int32_t)marbles_ui.bank + (b == B_OCTUP ? 1 : -1);
+                    if (next < 0) next = MARBLES_BANK_COUNT - 1;
+                    if (next >= MARBLES_BANK_COUNT) next = 0;
+                    marbles_control_select_bank(&marbles_ui, (uint8_t)next);
+                }
                 ui.force = 1;
                 break;
             }
