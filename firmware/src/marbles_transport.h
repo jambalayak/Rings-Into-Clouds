@@ -258,6 +258,38 @@ static inline uint8_t marbles_timed_event_queue_push(
     return 1u;
 }
 
+/* Insert one clock batch atomically. If it cannot fit, discard the stale
+ * backlog and reject the whole batch: the caller resumes on the next clock
+ * event instead of retaining a partial, phase-shifted burst. overflow stays
+ * set until explicit queue initialization so diagnostics can observe it. */
+static inline uint8_t marbles_timed_event_queue_push_batch(
+    marbles_timed_event_queue_t *q, const uint32_t *offsets,
+    uint32_t event_count, uint32_t block_samples)
+{
+    uint32_t i;
+    if (!q || (!offsets && event_count) || !block_samples) return 0u;
+    for (i = 0u; i < event_count; ++i) {
+        if (offsets[i] >= block_samples) {
+            q->overflow = 1u;
+            q->head = 0u;
+            q->count = 0u;
+            return 0u;
+        }
+    }
+    if (event_count > (uint32_t)MARBLES_TIMED_QUEUE_CAPACITY - q->count) {
+        q->overflow = 1u;
+        q->head = 0u;
+        q->count = 0u;
+        return 0u;
+    }
+    for (i = 0u; i < event_count; ++i) {
+        uint8_t tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
+        q->age_samples[tail] = block_samples - 1u - offsets[i];
+        q->count++;
+    }
+    return 1u;
+}
+
 /* Age queued events as audio advances. Saturation keeps old backlog bounded. */
 static inline void marbles_timed_event_queue_advance(
     marbles_timed_event_queue_t *q, uint32_t elapsed_samples)
