@@ -118,3 +118,8 @@ The polyphonic pre-event mismatch persists with the event-block external input z
 ### Polyphonic Modal impulse ownership diagnostic
 
 A new pinned-source host diagnostic compares polyphony 2 and 4 with the internal Modal exciter enabled and disabled, using the same initial strum and deterministic RNG seed. The first strum rotates the active voice from voice 0 to voice 1. The test observes the two output groups separately: voice 0 (and voice 2 at polyphony 4) must remain unchanged, while the active voice group on the other output must show the internal impulse response. This verifies which voice group owns the impulse in the ordinary block renderer. It does not claim to reproduce the earlier delayed-event experiment or enable polyphonic offsets; those remain rejected pending a separate event-time voice-transition implementation.
+
+
+### Host-only delayed polyphonic Modal reproduction
+
+The host harness temporarily replays the historical polyphonic Modal delayed-event experiment against the pinned Rings sources. It reports the first pre-event divergence separately for the even/main and odd/aux voice groups at polyphony 2 and 4, plus whether a post-event response is observed. In Rings' polyphonic output convention these are the two mixed voice groups (even-indexed voices to main, odd-indexed voices to aux); this is not yet an individual per-voice or per-stage trace. The historical event path exists only in the host overlay script. The target firmware source and active Rings API remain unchanged, and polyphony 2/4 offsets remain disabled in production.
