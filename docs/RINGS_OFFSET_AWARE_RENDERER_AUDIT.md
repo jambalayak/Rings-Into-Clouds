@@ -37,6 +37,30 @@ A correct implementation needs a single block context and a continuous sample ti
 5. Mix all voices and run the limiter once after the complete block.
 6. Keep the old `Part::Process()` code path unchanged until the new path has equivalence and timing tests.
 
+## Additional block-boundary audit: note and voice state
+
+The pinned `Part::Process()` ordering makes the polyphonic limitation more specific than just the delayed impulse:
+
+1. `note_filter_.Process(performance_state.note, performance_state.strum)` runs once at the beginning of the block.
+2. On a strum, the current `active_voice_` receives `note_filter_.stable_note()`, then the active voice rotates.
+3. The newly active voice receives `note_filter_.note()`.
+4. The renderer computes each voice's frequency and excitation-filter cutoff once, before rendering that voice's complete block.
+5. The full input block is copied to the active voice's excitation buffer; every inactive voice receives a full block of silence.
+6. Each model renderer processes the voice as a block, and the final mix is limited once.
+
+This means moving only the impulse to an event offset is insufficient for polyphony 2/4. A real event-time transition must also change, at the same sample:
+
+- which voice receives external input;
+- which voice owns the stable note and which receives the current note;
+- the active voice's frequency and excitation-filter trajectory;
+- the internal excitation dispatch.
+
+The note filter is intentionally a block-rate control process (initialised for `kSampleRate / kMaxBlockSize`). It must not be called once per event or per sub-block as a shortcut. The renderer needs to calculate its control values once per block, then schedule the resulting note/voice transition at the event sample without advancing the note filter more than once.
+
+Likewise, resonator frequency and filter coefficients cannot simply be recalculated by calling the current block renderer on a tail segment: that would restart block-length interpolation. The required refactor is a continuous per-sample renderer (or an equivalent renderer with persistent interpolation state and in-block parameter-change points). The legacy path must remain byte-for-byte behaviourally equivalent while this new path is brought up separately.
+
+**Implementation gate:** do not enable non-zero offsets at polyphony 2/4 until a host test proves that input ownership, note assignment, frequency change and excitation all switch at the exact event sample, while the resonator/filter states remain continuous. The current single-voice Modal exception remains the only enabled non-zero-offset case.
+
 ## Model-specific requirements
 
 - **Modal:** the excitation impulse must be added to the active voice's excitation stream at the exact event sample. The current code inserts it at `resonator_input_[0]`, so an event-aware per-sample injection point is required.
