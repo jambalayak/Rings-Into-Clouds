@@ -329,71 +329,69 @@ void TestPolyphonicModalImpulseVoiceIsolation() {
 void TestModalPolyphonicOffsetTiming() {
   const int polyphonies[] = {2, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
-    PartFixture reference, event_part;
-    uint16_t reference_reverb[kReverbWords] = {};
-    uint16_t event_reverb[kReverbWords] = {};
-    Configure(reference.get(), reference_reverb, rings::RESONATOR_MODEL_MODAL,
-              polyphonies[p]);
-    Configure(event_part.get(), event_reverb, rings::RESONATOR_MODEL_MODAL,
-              polyphonies[p]);
-    rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    rings::PerformanceState old_state = {};
-    old_state.internal_exciter = true;
-    old_state.note = 48.25f;
-    old_state.chord = 4;
-    rings::PerformanceState event_state = old_state;
-    float input[kSamples], reference_out[kSamples], reference_aux[kSamples];
-    float event_out[kSamples], event_aux[kSamples];
-    for (unsigned block = 0; block < 10; ++block) {
-      FillInput(input, kSamples, block + 71);
+    for (int exciter = 0; exciter <= 1; ++exciter) {
+      PartFixture reference, event_part;
+      uint16_t reference_reverb[kReverbWords] = {};
+      uint16_t event_reverb[kReverbWords] = {};
+      Configure(reference.get(), reference_reverb, rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+      Configure(event_part.get(), event_reverb, rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      rings::PerformanceState old_state = {};
+      old_state.internal_exciter = exciter != 0;
+      old_state.note = 48.25f;
+      old_state.chord = 4;
+      rings::PerformanceState event_state = old_state;
+      float input[kSamples], rout[kSamples], raux[kSamples], eout[kSamples], eaux[kSamples];
+      for (unsigned block = 0; block < 10; ++block) {
+        FillInput(input, kSamples, block + 71);
+        old_state.strum = false;
+        stmlib::Random::Seed(kSeed + 1300u + block);
+        reference->Process(old_state, patch, input, rout, raux, kSamples);
+        stmlib::Random::Seed(kSeed + 1300u + block);
+        Require(event_part->ProcessWithStrumEvents(event_state, patch, input,
+            eout, eaux, kSamples, NULL, 0), "polyphonic Modal warm-up rejected");
+      }
+      const size_t offset = 17;
+      rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
+      event_state.note = 60.0f;
+      event_state.strum = false;
       old_state.strum = false;
-      stmlib::Random::Seed(kSeed + 1300u + block);
-      reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
-      stmlib::Random::Seed(kSeed + 1300u + block);
-      Require(event_part->ProcessWithStrumEvents(
-          event_state, patch, input, event_out, event_aux, kSamples, NULL, 0),
-          "polyphonic Modal warm-up no-event request rejected");
+      FillInput(input, kSamples, 91);
+      stmlib::Random::Seed(kSeed + 1400u + polyphonies[p] + exciter * 10u);
+      reference->Process(old_state, patch, input, rout, raux, kSamples);
+      stmlib::Random::Seed(kSeed + 1400u + polyphonies[p] + exciter * 10u);
+      Require(event_part->ProcessWithStrumEvents(event_state, patch, input,
+          eout, eaux, kSamples, &event, 1), "polyphonic Modal delayed event rejected");
+      size_t first_main = offset, first_aux = offset;
+      for (size_t i = 0; i < offset; ++i) {
+        if (first_main == offset && eout[i] != rout[i]) first_main = i;
+        if (first_aux == offset && eaux[i] != raux[i]) first_aux = i;
+      }
+      const char* exciter_label = exciter ? "on" : "off";
+      if (first_main < offset) {
+        std::fprintf(stderr, "DIAG poly=%d exciter=%s group=even/main first=%zu ref=%.9g event=%.9g\n",
+            polyphonies[p], exciter_label, first_main, rout[first_main], eout[first_main]);
+      } else {
+        std::fprintf(stderr, "DIAG poly=%d exciter=%s group=even/main pre-event=identical\n",
+            polyphonies[p], exciter_label);
+      }
+      if (first_aux < offset) {
+        std::fprintf(stderr, "DIAG poly=%d exciter=%s group=odd/aux first=%zu ref=%.9g event=%.9g\n",
+            polyphonies[p], exciter_label, first_aux, raux[first_aux], eaux[first_aux]);
+      } else {
+        std::fprintf(stderr, "DIAG poly=%d exciter=%s group=odd/aux pre-event=identical\n",
+            polyphonies[p], exciter_label);
+      }
+      bool changed = false;
+      for (size_t i = offset; i < kSamples; ++i) {
+        Require(std::isfinite(eout[i]) && std::isfinite(eaux[i]),
+                "polyphonic Modal delayed event produced non-finite output");
+        changed = changed || std::fabs(eout[i] - rout[i]) > 1.0e-8f ||
+                  std::fabs(eaux[i] - raux[i]) > 1.0e-8f;
+      }
+      std::fprintf(stderr, "DIAG poly=%d exciter=%s post-event-response=%s\n",
+          polyphonies[p], exciter_label, changed ? "observed" : "not-observed");
     }
-    const size_t offset = 17;
-    rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
-    event_state.note = 60.0f;
-    event_state.strum = false;
-    old_state.strum = false;
-    FillInput(input, kSamples, 91);
-    stmlib::Random::Seed(kSeed + 1400u + polyphonies[p]);
-    reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
-    stmlib::Random::Seed(kSeed + 1400u + polyphonies[p]);
-    Require(event_part->ProcessWithStrumEvents(
-        event_state, patch, input, event_out, event_aux, kSamples, &event, 1),
-        "polyphonic Modal delayed event rejected");
-    size_t first_main = offset;
-    size_t first_aux = offset;
-    for (size_t i = 0; i < offset; ++i) {
-      if (first_main == offset && event_out[i] != reference_out[i]) first_main = i;
-      if (first_aux == offset && event_aux[i] != reference_aux[i]) first_aux = i;
-    }
-    if (first_main < offset) {
-      std::fprintf(stderr, "DIAG poly=%d voice_group=even/main first=%zu ref=%.9g event=%.9g\\n",
-          polyphonies[p], first_main, reference_out[first_main], event_out[first_main]);
-    } else {
-      std::fprintf(stderr, "DIAG poly=%d voice_group=even/main pre-event=identical\\n", polyphonies[p]);
-    }
-    if (first_aux < offset) {
-      std::fprintf(stderr, "DIAG poly=%d voice_group=odd/aux first=%zu ref=%.9g event=%.9g\\n",
-          polyphonies[p], first_aux, reference_aux[first_aux], event_aux[first_aux]);
-    } else {
-      std::fprintf(stderr, "DIAG poly=%d voice_group=odd/aux pre-event=identical\\n", polyphonies[p]);
-    }
-    bool changed_after_event = false;
-    for (size_t i = offset; i < kSamples; ++i) {
-      Require(std::isfinite(event_out[i]) && std::isfinite(event_aux[i]),
-              "polyphonic Modal delayed event produced non-finite output");
-      changed_after_event = changed_after_event ||
-          std::fabs(event_out[i] - reference_out[i]) > 1.0e-8f ||
-          std::fabs(event_aux[i] - reference_aux[i]) > 1.0e-8f;
-    }
-    std::fprintf(stderr, "DIAG poly=%d post-event-response=%s\\n",
-        polyphonies[p], changed_after_event ? "observed" : "not-observed");
   }
 }
 
