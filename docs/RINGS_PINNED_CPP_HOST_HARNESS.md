@@ -2,9 +2,9 @@
 
 The workflow compiles the actual upstream Rings source at
 `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4` and its nested stmlib revision
-`e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`. It applies a project-owned patch
-from `patches/eurorack/0001-part-process-with-strum-events.patch` only in the
-host test checkout. The upstream submodule itself is not modified.
+`e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`. It applies the project-owned
+host overlay in `tools/apply_rings_event_api.py` to the temporary CI checkout.
+The upstream submodule itself and its gitlink are not modified.
 
 ## Implemented API stage
 
@@ -44,7 +44,7 @@ does not make the comparison spuriously differ.
   events in a block.
 - No model DSP implementation was rewritten; legacy DSP remains the
   authoritative renderer.
-- The patch is applied by this isolated host workflow only. It is not wired
+- The overlay is applied by this isolated host workflow only. It is not wired
   into the firmware build.
 - No Marbles/audio-path connection, target firmware build, Harbor package,
   merge, release, or target CPU/RAM claim was made.
