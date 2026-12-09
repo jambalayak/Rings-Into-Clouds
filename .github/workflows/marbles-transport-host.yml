@@ -10,12 +10,14 @@ on:
       - "firmware/src/marbles_control.h"
       - "firmware/src/marbles_outputs.h"
       - "firmware/src/marbles_routing.h"
-      - "firmware/src/marbles_rings_adapter.h"\n      - "firmware/src/marbles_rings_trigger_bridge.h"
+      - "firmware/src/marbles_rings_adapter.h"
+      - "firmware/src/marbles_rings_trigger_bridge.h"
       - "tests/marbles_transport_test.c"
       - "tests/marbles_engine_test.c"
       - "tests/marbles_outputs_test.c"
       - "tests/marbles_routing_test.c"
-      - "tests/marbles_rings_adapter_test.c"\n      - "tests/marbles_rings_trigger_bridge_test.c"
+      - "tests/marbles_rings_adapter_test.c"
+      - "tests/marbles_rings_trigger_bridge_test.c"
       - ".github/workflows/marbles-transport-host.yml"
   workflow_dispatch:
 
@@ -55,4 +57,8 @@ jobs:
         run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_adapter_test tests/marbles_rings_adapter_test.c
       - name: Run Rings adapter tests
         run: /tmp/marbles_rings_adapter_test
-\n      - name: Compile Rings trigger bridge tests\n        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_trigger_bridge_test tests/marbles_rings_trigger_bridge_test.c\n      - name: Run Rings trigger bridge tests\n        run: /tmp/marbles_rings_trigger_bridge_test\n
+
+      - name: Compile Rings trigger bridge tests
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_trigger_bridge_test tests/marbles_rings_trigger_bridge_test.c
+      - name: Run Rings trigger bridge tests
+        run: /tmp/marbles_rings_trigger_bridge_test
