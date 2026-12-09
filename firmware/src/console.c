@@ -404,11 +404,12 @@ static void con_marbles_timing(void)
 
 static void con_exec(const char *p)
 {
-    if (con_word(&p, "help") || con_word(&p, "?"))
+    if (con_word(&p, "help") || con_word(&p, "?")) {
         con_puts("status  dbg  inp  at  crash  params  memr ADDR [LEN]  flr OFF [LEN]  uboot yes\r\n");
 #if FELUCCA_MARBLES_TIMING_DIAG
         con_puts("marbles_timing\r\n");
 #endif
+    }
     else if (con_word(&p, "status"))
         con_status();
     else if (con_word(&p, "dbg"))
