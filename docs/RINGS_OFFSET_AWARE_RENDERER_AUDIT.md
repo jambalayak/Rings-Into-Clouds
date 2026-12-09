@@ -9,7 +9,7 @@ This is a source audit only. It does not modify the pinned submodule or connect 
 
 ## Current verified baseline
 
-The additive `Part::ProcessWithStrumEvents()` host overlay accepts zero events or one offset-zero T1/T2 event (including a coincident T1|T2 mask). It delegates to the original `Part::Process()`. Invalid or unsupported event requests are rejected before processing.
+The additive `Part::ProcessWithStrumEvents()` host overlay accepts no event or one T1/T2 event. Offset-zero events retain legacy equivalence for all tested models. Non-zero offsets are currently accepted only for Modal; the impulse is inserted at the exact input-buffer sample, while the excitation filter and resonator each process the full block once. All other models reject non-zero offsets before mutating DSP state.
 
 The pinned host harness now passes all five Rings models at polyphony 1, 2 and 4, including no-event and offset-zero equivalence checks. The successful run is linked from the feature branch commit history.
 
@@ -55,7 +55,7 @@ A correct implementation needs a single block context and a continuous sample ti
 
 ## Next implementation sequence
 
-The pure scheduler is now implemented as `firmware/src/rings_voice_event_scheduler.h` and tested independently. It validates the complete event list before mutation, applies stable/current note assignment and active-voice rotation in event order, preserves the upstream three-voice ping pattern, and retains coincident T1|T2 identity as one transition. It does not render audio, call Rings DSP, alter `Part::Process()`, or connect to the firmware audio path. The next stage is to add exact sample-timeline excitation hooks for Modal only, keeping all other models rejected for non-zero offsets.
+The pure scheduler is now implemented as `firmware/src/rings_voice_event_scheduler.h` and tested independently. It validates the complete event list before mutation, applies stable/current note assignment and active-voice rotation in event order, preserves the upstream three-voice ping pattern, and retains coincident T1|T2 identity as one transition. It does not render audio, call Rings DSP, alter `Part::Process()`, or connect to the firmware audio path. The first sample-offset hook is now implemented for Modal only. Its test compares the delayed response against an offset-zero reference shifted by the exact requested number of samples, verifies no output precedes the event, accepts the final legal sample, and rejects `offset == size`. The legacy `Part::Process()` entry point delegates to the same internal renderer at offset zero. Other models still reject non-zero offsets.
 
 Then implement the continuous sample-level excitation hooks one model at a time, starting with Modal (the simplest exact impulse case), followed by FM Voice and then the string family. The public event API should continue rejecting unsupported model/event combinations until that model's exact sample-offset tests pass. Only after all five models pass should the API accept general non-zero offsets and multiple distinct events.
 
@@ -63,7 +63,7 @@ Then implement the continuous sample-level excitation hooks one model at a time,
 
 - no-event output/aux equivalence with legacy processing;
 - offset-zero equivalence with legacy `strum=true`;
-- impulse/noise/envelope onset at exactly the requested sample (not one sample early or late);
+- Modal impulse response appears at exactly the requested sample (not one sample early or late);
 - two distinct events in order, each exactly once;
 - coincident T1|T2 produces one excitation while preserving both source IDs;
 - first and last legal sample offsets; reject `offset == size`;

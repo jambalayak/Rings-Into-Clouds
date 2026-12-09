@@ -1,57 +1,74 @@
 #!/usr/bin/env python3
-"""Apply the staged Rings strum-event API to the pinned host-test checkout.
-
-This is a host-only source overlay. It never changes the committed upstream
-submodule gitlink or the firmware build configuration.
-"""
+"""Apply the staged Rings strum-event API to the pinned host-test checkout."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PART_H = ROOT / "third_party/eurorack/rings/dsp/part.h"
 PART_CC = ROOT / "third_party/eurorack/rings/dsp/part.cc"
-
 header = PART_H.read_text()
 implementation = PART_CC.read_text()
 
 if "struct StrumEvent" in header or "ProcessWithStrumEvents(" in implementation:
     raise SystemExit("Rings event API overlay appears to be already applied")
 
-namespace_anchor = "namespace rings {\n"
-namespace_insert = """
+def once(source, old, new, label):
+    if source.count(old) != 1:
+        raise SystemExit("unexpected " + label + " anchor count: " + str(source.count(old)))
+    return source.replace(old, new, 1)
+
+header = once(header, "namespace rings {\n", """namespace rings {
+
 // One source or a coincident T1|T2 pair at a sample position.
-// This first API stage accepts offset zero only; later stages add the
-// continuous block renderer required for non-zero offsets.
 struct StrumEvent {
   uint16_t sample_offset;
   uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
 };
 
-"""
-if header.count(namespace_anchor) != 1:
-    raise SystemExit("unexpected part.h namespace anchor")
-header = header.replace(namespace_anchor, namespace_anchor + namespace_insert, 1)
-
-bypass_anchor = "  inline bool bypass() const { return bypass_; }\n"
-declaration = """  // Additive, legacy-equivalent event entry point. Currently accepts either
-  // no events or one (possibly T1|T2) event at sample offset zero. Invalid
-  // and non-zero-offset events are rejected without changing DSP state.
+""", "namespace")
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. Non-zero offsets are currently supported for Modal only.
   bool ProcessWithStrumEvents(
-      const PerformanceState& performance_state,
-      const Patch& patch,
-      const float* in,
-      float* out,
-      float* aux,
+      const PerformanceState& performance_state, const Patch& patch,
+      const float* in, float* out, float* aux, size_t size,
+      const StrumEvent* events, size_t event_count);
+
+  inline bool bypass() const { return bypass_; }
+""", "public API")
+header = once(header, """      float filter_cutoff,
+      size_t size);
+  void RenderStringVoice(""", """      float filter_cutoff,
       size_t size,
-      const StrumEvent* events,
-      size_t event_count);
+      size_t strum_offset);
+  void RenderStringVoice(""", "modal declaration")
+header = once(header, """  void ConfigureResonators();
+  void RenderModalVoice(""", """  void ConfigureResonators();
+  void ProcessInternal(
+      const PerformanceState& performance_state, const Patch& patch,
+      const float* in, float* out, float* aux, size_t size,
+      size_t modal_strum_offset);
+  void RenderModalVoice(""", "internal declaration")
 
-"""
-if header.count(bypass_anchor) != 1:
-    raise SystemExit("unexpected part.h bypass anchor")
-header = header.replace(bypass_anchor, declaration + bypass_anchor, 1)
+implementation = once(implementation, """    float filter_cutoff,
+    size_t size) {
+  // Internal exciter is a pulse, pre-filter.""", """    float filter_cutoff,
+    size_t size,
+    size_t strum_offset) {
+  // Internal exciter is a pulse, pre-filter.""", "modal definition")
+implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
+implementation = once(implementation, """void Part::Process(
+    const PerformanceState& performance_state,""", """void Part::ProcessInternal(
+    const PerformanceState& performance_state,""", "process definition")
+implementation = once(implementation, """    float* aux,
+    size_t size) {
 
-process_anchor = "void Part::Process(\n"
-method = """bool Part::ProcessWithStrumEvents(
+  // Copy inputs to outputs when bypass mode is enabled.""", """    float* aux,
+    size_t size,
+    size_t modal_strum_offset) {
+
+  // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
+implementation = once(implementation, """          voice, performance_state, patch, frequency, filter_cutoff, size);""", """          voice, performance_state, patch, frequency, filter_cutoff, size,
+          modal_strum_offset);""", "modal render call")
+
+event_api = """bool Part::ProcessWithStrumEvents(
     const PerformanceState& performance_state,
     const Patch& patch,
     const float* in,
@@ -61,37 +78,40 @@ method = """bool Part::ProcessWithStrumEvents(
     const StrumEvent* events,
     size_t event_count) {
   // Validate the complete request before touching any DSP state.
-  if (event_count > 1 || (event_count && !events)) {
-    return false;
-  }
-  if (event_count) {
-    if (events[0].sample_offset != 0 ||
-        events[0].source_mask == 0 ||
-        (events[0].source_mask & ~0x03u) != 0) {
-      return false;
-    }
-  }
-
+  if (event_count > 1 || (event_count && !events)) return false;
   if (!event_count) {
     Process(performance_state, patch, in, out, aux, size);
     return true;
   }
-
-  // At offset zero, the existing Part implementation is the authoritative
-  // reference for note-filter cadence, voice rotation and model excitation.
-  // Do not emulate non-zero offsets by splitting Process() into sub-blocks.
+  const StrumEvent& event = events[0];
+  if (event.sample_offset >= size || event.source_mask == 0 ||
+      (event.source_mask & ~0x03u) != 0) return false;
+  if (event.sample_offset != 0 && model_ != RESONATOR_MODEL_MODAL) {
+    return false;
+  }
   PerformanceState event_state = performance_state;
   event_state.strum = true;
-  Process(event_state, patch, in, out, aux, size);
+  ProcessInternal(event_state, patch, in, out, aux, size,
+                  event.sample_offset);
   return true;
 }
 
 """
-if implementation.count(process_anchor) != 1:
-    raise SystemExit("unexpected part.cc Process anchor")
-implementation = implementation.replace(process_anchor, method + process_anchor, 1)
+implementation = once(implementation, "void Part::ProcessInternal(\n", event_api + "void Part::ProcessInternal(\n", "event API insertion")
 
-# Write only after every anchor has been checked and transformed.
+legacy_wrapper = """void Part::Process(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size) {
+  ProcessInternal(performance_state, patch, in, out, aux, size, 0);
+}
+
+"""
+implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", legacy_wrapper + "/* static */\nfloat Part::model_gains_[]", "legacy wrapper insertion")
+
 PART_H.write_text(header)
 PART_CC.write_text(implementation)
-print("Applied staged Rings ProcessWithStrumEvents host overlay.")
+print("Applied Modal sample-offset impulse hook; legacy Process delegates at offset zero.")

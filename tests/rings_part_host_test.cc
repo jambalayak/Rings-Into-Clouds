@@ -165,6 +165,60 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
   }
 }
 
+
+void TestModalOffsetImpulsePlacement() {
+  PartFixture at_zero, delayed;
+  uint16_t zero_reverb[kReverbWords] = {};
+  uint16_t delayed_reverb[kReverbWords] = {};
+  Configure(at_zero.get(), zero_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(delayed.get(), delayed_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  // Keep position fixed so the two outputs differ only by impulse placement.
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.0f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  float input[kSamples] = {};
+  float zero_out[kSamples], zero_aux[kSamples];
+  float delayed_out[kSamples], delayed_aux[kSamples];
+  const size_t offset = 17;
+  rings::StrumEvent zero_event = {0, 1};
+  rings::StrumEvent delayed_event = {static_cast<uint16_t>(offset), 1};
+  stmlib::Random::Seed(kSeed + 700u);
+  Require(at_zero->ProcessWithStrumEvents(
+      state, patch, input, zero_out, zero_aux, kSamples, &zero_event, 1),
+      "Modal offset-zero event rejected");
+  stmlib::Random::Seed(kSeed + 700u);
+  Require(delayed->ProcessWithStrumEvents(
+      state, patch, input, delayed_out, delayed_aux, kSamples,
+      &delayed_event, 1), "Modal non-zero event rejected");
+  bool response_seen = false;
+  for (size_t i = 0; i < kSamples; ++i) {
+    if (i < offset) {
+      Require(delayed_out[i] == 0.0f && delayed_aux[i] == 0.0f,
+              "Modal event produced output before requested sample");
+    } else {
+      const size_t source = i - offset;
+      Require(std::fabs(delayed_out[i] - zero_out[source]) < 1.0e-6f,
+              "Modal output response is not shifted to exact event sample");
+      Require(std::fabs(delayed_aux[i] - zero_aux[source]) < 1.0e-6f,
+              "Modal aux response is not shifted to exact event sample");
+      response_seen = response_seen || std::fabs(delayed_out[i]) > 1.0e-9f ||
+                      std::fabs(delayed_aux[i]) > 1.0e-9f;
+    }
+  }
+  Require(response_seen, "Modal impulse produced no observable response");
+
+  rings::StrumEvent last = {static_cast<uint16_t>(kSamples - 1), 2};
+  Require(delayed->ProcessWithStrumEvents(
+      state, patch, input, delayed_out, delayed_aux, kSamples, &last, 1),
+      "Modal last legal sample offset rejected");
+  rings::StrumEvent invalid = {static_cast<uint16_t>(kSamples), 1};
+  Require(!delayed->ProcessWithStrumEvents(
+      state, patch, input, delayed_out, delayed_aux, kSamples, &invalid, 1),
+      "Modal offset equal to block size should be rejected");
+}
+
 void TestRejectedOffsetsDoNotProcess() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -224,6 +278,7 @@ int main() {
       TestOffsetZeroEquivalence(models[m], polyphonies[p], 3);
     }
   }
+  TestModalOffsetImpulsePlacement();
   TestRejectedOffsetsDoNotProcess();
   TestLegacyBypass();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
