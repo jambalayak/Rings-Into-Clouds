@@ -997,7 +997,9 @@ static void draw_columns(void)
         return;
     }
     if (cur_page()->graph == GR_MARBLES) {
-        static const char *const LANE_N[4] = {"X1", "X2", "X3", "Y"};
+        static const char *const DEST_LANE_N[4] = {"X1 DST", "X2 DST", "X3 DST", "Y DST"};
+        static const char *const AMOUNT_LANE_N[4] = {"X1 AMT", "X2 AMT", "X3 AMT", "Y AMT"};
+        static const char *const POL_LANE_N[4] = {"X1 POL", "X2 POL", "X3 POL", "Y POL"};
         static const char *const DEST_N[MARBLES_ROUTE_DEST_COUNT] = {
             "OFF", "FREQ", "P.OFF", "STRUCT", "BRITE", "DAMP", "POS"
         };
@@ -1024,15 +1026,15 @@ static void draw_columns(void)
                 const marbles_route_lane_t *lane = &marbles_route_ui.lane[k];
                 if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) {
                     uint8_t d = lane->destination < MARBLES_ROUTE_DEST_COUNT ? lane->destination : MARBLES_ROUTE_OFF;
-                    draw_column(k, LANE_N[k], DEST_N[d], "", VAL(k), -1, ICON_AUTO);
+                    draw_column(k, DEST_LANE_N[k], DEST_N[d], "", VAL(k), -1, ICON_AUTO);
                 } else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) {
                     uint32_t amount = ((uint32_t)lane->amount * 100u + MARBLES_ROUTE_AMOUNT_MAX / 2u) /
                                       MARBLES_ROUTE_AMOUNT_MAX;
                     fmt_int(val, (int32_t)amount);
-                    draw_column(k, LANE_N[k], val, "%", VAL(k), (int32_t)amount * 10, ICON_AUTO);
+                    draw_column(k, AMOUNT_LANE_N[k], val, "%", VAL(k), (int32_t)amount * 10, ICON_AUTO);
                 } else {
                     uint8_t p = lane->polarity < MARBLES_POLARITY_COUNT ? lane->polarity : MARBLES_POLARITY_BIPOLAR;
-                    draw_column(k, LANE_N[k], POL_N[p], "", VAL(k), -1, ICON_AUTO);
+                    draw_column(k, POL_LANE_N[k], POL_N[p], "", VAL(k), -1, ICON_AUTO);
                 }
             }
         }
