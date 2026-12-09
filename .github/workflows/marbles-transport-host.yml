@@ -9,9 +9,11 @@ on:
       - "firmware/src/marbles_engine.h"
       - "firmware/src/marbles_control.h"
       - "firmware/src/marbles_outputs.h"
+      - "firmware/src/marbles_routing.h"
       - "tests/marbles_transport_test.c"
       - "tests/marbles_engine_test.c"
       - "tests/marbles_outputs_test.c"
+      - "tests/marbles_routing_test.c"
       - ".github/workflows/marbles-transport-host.yml"
   workflow_dispatch:
 
@@ -44,3 +46,8 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_outputs_test tests/marbles_outputs_test.c
       - name: Run independent output tests
         run: /tmp/marbles_outputs_test
+      - name: Compile routing tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_routing_test tests/marbles_routing_test.c
+      - name: Run routing tests
+        run: /tmp/marbles_routing_test
