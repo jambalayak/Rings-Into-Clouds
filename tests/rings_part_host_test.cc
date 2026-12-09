@@ -479,7 +479,7 @@ void TestCoincidentT1T2IsOneExcitation() {
   state.internal_exciter = true;
   state.note = 60.0f;
   state.chord = 4;
-  const size_t offset = 29;
+  const size_t offset = 19;
   rings::StrumEvent event_t1 = {static_cast<uint16_t>(offset), 1};
   rings::StrumEvent event_t2 = {static_cast<uint16_t>(offset), 2};
   rings::StrumEvent event_both = {static_cast<uint16_t>(offset), 3};
