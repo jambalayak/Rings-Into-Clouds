@@ -17,6 +17,13 @@ static inline uint32_t marbles_outputs_random(marbles_outputs_t *m, uint32_t lan
     x ^= x << 13; x ^= x >> 17; x ^= x << 5; m->rng[lane] = x; return x;
 }
 static inline int16_t marbles_outputs_signed(uint32_t r) { return (int16_t)(r >> 16); }
+static inline uint8_t marbles_outputs_coin(uint32_t r, uint16_t probability)
+{
+    uint16_t sample = (uint16_t)(r >> 16);
+    if (!probability) return 0u;
+    if (probability == 65535u) return 1u;
+    return (uint8_t)(sample < probability);
+}
 static inline void marbles_outputs_init(marbles_outputs_t *m, uint32_t seed)
 {
     uint32_t i;
@@ -47,8 +54,8 @@ static inline void marbles_outputs_tick(marbles_outputs_t *m)
         if (!step && delta) step = delta > 0 ? 1 : -1;
         m->y = (int16_t)((int32_t)m->y + step);
     }
-    r = marbles_outputs_random(m, 4u); m->t[0] = (uint8_t)((r >> 16) < m->t_probability[0]);
-    r = marbles_outputs_random(m, 5u); m->t[1] = (uint8_t)((r >> 16) < m->t_probability[1]);
+    r = marbles_outputs_random(m, 4u); m->t[0] = marbles_outputs_coin(r, m->t_probability[0]);
+    r = marbles_outputs_random(m, 5u); m->t[1] = marbles_outputs_coin(r, m->t_probability[1]);
     m->t[2] = 1u;
 }
 #endif
