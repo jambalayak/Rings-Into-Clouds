@@ -103,8 +103,16 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
       voice_aux[i] = host_voice_aux_[voice][i];
     }
   }
-  size_t HostVoiceEventOffset(int32_t voice) const {
-    return static_cast<size_t>(host_voice_input_[voice][kMaxBlockSize - 1]);
+  void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
+                           size_t* render_offset, int* delayed,
+                           int* event_voice, int* active_voice,
+                           int* strum) const {
+    *process_offset = static_cast<size_t>(host_voice_input_[voice][kMaxBlockSize - 1]);
+    *render_offset = static_cast<size_t>(host_voice_filtered_[voice][kMaxBlockSize - 1]);
+    *delayed = static_cast<int>(host_voice_input_[voice][kMaxBlockSize - 2]);
+    *event_voice = static_cast<int>(host_voice_input_[voice][kMaxBlockSize - 3]);
+    *active_voice = static_cast<int>(host_voice_input_[voice][kMaxBlockSize - 4]);
+    *strum = static_cast<int>(host_voice_input_[voice][kMaxBlockSize - 5]);
   }
 #endif
   inline bool bypass() const { return bypass_; }
@@ -133,7 +141,7 @@ implementation = once(implementation, """    float filter_cutoff,
     float previous_frequency,
     float previous_filter_cutoff) {
 #ifdef TEST
-  host_voice_input_[voice][kMaxBlockSize - 1] = static_cast<float>(strum_offset);
+  host_voice_filtered_[voice][kMaxBlockSize - 1] = static_cast<float>(strum_offset);
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
@@ -274,6 +282,18 @@ implementation = once(implementation, """  note_filter_.Process(
       performance_state.note,
       performance_state.strum);""", """  const bool modal_delayed_event =
       model_ == RESONATOR_MODEL_MODAL && modal_strum_offset > 0;
+#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_voice_input_[trace_voice][kMaxBlockSize - 1] =
+        static_cast<float>(modal_strum_offset);
+    host_voice_input_[trace_voice][kMaxBlockSize - 2] =
+        modal_delayed_event ? 1.0f : 0.0f;
+    host_voice_input_[trace_voice][kMaxBlockSize - 3] = 0.0f;
+    host_voice_input_[trace_voice][kMaxBlockSize - 4] = 0.0f;
+    host_voice_input_[trace_voice][kMaxBlockSize - 5] =
+        performance_state.strum ? 1.0f : 0.0f;
+  }
+#endif
   const int32_t modal_previous_voice = active_voice_;
   int32_t modal_event_new_voice = active_voice_;
   bool modal_event_voice[kMaxPolyphony] = {};
@@ -317,7 +337,15 @@ implementation = once(implementation, """  note_filter_.Process(
     modal_event_new_voice = active_voice_;
     modal_event_voice[modal_previous_voice] = true;
     modal_event_voice[modal_event_new_voice] = true;
-  }""", "capture and schedule Modal event voices")
+  }
+#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_voice_input_[trace_voice][kMaxBlockSize - 3] =
+        modal_event_voice[trace_voice] ? 1.0f : 0.0f;
+    host_voice_input_[trace_voice][kMaxBlockSize - 4] =
+        static_cast<float>(active_voice_);
+  }
+#endif""", "capture and schedule Modal event voices")
 
 legacy_wrapper = """void Part::Process(
     const PerformanceState& performance_state,
