@@ -126,7 +126,7 @@ static inline int16_t marbles_routing_pitch_modulation(
         sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X2], x2);
     return marbles_routing_clamp_q15(sum);
 }
-/* Optional pitch quantiser. pitch_q8 is semitones in signed Q8; scale_mask
+/* Optional pitch quantiser. pitch_q8 is semitones in signed Q8; ties choose the lower note. scale_mask
  * uses bits 0..11 relative to root. Empty masks bypass quantisation. */
 static inline int16_t marbles_routing_quantize_pitch_q8(
     int16_t pitch_q8, uint8_t root, uint16_t scale_mask)
