@@ -16,13 +16,14 @@ the firmware build configuration.
 ## Current fixture
 
 `tests/rings_part_host_test.cc` creates real `rings::Part` instances and
-exercises the five approved models at 1, 2, and 4 voice polyphony. It checks
-that independently initialised instances produce exactly matching output
-and auxiliary buffers across repeated blocks, including note movement and
-strum edges. It also verifies the existing bypass path is an exact input
-copy.
+exercises the five approved models at 1, 2, and 4 voice polyphony across
+repeated blocks, including note movement and strum edges, and checks that
+all output samples remain finite. It also verifies the existing bypass path
+is an exact input copy. It intentionally does not compare two live Part
+instances: upstream excitation uses shared/global random state, so two
+instances processed alternately are not independent deterministic references.
 
-This is a baseline/buildability fixture, not proof of offset-aware behaviour.
+This is a baseline/buildability smoke fixture, not proof of offset-aware behaviour.
 The test currently calls only the unchanged legacy `Part::Process()` API.
 When `ProcessWithStrumEvents()` is implemented, extend this fixture with
 paired legacy/new-API instances for no-event and offset-zero equivalence,
