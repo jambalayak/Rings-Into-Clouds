@@ -150,7 +150,6 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
     FillInput(input, kSamples, block + 4);
     state.note += 0.0625f;
     state.strum = false;
-    legacy_state:
     {
       rings::PerformanceState expected = state;
       expected.strum = true;
@@ -167,7 +166,7 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
 }
 
 void TestRejectedOffsetsDoNotProcess() {
-  rings::Part part;
+  PartFixture part;
   uint16_t reverb[kReverbWords] = {};
   Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
   rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
@@ -175,7 +174,7 @@ void TestRejectedOffsetsDoNotProcess() {
   float input[kSamples] = {}, out[kSamples] = {}, aux[kSamples] = {};
   rings::StrumEvent bad_offset = {1, 1};
   rings::StrumEvent bad_mask = {0, 4};
-  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, &bad_offset, 1),
           "non-zero offset should be rejected in staged API");
   Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
@@ -190,9 +189,9 @@ void TestRejectedOffsetsDoNotProcess() {
 }
 
 void TestLegacyBypass() {
-  rings::Part part;
+  PartFixture part;
   uint16_t reverb[kReverbWords] = {};
-  Configure(&part, reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
   part->set_bypass(true);
   rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
   rings::PerformanceState state = {};
