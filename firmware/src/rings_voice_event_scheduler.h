@@ -98,14 +98,16 @@ inline void ApplyOne(State* state, const Event& event,
 // changes on the event sample itself, matching the transition's active voice.
 // The initial owner is supplied separately because transitions describe only
 // the changes within this block.
-inline bool InputOwnerAtSample(uint8_t initial_owner,
+inline bool InputOwnerAtSample(uint8_t polyphony,
+                               uint8_t initial_owner,
                                const Transition* transitions,
                                size_t transition_count,
                                size_t block_samples,
                                size_t sample,
                                uint8_t* owner) {
-  if (!owner || block_samples == 0 || sample >= block_samples ||
-      (transition_count && !transitions) ||
+  if (!owner || polyphony == 0 || polyphony > kMaxVoices ||
+      initial_owner >= polyphony || block_samples == 0 ||
+      sample >= block_samples || (transition_count && !transitions) ||
       transition_count > kMaxEventsPerBlock) return false;
   uint8_t current = initial_owner;
   uint16_t previous_offset = 0;
@@ -113,8 +115,8 @@ inline bool InputOwnerAtSample(uint8_t initial_owner,
     const Transition& transition = transitions[i];
     if (transition.sample_offset >= block_samples ||
         (i && transition.sample_offset <= previous_offset) ||
-        transition.previous_voice >= kMaxVoices ||
-        transition.active_voice >= kMaxVoices) return false;
+        transition.previous_voice >= polyphony ||
+        transition.active_voice >= polyphony) return false;
     previous_offset = transition.sample_offset;
     if (sample >= transition.sample_offset) current = transition.active_voice;
     else break;
