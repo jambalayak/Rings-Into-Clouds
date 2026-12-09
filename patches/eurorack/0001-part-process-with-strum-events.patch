@@ -67,3 +67,4 @@ diff --git a/third_party/eurorack/rings/dsp/part.cc b/third_party/eurorack/rings
 +  return true;
 +}
 +
++void Part::Process(
