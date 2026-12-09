@@ -96,13 +96,12 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   inline bool bypass() const { return bypass_; }
 """, "public API")
 header = once(header, """      float filter_cutoff,
+      size_t size);
+  void RenderStringVoice(""", """      float filter_cutoff,
       size_t size,
       size_t strum_offset,
       float previous_frequency,
       float previous_filter_cutoff);
-  void RenderStringVoice(""", """      float filter_cutoff,
-      size_t size,
-      size_t strum_offset);
   void RenderStringVoice(""", "modal declaration")
 header = once(header, """  void ConfigureResonators();
   void RenderModalVoice(""", """  void ConfigureResonators();
