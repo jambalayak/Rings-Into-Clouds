@@ -5,7 +5,9 @@ on:
     branches:
       - feature/marbles-complete-generator
     paths:
-      - "tests/rings_part_host_test.cc"\n      - "tests/rings_voice_event_scheduler_test.cc"\n      - "firmware/src/rings_voice_event_scheduler.h"
+      - "tests/rings_part_host_test.cc"
+      - "tests/rings_voice_event_scheduler_test.cc"
+      - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
       - ".github/workflows/rings-part-host.yml"
       - ".gitmodules"
@@ -44,3 +46,7 @@ jobs:
             -o /tmp/rings_part_host_test
       - name: Run pinned Rings equivalence tests
         run: /tmp/rings_part_host_test
+      - name: Compile pure voice-event scheduler tests
+        run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
+      - name: Run pure voice-event scheduler tests
+        run: /tmp/rings_voice_event_scheduler_test
