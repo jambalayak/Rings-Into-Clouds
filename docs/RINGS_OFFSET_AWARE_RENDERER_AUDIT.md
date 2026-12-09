@@ -109,6 +109,7 @@ Then implement the continuous sample-level excitation hooks one model at a time,
 No target firmware build, Harbor package, live Marbles connection, merge or release is part of this stage.
 
 
-### Polyphonic Modal cutoff regression isolation
 
-The first polyphonic experiment exposed a pre-event mismatch only with the internal exciter enabled. The cause was the old-cutoff snapshot: it preserved the previous active voice's pitch-derived excitation-filter cutoff but assigned a near-zero default cutoff to the newly active voice. Every voice retains excitation-filter state across blocks, so changing that voice's cutoff at block start altered its existing filter tail before the scheduled event. The experiment now snapshots the previous pitch-derived cutoff for every voice and applies the new cutoff at the event boundary. Polyphony 2/4 remain host-experiment-only until the regression suite passes; no firmware audio or Marbles route is connected.
+### Polyphonic Modal internal-exciter isolation
+
+The polyphonic pre-event mismatch persists with the event-block external input zeroed and with the requested note held at its prior value. A host-only diagnostic that suppresses the Modal internal impulse makes the polyphonic pre-event comparison pass; the test then fails later, as expected, because the impulse-response test observes no impulse. This isolates the regression to the internal-exciter impulse path or its interaction with the delayed renderer, but does not yet establish the exact mechanism. The earlier cutoff hypothesis is not confirmed. Polyphony 2/4 delayed offsets remain rejected in the active overlay until the impulse path is isolated and a complete regression test passes.

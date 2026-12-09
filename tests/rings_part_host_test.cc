@@ -273,60 +273,52 @@ void TestModalOffsetImpulsePlacement() {
 }
 
 
-void TestModalPolyphonicOffsetTiming() {
+void TestModalMultiVoiceOffsetsRejected() {
   const int polyphonies[] = {2, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
-    PartFixture reference, event_part;
-    uint16_t reference_reverb[kReverbWords] = {};
-    uint16_t event_reverb[kReverbWords] = {};
-    Configure(reference.get(), reference_reverb, rings::RESONATOR_MODEL_MODAL,
+    PartFixture rejected, untouched;
+    uint16_t rejected_reverb[kReverbWords] = {};
+    uint16_t untouched_reverb[kReverbWords] = {};
+    Configure(rejected.get(), rejected_reverb, rings::RESONATOR_MODEL_MODAL,
               polyphonies[p]);
-    Configure(event_part.get(), event_reverb, rings::RESONATOR_MODEL_MODAL,
+    Configure(untouched.get(), untouched_reverb, rings::RESONATOR_MODEL_MODAL,
               polyphonies[p]);
     rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    rings::PerformanceState old_state = {};
-    old_state.internal_exciter = true;
-    old_state.note = 48.25f;
-    old_state.chord = 4;
-    rings::PerformanceState event_state = old_state;
-    float input[kSamples], reference_out[kSamples], reference_aux[kSamples];
-    float event_out[kSamples], event_aux[kSamples];
-    for (unsigned block = 0; block < 10; ++block) {
-      FillInput(input, kSamples, block + 71);
-      old_state.strum = false;
-      stmlib::Random::Seed(kSeed + 1300u + block);
-      reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
-      stmlib::Random::Seed(kSeed + 1300u + block);
-      Require(event_part->ProcessWithStrumEvents(
-          event_state, patch, input, event_out, event_aux, kSamples, NULL, 0),
-          "polyphonic Modal warm-up no-event request rejected");
+    rings::PerformanceState state = {};
+    state.internal_exciter = true;
+    state.note = 60.0f;
+    state.chord = 4;
+    float input[kSamples] = {};
+    float rejected_out[kSamples], rejected_aux[kSamples];
+    float untouched_out[kSamples], untouched_aux[kSamples];
+    for (size_t i = 0; i < kSamples; ++i) {
+      rejected_out[i] = 123.0f;
+      rejected_aux[i] = -123.0f;
     }
-    const size_t offset = 17;
-    rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
-    event_state.note = 48.25f;  // Diagnostic: isolate voice rotation from pitch change.
-    event_state.strum = false;
-    old_state.strum = false;
-    std::fill(input, input + kSamples, 0.0f);
-    stmlib::Random::Seed(kSeed + 1400u + polyphonies[p]);
-    reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
-    stmlib::Random::Seed(kSeed + 1400u + polyphonies[p]);
-    Require(event_part->ProcessWithStrumEvents(
-        event_state, patch, input, event_out, event_aux, kSamples, &event, 1),
-        "polyphonic Modal delayed event rejected");
-    Compare(event_out, reference_out, offset,
-            "polyphonic Modal main output changed before event sample");
-    Compare(event_aux, reference_aux, offset,
-            "polyphonic Modal aux output changed before event sample");
-    bool changed_after_event = false;
-    for (size_t i = offset; i < kSamples; ++i) {
-      Require(std::isfinite(event_out[i]) && std::isfinite(event_aux[i]),
-              "polyphonic Modal delayed event produced non-finite output");
-      changed_after_event = changed_after_event ||
-          std::fabs(event_out[i] - reference_out[i]) > 1.0e-8f ||
-          std::fabs(event_aux[i] - reference_aux[i]) > 1.0e-8f;
+    rings::StrumEvent delayed = {17, 1};
+    Require(!rejected->ProcessWithStrumEvents(
+        state, patch, input, rejected_out, rejected_aux, kSamples, &delayed, 1),
+        "non-zero Modal event must be rejected for polyphony 2/4");
+    for (size_t i = 0; i < kSamples; ++i) {
+      Require(rejected_out[i] == 123.0f && rejected_aux[i] == -123.0f,
+              "rejected multi-voice event modified output buffers");
     }
-    Require(changed_after_event,
-            "polyphonic Modal event did not alter response after event sample");
+
+    // A rejected request must not advance any hidden DSP or voice-allocation
+    // state. The next accepted block must match a fresh, untouched Part.
+    rings::StrumEvent immediate = {0, 1};
+    stmlib::Random::Seed(kSeed + 900u + polyphonies[p]);
+    Require(rejected->ProcessWithStrumEvents(
+        state, patch, input, rejected_out, rejected_aux, kSamples, &immediate, 1),
+        "subsequent offset-zero event rejected after multi-voice guard");
+    stmlib::Random::Seed(kSeed + 900u + polyphonies[p]);
+    Require(untouched->ProcessWithStrumEvents(
+        state, patch, input, untouched_out, untouched_aux, kSamples, &immediate, 1),
+        "reference offset-zero event rejected");
+    CompareNear(rejected_out, untouched_out, kSamples,
+                "rejected multi-voice event mutated output state", 1.0e-6f);
+    CompareNear(rejected_aux, untouched_aux, kSamples,
+                "rejected multi-voice event mutated aux state", 1.0e-6f);
   }
 }
 
@@ -472,7 +464,7 @@ int main() {
   TestResonatorFrequencyEventContinuity();
   TestModalOffsetPitchAndFilterTiming();
   TestModalOffsetImpulsePlacement();
-  TestModalPolyphonicOffsetTiming();
+  TestModalMultiVoiceOffsetsRejected();
   TestRejectedOffsetsDoNotProcess();
   TestLegacyBypass();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
