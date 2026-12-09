@@ -123,3 +123,8 @@ A new pinned-source host diagnostic compares polyphony 2 and 4 with the internal
 ### Host-only delayed polyphonic Modal reproduction
 
 The host harness temporarily replays the historical polyphonic Modal delayed-event experiment against the pinned Rings sources. It reports the first pre-event divergence separately for the even/main and odd/aux voice groups at polyphony 2 and 4, plus whether a post-event response is observed. In Rings' polyphonic output convention these are the two mixed voice groups (even-indexed voices to main, odd-indexed voices to aux); this is not yet an individual per-voice or per-stage trace. The historical event path exists only in the host overlay script. The target firmware source and active Rings API remain unchanged, and polyphony 2/4 offsets remain disabled in production.
+
+
+### Per-voice Modal host diagnostics
+
+The host overlay captures, under `TEST` only, each voice's input ownership buffer, excitation-filter output, resonator main output and resonator aux output before mixing. The delayed-event test compares these four stages for every voice at polyphony 2 and 4, with the internal exciter both enabled and disabled. This instrumentation is absent from target builds and does not alter production firmware or enable polyphonic offsets.

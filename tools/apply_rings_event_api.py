@@ -87,7 +87,19 @@ struct StrumEvent {
 };
 
 """, "namespace")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. Non-zero offsets are currently supported for single-voice Modal only.
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """#ifdef TEST
+  void HostCopyVoiceDiagnostics(int32_t voice, float* input, float* filtered,
+                                float* voice_out, float* voice_aux,
+                                size_t size) const {
+    for (size_t i = 0; i < size; ++i) {
+      input[i] = host_voice_input_[voice][i];
+      filtered[i] = host_voice_filtered_[voice][i];
+      voice_out[i] = host_voice_out_[voice][i];
+      voice_aux[i] = host_voice_aux_[voice][i];
+    }
+  }
+#endif
+""", "public API")  // Additive host API. Non-zero offsets are currently supported for single-voice Modal only.
   bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
@@ -104,6 +116,12 @@ header = once(header, """      float filter_cutoff,
       float previous_filter_cutoff);
   void RenderStringVoice(""", "modal declaration")
 header = once(header, """  void ConfigureResonators();
+#ifdef TEST
+  float host_voice_input_[kMaxPolyphony][kMaxBlockSize];
+  float host_voice_filtered_[kMaxPolyphony][kMaxBlockSize];
+  float host_voice_out_[kMaxPolyphony][kMaxBlockSize];
+  float host_voice_aux_[kMaxPolyphony][kMaxBlockSize];
+#endif
   void RenderModalVoice(""", """  void ConfigureResonators();
   void ProcessInternal(
       const PerformanceState& performance_state, const Patch& patch,
@@ -121,8 +139,14 @@ implementation = once(implementation, """    float filter_cutoff,
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
 implementation = once(implementation, """  // Process through filter.
+#ifdef TEST
+  for (size_t i = 0; i < size; ++i) host_voice_input_[voice][i] = resonator_input_[i];
+#endif
   excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
       resonator_input_, resonator_input_, size);
+#ifdef TEST
+  for (size_t i = 0; i < size; ++i) host_voice_filtered_[voice][i] = resonator_input_[i];
+#endif
 
   Resonator& r = resonator_[voice];
   r.set_frequency(frequency);
@@ -155,7 +179,14 @@ implementation = once(implementation, """  // Process through filter.
                                 size, strum_offset, frequency);
   } else {
     r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
-  }""", "Modal continuous filter/frequency event")
+  }
+#ifdef TEST
+  for (size_t i = 0; i < size; ++i) {
+    host_voice_out_[voice][i] = out_buffer_[i];
+    host_voice_aux_[voice][i] = aux_buffer_[i];
+  }
+#endif
+""", "Modal continuous filter/frequency event")
 implementation = once(implementation, """void Part::Process(
     const PerformanceState& performance_state,""", """void Part::ProcessInternal(
     const PerformanceState& performance_state,""", "process definition")
