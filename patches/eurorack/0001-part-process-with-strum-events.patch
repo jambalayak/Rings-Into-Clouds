@@ -12,7 +12,7 @@ diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/
 +  uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
 +};
 +
-@@ -96,1 +96,14 @@
+@@ -81,1 +90,14 @@
    inline bool bypass() const { return bypass_; }
 +  // Additive, legacy-equivalent event entry point. Currently accepts either
 +  // no events or one (possibly T1|T2) event at sample offset zero. Invalid
@@ -30,7 +30,7 @@ diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/
 diff --git a/third_party/eurorack/rings/dsp/part.cc b/third_party/eurorack/rings/dsp/part.cc
 --- a/third_party/eurorack/rings/dsp/part.cc
 +++ b/third_party/eurorack/rings/dsp/part.cc
-@@ -269,1 +269,36 @@
+@@ -463,1 +463,36 @@
 -void Part::Process(
 +bool Part::ProcessWithStrumEvents(
 +    const PerformanceState& performance_state,
