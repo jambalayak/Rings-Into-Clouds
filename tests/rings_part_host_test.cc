@@ -470,3 +470,5 @@ int main() {
   std::puts("Pinned Rings C++ equivalence harness: PASS");
   return 0;
 }
+
+// Host-only regression: delayed single-voice Modal pitch and filter transition.
