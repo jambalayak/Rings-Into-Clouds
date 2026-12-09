@@ -191,7 +191,7 @@ void TestModalOffsetPitchAndFilterTiming() {
         event_state, patch, input, event_out, event_aux, kSamples, NULL, 0),
         "Modal warm-up no-event request rejected");
   }
-  const size_t offset = 29;
+  const size_t offset = 7;
   rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
   event_state.note = 60.0f;
   event_state.strum = false;
