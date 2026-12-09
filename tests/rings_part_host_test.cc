@@ -167,6 +167,58 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
 }
 
 
+void TestModalOffsetPitchAndFilterTiming() {
+  PartFixture reference, event_part;
+  uint16_t reference_reverb[kReverbWords] = {};
+  uint16_t event_reverb[kReverbWords] = {};
+  Configure(reference.get(), reference_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(event_part.get(), event_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState old_state = {};
+  old_state.internal_exciter = true;
+  old_state.note = 48.25f;
+  old_state.chord = 4;
+  rings::PerformanceState event_state = old_state;
+  float input[kSamples], reference_out[kSamples], reference_aux[kSamples];
+  float event_out[kSamples], event_aux[kSamples];
+  for (unsigned block = 0; block < 8; ++block) {
+    FillInput(input, kSamples, block + 31);
+    old_state.strum = false;
+    stmlib::Random::Seed(kSeed + 1100u + block);
+    reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
+    stmlib::Random::Seed(kSeed + 1100u + block);
+    Require(event_part->ProcessWithStrumEvents(
+        event_state, patch, input, event_out, event_aux, kSamples, NULL, 0),
+        "Modal warm-up no-event request rejected");
+  }
+  const size_t offset = 29;
+  rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
+  event_state.note = 60.0f;
+  event_state.strum = false;
+  old_state.strum = false;
+  FillInput(input, kSamples, 47);
+  stmlib::Random::Seed(kSeed + 1200u);
+  reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
+  stmlib::Random::Seed(kSeed + 1200u);
+  Require(event_part->ProcessWithStrumEvents(
+      event_state, patch, input, event_out, event_aux, kSamples, &event, 1),
+      "Modal delayed pitch event rejected");
+  for (size_t i = 0; i < offset; ++i) {
+    Require(event_out[i] == reference_out[i] && event_aux[i] == reference_aux[i],
+            "Modal pitch or excitation-filter coefficients changed before event sample");
+  }
+  bool changed_after_event = false;
+  for (size_t i = offset; i < kSamples; ++i) {
+    Require(std::isfinite(event_out[i]) && std::isfinite(event_aux[i]),
+            "Modal delayed pitch event produced non-finite output");
+    changed_after_event = changed_after_event ||
+        std::fabs(event_out[i] - reference_out[i]) > 1.0e-8f ||
+        std::fabs(event_aux[i] - reference_aux[i]) > 1.0e-8f;
+  }
+  Require(changed_after_event,
+          "Modal pitch/filter event did not change the response after its sample");
+}
+
 void TestModalOffsetImpulsePlacement() {
   PartFixture at_zero, delayed;
   uint16_t zero_reverb[kReverbWords] = {};
@@ -410,6 +462,7 @@ int main() {
     }
   }
   TestResonatorFrequencyEventContinuity();
+  TestModalOffsetPitchAndFilterTiming();
   TestModalOffsetImpulsePlacement();
   TestModalMultiVoiceOffsetsRejected();
   TestRejectedOffsetsDoNotProcess();

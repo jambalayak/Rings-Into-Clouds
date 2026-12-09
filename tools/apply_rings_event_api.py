@@ -96,7 +96,10 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   inline bool bypass() const { return bypass_; }
 """, "public API")
 header = once(header, """      float filter_cutoff,
-      size_t size);
+      size_t size,
+      size_t strum_offset,
+      float previous_frequency,
+      float previous_filter_cutoff);
   void RenderStringVoice(""", """      float filter_cutoff,
       size_t size,
       size_t strum_offset);
@@ -113,9 +116,47 @@ implementation = once(implementation, """    float filter_cutoff,
     size_t size) {
   // Internal exciter is a pulse, pre-filter.""", """    float filter_cutoff,
     size_t size,
-    size_t strum_offset) {
+    size_t strum_offset,
+    float previous_frequency,
+    float previous_filter_cutoff) {
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
+implementation = once(implementation, """  // Process through filter.
+  excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
+      resonator_input_, resonator_input_, size);
+
+  Resonator& r = resonator_[voice];
+  r.set_frequency(frequency);
+  r.set_structure(patch.structure);
+  r.set_brightness(patch.brightness * patch.brightness);
+  r.set_position(patch.position);
+  r.set_damping(patch.damping);
+  r.Process(resonator_input_, out_buffer_, aux_buffer_, size);""", """  const float filter_q = performance_state.internal_exciter ? 1.5f : 0.8f;
+  if (strum_offset > 0) {
+    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(previous_filter_cutoff, filter_q);
+    excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
+        resonator_input_, resonator_input_, strum_offset);
+    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);
+    excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
+        resonator_input_ + strum_offset, resonator_input_ + strum_offset,
+        size - strum_offset);
+  } else {
+    excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
+        resonator_input_, resonator_input_, size);
+  }
+
+  Resonator& r = resonator_[voice];
+  r.set_frequency(strum_offset > 0 ? previous_frequency : frequency);
+  r.set_structure(patch.structure);
+  r.set_brightness(patch.brightness * patch.brightness);
+  r.set_position(patch.position);
+  r.set_damping(patch.damping);
+  if (strum_offset > 0) {
+    r.ProcessWithFrequencyEvent(resonator_input_, out_buffer_, aux_buffer_,
+                                size, strum_offset, frequency);
+  } else {
+    r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+  }""", "Modal continuous filter/frequency event")
 implementation = once(implementation, """void Part::Process(
     const PerformanceState& performance_state,""", """void Part::ProcessInternal(
     const PerformanceState& performance_state,""", "process definition")
@@ -133,7 +174,8 @@ if implementation.count(modal_call) != 3:
 implementation = implementation.replace(
     modal_call,
     """          voice, performance_state, patch, frequency, filter_cutoff, size,
-          modal_strum_offset);""", 1)
+          modal_strum_offset, modal_previous_frequency,
+          modal_previous_filter_cutoff);""", 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(
     const PerformanceState& performance_state,
@@ -166,6 +208,25 @@ event_api = """bool Part::ProcessWithStrumEvents(
 
 """
 implementation = once(implementation, "void Part::ProcessInternal(\n", event_api + "void Part::ProcessInternal(\n", "event API insertion")
+implementation = once(implementation, """  note_filter_.Process(
+      performance_state.note,
+      performance_state.strum);""", """  float modal_previous_frequency = 0.0f;
+  float modal_previous_filter_cutoff = 0.0f;
+  if (model_ == RESONATOR_MODEL_MODAL && polyphony_ == 1 &&
+      modal_strum_offset > 0) {
+    const float previous_note = note_[active_voice_] +
+        performance_state.tonic + performance_state.fm;
+    modal_previous_frequency = SemitonesToRatio(previous_note - 69.0f) * a3;
+    const float cutoff = patch.brightness * (2.0f - patch.brightness);
+    const float range = performance_state.internal_exciter
+        ? modal_previous_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f)
+        : 0.4f * SemitonesToRatio((cutoff - 1.0f) * 108.0f);
+    modal_previous_filter_cutoff = min(range, 0.499f);
+  }
+
+  note_filter_.Process(
+      performance_state.note,
+      performance_state.strum);""", "capture previous Modal pitch and filter cutoff")
 
 legacy_wrapper = """void Part::Process(
     const PerformanceState& performance_state,
