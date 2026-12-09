@@ -87,7 +87,12 @@ struct StrumEvent {
 };
 
 """, "namespace")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """#ifdef TEST
+header = once(header, "  inline bool bypass() const { return bypass_; }\\n", """  // Additive host API. Non-zero offsets are currently supported for single-voice Modal only.
+  bool ProcessWithStrumEvents(
+      const PerformanceState& performance_state, const Patch& patch,
+      const float* in, float* out, float* aux, size_t size,
+      const StrumEvent* events, size_t event_count);
+#ifdef TEST
   void HostCopyVoiceDiagnostics(int32_t voice, float* input, float* filtered,
                                 float* voice_out, float* voice_aux,
                                 size_t size) const {
@@ -99,12 +104,6 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """#
     }
   }
 #endif
-""", "public API")  // Additive host API. Non-zero offsets are currently supported for single-voice Modal only.
-  bool ProcessWithStrumEvents(
-      const PerformanceState& performance_state, const Patch& patch,
-      const float* in, float* out, float* aux, size_t size,
-      const StrumEvent* events, size_t event_count);
-
   inline bool bypass() const { return bypass_; }
 """, "public API")
 header = once(header, """      float filter_cutoff,
