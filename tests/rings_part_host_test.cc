@@ -10,6 +10,7 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
 #include "rings/dsp/dsp.h"
+#include "rings/dsp/resonator.h"
 #include "stmlib/utils/random.h"
 
 namespace {
@@ -292,6 +293,86 @@ void TestRejectedOffsetsDoNotProcess() {
           "multiple events should be rejected in staged API");
 }
 
+
+void TestResonatorFrequencyEventContinuity() {
+  rings::Resonator legacy, event_at_zero, event_mid, invalid;
+  legacy.Init();
+  event_at_zero.Init();
+  event_mid.Init();
+  invalid.Init();
+  const float old_frequency = 0.071f;
+  const float new_frequency = 0.113f;
+  legacy.set_frequency(old_frequency);
+  event_mid.set_frequency(old_frequency);
+  event_at_zero.set_frequency(old_frequency);
+  rings::Resonator zero_reference;
+  zero_reference.Init();
+  zero_reference.set_frequency(new_frequency);
+
+  legacy.set_structure(0.37f);
+  event_mid.set_structure(0.37f);
+  event_at_zero.set_structure(0.37f);
+  zero_reference.set_structure(0.37f);
+  legacy.set_brightness(0.64f);
+  event_mid.set_brightness(0.64f);
+  event_at_zero.set_brightness(0.64f);
+  zero_reference.set_brightness(0.64f);
+  legacy.set_position(0.82f);
+  event_mid.set_position(0.82f);
+  event_at_zero.set_position(0.82f);
+  zero_reference.set_position(0.82f);
+  legacy.set_damping(0.55f);
+  event_mid.set_damping(0.55f);
+  event_at_zero.set_damping(0.55f);
+  zero_reference.set_damping(0.55f);
+
+  float input[kSamples], old_out[kSamples], old_aux[kSamples];
+  float mid_out[kSamples], mid_aux[kSamples];
+  float zero_out[kSamples], zero_aux[kSamples];
+  FillInput(input, kSamples, 19);
+  legacy.Process(input, old_out, old_aux, kSamples);
+  const size_t offset = 23;
+  Require(event_mid.ProcessWithFrequencyEvent(
+      input, mid_out, mid_aux, kSamples, offset, new_frequency),
+      "mid-block resonator frequency event rejected");
+  for (size_t i = 0; i < offset; ++i) {
+    Require(mid_out[i] == old_out[i] && mid_aux[i] == old_aux[i],
+            "frequency event changed resonator output before its sample");
+  }
+  bool changed_after_event = false;
+  for (size_t i = offset; i < kSamples; ++i) {
+    Require(std::isfinite(mid_out[i]) && std::isfinite(mid_aux[i]),
+            "frequency event produced non-finite resonator output");
+    changed_after_event = changed_after_event ||
+        std::fabs(mid_out[i] - old_out[i]) > 1.0e-8f ||
+        std::fabs(mid_aux[i] - old_aux[i]) > 1.0e-8f;
+  }
+  Require(changed_after_event,
+          "frequency event did not alter resonator response after its offset");
+
+  Require(event_at_zero.ProcessWithFrequencyEvent(
+      input, zero_out, zero_aux, kSamples, 0, new_frequency),
+      "offset-zero resonator frequency event rejected");
+  zero_reference.Process(input, old_out, old_aux, kSamples);
+  CompareNear(zero_out, old_out, kSamples,
+              "offset-zero frequency event differs from configured legacy render", 1.0e-6f);
+  CompareNear(zero_aux, old_aux, kSamples,
+              "offset-zero frequency event aux differs from legacy render", 1.0e-6f);
+
+  float sentinel_out[kSamples], sentinel_aux[kSamples];
+  for (size_t i = 0; i < kSamples; ++i) {
+    sentinel_out[i] = 17.0f;
+    sentinel_aux[i] = -17.0f;
+  }
+  Require(!invalid.ProcessWithFrequencyEvent(
+      input, sentinel_out, sentinel_aux, kSamples, kSamples, new_frequency),
+      "out-of-range resonator frequency event should be rejected");
+  for (size_t i = 0; i < kSamples; ++i) {
+    Require(sentinel_out[i] == 17.0f && sentinel_aux[i] == -17.0f,
+            "rejected resonator event modified output buffers");
+  }
+}
+
 void TestLegacyBypass() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -328,6 +409,7 @@ int main() {
       TestOffsetZeroEquivalence(models[m], polyphonies[p], 3);
     }
   }
+  TestResonatorFrequencyEventContinuity();
   TestModalOffsetImpulsePlacement();
   TestModalMultiVoiceOffsetsRejected();
   TestRejectedOffsetsDoNotProcess();

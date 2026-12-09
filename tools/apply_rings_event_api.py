@@ -5,16 +5,78 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PART_H = ROOT / "third_party/eurorack/rings/dsp/part.h"
 PART_CC = ROOT / "third_party/eurorack/rings/dsp/part.cc"
+RESONATOR_H = ROOT / "third_party/eurorack/rings/dsp/resonator.h"
+RESONATOR_CC = ROOT / "third_party/eurorack/rings/dsp/resonator.cc"
 header = PART_H.read_text()
 implementation = PART_CC.read_text()
+resonator_header = RESONATOR_H.read_text()
+resonator_implementation = RESONATOR_CC.read_text()
 
-if "struct StrumEvent" in header or "ProcessWithStrumEvents(" in implementation:
+if "struct StrumEvent" in header or "ProcessWithStrumEvents(" in implementation or "ProcessWithFrequencyEvent(" in resonator_implementation:
     raise SystemExit("Rings event API overlay appears to be already applied")
 
 def once(source, old, new, label):
     if source.count(old) != 1:
         raise SystemExit("unexpected " + label + " anchor count: " + str(source.count(old)))
     return source.replace(old, new, 1)
+
+resonator_header = once(resonator_header, """  void Process(
+      const float* in,
+      float* out,
+      float* aux,
+      size_t size);
+  """, """  void Process(
+      const float* in,
+      float* out,
+      float* aux,
+      size_t size);
+  // Change resonant frequency at one sample without restarting the block's
+  // position interpolation or resonator filter state.
+  bool ProcessWithFrequencyEvent(
+      const float* in, float* out, float* aux, size_t size,
+      size_t event_offset, float event_frequency);
+  """, "resonator event declaration")
+
+resonator_event = """bool Resonator::ProcessWithFrequencyEvent(
+    const float* in, float* out, float* aux, size_t size,
+    size_t event_offset, float event_frequency) {
+  // Reject invalid requests before advancing filter or interpolation state.
+  if (size == 0 || event_offset >= size ||
+      !(event_frequency > 0.0f && event_frequency < 0.49f)) {
+    return false;
+  }
+
+  int32_t num_modes = ComputeFilters();
+  ParameterInterpolator position(&previous_position_, position_, size);
+  for (size_t sample = 0; sample < size; ++sample) {
+    if (sample == event_offset) {
+      frequency_ = event_frequency;
+      // Recompute modal coefficients at the event boundary. Filter delay
+      // elements and the full-block position interpolator remain continuous.
+      num_modes = ComputeFilters();
+    }
+
+    CosineOscillator amplitudes;
+    amplitudes.Init<COSINE_OSCILLATOR_APPROXIMATE>(position.Next());
+    float input = in[sample] * 0.125f;
+    float odd = 0.0f;
+    float even = 0.0f;
+    amplitudes.Start();
+    for (int32_t i = 0; i < num_modes;) {
+      odd += amplitudes.Next() * f_[i++].Process<FILTER_MODE_BAND_PASS>(input);
+      even += amplitudes.Next() * f_[i++].Process<FILTER_MODE_BAND_PASS>(input);
+    }
+    out[sample] = odd;
+    aux[sample] = even;
+  }
+  return true;
+}
+
+"""
+resonator_implementation = once(
+  resonator_implementation, "\n}  // namespace rings",
+  "\n" + resonator_event + "}  // namespace rings",
+  "resonator event implementation")
 
 header = once(header, "namespace rings {\n", """namespace rings {
 
@@ -120,4 +182,6 @@ implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]"
 
 PART_H.write_text(header)
 PART_CC.write_text(implementation)
-print("Applied Modal sample-offset impulse hook; legacy Process delegates at offset zero.")
+RESONATOR_H.write_text(resonator_header)
+RESONATOR_CC.write_text(resonator_implementation)
+print("Applied Modal sample-offset hook and continuous resonator frequency-event primitive.")

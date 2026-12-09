@@ -37,6 +37,14 @@ A correct implementation needs a single block context and a continuous sample ti
 5. Mix all voices and run the limiter once after the complete block.
 6. Keep the old `Part::Process()` code path unchanged until the new path has equivalence and timing tests.
 
+## First continuous resonator primitive
+
+The host overlay now adds `Resonator::ProcessWithFrequencyEvent()` as a lower-level building block for the next Modal renderer stage. It keeps one `ParameterInterpolator` for the entire block, processes each resonator sample exactly once, and recomputes modal filter coefficients at the selected sample before processing that sample. The resonator's filter delay state is retained; the block-wide position interpolation is not restarted. Invalid offsets/frequencies are rejected before output or DSP state changes.
+
+The new host tests check that samples before the event are identical to a legacy render at the old frequency, that the response changes after the event, that offset-zero matches a normal render configured at the new frequency, and that an out-of-range event leaves output buffers untouched.
+
+This is deliberately only a resonator-level primitive. It does not yet change `Part` voice allocation, per-voice external-input ownership, excitation-filter cutoff, or Modal impulse dispatch. Therefore polyphonic non-zero `Part::ProcessWithStrumEvents()` requests remain rejected. It is not connected to firmware audio or Marbles.
+
 ## Additional block-boundary audit: note and voice state
 
 The pinned `Part::Process()` ordering makes the polyphonic limitation more specific than just the delayed impulse:

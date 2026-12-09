@@ -6,6 +6,8 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "tests/rings_part_host_test.cc"
+      - "third_party/eurorack/rings/dsp/resonator.h"
+      - "third_party/eurorack/rings/dsp/resonator.cc"
       - "tests/rings_voice_event_scheduler_test.cc"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
