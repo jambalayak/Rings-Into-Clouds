@@ -41,7 +41,6 @@ jobs:
         run: /tmp/marbles_engine_test
       - name: Compile independent output tests
         run: |
-          cc -std=c99 -Wall -Wextra -Werror -O2 \\
-            -o /tmp/marbles_outputs_test tests/marbles_outputs_test.c
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_outputs_test tests/marbles_outputs_test.c
       - name: Run independent output tests
         run: /tmp/marbles_outputs_test
