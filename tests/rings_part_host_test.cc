@@ -425,10 +425,13 @@ void TestPolyphonicModalLastSampleEventTiming() {
       }
       const size_t offset = kSamples - 1;
       rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
+      // Before the event sample, the reference must retain the previous
+      // pitch. The event fixture receives the new pitch for the event itself.
+      rings::PerformanceState reference_state = state;
       state.note = 60.0f;
       FillInput(input, kSamples, 199);
       stmlib::Random::Seed(kSeed + 2390u + polyphonies[p] + exciter * 10u);
-      reference->Process(state, patch, input, rout, raux, kSamples);
+      reference->Process(reference_state, patch, input, rout, raux, kSamples);
       stmlib::Random::Seed(kSeed + 2390u + polyphonies[p] + exciter * 10u);
       Require(event_part->ProcessWithStrumEvents(
           state, patch, input, eout, eaux, kSamples, &event, 1),
