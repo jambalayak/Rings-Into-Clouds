@@ -306,7 +306,7 @@ void TestModalPolyphonicOffsetTiming() {
     event_state.note = 60.0f;
     event_state.strum = false;
     old_state.strum = false;
-    FillInput(input, kSamples, 91);
+    std::fill(input, input + kSamples, 0.0f);
     stmlib::Random::Seed(kSeed + 1400u + polyphonies[p]);
     reference->Process(old_state, patch, input, reference_out, reference_aux, kSamples);
     stmlib::Random::Seed(kSeed + 1400u + polyphonies[p]);

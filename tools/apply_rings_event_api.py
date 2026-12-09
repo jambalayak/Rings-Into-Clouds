@@ -265,9 +265,11 @@ implementation = once(implementation, """  note_filter_.Process(
           ? previous_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f)
           : 0.4f * SemitonesToRatio((cutoff - 1.0f) * 108.0f);
       modal_previous_frequency[voice] = previous_frequency;
-      // Every voice can retain excitation-filter state from earlier blocks.
-      // Preserve its own old pitch-derived cutoff until the event sample.
-      modal_previous_filter_cutoff[voice] = min(range, 0.499f);
+      // Only the previously active voice had a pitch-derived cutoff.
+      // All inactive voices use the stock near-zero cutoff.
+      modal_previous_filter_cutoff[voice] = min(
+          voice == modal_previous_voice ? range : (10.0f / kSampleRate),
+          0.499f);
     }
   }
 
