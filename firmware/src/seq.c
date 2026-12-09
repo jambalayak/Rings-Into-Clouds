@@ -1460,6 +1460,10 @@ static void events_block(uint32_t n)
         pr |= (1u << NTRK) - 1u;
         RING_PUBLISH();
         midi_in_overflow = 0;
+        /* Lost MIDI clock pulses invalidate the partial six-pulse Marbles
+         * subdivision and queued events derived from the lost stream. */
+        marbles_transport_reset_external_phase(&marbles_transport);
+        marbles_timed_event_queue_init(&marbles_due_queue);
     }
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
@@ -1556,8 +1560,15 @@ static void events_block(uint32_t n)
             /* Queue each block's due events atomically. On overflow the
              * helper drops the stale backlog and records a diagnostic flag;
              * the transport clock remains live and resumes next event. */
-            (void)marbles_timed_event_queue_push_batch(
-                &marbles_due_queue, marbles_event_offsets, due, n);
+            if (!marbles_timed_event_queue_push_batch(
+                    &marbles_due_queue, marbles_event_offsets, due, n)) {
+                /* Discarded clock work must not leave the random generator
+                 * at a state that assumes those events were emitted. */
+                marbles_engine_init(&marbles_engine, 0x52494331u);
+                marbles_pending_event = marbles_engine_next(
+                    &marbles_engine, &marbles_ui, div_samples(2u));
+                marbles_interval_samples = marbles_pending_event.interval_samples;
+            }
             /* One generator advance per audio block: never drain a clock burst
              * in the audio interrupt. The event offset is retained for the
              * eventual Rings/Marbles modulation consumer. */
