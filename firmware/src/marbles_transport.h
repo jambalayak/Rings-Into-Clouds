@@ -43,6 +43,11 @@ static inline void marbles_transport_stop(marbles_transport_t *t)
     t->external_phase = 0u;
 }
 
+static inline void marbles_transport_reset_external_phase(marbles_transport_t *t)
+{
+    if (t) t->external_phase = 0u;
+}
+
 static inline void marbles_transport_set_external(marbles_transport_t *t, uint8_t external)
 {
     if (!t) return;
