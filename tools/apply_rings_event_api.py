@@ -115,12 +115,6 @@ header = once(header, """      float filter_cutoff,
       float previous_filter_cutoff);
   void RenderStringVoice(""", "modal declaration")
 header = once(header, """  void ConfigureResonators();
-#ifdef TEST
-  float host_voice_input_[kMaxPolyphony][kMaxBlockSize];
-  float host_voice_filtered_[kMaxPolyphony][kMaxBlockSize];
-  float host_voice_out_[kMaxPolyphony][kMaxBlockSize];
-  float host_voice_aux_[kMaxPolyphony][kMaxBlockSize];
-#endif
   void RenderModalVoice(""", """  void ConfigureResonators();
   void ProcessInternal(
       const PerformanceState& performance_state, const Patch& patch,
