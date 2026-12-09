@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <new>
 
 #include "rings/dsp/part.h"
 #include "rings/dsp/performance_state.h"
@@ -15,6 +17,21 @@ namespace {
 const size_t kSamples = rings::kMaxBlockSize;
 const size_t kReverbWords = 32768;
 const uint32_t kSeed = 0x13579bdfu;
+
+class PartFixture {
+ public:
+  PartFixture() {
+    std::memset(storage_, 0, sizeof(storage_));
+    part_ = new (storage_) rings::Part();
+  }
+  ~PartFixture() { part_->~Part(); }
+  rings::Part* operator->() { return part_; }
+  rings::Part* get() { return part_; }
+
+ private:
+  alignas(rings::Part) unsigned char storage_[sizeof(rings::Part)];
+  rings::Part* part_;
+};
 
 void Require(bool condition, const char* message) {
   if (!condition) {
@@ -66,9 +83,9 @@ void Configure(rings::Part* part, uint16_t* reverb,
 }
 
 void TestLegacySmoke(rings::ResonatorModel model, int polyphony) {
-  rings::Part part;
+  PartFixture part;
   uint16_t reverb[kReverbWords] = {};
-  Configure(&part, reverb, model, polyphony);
+  Configure(part.get(), reverb, model, polyphony);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
   state.internal_exciter = true;
@@ -79,18 +96,18 @@ void TestLegacySmoke(rings::ResonatorModel model, int polyphony) {
     FillInput(input, kSamples, block);
     state.note = 60.0f + static_cast<float>(block) * 0.125f;
     state.strum = (block == 0 || block == 5 || block == 9);
-    part.Process(state, patch, input, out, aux, kSamples);
+    part->Process(state, patch, input, out, aux, kSamples);
     CheckFinite(out, kSamples, "legacy output contains non-finite sample");
     CheckFinite(aux, kSamples, "legacy aux contains non-finite sample");
   }
 }
 
 void TestNoEventEquivalence(rings::ResonatorModel model, int polyphony) {
-  rings::Part legacy, event_api;
+  PartFixture legacy, event_api;
   uint16_t legacy_reverb[kReverbWords] = {};
   uint16_t event_reverb[kReverbWords] = {};
-  Configure(&legacy, legacy_reverb, model, polyphony);
-  Configure(&event_api, event_reverb, model, polyphony);
+  Configure(legacy.get(), legacy_reverb, model, polyphony);
+  Configure(event_api.get(), event_reverb, model, polyphony);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
   state.internal_exciter = true;
@@ -103,9 +120,9 @@ void TestNoEventEquivalence(rings::ResonatorModel model, int polyphony) {
     state.note += 0.03125f;
     state.strum = (block == 2 || block == 6);
     stmlib::Random::Seed(kSeed + block);
-    legacy.Process(state, patch, input, legacy_out, legacy_aux, kSamples);
+    legacy->Process(state, patch, input, legacy_out, legacy_aux, kSamples);
     stmlib::Random::Seed(kSeed + block);
-    Require(event_api.ProcessWithStrumEvents(
+    Require(event_api->ProcessWithStrumEvents(
         state, patch, input, event_out, event_aux, kSamples, NULL, 0),
         "no-event API request rejected");
     CompareNear(legacy_out, event_out, kSamples, "no-event output differs from legacy", 1.0e-6f);
@@ -152,7 +169,7 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
 void TestRejectedOffsetsDoNotProcess() {
   rings::Part part;
   uint16_t reverb[kReverbWords] = {};
-  Configure(&part, reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
   rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
   rings::PerformanceState state = {};
   float input[kSamples] = {}, out[kSamples] = {}, aux[kSamples] = {};
@@ -176,7 +193,7 @@ void TestLegacyBypass() {
   rings::Part part;
   uint16_t reverb[kReverbWords] = {};
   Configure(&part, reverb, rings::RESONATOR_MODEL_MODAL, 1);
-  part.set_bypass(true);
+  part->set_bypass(true);
   rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
   rings::PerformanceState state = {};
   float input[kSamples], out[kSamples], aux[kSamples];
