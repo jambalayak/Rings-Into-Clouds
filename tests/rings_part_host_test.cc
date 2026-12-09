@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Host harness against the repository-pinned upstream Rings C++ sources.
-// Legacy DSP smoke fixture only; no firmware/audio-path wiring.
+// Host harness against repository-pinned upstream Rings C++ sources.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -9,11 +8,13 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
 #include "rings/dsp/dsp.h"
+#include "stmlib/utils/random.h"
 
 namespace {
 
 const size_t kSamples = rings::kMaxBlockSize;
 const size_t kReverbWords = 32768;
+const uint32_t kSeed = 0x13579bdfu;
 
 void Require(bool condition, const char* message) {
   if (!condition) {
@@ -30,9 +31,7 @@ void FillInput(float* input, size_t size, unsigned block) {
 }
 
 void CheckFinite(const float* data, size_t size, const char* label) {
-  for (size_t i = 0; i < size; ++i) {
-    Require(std::isfinite(data[i]), label);
-  }
+  for (size_t i = 0; i < size; ++i) Require(std::isfinite(data[i]), label);
 }
 
 void Compare(const float* a, const float* b, size_t size, const char* label) {
@@ -42,44 +41,134 @@ void Compare(const float* a, const float* b, size_t size, const char* label) {
   }
 }
 
-void TestPinnedLegacyModel(rings::ResonatorModel model, int polyphony) {
+void Configure(rings::Part* part, uint16_t* reverb,
+               rings::ResonatorModel model, int polyphony) {
+  part->Init(reverb);
+  part->set_model(model);
+  part->set_polyphony(polyphony);
+}
+
+void TestLegacySmoke(rings::ResonatorModel model, int polyphony) {
   rings::Part part;
   uint16_t reverb[kReverbWords] = {};
-  part.Init(reverb);
-  part.set_model(model);
-  part.set_polyphony(polyphony);
-
+  Configure(&part, reverb, model, polyphony);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
   state.internal_exciter = true;
   state.note = 60.0f;
-  state.tonic = 0.0f;
-  state.fm = 0.0f;
   state.chord = 4;
-
   float input[kSamples], out[kSamples], aux[kSamples];
   for (unsigned block = 0; block < 12; ++block) {
     FillInput(input, kSamples, block);
     state.note = 60.0f + static_cast<float>(block) * 0.125f;
     state.strum = (block == 0 || block == 5 || block == 9);
     part.Process(state, patch, input, out, aux, kSamples);
-    CheckFinite(out, kSamples, "legacy output contains a non-finite sample");
-    CheckFinite(aux, kSamples, "legacy aux contains a non-finite sample");
+    CheckFinite(out, kSamples, "legacy output contains non-finite sample");
+    CheckFinite(aux, kSamples, "legacy aux contains non-finite sample");
   }
+}
+
+void TestNoEventEquivalence(rings::ResonatorModel model, int polyphony) {
+  rings::Part legacy, event_api;
+  uint16_t legacy_reverb[kReverbWords] = {};
+  uint16_t event_reverb[kReverbWords] = {};
+  Configure(&legacy, legacy_reverb, model, polyphony);
+  Configure(&event_api, event_reverb, model, polyphony);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 57.25f;
+  state.chord = 4;
+  float input[kSamples], legacy_out[kSamples], legacy_aux[kSamples];
+  float event_out[kSamples], event_aux[kSamples];
+  for (unsigned block = 0; block < 8; ++block) {
+    FillInput(input, kSamples, block);
+    state.note += 0.03125f;
+    state.strum = (block == 2 || block == 6);
+    stmlib::Random::Seed(kSeed + block);
+    legacy.Process(state, patch, input, legacy_out, legacy_aux, kSamples);
+    stmlib::Random::Seed(kSeed + block);
+    Require(event_api.ProcessWithStrumEvents(
+        state, patch, input, event_out, event_aux, kSamples, NULL, 0),
+        "no-event API request rejected");
+    Compare(legacy_out, event_out, kSamples, "no-event output differs from legacy");
+    Compare(legacy_aux, event_aux, kSamples, "no-event aux differs from legacy");
+  }
+}
+
+void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
+                               uint8_t source_mask) {
+  rings::Part legacy, event_api;
+  uint16_t legacy_reverb[kReverbWords] = {};
+  uint16_t event_reverb[kReverbWords] = {};
+  Configure(&legacy, legacy_reverb, model, polyphony);
+  Configure(&event_api, event_reverb, model, polyphony);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 64.0f;
+  state.chord = 4;
+  state.strum = false;
+  rings::StrumEvent event = {0, source_mask};
+  float input[kSamples], legacy_out[kSamples], legacy_aux[kSamples];
+  float event_out[kSamples], event_aux[kSamples];
+  for (unsigned block = 0; block < 6; ++block) {
+    FillInput(input, kSamples, block + 4);
+    state.note += 0.0625f;
+    state.strum = false;
+    legacy_state:
+    {
+      rings::PerformanceState expected = state;
+      expected.strum = true;
+      stmlib::Random::Seed(kSeed + 100u + block);
+      legacy.Process(expected, patch, input, legacy_out, legacy_aux, kSamples);
+    }
+    stmlib::Random::Seed(kSeed + 100u + block);
+    Require(event_api.ProcessWithStrumEvents(
+        state, patch, input, event_out, event_aux, kSamples, &event, 1),
+        "offset-zero event rejected");
+    Compare(legacy_out, event_out, kSamples, "offset-zero output differs from legacy strum");
+    Compare(legacy_aux, event_aux, kSamples, "offset-zero aux differs from legacy strum");
+  }
+}
+
+void TestRejectedOffsetsDoNotProcess() {
+  rings::Part part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(&part, reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
+  rings::PerformanceState state = {};
+  float input[kSamples] = {}, out[kSamples] = {}, aux[kSamples] = {};
+  rings::StrumEvent bad_offset = {1, 1};
+  rings::StrumEvent bad_mask = {0, 4};
+  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, &bad_offset, 1),
+          "non-zero offset should be rejected in staged API");
+  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, &bad_mask, 1),
+          "unknown source mask should be rejected");
+  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, NULL, 1),
+          "null event list should be rejected");
+  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, &bad_offset, 2),
+          "multiple events should be rejected in staged API");
 }
 
 void TestLegacyBypass() {
   rings::Part part;
   uint16_t reverb[kReverbWords] = {};
-  part.Init(reverb);
+  Configure(&part, reverb, rings::RESONATOR_MODEL_MODAL, 1);
   part.set_bypass(true);
   rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
   rings::PerformanceState state = {};
   float input[kSamples], out[kSamples], aux[kSamples];
   FillInput(input, kSamples, 3);
-  part.Process(state, patch, input, out, aux, kSamples);
-  Compare(input, out, kSamples, "legacy bypass output is not an exact input copy");
-  Compare(input, aux, kSamples, "legacy bypass aux is not an exact input copy");
+  Require(part.ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, NULL, 0),
+          "bypass no-event request rejected");
+  Compare(input, out, kSamples, "legacy bypass output is not exact input copy");
+  Compare(input, aux, kSamples, "legacy bypass aux is not exact input copy");
 }
 
 }  // namespace
@@ -95,10 +184,14 @@ int main() {
   const int polyphonies[] = {1, 2, 4};
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
-      TestPinnedLegacyModel(models[m], polyphonies[p]);
+      TestLegacySmoke(models[m], polyphonies[p]);
+      TestNoEventEquivalence(models[m], polyphonies[p]);
+      TestOffsetZeroEquivalence(models[m], polyphonies[p], 1);
+      TestOffsetZeroEquivalence(models[m], polyphonies[p], 3);
     }
   }
+  TestRejectedOffsetsDoNotProcess();
   TestLegacyBypass();
-  std::puts("Pinned Rings legacy DSP smoke harness: PASS");
+  std::puts("Pinned Rings C++ equivalence harness: PASS");
   return 0;
 }

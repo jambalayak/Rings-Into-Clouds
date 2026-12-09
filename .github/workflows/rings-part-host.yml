@@ -6,7 +6,7 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "tests/rings_part_host_test.cc"
-      - "docs/RINGS_OFFSET_AWARE_PART_API.md"
+      - "patches/eurorack/0001-part-process-with-strum-events.patch"
       - ".github/workflows/rings-part-host.yml"
       - ".gitmodules"
   workflow_dispatch:
@@ -27,8 +27,8 @@ jobs:
         run: |
           test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
-          echo "Rings: $(git -C third_party/eurorack rev-parse HEAD)"
-          echo "Rings-pinned stmlib: $(git -C third_party/eurorack/stmlib rev-parse HEAD)"
+      - name: Apply project-owned additive Rings API patch
+        run: git apply --check patches/eurorack/0001-part-process-with-strum-events.patch && git apply patches/eurorack/0001-part-process-with-strum-events.patch
       - name: Compile the real Rings DSP and its pinned stmlib sources
         run: |
           mapfile -t sources < <(
@@ -42,5 +42,5 @@ jobs:
             tests/rings_part_host_test.cc \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_host_test
-      - name: Run pinned Rings legacy reference tests
+      - name: Run pinned Rings equivalence tests
         run: /tmp/rings_part_host_test
