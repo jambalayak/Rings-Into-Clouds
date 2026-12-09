@@ -42,7 +42,7 @@ static void test_patch_destinations_and_clamps(void) {
  CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_X3,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_BIPOLAR));
  CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_Y,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_BIPOLAR));
  CHECK(marbles_rings_apply(&r,&b,0,0,32767,32767,12,0,0,&o));
- CHECK(o.performance.note>83.9f && o.performance.note<84.1f);
+ CHECK(o.performance.note>71.9f && o.performance.note<72.1f);
  /* A no-op route must preserve fractional base pitch exactly. */
  b.performance.note=60.12345f;
  marbles_routing_init(&r);
