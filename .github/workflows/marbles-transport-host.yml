@@ -8,8 +8,10 @@ on:
       - "firmware/src/marbles_transport.h"
       - "firmware/src/marbles_engine.h"
       - "firmware/src/marbles_control.h"
+      - "firmware/src/marbles_outputs.h"
       - "tests/marbles_transport_test.c"
       - "tests/marbles_engine_test.c"
+      - "tests/marbles_outputs_test.c"
       - ".github/workflows/marbles-transport-host.yml"
   workflow_dispatch:
 
@@ -37,3 +39,9 @@ jobs:
             -o /tmp/marbles_engine_test tests/marbles_engine_test.c
       - name: Run generator tests
         run: /tmp/marbles_engine_test
+      - name: Compile independent output tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 \\
+            -o /tmp/marbles_outputs_test tests/marbles_outputs_test.c
+      - name: Run independent output tests
+        run: /tmp/marbles_outputs_test
