@@ -1,0 +1,28 @@
+name: Marbles transport host tests
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "firmware/src/marbles_transport.h"
+      - "tests/marbles_transport_test.c"
+      - ".github/workflows/marbles-transport-host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  marbles-transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v7
+      - name: Compile transport tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 \
+            -o /tmp/marbles_transport_test tests/marbles_transport_test.c
+      - name: Run transport tests
+        run: /tmp/marbles_transport_test
