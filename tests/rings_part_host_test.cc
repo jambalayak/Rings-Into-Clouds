@@ -362,6 +362,8 @@ void TestModalPolyphonicOffsetTiming() {
         float ei[kSamples], ef[kSamples], eo[kSamples], ea[kSamples];
         reference->HostCopyVoiceDiagnostics(voice, ri, rf, ro, ra, kSamples);
         event_part->HostCopyVoiceDiagnostics(voice, ei, ef, eo, ea, kSamples);
+        std::fprintf(stderr, "DIAG-ARG poly=%d exciter=%d voice=%d received-offset=%zu\\n",
+            polyphonies[p], exciter, voice, event_part->HostVoiceEventOffset(voice));
         const float* x[] = {ri, rf, ro, ra}; const float* y[] = {ei, ef, eo, ea};
         for (int stage = 0; stage < 4; ++stage) {
           size_t first = offset;
