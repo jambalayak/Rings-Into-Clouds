@@ -1,0 +1,75 @@
+# Rings offset-aware renderer: pinned-source implementation audit
+
+Source reviewed at the pinned upstream revision:
+
+- eurorack: `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`
+- nested stmlib: `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`
+
+This is a source audit only. It does not modify the pinned submodule or connect Marbles to the audio path.
+
+## Current verified baseline
+
+The additive `Part::ProcessWithStrumEvents()` host overlay accepts zero events or one offset-zero T1/T2 event (including a coincident T1|T2 mask). It delegates to the original `Part::Process()`. Invalid or unsupported event requests are rejected before processing.
+
+The pinned host harness now passes all five Rings models at polyphony 1, 2 and 4, including no-event and offset-zero equivalence checks. The successful run is linked from the feature branch commit history.
+
+## Why splitting the legacy block call is not correct
+
+A normal `Part::Process()` call is not a stateless render segment:
+
+- `NoteFilter::Process()` advances one control sample per call and updates median, lag and delayed stable-note state.
+- `Resonator::Process()` calls `ComputeFilters()` and constructs a position `ParameterInterpolator` using the supplied segment length. Repeated segment calls restart position interpolation.
+- `String::ProcessInternal()` creates block-length interpolators for delay, position, dispersion and damping compensation, configures the FIR damping filter for that block length, and advances string/LFO state.
+- `FMVoice::Process()` creates block-length interpolators for carrier frequency, modulator frequency, brightness and feedback.
+- `Plucker::Process()` generates the full noise burst then filters the complete buffer. A trigger added by simply calling it on a later sub-block would also alter filter cadence and state progression.
+- `Limiter::Process()` is recursive sample-by-sample state and must run once over the completed output block.
+
+Therefore calling legacy `Part::Process()` on successive slices is not an acceptable implementation of sample-offset events.
+
+## Required architecture for a real event renderer
+
+A correct implementation needs a single block context and a continuous sample timeline:
+
+1. Validate the complete sorted event list before any DSP state changes. The maximum count, source mask, offsets and same-sample merge policy must be explicit.
+2. Configure model state once and initialise every block-wide interpolation/filter setup once.
+3. Iterate the audio timeline once. At each event sample, apply the note-filter/voice-allocation transition and dispatch that event's excitation before rendering that sample.
+4. Continue each resonator, string, plucker, FM envelope, oscillator, LFO, delay line and filter without resetting it at event boundaries.
+5. Mix all voices and run the limiter once after the complete block.
+6. Keep the old `Part::Process()` code path unchanged until the new path has equivalence and timing tests.
+
+## Model-specific requirements
+
+- **Modal:** the excitation impulse must be added to the active voice's excitation stream at the exact event sample. The current code inserts it at `resonator_input_[0]`, so an event-aware per-sample injection point is required.
+- **String:** each event must trigger the selected voice's Plucker at its exact sample. Plucker noise generation and its low-pass state must remain continuous. The current full-buffer noise generation followed by one filter pass cannot simply be segmented.
+- **Sympathetic String:** same event-timed Plucker trigger as String, while preserving the continuously fed sympathetic resonator input and all string delay/interpolator state.
+- **Quantized Sympathetic String:** same timing constraints as Sympathetic String, while retaining its chord/quantisation note calculation.
+- **FM Voice:** internal amplitude and brightness envelopes must be retriggered immediately before the event sample inside the FM voice's continuous sample loop.
+
+## Voice and event semantics
+
+- A T1 and T2 event at the same offset is one physical excitation with both source bits retained.
+- Distinct offsets are processed in ascending sample order, with one voice-allocation transition per event.
+- Polyphony 1 retriggers its sole voice. Polyphony 2/4 follow the existing active-voice rotation policy. Odd-polyphony ping-pattern behaviour must remain unchanged if ever enabled.
+- A new event must update the active voice's note using the event-time stable note, without accidentally applying the same transition again at block start.
+- T3 is not a Rings excitation source; it remains Marbles' master clock.
+
+## Next implementation sequence
+
+The next code change should not attempt all five models at once. First extract a block-level note/voice-event scheduler from the current `Part::Process()` logic, with tests for event ordering, active voice rotation and note assignment. It should be a pure state transition layer and must not render audio or alter the original legacy path.
+
+Then implement the continuous sample-level excitation hooks one model at a time, starting with Modal (the simplest exact impulse case), followed by FM Voice and then the string family. The public event API should continue rejecting unsupported model/event combinations until that model's exact sample-offset tests pass. Only after all five models pass should the API accept general non-zero offsets and multiple distinct events.
+
+## Required acceptance tests before enabling general offsets
+
+- no-event output/aux equivalence with legacy processing;
+- offset-zero equivalence with legacy `strum=true`;
+- impulse/noise/envelope onset at exactly the requested sample (not one sample early or late);
+- two distinct events in order, each exactly once;
+- coincident T1|T2 produces one excitation while preserving both source IDs;
+- first and last legal sample offsets; reject `offset == size`;
+- polyphony 1, 2 and 4, including voice rotation;
+- no interpolation restart, filter cadence change, or delay/LFO discontinuity at event boundaries;
+- bypass copies input exactly and does not mutate model state;
+- run the full pinned-source host harness under deterministic RNG control.
+
+No target firmware build, Harbor package, live Marbles connection, merge or release is part of this stage.
