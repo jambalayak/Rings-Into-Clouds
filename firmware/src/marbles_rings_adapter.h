@@ -64,49 +64,26 @@ static inline int marbles_rings_apply(
     out->performance.note = (float)pitch_q8 / 256.0f -
         base->performance.tonic - base->performance.fm;
 
-    /* The pinned Rings Patch exposes only these four continuous controls.
-     * Each receives modulation in normalised [0,1] units. */
-    if (routing->lane[MARBLES_LANE_X3].destination == MARBLES_ROUTE_STRUCTURE) {
-        mod = marbles_routing_modulation(
-            &routing->lane[MARBLES_LANE_X3], x3);
-        out->patch.structure = base->patch.structure + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_Y].destination == MARBLES_ROUTE_BRIGHTNESS) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_Y], y);
-        out->patch.brightness = base->patch.brightness + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_X1].destination == MARBLES_ROUTE_STRUCTURE) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_X1], x1);
-        out->patch.structure = base->patch.structure + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_X2].destination == MARBLES_ROUTE_STRUCTURE) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_X2], x2);
-        out->patch.structure = base->patch.structure + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_X3].destination == MARBLES_ROUTE_BRIGHTNESS) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_X3], x3);
-        out->patch.brightness = base->patch.brightness + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_X3].destination == MARBLES_ROUTE_DAMPING) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_X3], x3);
-        out->patch.damping = base->patch.damping + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_X3].destination == MARBLES_ROUTE_POSITION) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_X3], x3);
-        out->patch.position = base->patch.position + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_Y].destination == MARBLES_ROUTE_STRUCTURE) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_Y], y);
-        out->patch.structure = base->patch.structure + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_Y].destination == MARBLES_ROUTE_DAMPING) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_Y], y);
-        out->patch.damping = base->patch.damping + (float)mod / 32768.0f;
-    }
-    if (routing->lane[MARBLES_LANE_Y].destination == MARBLES_ROUTE_POSITION) {
-        mod = marbles_routing_modulation(&routing->lane[MARBLES_LANE_Y], y);
-        out->patch.position = base->patch.position + (float)mod / 32768.0f;
-    }
+    /* Sum every lane assigned to each real Rings Patch field. Multiple
+     * lanes targeting one parameter add together instead of overwriting. */
+#define RIC_LANE_SOURCE(i) ((i)==MARBLES_LANE_X1 ? x1 : \
+                            (i)==MARBLES_LANE_X2 ? x2 : \
+                            (i)==MARBLES_LANE_X3 ? x3 : y)
+#define RIC_DEST_MOD(dest) ( \
+    (routing->lane[0].destination == (dest) ? marbles_routing_modulation(&routing->lane[0], x1) : 0) + \
+    (routing->lane[1].destination == (dest) ? marbles_routing_modulation(&routing->lane[1], x2) : 0) + \
+    (routing->lane[2].destination == (dest) ? marbles_routing_modulation(&routing->lane[2], x3) : 0) + \
+    (routing->lane[3].destination == (dest) ? marbles_routing_modulation(&routing->lane[3], y) : 0))
+    out->patch.structure = base->patch.structure +
+        (float)RIC_DEST_MOD(MARBLES_ROUTE_STRUCTURE) / 32768.0f;
+    out->patch.brightness = base->patch.brightness +
+        (float)RIC_DEST_MOD(MARBLES_ROUTE_BRIGHTNESS) / 32768.0f;
+    out->patch.damping = base->patch.damping +
+        (float)RIC_DEST_MOD(MARBLES_ROUTE_DAMPING) / 32768.0f;
+    out->patch.position = base->patch.position +
+        (float)RIC_DEST_MOD(MARBLES_ROUTE_POSITION) / 32768.0f;
+#undef RIC_DEST_MOD
+#undef RIC_LANE_SOURCE
 #define RIC_CLAMP_PATCH(v) do { if (!(v) || (v) < 0.0f) (v) = 0.0f; \
                                 else if ((v) > 1.0f) (v) = 1.0f; } while (0)
     RIC_CLAMP_PATCH(out->patch.structure);
