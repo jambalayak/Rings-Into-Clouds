@@ -1553,8 +1553,11 @@ static void events_block(uint32_t n)
                 due = marbles_transport_advance_internal_timed(
                     &marbles_transport, n, marbles_interval_samples,
                     marbles_event_offsets, 64u);
-            for (k = 0u; k < due; ++k)
-                (void)marbles_timed_event_queue_push(&marbles_due_queue, marbles_event_offsets[k], n);
+            /* Queue each block's due events atomically. On overflow the
+             * helper drops the stale backlog and records a diagnostic flag;
+             * the transport clock remains live and resumes next event. */
+            (void)marbles_timed_event_queue_push_batch(
+                &marbles_due_queue, marbles_event_offsets, due, n);
             /* One generator advance per audio block: never drain a clock burst
              * in the audio interrupt. The event offset is retained for the
              * eventual Rings/Marbles modulation consumer. */
