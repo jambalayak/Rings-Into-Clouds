@@ -6,8 +6,8 @@ static int fails;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\\n",__LINE__,#x); ++fails; } } while (0)
 static void test_defaults_and_validation(void) {
  marbles_routing_t r; marbles_routing_init(&r);
- CHECK(r.lane[MARBLES_LANE_X1].destination==MARBLES_ROUTE_FREQUENCY);
- CHECK(r.lane[MARBLES_LANE_X2].destination==MARBLES_ROUTE_PITCH_OFFSET);
+ CHECK(r.lane[MARBLES_LANE_X1].destination==MARBLES_ROUTE_PITCH);
+ CHECK(r.lane[MARBLES_LANE_X2].destination==MARBLES_ROUTE_PITCH);
  CHECK(r.lane[MARBLES_LANE_X3].destination==MARBLES_ROUTE_STRUCTURE);
  CHECK(r.lane[MARBLES_LANE_Y].destination==MARBLES_ROUTE_BRIGHTNESS);
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T1)==MARBLES_ROUTE_STRUM);
@@ -21,29 +21,37 @@ static void test_defaults_and_validation(void) {
 }
 static void test_polarities_and_amount(void) {
  marbles_routing_t r; int16_t v; marbles_routing_init(&r);
- CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_FREQUENCY,32767,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_BIPOLAR));
  v=marbles_routing_modulation(&r.lane[0],12000); CHECK(v==12000);
  v=marbles_routing_modulation(&r.lane[0],-12000); CHECK(v==-12000);
- CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_FREQUENCY,32767,MARBLES_POLARITY_POSITIVE));
+ CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_POSITIVE));
  CHECK(marbles_routing_modulation(&r.lane[0],-12000)==0);
  CHECK(marbles_routing_modulation(&r.lane[0],12000)==12000);
- CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_FREQUENCY,32767,MARBLES_POLARITY_NEGATIVE));
+ CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_PITCH,32767,MARBLES_POLARITY_NEGATIVE));
  CHECK(marbles_routing_modulation(&r.lane[0],12000)==0);
  CHECK(marbles_routing_modulation(&r.lane[0],-12000)==-12000);
  CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_OFF,32767,MARBLES_POLARITY_BIPOLAR));
  CHECK(marbles_routing_modulation(&r.lane[0],32767)==0);
- CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_FREQUENCY,65535,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_PITCH,65535,MARBLES_POLARITY_BIPOLAR));
  CHECK(r.lane[0].amount==32767);
 }
-static void test_base_preservation_and_clamping(void) {
+static void test_pitch_sum_and_base(void) {
  marbles_routing_t r; marbles_routing_init(&r);
- CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_FREQUENCY,16384,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_pitch_modulation(&r,12000,12000)==9000);
+ CHECK(marbles_routing_pitch_modulation(&r,32767,32767)==24575);
+ CHECK(marbles_routing_clamp_q15(32767+1000)==32767);
+ CHECK(marbles_routing_clamp_q15(-32768-1000)==-32768);
+ CHECK(marbles_routing_set_lane(&r,1,MARBLES_ROUTE_OFF,8192,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_pitch_modulation(&r,12000,12000)==6000);
  CHECK(marbles_routing_apply(&r.lane[0],0,12000)==12000);
- CHECK(marbles_routing_apply(&r.lane[0],32767,12000)>12000);
- CHECK(marbles_routing_apply(&r.lane[0],32767,32767)==32767);
- CHECK(marbles_routing_apply(&r.lane[0],-32768,-32768)==-32768);
- CHECK(marbles_routing_set_lane(&r,0,MARBLES_ROUTE_OFF,32767,MARBLES_POLARITY_BIPOLAR));
- CHECK(marbles_routing_apply(&r.lane[0],32767,2345)==2345);
+}
+static void test_quantisation(void) {
+ /* C major: C,D,E,F,G,A,B. */
+ const uint16_t major = (1u<<0)|(1u<<2)|(1u<<4)|(1u<<5)|(1u<<7)|(1u<<9)|(1u<<11);
+ CHECK(marbles_routing_quantize_pitch_q8(3*256+100,0,major)==3*256);
+ CHECK(marbles_routing_quantize_pitch_q8(4*256+100,0,major)==5*256);
+ CHECK(marbles_routing_quantize_pitch_q8(0,2,major)==2*256);
+ CHECK(marbles_routing_quantize_pitch_q8(1234,0,0)==1234);
 }
 static void test_trigger_routing(void) {
  marbles_routing_t r; marbles_routing_init(&r);
@@ -53,4 +61,4 @@ static void test_trigger_routing(void) {
  CHECK(marbles_routing_set_trigger(&r,1,MARBLES_ROUTE_STRUM));
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T2)==MARBLES_ROUTE_STRUM);
 }
-int main(void){test_defaults_and_validation();test_polarities_and_amount();test_base_preservation_and_clamping();test_trigger_routing();if(fails)return 1;puts("Marbles routing: all tests passed");return 0;}
+int main(void){test_defaults_and_validation();test_polarities_and_amount();test_pitch_sum_and_base();test_quantisation();test_trigger_routing();if(fails)return 1;puts("Marbles routing contract: all tests passed");return 0;}

@@ -6,13 +6,13 @@
 #define RIC_MARBLES_ROUTING_H
 #include <stdint.h>
 
-#define MARBLES_ROUTE_STRUM 7u
-#define MARBLES_ROUTE_CLOCK 8u
+#define MARBLES_ROUTE_STRUM 6u
+#define MARBLES_ROUTE_CLOCK 7u
+#define MARBLES_ROUTE_AMOUNT_MAX 32767u
 
 enum {
     MARBLES_ROUTE_OFF,
-    MARBLES_ROUTE_FREQUENCY,
-    MARBLES_ROUTE_PITCH_OFFSET,
+    MARBLES_ROUTE_PITCH,
     MARBLES_ROUTE_STRUCTURE,
     MARBLES_ROUTE_BRIGHTNESS,
     MARBLES_ROUTE_DAMPING,
@@ -25,7 +25,7 @@ enum { MARBLES_LANE_X1, MARBLES_LANE_X2, MARBLES_LANE_X3,
        MARBLES_LANE_Y, MARBLES_LANE_COUNT };
 enum { MARBLES_TRIGGER_T1, MARBLES_TRIGGER_T2, MARBLES_TRIGGER_T3,
        MARBLES_TRIGGER_COUNT };
-#define MARBLES_ROUTE_AMOUNT_MAX 32767u
+enum { MARBLES_TRIGGER_MASK_T1 = 1u, MARBLES_TRIGGER_MASK_T2 = 2u };
 
 typedef struct {
     uint8_t destination;
@@ -46,9 +46,10 @@ static inline void marbles_routing_init(marbles_routing_t *r)
         r->lane[i].polarity = MARBLES_POLARITY_BIPOLAR;
         r->lane[i].amount = 0u;
     }
-    r->lane[MARBLES_LANE_X1].destination = MARBLES_ROUTE_FREQUENCY;
+    /* X1 and X2 independently sum into the one Rings pitch input. */
+    r->lane[MARBLES_LANE_X1].destination = MARBLES_ROUTE_PITCH;
     r->lane[MARBLES_LANE_X1].amount = 16384u;
-    r->lane[MARBLES_LANE_X2].destination = MARBLES_ROUTE_PITCH_OFFSET;
+    r->lane[MARBLES_LANE_X2].destination = MARBLES_ROUTE_PITCH;
     r->lane[MARBLES_LANE_X2].amount = 8192u;
     r->lane[MARBLES_LANE_X3].destination = MARBLES_ROUTE_STRUCTURE;
     r->lane[MARBLES_LANE_X3].amount = 16384u;
@@ -70,6 +71,7 @@ static inline int marbles_routing_set_lane(marbles_routing_t *r, uint8_t lane,
     r->lane[lane].polarity = polarity;
     return 1;
 }
+/* Only T1/T2 may be redirected; T3 is reserved for master clock. */
 static inline int marbles_routing_set_trigger(marbles_routing_t *r,
     uint8_t trigger, uint8_t destination)
 {
@@ -97,8 +99,6 @@ static inline int16_t marbles_routing_modulation(const marbles_route_lane_t *lan
     if (scaled < -32768) scaled = -32768;
     return (int16_t)scaled;
 }
-/* Add modulation to a normalised base parameter, saturating at signed Q15 limits.
- * Caller applies the result to a parameter snapshot at a safe control boundary. */
 static inline int16_t marbles_routing_apply(const marbles_route_lane_t *lane,
     int16_t source, int16_t base)
 {
@@ -107,7 +107,53 @@ static inline int16_t marbles_routing_apply(const marbles_route_lane_t *lane,
     if (value < -32768) value = -32768;
     return (int16_t)value;
 }
-/* T3 is always the master clock; only T1/T2 can be routed to Rings strum. */
+static inline int16_t marbles_routing_clamp_q15(int32_t value)
+{
+    if (value > 32767) value = 32767;
+    if (value < -32768) value = -32768;
+    return (int16_t)value;
+}
+/* Both pitch lanes are summed after independent amount/polarity scaling.
+ * The caller adds this bounded offset to the base keyboard/sequence pitch. */
+static inline int16_t marbles_routing_pitch_modulation(
+    const marbles_routing_t *r, int16_t x1, int16_t x2)
+{
+    int32_t sum = 0;
+    if (!r) return 0;
+    if (r->lane[MARBLES_LANE_X1].destination == MARBLES_ROUTE_PITCH)
+        sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X1], x1);
+    if (r->lane[MARBLES_LANE_X2].destination == MARBLES_ROUTE_PITCH)
+        sum += marbles_routing_modulation(&r->lane[MARBLES_LANE_X2], x2);
+    return marbles_routing_clamp_q15(sum);
+}
+/* Optional pitch quantiser. pitch_q8 is semitones in signed Q8; scale_mask
+ * uses bits 0..11 relative to root. Empty masks bypass quantisation. */
+static inline int16_t marbles_routing_quantize_pitch_q8(
+    int16_t pitch_q8, uint8_t root, uint16_t scale_mask)
+{
+    int32_t semitone, best, distance = 0x7fffffff;
+    int32_t rem, octave, candidate, i;
+    if (!(scale_mask & 0x0fffu)) return pitch_q8;
+    root %= 12u;
+    semitone = pitch_q8 >= 0 ? ((int32_t)pitch_q8 + 128) / 256 :
+                              ((int32_t)pitch_q8 - 128) / 256;
+    octave = semitone / 12;
+    rem = semitone % 12;
+    if (rem < 0) { rem += 12; --octave; }
+    best = semitone;
+    for (i = -12; i <= 12; ++i) {
+        candidate = semitone + i;
+        rem = (candidate - (int32_t)root) % 12;
+        if (rem < 0) rem += 12;
+        if (scale_mask & (1u << rem)) {
+            int32_t d = candidate * 256 - (int32_t)pitch_q8;
+            if (d < 0) d = -d;
+            if (d < distance) { distance = d; best = candidate; }
+        }
+    }
+    return (int16_t)(best * 256);
+}
+/* T3 always denotes the master clock; only T1/T2 can route to strum. */
 static inline uint8_t marbles_routing_trigger_destination(
     const marbles_routing_t *r, uint8_t trigger)
 {

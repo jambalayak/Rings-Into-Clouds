@@ -31,14 +31,12 @@ jobs:
         run: echo "Testing $GITHUB_SHA"
       - name: Compile transport tests
         run: |
-          cc -std=c99 -Wall -Wextra -Werror -O2 \
-            -o /tmp/marbles_transport_test tests/marbles_transport_test.c
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_transport_test tests/marbles_transport_test.c
       - name: Run transport tests
         run: /tmp/marbles_transport_test
       - name: Compile generator tests
         run: |
-          cc -std=c99 -Wall -Wextra -Werror -O2 \
-            -o /tmp/marbles_engine_test tests/marbles_engine_test.c
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_engine_test tests/marbles_engine_test.c
       - name: Run generator tests
         run: /tmp/marbles_engine_test
       - name: Compile independent output tests
@@ -46,8 +44,8 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_outputs_test tests/marbles_outputs_test.c
       - name: Run independent output tests
         run: /tmp/marbles_outputs_test
-      - name: Compile routing tests
+      - name: Compile routing contract tests
         run: |
           cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_routing_test tests/marbles_routing_test.c
-      - name: Run routing tests
+      - name: Run routing contract tests
         run: /tmp/marbles_routing_test
