@@ -374,7 +374,7 @@ static void con_timing_row(const char *name, uint32_t ticks)
     con_dec((int32_t)ticks);
     con_puts(" ticks / ");
     con_dec((int32_t)(ticks / 24u));
-    con_puts(" us\\r\\n");
+    con_puts(" us\r\n");
 }
 
 static void con_marbles_timing(void)
@@ -382,14 +382,14 @@ static void con_marbles_timing(void)
     ric_marbles_timing_result_t result;
     uint32_t i;
     if (!ric_marbles_timing_run(&result)) {
-        con_puts("timing probe failed\\r\\n");
+        con_puts("timing probe failed\r\n");
         return;
     }
-    con_puts("Marbles TIMER4 benchmark: 1024 iterations per round; 24 ticks/us\\r\\n");
+    con_puts("Marbles TIMER4 benchmark: 1024 iterations per round; 24 ticks/us\r\n");
     for (i = 0u; i < RIC_MARBLES_TIMING_ROUNDS; ++i) {
         con_puts("round ");
         con_dec((int32_t)(i + 1u));
-        con_puts("\\r\\n");
+        con_puts("\r\n");
         con_timing_row("empty", result.empty[i]);
         con_timing_row("mul32", result.mul32[i]);
         con_timing_row("div32", result.div32[i]);
@@ -398,7 +398,7 @@ static void con_marbles_timing(void)
         con_timing_row("engine_next", result.engine[i]);
     }
     con_kx("sink", result.sink);
-    con_puts("Interrupts remained enabled; audio was not rerouted.\\r\\n");
+    con_puts("Interrupts remained enabled; audio was not rerouted.\r\n");
 }
 #endif
 
@@ -406,6 +406,9 @@ static void con_exec(const char *p)
 {
     if (con_word(&p, "help") || con_word(&p, "?"))
         con_puts("status  dbg  inp  at  crash  params  memr ADDR [LEN]  flr OFF [LEN]  uboot yes\r\n");
+#if FELUCCA_MARBLES_TIMING_DIAG
+        con_puts("marbles_timing\\r\\n");
+#endif
     else if (con_word(&p, "status"))
         con_status();
     else if (con_word(&p, "dbg"))
