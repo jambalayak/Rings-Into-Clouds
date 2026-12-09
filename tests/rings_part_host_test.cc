@@ -37,7 +37,10 @@ void CheckFinite(const float* data, size_t size, const char* label) {
 void Compare(const float* a, const float* b, size_t size, const char* label) {
   for (size_t i = 0; i < size; ++i) {
     Require(std::isfinite(a[i]) && std::isfinite(b[i]), label);
-    if (a[i] != b[i]) {\n      std::fprintf(stderr, "FAIL: %s at sample %zu: %.9g != %.9g\\n", label, i, a[i], b[i]);\n      std::exit(1);\n    }
+    if (a[i] != b[i]) {
+      std::fprintf(stderr, "FAIL: %s at sample %zu: %.9g != %.9g\n", label, i, a[i], b[i]);
+      std::exit(1);
+    }
   }
 }
 
