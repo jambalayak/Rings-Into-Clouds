@@ -222,7 +222,7 @@ void TestModalOffsetImpulsePlacement() {
 void TestRejectedOffsetsDoNotProcess() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
-  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_STRING, 1);
   rings::Patch patch = {0.5f, 0.5f, 0.5f, 0.5f};
   rings::PerformanceState state = {};
   float input[kSamples] = {}, out[kSamples] = {}, aux[kSamples] = {};
