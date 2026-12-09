@@ -87,7 +87,7 @@ struct StrumEvent {
 };
 
 """, "namespace")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. Non-zero offsets are currently supported for single-voice Modal only.
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. One non-zero Modal event supports polyphony 1/2/4; two events support polyphony 1 only.
   bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
