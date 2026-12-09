@@ -189,6 +189,10 @@ implementation = once(implementation, """    if (voice == active_voice_) {
     } else {
       fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
     }""", "split Modal input ownership")
+implementation = once(implementation, """    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);""", """    if (!(modal_delayed_event && modal_event_voice[voice])) {
+      excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);
+    }""", "defer Modal event voice filter coefficient setup")
+
 modal_call = """      RenderModalVoice(
           voice, performance_state, patch, frequency, filter_cutoff, size);"""
 if implementation.count(modal_call) != 1:
