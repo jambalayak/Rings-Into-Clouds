@@ -29,8 +29,8 @@ The C++ harness runs all five approved Rings models at polyphony 1, 2 and 4.
 It checks:
 
 - finite output from the legacy path;
-- sample-exact no-event equivalence between the new and legacy entry points;
-- sample-exact offset-zero equivalence for T1 and coincident T1|T2;
+- no-event equivalence within 1e-6 absolute sample tolerance between independently initialised legacy and new-API instances;
+- offset-zero equivalence within 1e-6 absolute sample tolerance for T1 and coincident T1|T2;
 - rejection of unsupported event requests;
 - bypass copy behaviour.
 

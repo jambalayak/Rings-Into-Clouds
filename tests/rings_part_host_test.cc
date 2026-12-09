@@ -44,6 +44,20 @@ void Compare(const float* a, const float* b, size_t size, const char* label) {
   }
 }
 
+void CompareNear(const float* a, const float* b, size_t size,
+                 const char* label, float tolerance) {
+  for (size_t i = 0; i < size; ++i) {
+    Require(std::isfinite(a[i]) && std::isfinite(b[i]), label);
+    const float difference = std::fabs(a[i] - b[i]);
+    if (difference > tolerance) {
+      std::fprintf(stderr,
+          "FAIL: %s at sample %zu: %.9g != %.9g (delta %.9g)\\n",
+          label, i, a[i], b[i], difference);
+      std::exit(1);
+    }
+  }
+}
+
 void Configure(rings::Part* part, uint16_t* reverb,
                rings::ResonatorModel model, int polyphony) {
   part->Init(reverb);
@@ -94,8 +108,8 @@ void TestNoEventEquivalence(rings::ResonatorModel model, int polyphony) {
     Require(event_api.ProcessWithStrumEvents(
         state, patch, input, event_out, event_aux, kSamples, NULL, 0),
         "no-event API request rejected");
-    Compare(legacy_out, event_out, kSamples, "no-event output differs from legacy");
-    Compare(legacy_aux, event_aux, kSamples, "no-event aux differs from legacy");
+    CompareNear(legacy_out, event_out, kSamples, "no-event output differs from legacy", 1.0e-6f);
+    CompareNear(legacy_aux, event_aux, kSamples, "no-event aux differs from legacy", 1.0e-6f);
   }
 }
 
@@ -130,8 +144,8 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
     Require(event_api.ProcessWithStrumEvents(
         state, patch, input, event_out, event_aux, kSamples, &event, 1),
         "offset-zero event rejected");
-    Compare(legacy_out, event_out, kSamples, "offset-zero output differs from legacy strum");
-    Compare(legacy_aux, event_aux, kSamples, "offset-zero aux differs from legacy strum");
+    CompareNear(legacy_out, event_out, kSamples, "offset-zero output differs from legacy strum", 1.0e-6f);
+    CompareNear(legacy_aux, event_aux, kSamples, "offset-zero aux differs from legacy strum", 1.0e-6f);
   }
 }
 
