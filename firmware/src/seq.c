@@ -1397,7 +1397,7 @@ static marbles_timed_event_queue_t marbles_due_queue;
 static uint32_t marbles_midi_pulse_offsets[64], marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
-static volatile uint32_t marbles_event_offset;
+volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
 {
@@ -1533,7 +1533,7 @@ static void events_block(uint32_t n)
     } else {
         if (!marbles_runtime_playing || marbles_restart) {
             marbles_transport_start(&marbles_transport);
-            marbles_event_queue_init(&marbles_due_queue);
+            marbles_timed_event_queue_init(&marbles_due_queue);
             marbles_engine_init(&marbles_engine, 0x52494331u);
             marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
             marbles_interval_samples = marbles_pending_event.interval_samples;
