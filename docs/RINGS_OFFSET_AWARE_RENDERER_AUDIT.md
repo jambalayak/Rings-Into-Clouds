@@ -113,3 +113,19 @@ No target firmware build, Harbor package, live Marbles connection, merge or rele
 ### Polyphonic Modal internal-exciter isolation
 
 The polyphonic pre-event mismatch persists with the event-block external input zeroed and with the requested note held at its prior value. A host-only diagnostic that suppresses the Modal internal impulse makes the polyphonic pre-event comparison pass; the test then fails later, as expected, because the impulse-response test observes no impulse. This isolates the regression to the internal-exciter impulse path or its interaction with the delayed renderer, but does not yet establish the exact mechanism. The earlier cutoff hypothesis is not confirmed. Polyphony 2/4 delayed offsets remain rejected in the active overlay until the impulse path is isolated and a complete regression test passes.
+
+
+### Follow-up source trace: Modal excitation stages
+
+The pinned `Part::Process()` loop prepares `resonator_input_` separately for each voice, then calls `RenderModalVoice()`. The Modal internal impulse is added to that buffer before the excitation low-pass filter. The filtered buffer is then passed directly to that voice's Resonator. The same scratch buffer is reused on the next voice iteration.
+
+This gives four useful host-only observation points for the polyphonic pre-event regression:
+
+1. Per-voice `resonator_input_` immediately after input preparation and impulse insertion.
+2. The same buffer immediately after `excitation_filter_[voice]` processing.
+3. `out_buffer_` immediately after the voice's Resonator render.
+4. `aux_buffer_` immediately after the voice's Resonator render.
+
+The diagnostic comparison must snapshot each stage after the reference render, then compare it against the event render for samples before the requested offset, separately for every voice. The first stage that differs identifies where the pre-event mismatch enters the chain. This source trace does **not** yet identify the cause; the internal impulse remains the leading isolated path, and polyphony 2/4 delayed events remain disabled on the safe feature branch.
+
+All instrumentation should be compiled only under `TEST` and must not alter the production renderer or the pinned upstream source.
