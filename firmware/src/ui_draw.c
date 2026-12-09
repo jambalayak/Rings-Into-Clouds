@@ -996,6 +996,48 @@ static void draw_columns(void)
         }
         return;
     }
+    if (cur_page()->graph == GR_MARBLES) {
+        static const char *const LANE_N[4] = {"X1", "X2", "X3", "Y"};
+        static const char *const DEST_N[MARBLES_ROUTE_DEST_COUNT] = {
+            "OFF", "FREQ", "P.OFF", "STRUCT", "BRITE", "DAMP", "POS"
+        };
+        static const char *const POL_N[MARBLES_POLARITY_COUNT] = {"POS", "NEG", "BI"};
+        static const char *const CLOCK_N[4] = {"RATE", "JITTER", "LENGTH", "STEPS"};
+        static const char *const RANDOM_N[4] = {"DEJA VU", "SPREAD", "BIAS", "T PROB"};
+        uint32_t k;
+        marbles_ui_init();
+        if (marbles_ui.bank <= MARBLES_BANK_RANDOM) {
+            for (k = 0; k < 4u; k++) {
+                uint16_t v = marbles_ui.value[marbles_control_param(marbles_ui.bank, (uint8_t)k)];
+                if (marbles_ui.bank == MARBLES_BANK_CLOCK && k == 3u) {
+                    fmt_int(val, (int32_t)marbles_control_steps(&marbles_ui));
+                    draw_column(k, CLOCK_N[k], val, "", VAL(k),
+                                (int32_t)(marbles_control_steps(&marbles_ui) - 1u) * 1000 / 31, ICON_AUTO);
+                } else {
+                    fmt_int(val, (int32_t)(((uint32_t)v * 100u + 32767u) / 65535u));
+                    draw_column(k, marbles_ui.bank == MARBLES_BANK_CLOCK ? CLOCK_N[k] : RANDOM_N[k],
+                                val, "%", VAL(k), (int32_t)(((uint32_t)v * 1000u + 32767u) / 65535u), ICON_AUTO);
+                }
+            }
+        } else {
+            for (k = 0; k < MARBLES_LANE_COUNT; k++) {
+                const marbles_route_lane_t *lane = &marbles_route_ui.lane[k];
+                if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) {
+                    uint8_t d = lane->destination < MARBLES_ROUTE_DEST_COUNT ? lane->destination : MARBLES_ROUTE_OFF;
+                    draw_column(k, LANE_N[k], DEST_N[d], "", VAL(k), -1, ICON_AUTO);
+                } else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) {
+                    uint32_t amount = ((uint32_t)lane->amount * 100u + MARBLES_ROUTE_AMOUNT_MAX / 2u) /
+                                      MARBLES_ROUTE_AMOUNT_MAX;
+                    fmt_int(val, (int32_t)amount);
+                    draw_column(k, LANE_N[k], val, "%", VAL(k), (int32_t)amount * 10, ICON_AUTO);
+                } else {
+                    uint8_t p = lane->polarity < MARBLES_POLARITY_COUNT ? lane->polarity : MARBLES_POLARITY_BIPOLAR;
+                    draw_column(k, LANE_N[k], POL_N[p], "", VAL(k), -1, ICON_AUTO);
+                }
+            }
+        }
+        return;
+    }
     if (cur_page()->graph == GR_SONG) {             /* SECTION, TRACK, its PAT (A..D, -), REPS (the section's) */
         uint32_t row = ui.song_row < CHAIN_ROWS ? ui.song_row : CHAIN_ROWS - 1u, k = ui.song_trk % NTRK, sl;
         int used = row < chain_config.count;
