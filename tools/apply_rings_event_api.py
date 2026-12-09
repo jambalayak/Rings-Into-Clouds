@@ -189,21 +189,22 @@ implementation = once(implementation, """    if (voice == active_voice_) {
     } else {
       fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
     }""", "split Modal input ownership")
-modal_call = """          voice, performance_state, patch, frequency, filter_cutoff, size);"""
-if implementation.count(modal_call) != 3:
-    raise SystemExit("unexpected model render call layout")
+modal_call = """      RenderModalVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size);"""
+if implementation.count(modal_call) != 1:
+    raise SystemExit("unexpected Modal render call count")
 implementation = implementation.replace(
     modal_call,
-    """          if (modal_delayed_event && modal_event_voice[voice]) {
-            RenderModalVoice(
-                voice, performance_state, patch, frequency, filter_cutoff, size,
-                modal_strum_offset, modal_previous_frequency[voice],
-                modal_previous_filter_cutoff[voice]);
-          } else {
-            RenderModalVoice(
-                voice, performance_state, patch, frequency, filter_cutoff, size,
-                0, frequency, filter_cutoff);
-          }""", 1)
+    """      if (modal_delayed_event && modal_event_voice[voice]) {
+        RenderModalVoice(
+            voice, performance_state, patch, frequency, filter_cutoff, size,
+            modal_strum_offset, modal_previous_frequency[voice],
+            modal_previous_filter_cutoff[voice]);
+      } else {
+        RenderModalVoice(
+            voice, performance_state, patch, frequency, filter_cutoff, size,
+            0, frequency, filter_cutoff);
+      }""", 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(
     const PerformanceState& performance_state,
