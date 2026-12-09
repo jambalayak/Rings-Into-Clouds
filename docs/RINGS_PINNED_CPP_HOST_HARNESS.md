@@ -1,11 +1,17 @@
 # Pinned Rings C++ host harness
 
 This harness is deliberately separate from the Marbles C adapter tests. It
-compiles and links the real Rings C++ implementation from the exact gitlink
-revision recorded by this repository:
+compiles and links the real Rings C++ implementation from the exact gitlinks
+recorded inside the repository-pinned upstream checkout:
 
 - `third_party/eurorack`: `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`
-- `third_party/stmlib`: the exact gitlink revision in the same feature-branch tree.
+- `third_party/eurorack/stmlib`: `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`
+
+The independent `third_party/stmlib` gitlink is not used by this upstream
+Rings revision. The host build defines `TEST`, selecting stmlib's portable
+C/C++ math and saturation helpers instead of its ARM-only inline assembly.
+This changes only the host test build; it does not modify upstream sources or
+the firmware build configuration.
 
 ## Current fixture
 
@@ -36,13 +42,16 @@ Run locally from the repository root after initialising submodules:
 
 ```sh
 git submodule update --init --recursive
-c++ -std=c++11 -O2 -Wall -Wextra -Werror \
-  -Ithird_party/eurorack -Ithird_party/stmlib \
-  tests/rings_part_host_test.cc \
-  third_party/eurorack/rings/dsp/part.cc \
-  third_party/eurorack/rings/dsp/resonator.cc \
-  third_party/eurorack/rings/dsp/string.cc \
-  third_party/eurorack/rings/dsp/fm_voice.cc \
+mapfile -t sources < <(
+  find third_party/eurorack/rings/dsp \
+       third_party/eurorack/stmlib/dsp \
+       third_party/eurorack/stmlib/utils \
+       third_party/eurorack/stmlib/system \
+       -type f -name '*.cc' | sort
+)
+c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+  -Ithird_party/eurorack \
+  tests/rings_part_host_test.cc "${sources[@]}" \
   third_party/eurorack/rings/resources.cc \
   -o /tmp/rings_part_host_test
 /tmp/rings_part_host_test

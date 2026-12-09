@@ -26,21 +26,22 @@ jobs:
       - name: Verify exact upstream source revisions
         run: |
           test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
           echo "Rings: $(git -C third_party/eurorack rev-parse HEAD)"
-          echo "stmlib: $(git -C third_party/stmlib rev-parse HEAD)"
-      - name: Compile the real Rings DSP and stmlib sources
+          echo "Rings-pinned stmlib: $(git -C third_party/eurorack/stmlib rev-parse HEAD)"
+      - name: Compile the real Rings DSP and its pinned stmlib sources
         run: |
           mapfile -t sources < <(
             find third_party/eurorack/rings/dsp \
-                 third_party/eurorack/rings/resources.cc \
-                 third_party/stmlib/stmlib/dsp \
-                 third_party/stmlib/stmlib/utils \
-                 third_party/stmlib/stmlib/system \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 third_party/eurorack/stmlib/system \
                  -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -Wall -Wextra \
-            -Ithird_party/eurorack -Ithird_party/stmlib \
-            tests/rings_part_host_test.cc "${sources[@]}" \
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -Ithird_party/eurorack \
+            tests/rings_part_host_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_host_test
       - name: Run pinned Rings legacy reference tests
         run: /tmp/rings_part_host_test
