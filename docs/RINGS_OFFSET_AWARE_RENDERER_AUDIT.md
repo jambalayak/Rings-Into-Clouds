@@ -107,3 +107,8 @@ Then implement the continuous sample-level excitation hooks one model at a time,
 - run the full pinned-source host harness under deterministic RNG control.
 
 No target firmware build, Harbor package, live Marbles connection, merge or release is part of this stage.
+
+
+### Polyphonic Modal cutoff regression isolation
+
+The first polyphonic experiment exposed a pre-event mismatch only with the internal exciter enabled. The cause was the old-cutoff snapshot: it preserved the previous active voice's pitch-derived excitation-filter cutoff but assigned a near-zero default cutoff to the newly active voice. Every voice retains excitation-filter state across blocks, so changing that voice's cutoff at block start altered its existing filter tail before the scheduled event. The experiment now snapshots the previous pitch-derived cutoff for every voice and applies the new cutoff at the event boundary. Polyphony 2/4 remain host-experiment-only until the regression suite passes; no firmware audio or Marbles route is connected.
