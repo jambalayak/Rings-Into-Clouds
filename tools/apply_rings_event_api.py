@@ -167,14 +167,43 @@ implementation = once(implementation, """    float* aux,
     size_t modal_strum_offset) {
 
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
+implementation = once(implementation, """    if (voice == active_voice_) {
+      copy(&in[0], &in[size], &resonator_input_[0]);
+    } else {
+      fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
+    }""", """    if (modal_delayed_event && polyphony_ > 1 &&
+        voice == modal_previous_voice) {
+      copy(&in[0], &in[modal_strum_offset], &resonator_input_[0]);
+      fill(&resonator_input_[modal_strum_offset],
+           &resonator_input_[size], 0.0f);
+    } else if (modal_delayed_event && polyphony_ > 1 &&
+               voice == modal_event_new_voice) {
+      fill(&resonator_input_[0],
+           &resonator_input_[modal_strum_offset], 0.0f);
+      copy(&in[modal_strum_offset], &in[size],
+           &resonator_input_[modal_strum_offset]);
+    } else if (voice == active_voice_ && !modal_delayed_event) {
+      copy(&in[0], &in[size], &resonator_input_[0]);
+    } else if (modal_delayed_event && polyphony_ == 1) {
+      copy(&in[0], &in[size], &resonator_input_[0]);
+    } else {
+      fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
+    }""", "split Modal input ownership")
 modal_call = """          voice, performance_state, patch, frequency, filter_cutoff, size);"""
 if implementation.count(modal_call) != 3:
     raise SystemExit("unexpected model render call layout")
 implementation = implementation.replace(
     modal_call,
-    """          voice, performance_state, patch, frequency, filter_cutoff, size,
-          modal_strum_offset, modal_previous_frequency,
-          modal_previous_filter_cutoff);""", 1)
+    """          if (modal_delayed_event && modal_event_voice[voice]) {
+            RenderModalVoice(
+                voice, performance_state, patch, frequency, filter_cutoff, size,
+                modal_strum_offset, modal_previous_frequency[voice],
+                modal_previous_filter_cutoff[voice]);
+          } else {
+            RenderModalVoice(
+                voice, performance_state, patch, frequency, filter_cutoff, size,
+                0, frequency, filter_cutoff);
+          }""", 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(
     const PerformanceState& performance_state,
@@ -195,7 +224,8 @@ event_api = """bool Part::ProcessWithStrumEvents(
   if (event.sample_offset >= size || event.source_mask == 0 ||
       (event.source_mask & ~0x03u) != 0) return false;
   if (event.sample_offset != 0 &&
-      (model_ != RESONATOR_MODEL_MODAL || polyphony_ != 1)) {
+      (model_ != RESONATOR_MODEL_MODAL ||
+       (polyphony_ != 1 && polyphony_ != 2 && polyphony_ != 4))) {
     return false;
   }
   PerformanceState event_state = performance_state;
@@ -209,23 +239,52 @@ event_api = """bool Part::ProcessWithStrumEvents(
 implementation = once(implementation, "void Part::ProcessInternal(\n", event_api + "void Part::ProcessInternal(\n", "event API insertion")
 implementation = once(implementation, """  note_filter_.Process(
       performance_state.note,
-      performance_state.strum);""", """  float modal_previous_frequency = 0.0f;
-  float modal_previous_filter_cutoff = 0.0f;
-  if (model_ == RESONATOR_MODEL_MODAL && polyphony_ == 1 &&
-      modal_strum_offset > 0) {
-    const float previous_note = note_[active_voice_] +
-        performance_state.tonic + performance_state.fm;
-    modal_previous_frequency = SemitonesToRatio(previous_note - 69.0f) * a3;
+      performance_state.strum);""", """  const bool modal_delayed_event =
+      model_ == RESONATOR_MODEL_MODAL && modal_strum_offset > 0;
+  const int32_t modal_previous_voice = active_voice_;
+  int32_t modal_event_new_voice = active_voice_;
+  bool modal_event_voice[kMaxPolyphony] = {};
+  float modal_previous_frequency[kMaxPolyphony] = {};
+  float modal_previous_filter_cutoff[kMaxPolyphony] = {};
+
+  if (modal_delayed_event) {
     const float cutoff = patch.brightness * (2.0f - patch.brightness);
-    const float range = performance_state.internal_exciter
-        ? modal_previous_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f)
-        : 0.4f * SemitonesToRatio((cutoff - 1.0f) * 108.0f);
-    modal_previous_filter_cutoff = min(range, 0.499f);
+    for (int32_t voice = 0; voice < polyphony_; ++voice) {
+      const float previous_note = note_[voice] +
+          performance_state.tonic + performance_state.fm;
+      const float previous_frequency =
+          SemitonesToRatio(previous_note - 69.0f) * a3;
+      const float range = performance_state.internal_exciter
+          ? previous_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f)
+          : 0.4f * SemitonesToRatio((cutoff - 1.0f) * 108.0f);
+      modal_previous_frequency[voice] = previous_frequency;
+      modal_previous_filter_cutoff[voice] = min(
+          voice == modal_previous_voice ? range : (10.0f / kSampleRate),
+          0.499f);
+    }
   }
 
   note_filter_.Process(
       performance_state.note,
-      performance_state.strum);""", "capture previous Modal pitch and filter cutoff")
+      performance_state.strum);
+
+  if (performance_state.strum) {
+    note_[active_voice_] = note_filter_.stable_note();
+    if (polyphony_ > 1 && polyphony_ & 1) {
+      active_voice_ = kPingPattern[step_counter_ % 8];
+      step_counter_ = (step_counter_ + 1) % 8;
+    } else {
+      active_voice_ = (active_voice_ + 1) % polyphony_;
+    }
+  }
+
+  note_[active_voice_] = note_filter_.note();
+
+  if (modal_delayed_event && performance_state.strum) {
+    modal_event_new_voice = active_voice_;
+    modal_event_voice[modal_previous_voice] = true;
+    modal_event_voice[modal_event_new_voice] = true;
+  }""", "capture and schedule Modal event voices")
 
 legacy_wrapper = """void Part::Process(
     const PerformanceState& performance_state,

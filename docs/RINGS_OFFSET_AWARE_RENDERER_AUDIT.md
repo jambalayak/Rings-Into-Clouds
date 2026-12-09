@@ -9,7 +9,7 @@ This is a source audit only. It does not modify the pinned submodule or connect 
 
 ## Current verified baseline
 
-The additive `Part::ProcessWithStrumEvents()` host overlay accepts no event or one T1/T2 event. Offset-zero events retain legacy equivalence for all tested models. Non-zero offsets are currently accepted only for single-voice Modal; polyphony 2 and 4 reject them. In that supported case the impulse is inserted at the exact input-buffer sample, while the excitation filter and resonator each process the full block once. All unsupported model/polyphony combinations reject non-zero offsets before mutating DSP state.
+The additive `Part::ProcessWithStrumEvents()` host overlay accepts no event or one T1/T2 event. Offset-zero events retain legacy equivalence for all tested models. Non-zero offsets are now host-tested for Modal polyphony 1, 2 and 4. In that supported case the impulse is inserted at the exact input-buffer sample, while the excitation filter and resonator each process the full block once. All unsupported model/polyphony combinations reject non-zero offsets before mutating DSP state.
 
 The pinned host harness now passes all five Rings models at polyphony 1, 2 and 4, including no-event and offset-zero equivalence checks. The successful run is linked from the feature branch commit history.
 
@@ -43,7 +43,7 @@ The host overlay now adds `Resonator::ProcessWithFrequencyEvent()` as a lower-le
 
 The new host tests check that samples before the event are identical to a legacy render at the old frequency, that the response changes after the event, that offset-zero matches a normal render configured at the new frequency, and that an out-of-range event leaves output buffers untouched.
 
-The additive host overlay now integrates the primitive into the single-voice Modal renderer. For a delayed event, the previous note's resonator frequency and excitation-filter cutoff are used up to (but not including) the event sample; both change at that sample, filter delay state is retained, and the Modal impulse is inserted there. A host test compares pre-event output against an old-note/no-event reference and checks that the response changes only after the event. Polyphony 2/4 remain rejected; this is not connected to firmware audio or Marbles.
+The additive host overlay now integrates the primitive into the Modal renderer at polyphony 1, 2 and 4. For polyphony 2/4, the previous active voice receives external input up to the event sample and the new active voice receives it from that sample onward. Stable-note ownership, active-voice rotation, resonator frequency, excitation-filter cutoff and the internal impulse are applied at the event boundary. Filter and resonator state remain continuous. Host tests compare all pre-event output samples against an old-note/no-event reference and verify a changed finite response after the event. This is not connected to firmware audio or Marbles.
 
 ## Additional block-boundary audit: note and voice state
 
@@ -67,7 +67,7 @@ The note filter is intentionally a block-rate control process (initialised for `
 
 Likewise, resonator frequency and filter coefficients cannot simply be recalculated by calling the current block renderer on a tail segment: that would restart block-length interpolation. The required refactor is a continuous per-sample renderer (or an equivalent renderer with persistent interpolation state and in-block parameter-change points). The legacy path must remain byte-for-byte behaviourally equivalent while this new path is brought up separately.
 
-**Implementation gate:** do not enable non-zero offsets at polyphony 2/4 until a host test proves that input ownership, note assignment, frequency change and excitation all switch at the exact event sample, while the resonator/filter states remain continuous. The current single-voice Modal exception remains the only enabled non-zero-offset case.
+**Implementation gate:** do not enable non-zero offsets at polyphony 2/4 until a host test proves that input ownership, note assignment, frequency change and excitation all switch at the exact event sample, while the resonator/filter states remain continuous. Modal polyphony 1, 2 and 4 are enabled for non-zero offsets in the host overlay only; firmware audio and Marbles remain disconnected.
 
 ## Model-specific requirements
 
@@ -99,7 +99,7 @@ Then implement the continuous sample-level excitation hooks one model at a time,
 - two distinct events in order, each exactly once;
 - coincident T1|T2 produces one excitation while preserving both source IDs;
 - first and last legal sample offsets; reject `offset == size`;
-- polyphony 1, 2 and 4, including voice rotation; non-zero Modal offsets must remain rejected at polyphony 2/4 until event-time voice allocation is implemented;
+- polyphony 1, 2 and 4, including voice rotation; non-zero Modal offsets at polyphony 2/4 must prove event-time voice allocation and input ownership;
 - no interpolation restart, filter cadence change, or delay/LFO discontinuity at event boundaries;
 - bypass copies input exactly and does not mutate model state;
 - run the full pinned-source host harness under deterministic RNG control.
