@@ -335,7 +335,7 @@ implementation = once(implementation, """  note_filter_.Process(
   }
 #endif""", "capture and schedule Modal event voices")
 
-implementation = once(implementation, "namespace rings {\\n\\nusing namespace std;", """namespace rings {
+implementation = once(implementation, "namespace rings {\n\nusing namespace std;", """namespace rings {
 
 #ifdef TEST
 static size_t host_process_offset[kMaxPolyphony] = {};
@@ -348,7 +348,7 @@ static int host_strum_flag[kMaxPolyphony] = {};
 
 using namespace std;""", "host diagnostic globals")
 
-implementation = once(implementation, "/* static */\\nfloat Part::model_gains_[]", """#ifdef TEST
+implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 void Part::HostVoiceEventTrace(
     int32_t voice, size_t* process_offset, size_t* render_offset,
     int* delayed, int* event_voice, int* active_voice, int* strum) const {
