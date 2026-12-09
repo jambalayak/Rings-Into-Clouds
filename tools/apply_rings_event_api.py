@@ -141,9 +141,11 @@ implementation = once(implementation, """    float filter_cutoff,
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
-implementation = once(implementation, """  if (performance_state.internal_exciter &&
+implementation = once(implementation, """  // Internal exciter is a pulse, pre-filter.
+  if (performance_state.internal_exciter &&
       voice == active_voice_ &&
-      performance_state.strum) {""", """  if (performance_state.internal_exciter &&
+      performance_state.strum) {""", """  // Internal exciter is a pulse, pre-filter.
+  if (performance_state.internal_exciter &&
       performance_state.strum) {""", "scope Modal impulse to per-voice strum state")
 implementation = once(implementation, """  // Process through filter.
   excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
