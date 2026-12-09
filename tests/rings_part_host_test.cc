@@ -362,10 +362,10 @@ void TestModalPolyphonicOffsetTiming() {
         float ei[kSamples], ef[kSamples], eo[kSamples], ea[kSamples];
         reference->HostCopyVoiceDiagnostics(voice, ri, rf, ro, ra, kSamples);
         event_part->HostCopyVoiceDiagnostics(voice, ei, ef, eo, ea, kSamples);
-        size_t process_offset, render_offset; int delayed, ev, active, strum;
-        event_part->HostVoiceEventTrace(voice, &process_offset, &render_offset, &delayed, &ev, &active, &strum);
-        std::fprintf(stderr, "DIAG-ARG poly=%d exciter=%d voice=%d process-offset=%zu render-offset=%zu delayed=%d event-voice=%d active=%d strum=%d\\n",
-            polyphonies[p], exciter, voice, process_offset, render_offset, delayed, ev, active, strum);
+        size_t process_offset, render_offset; int delayed, ev, active, strum, render_active, render_strum;
+        event_part->HostVoiceEventTrace(voice, &process_offset, &render_offset, &delayed, &ev, &active, &strum, &render_active, &render_strum);
+        std::fprintf(stderr, "DIAG-ARG poly=%d exciter=%d voice=%d process-offset=%zu render-offset=%zu delayed=%d event-voice=%d active=%d strum=%d render-active=%d render-strum=%d\\n",
+            polyphonies[p], exciter, voice, process_offset, render_offset, delayed, ev, active, strum, render_active, render_strum);
         const float* x[] = {ri, rf, ro, ra}; const float* y[] = {ei, ef, eo, ea};
         for (int stage = 0; stage < 4; ++stage) {
           size_t first = offset;
