@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v7
+      - name: Identify tested revision
+        run: echo "Testing $GITHUB_SHA"
       - name: Compile transport tests
         run: |
           cc -std=c99 -Wall -Wextra -Werror -O2 \
