@@ -151,9 +151,46 @@ static inline int16_t marbles_routing_quantize_pitch_q8(
             if (d < distance) { distance = d; best = candidate; }
         }
     }
-    return (int16_t)(best * 256);
+    if (best * 256 > 32767) return 32767;\n    if (best * 256 < -32768) return -32768;\n    return (int16_t)(best * 256);
 }
 /* T3 always denotes the master clock; only T1/T2 can route to strum. */
+typedef struct {
+    uint32_t sample_offset;
+    uint8_t source_mask;
+} marbles_strum_event_t;
+
+/* Merge T1/T2 rising events without losing source identity. Events at the
+ * same sample offset share a mask; the consumer must dispatch each set bit
+ * as a separate Strummer event. Different offsets remain ordered. */
+static inline uint8_t marbles_routing_collect_strums(
+    const marbles_routing_t *r, uint8_t t1, uint32_t t1_offset,
+    uint8_t t2, uint32_t t2_offset, uint32_t block_samples,
+    marbles_strum_event_t *events, uint8_t capacity)
+{
+    uint8_t count = 0u;
+    if (!r || !events || !capacity || !block_samples) return 0u;
+    if (t1 && r->trigger_destination[0] == MARBLES_ROUTE_STRUM) {
+        if (t1_offset >= block_samples) return 0u;
+        events[count].sample_offset = t1_offset;
+        events[count++].source_mask = MARBLES_TRIGGER_MASK_T1;
+    }
+    if (t2 && r->trigger_destination[1] == MARBLES_ROUTE_STRUM) {
+        if (t2_offset >= block_samples) return 0u;
+        if (count && events[0].sample_offset == t2_offset) {
+            events[0].source_mask |= MARBLES_TRIGGER_MASK_T2;
+        } else {
+            if (count >= capacity) return 0u;
+            events[count].sample_offset = t2_offset;
+            events[count++].source_mask = MARBLES_TRIGGER_MASK_T2;
+        }
+    }
+    if (count == 2u && events[1].sample_offset < events[0].sample_offset) {
+        marbles_strum_event_t tmp = events[0];
+        events[0] = events[1];
+        events[1] = tmp;
+    }
+    return count;
+}
 static inline uint8_t marbles_routing_trigger_destination(
     const marbles_routing_t *r, uint8_t trigger)
 {
