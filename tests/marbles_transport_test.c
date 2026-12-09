@@ -81,6 +81,13 @@ int main(void)
         CHECK(marbles_transport_advance_internal_timed(&t, 250u, 100u, offsets, 8u) == 2u);
         CHECK(offsets[0] == 99u && offsets[1] == 199u);
 
+        /* Existing MIDI queue timestamps are milliseconds, so mapping to
+         * a 128-sample block is bounded by 1 ms timestamp granularity. */
+        CHECK(marbles_transport_timestamp_offset(100u, 100u, 44100u, 128u) == 127u);
+        CHECK(marbles_transport_timestamp_offset(101u, 100u, 44100u, 128u) == 83u);
+        CHECK(marbles_transport_timestamp_offset(104u, 100u, 44100u, 128u) == 0u);
+        CHECK(marbles_transport_timestamp_offset(2u, 0xFFFFFFFEu, 44100u, 128u) == 0u);
+
         /* External events are placed on the sixth accepted F8 pulse, not
          * approximated from a pulse count or audio-block boundary. */
         marbles_transport_set_external(&t, 1u);
