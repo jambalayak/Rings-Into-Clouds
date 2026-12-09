@@ -41,6 +41,16 @@ static void test_patch_destinations_and_clamps(void) {
  CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_Y,MARBLES_ROUTE_DAMPING,32767,MARBLES_POLARITY_BIPOLAR));
  CHECK(marbles_rings_apply(&r,&b,0,0,0,32767,24,0,0,&o));
  CHECK(o.patch.damping>.99f && o.patch.brightness==.5f);
+ /* Two independent lanes assigned to one Patch field must sum. */
+ CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_X1,MARBLES_ROUTE_POSITION,32767,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_X2,MARBLES_ROUTE_POSITION,32767,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_rings_apply(&r,&b,32767,32767,0,0,24,0,0,&o));
+ CHECK(o.patch.position==1.0f);
+ /* Disabling both routes restores the untouched base value immediately. */
+ CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_X1,MARBLES_ROUTE_OFF,0,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_routing_set_lane(&r,MARBLES_LANE_X2,MARBLES_ROUTE_OFF,0,MARBLES_POLARITY_BIPOLAR));
+ CHECK(marbles_rings_apply(&r,&b,32767,32767,0,0,24,0,0,&o));
+ CHECK(o.patch.position==b.patch.position);
 }
 static void test_trigger_sample_offsets(void) {
  marbles_routing_t r; marbles_strum_event_t e[2]; uint8_t n;
