@@ -2,9 +2,18 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Parameter descriptors, formatting and the page table. */
 #include "marbles_control.h"
+#include "marbles_routing.h"
 static marbles_control_t marbles_ui;
+static marbles_routing_t marbles_route_ui;
 static uint8_t marbles_ui_ready;
-static void marbles_ui_init(void) { if (!marbles_ui_ready) { marbles_control_init(&marbles_ui); marbles_ui_ready = 1u; } }
+static void marbles_ui_init(void)
+{
+    if (!marbles_ui_ready) {
+        marbles_control_init(&marbles_ui);
+        marbles_routing_init(&marbles_route_ui);
+        marbles_ui_ready = 1u;
+    }
+}
 static const char *const N_LWAVE[] = {"SIN", "TRI", "SAW", "SQR", "S&H"};
 /* LFO 2 (1.2, #154). SYNC: OFF (RATE), or one cycle per note value of the tempo, longest first (LSYNC_DIV: its N_DIV);
  * TRIG: NOTE restarts it at PHS on a fresh phrase (as before), FREE never; POL: BI -1..+1 (as before), UNI 0..+1 */
