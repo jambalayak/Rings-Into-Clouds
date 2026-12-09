@@ -502,6 +502,75 @@ void TestTwoDistinctModalEventsAtExactOffsets() {
   }
 }
 
+void TestTwoDistinctModalEventsAtBlockBoundaries() {
+  PartFixture part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.0f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  const size_t last = kSamples - 1;
+  rings::StrumEvent events[2] = {
+    {0, 1},
+    {static_cast<uint16_t>(last), 2}
+  };
+  float input[kSamples] = {};
+  float out[kSamples], aux[kSamples];
+  Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                      kSamples, events, 2),
+          "two-event Modal request at offsets 0 and size-1 was rejected");
+  float voice_input[kSamples], filtered[kSamples], voice_out[kSamples], voice_aux[kSamples];
+  part->HostCopyVoiceDiagnostics(0, voice_input, filtered, voice_out, voice_aux, kSamples);
+  for (size_t i = 0; i < kSamples; ++i) {
+    if (i == 0 || i == last) {
+      Require(voice_input[i] > 0.0f,
+              "boundary Modal impulse missing at exact endpoint sample");
+    } else {
+      Require(voice_input[i] == 0.0f,
+              "boundary Modal impulse appeared between requested offsets");
+    }
+    Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+            "boundary two-event Modal render produced non-finite output");
+  }
+}
+
+void TestInvalidTwoEventOffsetsAreRejected() {
+  PartFixture part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.0f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  float input[kSamples] = {};
+  float out[kSamples], aux[kSamples];
+  for (size_t i = 0; i < kSamples; ++i) {
+    out[i] = 17.0f;
+    aux[i] = -17.0f;
+  }
+  const rings::StrumEvent out_of_range[2] = {
+    {3, 1}, {static_cast<uint16_t>(kSamples), 2}
+  };
+  const rings::StrumEvent reversed[2] = {{9, 1}, {4, 2}};
+  const rings::StrumEvent duplicate[2] = {{9, 1}, {9, 2}};
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                        kSamples, out_of_range, 2),
+          "two-event offset equal to block size should be rejected");
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                        kSamples, reversed, 2),
+          "reversed two-event offsets should be rejected");
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                        kSamples, duplicate, 2),
+          "duplicate two-event offsets should be rejected");
+  for (size_t i = 0; i < kSamples; ++i) {
+    Require(out[i] == 17.0f && aux[i] == -17.0f,
+            "invalid two-event request modified output buffers");
+  }
+}
+
 void TestCoincidentT1T2IsOneExcitation() {
   PartFixture t1, t2, both;
   uint16_t t1_reverb[kReverbWords] = {};
@@ -670,6 +739,8 @@ int main() {
   TestRejectedOffsetsDoNotProcess();
   TestDistinctEventsAreRejectedWithoutMutation();
   TestTwoDistinctModalEventsAtExactOffsets();
+  TestTwoDistinctModalEventsAtBlockBoundaries();
+  TestInvalidTwoEventOffsetsAreRejected();
   TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
