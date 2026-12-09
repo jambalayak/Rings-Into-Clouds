@@ -28,7 +28,7 @@ diff --git a/third_party/eurorack/rings/dsp/part.h b/third_party/eurorack/rings/
 +
 diff --git a/third_party/eurorack/rings/dsp/part.cc b/third_party/eurorack/rings/dsp/part.cc
 @@ -269,1 +269,36 @@
- void Part::Process(
+-void Part::Process(
 +bool Part::ProcessWithStrumEvents(
 +    const PerformanceState& performance_state,
 +    const Patch& patch,
