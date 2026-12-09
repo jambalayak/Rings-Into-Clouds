@@ -10,7 +10,7 @@ enum {
     MARBLES_RANDOM_DEJA_VU, MARBLES_RANDOM_SPREAD, MARBLES_RANDOM_BIAS, MARBLES_RANDOM_T,
     MARBLES_PARAM_COUNT
 };
-enum { MARBLES_BANK_CLOCK, MARBLES_BANK_RANDOM, MARBLES_BANK_ROUTE_DEST, MARBLES_BANK_ROUTE_AMOUNT, MARBLES_BANK_ROUTE_POLARITY, MARBLES_BANK_COUNT };
+enum { MARBLES_BANK_RUN, MARBLES_BANK_CLOCK, MARBLES_BANK_RANDOM, MARBLES_BANK_ROUTE_DEST, MARBLES_BANK_ROUTE_AMOUNT, MARBLES_BANK_ROUTE_POLARITY, MARBLES_BANK_COUNT };
 #define MARBLES_VALUE_MAX 65535u
 
 typedef struct {
@@ -28,13 +28,15 @@ static inline void marbles_control_init(marbles_control_t *m)
     };
     uint32_t i;
     for (i = 0; i < MARBLES_PARAM_COUNT; ++i) m->value[i] = defaults[i];
-    m->bank = MARBLES_BANK_CLOCK;
+    m->bank = MARBLES_BANK_RUN;
     m->enabled = 1u;
 }
 static inline uint8_t marbles_control_param(uint8_t bank, uint8_t knob)
 {
-    if (knob >= 4u || bank > MARBLES_BANK_RANDOM) return MARBLES_PARAM_COUNT;
-    return (uint8_t)(bank * 4u + knob);
+    if (knob >= 4u) return MARBLES_PARAM_COUNT;
+    if (bank == MARBLES_BANK_CLOCK) return knob;
+    if (bank == MARBLES_BANK_RANDOM) return (uint8_t)(4u + knob);
+    return MARBLES_PARAM_COUNT;
 }
 static inline int marbles_control_set(marbles_control_t *m, uint8_t bank, uint8_t knob, int32_t delta)
 {
@@ -46,6 +48,10 @@ static inline int marbles_control_set(marbles_control_t *m, uint8_t bank, uint8_
     if (v > (int32_t)MARBLES_VALUE_MAX) v = (int32_t)MARBLES_VALUE_MAX;
     m->value[p] = (uint16_t)v;
     return 1;
+}
+static inline void marbles_control_toggle_enabled(marbles_control_t *m)
+{
+    if (m) m->enabled = (uint8_t)!m->enabled;
 }
 static inline void marbles_control_select_bank(marbles_control_t *m, uint8_t bank)
 {

@@ -1214,6 +1214,11 @@ static uint32_t graph_signature(void)
                                                      * levels, FB; the operator pages: the operator, the stage) */
         h ^= (fm6_pgen[(t - trk) % NTRK] + 1u) * 2246822519u + (fop_op + 1u) * 40503u + (fop_stg + 1u) * 7919u;
     if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) h ^= sample_wave.pos * 13u + sample_wave.key;
+    if (pg->graph == GR_MARBLES) {
+        marbles_ui_init();
+        h ^= (uint32_t)marbles_ui.bank * 40503u + (uint32_t)marbles_ui.enabled * 7919u +
+             (uint32_t)song.playing * 1299709u;
+    }
     if (pg->graph == GR_ROLL) {
         uint32_t ph = song.playing ? t->seq_idx : 0xFFFFu;
         if (ph / 16u != ui.bank)
@@ -2212,27 +2217,74 @@ static void graph_song(void)
 }
 static void graph_marbles(void)
 {
+    static const char *const lane_name[MARBLES_LANE_COUNT] = {"X1", "X2", "X3", "Y"};
+    static const char *const route_name[MARBLES_ROUTE_DEST_COUNT] = {"OFF", "FREQ", "P.OFF", "STR", "BRIT", "DAMP", "POS"};
+    static const char *const polarity_name[MARBLES_POLARITY_COUNT] = {"POS", "NEG", "BI"};
     static const char *const clock_name[4] = {"RATE", "JITTER", "LENGTH", "STEPS"};
     static const char *const random_name[4] = {"DEJA VU", "SPREAD", "BIAS", "t"};
-    const char *const *names = marbles_ui.bank == MARBLES_BANK_CLOCK ? clock_name : random_name;
-    uint32_t k, y = 27u;
+    const char *heading = "MARBLES / RUN";
+    uint32_t k;
     char value[12];
-    cv_text_on(14, 10, &AF_M, marbles_ui.bank == MARBLES_BANK_CLOCK ? "MARBLES / CLOCK" : "MARBLES / RANDOM",
-               T_TEXT, T_SURF);
+    int route_page = marbles_ui.bank >= MARBLES_BANK_ROUTE_DEST;
+    if (marbles_ui.bank == MARBLES_BANK_CLOCK) heading = "MARBLES / CLOCK";
+    else if (marbles_ui.bank == MARBLES_BANK_RANDOM) heading = "MARBLES / RANDOM";
+    else if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) heading = "MARBLES / ROUTE DST";
+    else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) heading = "MARBLES / ROUTE AMT";
+    else if (marbles_ui.bank == MARBLES_BANK_ROUTE_POLARITY) heading = "MARBLES / ROUTE POL";
+    cv_text_on(14, 9, &AF_M, heading, T_TEXT, T_SURF);
+    cv_text_on(178, 10, &AF_S, song.playing && marbles_ui.enabled ? "RUN" : "STOP",
+               song.playing && marbles_ui.enabled ? T_ACCENT : T_DIM, T_SURF);
+    for (k = 0; k < MARBLES_LANE_COUNT; ++k) {
+        int32_t x = 14 + (int32_t)k * 55;
+        const marbles_route_lane_t *lane = &marbles_route_ui.lane[k];
+        uint8_t dst = lane->destination < MARBLES_ROUTE_DEST_COUNT ? lane->destination : MARBLES_ROUTE_OFF;
+        cv_rrect(x, 24, 48, 25, 4, T_BG, T_SURF);
+        cv_text_on(x + 4, 25, &AF_S, lane_name[k], T_ACCENT, T_BG);
+        cv_text_on(x + 4, 36, &AF_S, route_name[dst], T_MID, T_BG);
+    }
+    if (marbles_ui.bank == MARBLES_BANK_RUN) {
+        cv_rrect(14, 55, 212, 34, 4, T_BG, T_SURF);
+        cv_text_on(22, 60, &AF_S, "K1  MARBLES ENGINE", T_MID, T_BG);
+        cv_text_on(22, 73, &AF_M, marbles_ui.enabled ? "ON" : "OFF",
+                   marbles_ui.enabled ? T_ACCENT : T_DIM, T_BG);
+        cv_text_on(76, 75, &AF_S, "TURN KNOB 1 TO TOGGLE", T_MID, T_BG);
+        cv_text_on(14, 96, &AF_S, "PLAY STARTS CLOCK  |  OCT +/- BANK", T_MID, T_SURF);
+        return;
+    }
     for (k = 0; k < 4u; ++k) {
         int32_t x = 14 + (int32_t)k * 55;
-        uint16_t v = marbles_ui.value[marbles_control_param(marbles_ui.bank, (uint8_t)k)];
-        cv_rrect(x, y, 48, 56, 4, T_BG, T_SURF);
-        cv_text_on(x + 4, y + 8, &AF_S, names[k], T_MID, T_BG);
-        if (marbles_ui.bank == MARBLES_BANK_CLOCK && k == 3u)
-            fmt_int(value, (int32_t)marbles_control_steps(&marbles_ui));
-        else
-            fmt_int(value, (int32_t)((uint32_t)v * 100u / 65535u));
-        cv_text_on(x + 4, y + 29, &AF_M, value, T_ACCENT, T_BG);
-        if (!(marbles_ui.bank == MARBLES_BANK_CLOCK && k == 3u))
-            cv_text_on(x + 4, y + 43, &AF_S, "%", T_DIM, T_BG);
+        cv_rrect(x, 55, 48, 34, 4, T_BG, T_SURF);
+        if (!route_page) {
+            const char *const *names = marbles_ui.bank == MARBLES_BANK_CLOCK ? clock_name : random_name;
+            uint8_t p = marbles_control_param(marbles_ui.bank, (uint8_t)k);
+            uint16_t v = p < MARBLES_PARAM_COUNT ? marbles_ui.value[p] : 0u;
+            cv_text_on(x + 3, 58, &AF_S, names[k], T_MID, T_BG);
+            if (marbles_ui.bank == MARBLES_BANK_CLOCK && k == 3u)
+                fmt_int(value, (int32_t)marbles_control_steps(&marbles_ui));
+            else
+                fmt_int(value, (int32_t)((uint32_t)v * 100u / 65535u));
+            cv_text_on(x + 3, 71, &AF_M, value, T_ACCENT, T_BG);
+            if (!(marbles_ui.bank == MARBLES_BANK_CLOCK && k == 3u))
+                cv_text_on(x + 30, 73, &AF_S, "%", T_DIM, T_BG);
+        } else {
+            const marbles_route_lane_t *lane = &marbles_route_ui.lane[k];
+            const char *label = marbles_ui.bank == MARBLES_BANK_ROUTE_DEST ? "DEST" :
+                                marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT ? "AMOUNT" : "POL";
+            cv_text_on(x + 3, 58, &AF_S, label, T_MID, T_BG);
+            if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) {
+                uint8_t dst = lane->destination < MARBLES_ROUTE_DEST_COUNT ? lane->destination : MARBLES_ROUTE_OFF;
+                cv_text_on(x + 3, 71, &AF_M, route_name[dst], T_ACCENT, T_BG);
+            } else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) {
+                fmt_int(value, (int32_t)((uint32_t)lane->amount * 100u / MARBLES_ROUTE_AMOUNT_MAX));
+                cv_text_on(x + 3, 71, &AF_M, value, T_ACCENT, T_BG);
+                cv_text_on(x + 30, 73, &AF_S, "%", T_DIM, T_BG);
+            } else {
+                uint8_t pol = lane->polarity < MARBLES_POLARITY_COUNT ? lane->polarity : MARBLES_POLARITY_BIPOLAR;
+                cv_text_on(x + 3, 71, &AF_M, polarity_name[pol], T_ACCENT, T_BG);
+            }
+        }
     }
-    cv_text_on(14, 94, &AF_S, "K1-K4 EDIT  |  OCT +/- BANK", T_MID, T_SURF);
+    cv_text_on(14, 96, &AF_S, "K1-K4 EDIT LANES  |  OCT +/- BANK", T_MID, T_SURF);
 }
 static void draw_graph(void)
 {

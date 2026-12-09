@@ -998,8 +998,10 @@ static void edit_param(uint32_t slot, int32_t steps)
     int32_t v;
     if (pg->graph == GR_MARBLES) {                       /* Marbles lives in the sequencer section */
         marbles_ui_init();
-        if (marbles_ui.bank <= MARBLES_BANK_RANDOM) {
-            marbles_control_set(&marbles_ui, marbles_ui.bank, (uint8_t)slot, steps * 512);
+        if (marbles_ui.bank == MARBLES_BANK_RUN) {
+            if (slot == 0u && steps) marbles_control_toggle_enabled(&marbles_ui);
+        } else if (marbles_ui.bank == MARBLES_BANK_CLOCK || marbles_ui.bank == MARBLES_BANK_RANDOM) {
+            (void)marbles_control_set(&marbles_ui, marbles_ui.bank, (uint8_t)slot, steps * 512);
         } else if (slot < MARBLES_LANE_COUNT) {
             marbles_route_lane_t *lane = &marbles_route_ui.lane[slot];
             int32_t v;
