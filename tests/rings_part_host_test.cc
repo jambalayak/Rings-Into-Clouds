@@ -1,3 +1,4 @@
+// Regression: delayed polyphonic Modal events must remain sample-exact at block end.
 // Regression: the second in-block Modal event must affect the rendered signal.
 // Regression coverage for the additive single-voice Modal two-event overlay.
 // SPDX-License-Identifier: GPL-3.0-only
