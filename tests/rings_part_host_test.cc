@@ -397,6 +397,68 @@ void TestModalPolyphonicOffsetTiming() {
   }
 }
 
+void TestPolyphonicModalLastSampleEventTiming() {
+  const int polyphonies[] = {2,  4};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    for (int exciter = 0; exciter <= 1; ++exciter) {
+      PartFixture reference, event_part;
+      uint16_t rr[kReverbWords] = {}, er[kReverbWords] = {};
+      Configure(reference.get(), rr, rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+      Configure(event_part.get(), er, rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      rings::PerformanceState state = {};
+      state.internal_exciter = exciter != 0;
+      state.note = 48.25f;
+      state.chord = 4;
+      float input[kSamples], rout[kSamples], raux[kSamples];
+      float eout[kSamples], eaux[kSamples];
+      for (unsigned block = 0; block < 6; ++block) {
+        FillInput(input, kSamples, block + 181);
+        state.strum = false;
+        stmlib::Random::Seed(kSeed + 2300u + block);
+        reference->Process(state, patch, input, rout, raux, kSamples);
+        stmlib::Random::Seed(kSeed + 2300u + block);
+        Require(event_part->ProcessWithStrumEvents(
+            state, patch, input, eout, eaux, kSamples, NULL, 0),
+            "polyphonic Modal last-sample warm-up rejected");
+      }
+      const size_t offset = kSamples - 1;
+      rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
+      state.note = 60.0f;
+      FillInput(input, kSamples, 199);
+      stmlib::Random::Seed(kSeed + 2390u + polyphonies[p] + exciter * 10u);
+      reference->Process(state, patch, input, rout, raux, kSamples);
+      stmlib::Random::Seed(kSeed + 2390u + polyphonies[p] + exciter * 10u);
+      Require(event_part->ProcessWithStrumEvents(
+          state, patch, input, eout, eaux, kSamples, &event, 1),
+          "polyphonic Modal event at final sample was rejected");
+
+      bool exact_excitation_seen = !exciter;
+      for (int voice = 0; voice < polyphonies[p]; ++voice) {
+        float ri[kSamples], rf[kSamples], ro[kSamples], ra[kSamples];
+        float ei[kSamples], ef[kSamples], eo[kSamples], ea[kSamples];
+        reference->HostCopyVoiceDiagnostics(voice, ri, rf, ro, ra, kSamples);
+        event_part->HostCopyVoiceDiagnostics(voice, ei, ef, eo, ea, kSamples);
+        for (size_t sample = 0; sample < offset; ++sample) {
+          Require(ri[sample] == ei[sample] && rf[sample] == ef[sample] &&
+                      ro[sample] == eo[sample] && ra[sample] == ea[sample],
+                  "polyphonic Modal final-sample event changed a voice early");
+        }
+        if (exciter) {
+          exact_excitation_seen = exact_excitation_seen ||
+              (ei[offset] > 0.0f && ri[offset] == 0.0f);
+        }
+      }
+      Require(exact_excitation_seen,
+              "polyphonic Modal final-sample excitation missed its exact offset");
+      for (size_t sample = 0; sample < kSamples; ++sample) {
+        Require(std::isfinite(eout[sample]) && std::isfinite(eaux[sample]),
+                "polyphonic Modal final-sample event produced non-finite output");
+      }
+    }
+  }
+}
+
 void TestRejectedOffsetsDoNotProcess() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -759,6 +821,7 @@ int main() {
   // The historical delayed-event overlay has a separate impulse ownership path;
   // keep its baseline isolation diagnostic out of this reproduction run.
   TestModalPolyphonicOffsetTiming();
+  TestPolyphonicModalLastSampleEventTiming();
   TestRejectedOffsetsDoNotProcess();
   TestDistinctEventsAreRejectedWithoutMutation();
   TestTwoDistinctModalEventsAtExactOffsets();
