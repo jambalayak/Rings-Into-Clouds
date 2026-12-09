@@ -1,3 +1,4 @@
+// Regression coverage for the additive single-voice Modal two-event overlay.
 // SPDX-License-Identifier: GPL-3.0-only
 // Host harness against repository-pinned upstream Rings C++ sources.
 #include <cmath>
