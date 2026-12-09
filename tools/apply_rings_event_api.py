@@ -25,7 +25,7 @@ struct StrumEvent {
 };
 
 """, "namespace")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. Non-zero offsets are currently supported for Modal only.
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. Non-zero offsets are currently supported for single-voice Modal only.
   bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
@@ -91,7 +91,8 @@ event_api = """bool Part::ProcessWithStrumEvents(
   const StrumEvent& event = events[0];
   if (event.sample_offset >= size || event.source_mask == 0 ||
       (event.source_mask & ~0x03u) != 0) return false;
-  if (event.sample_offset != 0 && model_ != RESONATOR_MODEL_MODAL) {
+  if (event.sample_offset != 0 &&
+      (model_ != RESONATOR_MODEL_MODAL || polyphony_ != 1)) {
     return false;
   }
   PerformanceState event_state = performance_state;

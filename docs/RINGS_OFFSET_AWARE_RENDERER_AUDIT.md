@@ -9,7 +9,7 @@ This is a source audit only. It does not modify the pinned submodule or connect 
 
 ## Current verified baseline
 
-The additive `Part::ProcessWithStrumEvents()` host overlay accepts no event or one T1/T2 event. Offset-zero events retain legacy equivalence for all tested models. Non-zero offsets are currently accepted only for Modal; the impulse is inserted at the exact input-buffer sample, while the excitation filter and resonator each process the full block once. All other models reject non-zero offsets before mutating DSP state.
+The additive `Part::ProcessWithStrumEvents()` host overlay accepts no event or one T1/T2 event. Offset-zero events retain legacy equivalence for all tested models. Non-zero offsets are currently accepted only for single-voice Modal; polyphony 2 and 4 reject them. In that supported case the impulse is inserted at the exact input-buffer sample, while the excitation filter and resonator each process the full block once. All unsupported model/polyphony combinations reject non-zero offsets before mutating DSP state.
 
 The pinned host harness now passes all five Rings models at polyphony 1, 2 and 4, including no-event and offset-zero equivalence checks. The successful run is linked from the feature branch commit history.
 
@@ -50,12 +50,12 @@ A correct implementation needs a single block context and a continuous sample ti
 - A T1 and T2 event at the same offset is one physical excitation with both source bits retained.
 - Distinct offsets are processed in ascending sample order, with one voice-allocation transition per event.
 - Polyphony 1 retriggers its sole voice. Polyphony 2/4 follow the existing active-voice rotation policy. Odd-polyphony ping-pattern behaviour must remain unchanged if ever enabled.
-- A new event must update the active voice's note using the event-time stable note, without accidentally applying the same transition again at block start.
+- A new event must update the active voice's note using the event-time stable note, without accidentally applying the same transition again at block start. The current Modal impulse hook still performs note-filter and voice-allocation updates at block start, so non-zero offsets are deliberately disabled for polyphony 2/4 until those transitions can occur on the same sample timeline.
 - T3 is not a Rings excitation source; it remains Marbles' master clock.
 
 ## Next implementation sequence
 
-The pure scheduler is now implemented as `firmware/src/rings_voice_event_scheduler.h` and tested independently. It validates the complete event list before mutation, applies stable/current note assignment and active-voice rotation in event order, preserves the upstream three-voice ping pattern, and retains coincident T1|T2 identity as one transition. It does not render audio, call Rings DSP, alter `Part::Process()`, or connect to the firmware audio path. The first sample-offset hook is now implemented for Modal only. Its test compares the delayed response against an offset-zero reference shifted by the exact requested number of samples, verifies no output precedes the event, accepts the final legal sample, and rejects `offset == size`. The legacy `Part::Process()` entry point delegates to the same internal renderer at offset zero. Other models still reject non-zero offsets.
+The pure scheduler is now implemented as `firmware/src/rings_voice_event_scheduler.h` and tested independently. It validates the complete event list before mutation, applies stable/current note assignment and active-voice rotation in event order, preserves the upstream three-voice ping pattern, and retains coincident T1|T2 identity as one transition. It does not render audio, call Rings DSP, alter `Part::Process()`, or connect to the firmware audio path. The first sample-offset hook is now implemented for single-voice Modal only. Polyphony 2/4 are explicitly rejected for non-zero offsets; tests verify rejected calls leave output buffers and subsequent DSP state unchanged. Its single-voice test compares the delayed response against an offset-zero reference shifted by the exact requested number of samples, verifies no output precedes the event, accepts the final legal sample, and rejects `offset == size`. The legacy `Part::Process()` entry point delegates to the same internal renderer at offset zero. Other models still reject non-zero offsets.
 
 Then implement the continuous sample-level excitation hooks one model at a time, starting with Modal (the simplest exact impulse case), followed by FM Voice and then the string family. The public event API should continue rejecting unsupported model/event combinations until that model's exact sample-offset tests pass. Only after all five models pass should the API accept general non-zero offsets and multiple distinct events.
 
@@ -67,7 +67,7 @@ Then implement the continuous sample-level excitation hooks one model at a time,
 - two distinct events in order, each exactly once;
 - coincident T1|T2 produces one excitation while preserving both source IDs;
 - first and last legal sample offsets; reject `offset == size`;
-- polyphony 1, 2 and 4, including voice rotation;
+- polyphony 1, 2 and 4, including voice rotation; non-zero Modal offsets must remain rejected at polyphony 2/4 until event-time voice allocation is implemented;
 - no interpolation restart, filter cadence change, or delay/LFO discontinuity at event boundaries;
 - bypass copies input exactly and does not mutate model state;
 - run the full pinned-source host harness under deterministic RNG control.
