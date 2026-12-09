@@ -89,20 +89,22 @@ void TestInputOwnershipChangesOnEventSample() {
     const uint8_t first_owner = transitions[0].active_voice;
     const uint8_t second_owner = transitions[1].active_voice;
     uint8_t owner = 99;
-    Require(InputOwnerAtSample(initial, transitions, 2, 24, 4, &owner) &&
+    Require(InputOwnerAtSample(polyphonies[p], initial, transitions, 2, 24, 4, &owner) &&
             owner == initial, "old voice lost input before first event");
-    Require(InputOwnerAtSample(initial, transitions, 2, 24, 5, &owner) &&
+    Require(InputOwnerAtSample(polyphonies[p], initial, transitions, 2, 24, 5, &owner) &&
             owner == first_owner, "first event did not switch input at exact sample");
-    Require(InputOwnerAtSample(initial, transitions, 2, 24, 12, &owner) &&
+    Require(InputOwnerAtSample(polyphonies[p], initial, transitions, 2, 24, 12, &owner) &&
             owner == first_owner, "first voice lost input before second event");
-    Require(InputOwnerAtSample(initial, transitions, 2, 24, 13, &owner) &&
+    Require(InputOwnerAtSample(polyphonies[p], initial, transitions, 2, 24, 13, &owner) &&
             owner == second_owner, "second event did not switch input at exact sample");
   }
   uint8_t owner = 77;
   Transition invalid = {24, 1, 0, 1};
-  Require(!InputOwnerAtSample(0, &invalid, 1, 24, 23, &owner),
+  Require(!InputOwnerAtSample(2, 0, &invalid, 1, 24, 23, &owner),
           "out-of-range ownership transition accepted");
   Require(owner == 77, "invalid ownership request modified output");
+  Require(!InputOwnerAtSample(2, 2, NULL, 0, 24, 0, &owner),
+          "initial owner outside selected polyphony accepted");
 }
 
 void TestThreeVoicePingPatternCompatibility() {
