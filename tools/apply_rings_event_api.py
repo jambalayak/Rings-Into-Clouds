@@ -324,6 +324,15 @@ legacy_wrapper = """void Part::Process(
 """
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", legacy_wrapper + "/* static */\nfloat Part::model_gains_[]", "legacy wrapper insertion")
 
+header = once(header, "  DISALLOW_COPY_AND_ASSIGN(Part);\\n", """#ifdef TEST
+  float host_voice_input_[kMaxPolyphony][kMaxBlockSize];
+  float host_voice_filtered_[kMaxPolyphony][kMaxBlockSize];
+  float host_voice_out_[kMaxPolyphony][kMaxBlockSize];
+  float host_voice_aux_[kMaxPolyphony][kMaxBlockSize];
+#endif
+  DISALLOW_COPY_AND_ASSIGN(Part);
+""", "host diagnostic storage")
+
 PART_H.write_text(header)
 PART_CC.write_text(implementation)
 RESONATOR_H.write_text(resonator_header)
