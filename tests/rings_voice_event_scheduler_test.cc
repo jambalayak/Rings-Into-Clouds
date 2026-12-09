@@ -56,9 +56,17 @@ void TestOrderedEventsAndPolyphony() {
     Require(transitions[0].sample_offset == 3 &&
             transitions[1].sample_offset == 11,
             "event order/offset changed");
-    Require(state.notes[first] == 50.0f && state.notes[second] == 52.0f &&
-            state.notes[third] == 53.0f,
-            "per-event stable/current note assignment incorrect");
+    if (polyphonies[p] == 4) {
+      Require(state.notes[0] == 50.0f && state.notes[1] == 52.0f &&
+              state.notes[2] == 53.0f,
+              "four-voice stable/current note assignment incorrect");
+    } else if (polyphonies[p] == 2) {
+      Require(state.notes[0] == 53.0f && state.notes[1] == 52.0f,
+              "two-voice stable/current note assignment incorrect");
+    } else {
+      Require(state.notes[0] == 53.0f,
+              "one-voice retrigger note assignment incorrect");
+    }
   }
 }
 
