@@ -205,6 +205,17 @@ int main(void)
         CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
     }
 
+    /* MIDI input loss discards an incomplete six-pulse subdivision. */
+    {
+        marbles_transport_t mt;
+        marbles_transport_init(&mt);
+        marbles_transport_set_external(&mt, 1u);
+        marbles_transport_start(&mt);
+        mt.external_phase = 5u;
+        marbles_transport_reset_external_phase(&mt);
+        CHECK(mt.external_phase == 0u);
+    }
+
     /* Invalid or unordered MIDI pulse offsets must not advance external phase. */
     {
         uint32_t bad_order[2] = {9u, 8u};
