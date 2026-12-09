@@ -313,11 +313,10 @@ void TestModalPolyphonicOffsetTiming() {
     Require(event_part->ProcessWithStrumEvents(
         event_state, patch, input, event_out, event_aux, kSamples, &event, 1),
         "polyphonic Modal delayed event rejected");
-    for (size_t i = 0; i < offset; ++i) {
-      Require(event_out[i] == reference_out[i] &&
-              event_aux[i] == reference_aux[i],
-              "polyphonic Modal output changed before event sample");
-    }
+    Compare(event_out, reference_out, offset,
+            "polyphonic Modal main output changed before event sample");
+    Compare(event_aux, reference_aux, offset,
+            "polyphonic Modal aux output changed before event sample");
     bool changed_after_event = false;
     for (size_t i = offset; i < kSamples; ++i) {
       Require(std::isfinite(event_out[i]) && std::isfinite(event_aux[i]),
