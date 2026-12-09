@@ -120,6 +120,15 @@ int main(void)
         CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
     }
 
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 10000u, 544u, 32u) == 0u);
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 10544u, 544u, 32u) == 1u);
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 10001u, 544u, 32u) == 0u);
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 9000u, 544u, 32u) == 0u);
+    CHECK(marbles_transport_ticks_to_block_offset(0xFFFFFF00u, 0x00000120u, 544u, 32u) == 1u);
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 10000u + 32u * 544u, 544u, 32u) == 31u);
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 10000u, 0u, 32u) == 0u);
+    CHECK(marbles_transport_ticks_to_block_offset(10000u, 10000u, 544u, 0u) == 0u);
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
