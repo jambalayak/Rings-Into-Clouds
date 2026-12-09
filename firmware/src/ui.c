@@ -774,6 +774,8 @@ static void open_family(uint32_t fam)
             if (PAGES[i].fam == fam && page_visible(i)) break;
         }
         ui.page = (uint8_t)i;
+    } else if (fam == FAM_SEQ) {
+        ui.page = (uint8_t)page_first(fam);      /* entering SEQ always opens MARBLES first */
     } else if (fam == FAM_SAVE) {
         uint32_t i;
         for (i = 0; i < NPAGES; i++)
