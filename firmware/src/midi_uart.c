@@ -33,8 +33,10 @@ static void um_byte(uint32_t b)
 {
     if (b >= 0xF8u) {
         if (b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu) {
-            if (midi_enqueue(0xFu | b << 8, 2u))
+            if (midi_enqueue(0xFu | b << 8, 2u)) {
+                ric_midi_in_ticks[(mi_w - 1u) % 64u] = fm1_ticks();
                 um.msgs++;
+            }
             else
                 um.drops++;
         }
@@ -59,6 +61,7 @@ static void um_byte(uint32_t b)
         uint32_t pkt = (um.st >> 4) | (uint32_t)um.st << 8 | d1 << 16 | d2 << 24;
         um.got = 0;
         if (midi_enqueue(pkt, 2u)) {
+            ric_midi_in_ticks[(mi_w - 1u) % 64u] = fm1_ticks();
             um.msgs++;
         } else {
             midi_in_overflow = 1;
