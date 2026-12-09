@@ -468,9 +468,11 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
 }
 
 void TestTwoDistinctModalEventsAtExactOffsets() {
-  PartFixture part;
-  uint16_t reverb[kReverbWords] = {};
-  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  PartFixture one_event, two_events;
+  uint16_t one_reverb[kReverbWords] = {};
+  uint16_t two_reverb[kReverbWords] = {};
+  Configure(one_event.get(), one_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(two_events.get(), two_reverb, rings::RESONATOR_MODEL_MODAL, 1);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.0f};
   rings::PerformanceState state = {};
   state.internal_exciter = true;
@@ -478,17 +480,27 @@ void TestTwoDistinctModalEventsAtExactOffsets() {
   state.chord = 4;
   const size_t first = 7;
   const size_t second = 17;
+  rings::StrumEvent first_event = {static_cast<uint16_t>(first), 1};
   rings::StrumEvent events[2] = {
     {static_cast<uint16_t>(first), 1},
     {static_cast<uint16_t>(second), 2}
   };
   float input[kSamples] = {};
-  float out[kSamples], aux[kSamples];
-  Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
-                                      kSamples, events, 2),
-          "two distinct Modal events should be accepted for single voice");
+  float one_out[kSamples], one_aux[kSamples];
+  float two_out[kSamples], two_aux[kSamples];
+  stmlib::Random::Seed(kSeed + 2217u);
+  Require(one_event->ProcessWithStrumEvents(
+      state, patch, input, one_out, one_aux, kSamples, &first_event, 1),
+      "single reference Modal event was rejected");
+  stmlib::Random::Seed(kSeed + 2217u);
+  Require(two_events->ProcessWithStrumEvents(
+      state, patch, input, two_out, two_aux, kSamples, events, 2),
+      "two distinct Modal events should be accepted for single voice");
+
   float voice_input[kSamples], filtered[kSamples], voice_out[kSamples], voice_aux[kSamples];
-  part->HostCopyVoiceDiagnostics(0, voice_input, filtered, voice_out, voice_aux, kSamples);
+  two_events->HostCopyVoiceDiagnostics(
+      0, voice_input, filtered, voice_out, voice_aux, kSamples);
+  bool second_event_changed_response = false;
   for (size_t i = 0; i < kSamples; ++i) {
     if (i == first || i == second) {
       Require(voice_input[i] > 0.0f,
@@ -497,9 +509,19 @@ void TestTwoDistinctModalEventsAtExactOffsets() {
       Require(voice_input[i] == 0.0f,
               "Modal event impulse appeared outside requested sample offsets");
     }
-    Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+    Require(std::isfinite(two_out[i]) && std::isfinite(two_aux[i]),
             "two-event Modal render produced non-finite output");
+    if (i < second) {
+      Require(two_out[i] == one_out[i] && two_aux[i] == one_aux[i],
+              "second Modal event changed output before its sample offset");
+    } else {
+      second_event_changed_response = second_event_changed_response ||
+          std::fabs(two_out[i] - one_out[i]) > 1.0e-8f ||
+          std::fabs(two_aux[i] - one_aux[i]) > 1.0e-8f;
+    }
   }
+  Require(second_event_changed_response,
+          "second Modal event was placed in the input but did not affect rendered output");
 }
 
 void TestTwoDistinctModalEventsAtBlockBoundaries() {
