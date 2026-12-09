@@ -37,7 +37,7 @@ void CheckFinite(const float* data, size_t size, const char* label) {
 void Compare(const float* a, const float* b, size_t size, const char* label) {
   for (size_t i = 0; i < size; ++i) {
     Require(std::isfinite(a[i]) && std::isfinite(b[i]), label);
-    Require(a[i] == b[i], label);
+    if (a[i] != b[i]) {\n      std::fprintf(stderr, "FAIL: %s at sample %zu: %.9g != %.9g\\n", label, i, a[i], b[i]);\n      std::exit(1);\n    }
   }
 }
 
@@ -185,7 +185,7 @@ int main() {
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
       TestLegacySmoke(models[m], polyphonies[p]);
-      TestNoEventEquivalence(models[m], polyphonies[p]);
+      std::fprintf(stderr, "no-event model=%d poly=%d\\n", static_cast<int>(models[m]), polyphonies[p]);\n      TestNoEventEquivalence(models[m], polyphonies[p]);
       TestOffsetZeroEquivalence(models[m], polyphonies[p], 1);
       TestOffsetZeroEquivalence(models[m], polyphonies[p], 3);
     }
