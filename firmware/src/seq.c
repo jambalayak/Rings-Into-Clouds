@@ -1393,9 +1393,11 @@ static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
-static marbles_event_queue_t marbles_due_queue;
+static marbles_timed_event_queue_t marbles_due_queue;
+static uint32_t marbles_midi_pulse_offsets[64], marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
+static volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
 {
@@ -1409,7 +1411,8 @@ static void marbles_runtime_init(void)
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
-    uint32_t i, pr, seq_n = n, marbles_external_pulses = 0u;
+    uint32_t i, pr, seq_n = n;
+    uint8_t marbles_external_pulses = 0u;
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
@@ -1487,12 +1490,14 @@ static void events_block(uint32_t n)
         uint32_t st = status & 0xF0u, ch = status & 0x0Fu;
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
+        uint32_t event_offset = marbles_transport_ticks_to_block_offset(
+            ric_audio_block_start_ticks, ric_midi_in_ticks[at], 544u, n);
         mi_r++;
         if (status >= 0xF8u) {
             if (clock_mode == source) {
                 if (status == 0xF8u) {
-                    if (marbles_external_pulses != 0xFFFFFFFFu)
-                        marbles_external_pulses++;
+                    if (marbles_external_pulses < 64u)
+                        marbles_midi_pulse_offsets[marbles_external_pulses++] = event_offset;
                     midi_clock_pulse(ms);
                 } else {
                     if (status == 0xFAu)
@@ -1523,7 +1528,7 @@ static void events_block(uint32_t n)
     if (!song.playing || !marbles_ui.enabled) {
         if (marbles_runtime_playing)
             marbles_transport_stop(&marbles_transport);
-        marbles_event_queue_init(&marbles_due_queue);
+        marbles_timed_event_queue_init(&marbles_due_queue);
         marbles_runtime_playing = 0u;
     } else {
         if (!marbles_runtime_playing || marbles_restart) {
@@ -1535,12 +1540,26 @@ static void events_block(uint32_t n)
             marbles_runtime_playing = 1u;
         }
         {
-            uint8_t due = marbles_transport_advance(&marbles_transport,
-                clock_mode ? 0u : n, marbles_interval_samples, marbles_external_pulses);
-            marbles_event_queue_add(&marbles_due_queue, due);
-            /* One generator advance per audio block: never let a clock burst
-             * create an unbounded loop in the audio interrupt. Keep backlog. */
-            if (marbles_event_queue_take(&marbles_due_queue)) {
+            uint8_t due, k;
+            uint32_t event_offset;
+            /* Existing backlog is now older than this block; new events retain
+             * their actual sample position. Consume at most one per block. */
+            marbles_timed_event_queue_advance(&marbles_due_queue, n);
+            if (clock_mode)
+                due = marbles_transport_advance_external_timed(
+                    &marbles_transport, marbles_midi_pulse_offsets,
+                    marbles_external_pulses, n, marbles_event_offsets, 64u);
+            else
+                due = marbles_transport_advance_internal_timed(
+                    &marbles_transport, n, marbles_interval_samples,
+                    marbles_event_offsets, 64u);
+            for (k = 0u; k < due; ++k)
+                (void)marbles_timed_event_queue_push(&marbles_due_queue, marbles_event_offsets[k], n);
+            /* One generator advance per audio block: never drain a clock burst
+             * in the audio interrupt. The event offset is retained for the
+             * eventual Rings/Marbles modulation consumer. */
+            if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
+                marbles_event_offset = event_offset;
                 marbles_event_note = marbles_pending_event.note;
                 marbles_event_gate = marbles_pending_event.gate;
                 marbles_event_pulse = marbles_pending_event.pulse;
