@@ -104,7 +104,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
     }
   }
   size_t HostVoiceEventOffset(int32_t voice) const {
-    return host_voice_event_offset_[voice];
+    return static_cast<size_t>(host_voice_input_[voice][kMaxBlockSize - 1]);
   }
 #endif
   inline bool bypass() const { return bypass_; }
@@ -133,7 +133,7 @@ implementation = once(implementation, """    float filter_cutoff,
     float previous_frequency,
     float previous_filter_cutoff) {
 #ifdef TEST
-  host_voice_event_offset_[voice] = strum_offset;
+  host_voice_input_[voice][kMaxBlockSize - 1] = static_cast<float>(strum_offset);
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
@@ -337,7 +337,7 @@ header = once(header, "  DISALLOW_COPY_AND_ASSIGN(Part);\n", """#ifdef TEST
   float host_voice_filtered_[kMaxPolyphony][kMaxBlockSize];
   float host_voice_out_[kMaxPolyphony][kMaxBlockSize];
   float host_voice_aux_[kMaxPolyphony][kMaxBlockSize];
-  size_t host_voice_event_offset_[kMaxPolyphony];
+
 #endif
   DISALLOW_COPY_AND_ASSIGN(Part);
 """, "host diagnostic storage")
