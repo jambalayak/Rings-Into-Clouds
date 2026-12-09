@@ -6,6 +6,9 @@
 #define RIC_MARBLES_ROUTING_H
 #include <stdint.h>
 
+#define MARBLES_ROUTE_STRUM 7u
+#define MARBLES_ROUTE_CLOCK 8u
+
 enum {
     MARBLES_ROUTE_OFF,
     MARBLES_ROUTE_FREQUENCY,
@@ -55,8 +58,6 @@ static inline void marbles_routing_init(marbles_routing_t *r)
     r->trigger_destination[1] = MARBLES_ROUTE_STRUM;
 }
 /* STRUM is deliberately a trigger-only destination, not a continuous parameter. */
-#undef MARBLES_ROUTE_STRUM
-#define MARBLES_ROUTE_STRUM 7u
 static inline int marbles_routing_set_lane(marbles_routing_t *r, uint8_t lane,
     uint8_t destination, uint16_t amount, uint8_t polarity)
 {
@@ -114,5 +115,4 @@ static inline uint8_t marbles_routing_trigger_destination(
     if (!r || trigger >= 2u) return MARBLES_ROUTE_OFF;
     return r->trigger_destination[trigger];
 }
-#define MARBLES_ROUTE_CLOCK 8u
 #endif
