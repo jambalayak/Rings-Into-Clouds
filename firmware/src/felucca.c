@@ -7,6 +7,9 @@
 /* build.py: FELUCCA_<NAME>=0 / 1 in the environment overrides these. Elsewhere: FELUCCA_SLICE, FELUCCA_FM4
  * (core.h: the SLICE engine, the DIGITAL engine), FELUCCA_ICONS (icons.c, the parameter icons; on by default),
  * FELUCCA_OTA_RAMONLY (ota.c). */
+#ifndef FELUCCA_MARBLES_TIMING_DIAG
+#define FELUCCA_MARBLES_TIMING_DIAG 0
+#endif
 #ifndef FELUCCA_RIC
 #define FELUCCA_RIC 0          /* link Rings/Clouds C ABI for memory diagnostics; no audio route */
 #endif
@@ -151,6 +154,9 @@ static void usb_poll(void)
 #include "editor.c"              /* web editor SysEx (needs the OTA SysEx plumbing) */
 #endif
 #if FELUCCA_CDC
+#if FELUCCA_MARBLES_TIMING_DIAG
+#include "../../tests/marbles_pi32v2_timing_probe.c"
+#endif
 #include "console.c"
 #endif
 #include "keytouch.c"           /* 1.8 AFTERTOUCH: the keys' pressure (MPL-2.0, from fm1-base) */

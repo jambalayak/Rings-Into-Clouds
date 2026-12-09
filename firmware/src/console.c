@@ -366,6 +366,42 @@ static void con_at(void)
     }
 }
 
+#if FELUCCA_MARBLES_TIMING_DIAG
+static void con_timing_row(const char *name, uint32_t ticks)
+{
+    con_puts(name);
+    con_putc(' ');
+    con_dec((int32_t)ticks);
+    con_puts(" ticks / ");
+    con_dec((int32_t)(ticks / 24u));
+    con_puts(" us\\r\\n");
+}
+
+static void con_marbles_timing(void)
+{
+    ric_marbles_timing_result_t result;
+    uint32_t i;
+    if (!ric_marbles_timing_run(&result)) {
+        con_puts("timing probe failed\\r\\n");
+        return;
+    }
+    con_puts("Marbles TIMER4 benchmark: 1024 iterations per round; 24 ticks/us\\r\\n");
+    for (i = 0u; i < RIC_MARBLES_TIMING_ROUNDS; ++i) {
+        con_puts("round ");
+        con_dec((int32_t)(i + 1u));
+        con_puts("\\r\\n");
+        con_timing_row("empty", result.empty[i]);
+        con_timing_row("mul32", result.mul32[i]);
+        con_timing_row("div32", result.div32[i]);
+        con_timing_row("mul64", result.mul64[i]);
+        con_timing_row("div64by32", result.div64by32[i]);
+        con_timing_row("engine_next", result.engine[i]);
+    }
+    con_kx("sink", result.sink);
+    con_puts("Interrupts remained enabled; audio was not rerouted.\\r\\n");
+}
+#endif
+
 static void con_exec(const char *p)
 {
     if (con_word(&p, "help") || con_word(&p, "?"))
@@ -387,6 +423,10 @@ static void con_exec(const char *p)
 #if FELUCCA_FLASH
     else if (con_word(&p, "flr"))
         con_flr(p);
+#endif
+#if FELUCCA_MARBLES_TIMING_DIAG
+    else if (con_word(&p, "marbles_timing"))
+        con_marbles_timing();
 #endif
     else if (con_word(&p, "uboot")) {
         if (con_word(&p, "yes")) {
