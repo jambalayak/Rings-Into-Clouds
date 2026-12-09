@@ -151,7 +151,9 @@ static inline int16_t marbles_routing_quantize_pitch_q8(
             if (d < distance) { distance = d; best = candidate; }
         }
     }
-    if (best * 256 > 32767) return 32767;\n    if (best * 256 < -32768) return -32768;\n    return (int16_t)(best * 256);
+    if (best * 256 > 32767) return 32767;
+    if (best * 256 < -32768) return -32768;
+    return (int16_t)(best * 256);
 }
 /* T3 always denotes the master clock; only T1/T2 can route to strum. */
 typedef struct {
