@@ -431,7 +431,7 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
   state.note = 60.0f;
   state.chord = 4;
   rings::StrumEvent distinct[2] = {
-      {17, 1}, {43, 2}
+      {7, 1}, {17, 2}
   };
   float input[kSamples], candidate_out[kSamples], candidate_aux[kSamples];
   float control_out[kSamples], control_aux[kSamples];
@@ -451,7 +451,7 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
 
   // A rejected request must not advance any DSP state. Compare the next valid
   // event against a fresh, identically configured Part.
-  rings::StrumEvent single = {43, 2};
+  rings::StrumEvent single = {17, 2};
   stmlib::Random::Seed(kSeed + 2201u);
   Require(candidate->ProcessWithStrumEvents(
       state, patch, input, candidate_out, candidate_aux, kSamples, &single, 1),
