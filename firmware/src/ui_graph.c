@@ -2218,7 +2218,7 @@ static void graph_song(void)
 static void graph_marbles(void)
 {
     static const char *const lane_name[MARBLES_LANE_COUNT] = {"X1", "X2", "X3", "Y"};
-    static const char *const route_name[MARBLES_ROUTE_DEST_COUNT] = {"OFF", "FREQ", "P.OFF", "STR", "BRIT", "DAMP", "POS"};
+    static const char *const route_name[MARBLES_ROUTE_DEST_COUNT] = {"OFF", "PITCH", "STRUCT", "BRIT", "DAMP", "POS"};
     static const char *const polarity_name[MARBLES_POLARITY_COUNT] = {"POS", "NEG", "BI"};
     static const char *const clock_name[4] = {"RATE", "JITTER", "LENGTH", "STEPS"};
     static const char *const random_name[4] = {"DEJA VU", "SPREAD", "BIAS", "t"};
