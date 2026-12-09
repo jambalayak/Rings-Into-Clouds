@@ -303,7 +303,7 @@ void TestModalPolyphonicOffsetTiming() {
     }
     const size_t offset = 17;
     rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
-    event_state.note = 60.0f;
+    event_state.note = 48.25f;  // Diagnostic: isolate voice rotation from pitch change.
     event_state.strum = false;
     old_state.strum = false;
     std::fill(input, input + kSamples, 0.0f);
