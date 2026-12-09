@@ -177,13 +177,13 @@ void TestRejectedOffsetsDoNotProcess() {
   Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, &bad_offset, 1),
           "non-zero offset should be rejected in staged API");
-  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, &bad_mask, 1),
           "unknown source mask should be rejected");
-  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, NULL, 1),
           "null event list should be rejected");
-  Require(!part.ProcessWithStrumEvents(state, patch, input, out, aux,
+  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, &bad_offset, 2),
           "multiple events should be rejected in staged API");
 }
@@ -197,7 +197,7 @@ void TestLegacyBypass() {
   rings::PerformanceState state = {};
   float input[kSamples], out[kSamples], aux[kSamples];
   FillInput(input, kSamples, 3);
-  Require(part.ProcessWithStrumEvents(state, patch, input, out, aux,
+  Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, NULL, 0),
           "bypass no-event request rejected");
   Compare(input, out, kSamples, "legacy bypass output is not exact input copy");
