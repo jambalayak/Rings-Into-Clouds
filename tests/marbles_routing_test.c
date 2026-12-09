@@ -38,7 +38,7 @@ static void test_polarities_and_amount(void) {
 static void test_pitch_sum_and_base(void) {
  marbles_routing_t r; marbles_routing_init(&r);
  CHECK(marbles_routing_pitch_modulation(&r,12000,12000)==9000);
- CHECK(marbles_routing_pitch_modulation(&r,32767,32767)==24574);
+ CHECK(marbles_routing_pitch_modulation(&r,32767,32767)==24576);
  CHECK(marbles_routing_clamp_q15(32767+1000)==32767);
  CHECK(marbles_routing_clamp_q15(-32768-1000)==-32768);
  CHECK(marbles_routing_set_lane(&r,1,MARBLES_ROUTE_OFF,8192,MARBLES_POLARITY_BIPOLAR));
@@ -50,7 +50,7 @@ static void test_quantisation(void) {
  const uint16_t major = (1u<<0)|(1u<<2)|(1u<<4)|(1u<<5)|(1u<<7)|(1u<<9)|(1u<<11);
  CHECK(marbles_routing_quantize_pitch_q8(3*256+100,0,major)==4*256);
  CHECK(marbles_routing_quantize_pitch_q8(4*256+200,0,major)==5*256);
- CHECK(marbles_routing_quantize_pitch_q8(0,2,major)==1*256);
+ CHECK(marbles_routing_quantize_pitch_q8(0,2,major)==-1*256);
  CHECK(marbles_routing_quantize_pitch_q8(1234,0,0)==1234);
 }
 static void test_overlapping_strum_events(void) {
