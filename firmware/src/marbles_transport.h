@@ -178,6 +178,23 @@ static inline uint32_t marbles_transport_timestamp_offset(
     return block_samples - 1u - (uint32_t)age_samples;
 }
 
+/* Convert a 24 MHz TIMER4 event timestamp to a zero-based sample offset
+ * from the beginning of an audio block. TIMER4 wraps naturally; signed
+ * subtraction distinguishes a recent past event from one after block start.
+ * Events captured before the block are delivered at offset zero. */
+static inline uint32_t marbles_transport_ticks_to_block_offset(
+    uint32_t block_start_ticks, uint32_t event_ticks,
+    uint32_t ticks_per_sample, uint32_t block_samples)
+{
+    int32_t delta;
+    uint32_t offset;
+    if (!block_samples || !ticks_per_sample) return 0u;
+    delta = (int32_t)(event_ticks - block_start_ticks);
+    if (delta <= 0) return 0u;
+    offset = (uint32_t)delta / ticks_per_sample;
+    return offset < block_samples ? offset : block_samples - 1u;
+}
+
 /* Sample-positioned external clock adapter. pulse_offsets contains the
  * offsets of accepted MIDI F8 pulses in this block; one event is emitted for
  * every sixth pulse, at the position of the sixth pulse. */
