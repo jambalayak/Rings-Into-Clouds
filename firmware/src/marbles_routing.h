@@ -152,6 +152,15 @@ static inline int16_t marbles_routing_pitch_offset_q8(
     int32_t span = span_semitones > 48u ? 48u : span_semitones;
     return (int16_t)((q15 * span * 256) / 32768);
 }
+/* Four-lane pitch conversion for the assignable modulation matrix. */
+static inline int16_t marbles_routing_pitch_offset_q8_all(
+    const marbles_routing_t *r, int16_t x1, int16_t x2, int16_t x3, int16_t y,
+    uint8_t span_semitones)
+{
+    int32_t q15 = marbles_routing_pitch_modulation_all(r, x1, x2, x3, y);
+    int32_t span = span_semitones > 48u ? 48u : span_semitones;
+    return (int16_t)((q15 * span * 256) / 32768);
+}
 /* Optional pitch quantiser. pitch_q8 is semitones in signed Q8; ties choose the lower note. scale_mask
  * uses bits 0..11 relative to root. Empty masks bypass quantisation. */
 static inline int16_t marbles_routing_quantize_pitch_q8(

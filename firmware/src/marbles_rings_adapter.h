@@ -49,9 +49,8 @@ static inline int marbles_rings_apply(
 
     /* Rings computes note + tonic + fm internally. Modulate its note field
      * so the base tonic/FM controls remain untouched. */
-    mod = marbles_routing_pitch_modulation_all(routing, x1, x2, x3, y);
-    mod = (int16_t)((((int32_t)mod) *
-        (pitch_span_semitones > 48u ? 48u : pitch_span_semitones) * 256) / 32768);
+    mod = marbles_routing_pitch_offset_q8_all(routing, x1, x2, x3, y,
+                                                pitch_span_semitones);
     /* With no pitch modulation and no quantiser, preserve the base float
      * bit-for-bit rather than needlessly rounding it to Q8. */
     if (mod || (quantize_scale_mask & 0x0fffu)) {
