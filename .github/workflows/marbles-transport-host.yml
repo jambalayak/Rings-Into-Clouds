@@ -10,10 +10,12 @@ on:
       - "firmware/src/marbles_control.h"
       - "firmware/src/marbles_outputs.h"
       - "firmware/src/marbles_routing.h"
+      - "firmware/src/marbles_rings_adapter.h"
       - "tests/marbles_transport_test.c"
       - "tests/marbles_engine_test.c"
       - "tests/marbles_outputs_test.c"
       - "tests/marbles_routing_test.c"
+      - "tests/marbles_rings_adapter_test.c"
       - ".github/workflows/marbles-transport-host.yml"
   workflow_dispatch:
 
@@ -49,3 +51,7 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_routing_test tests/marbles_routing_test.c
       - name: Run routing contract tests
         run: /tmp/marbles_routing_test
+      - name: Compile Rings adapter tests
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_adapter_test tests/marbles_rings_adapter_test.c
+      - name: Run Rings adapter tests
+        run: /tmp/marbles_rings_adapter_test
