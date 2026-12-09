@@ -10,7 +10,7 @@ enum {
     MARBLES_RANDOM_DEJA_VU, MARBLES_RANDOM_SPREAD, MARBLES_RANDOM_BIAS, MARBLES_RANDOM_T,
     MARBLES_PARAM_COUNT
 };
-enum { MARBLES_BANK_CLOCK, MARBLES_BANK_RANDOM, MARBLES_BANK_COUNT };
+enum { MARBLES_BANK_CLOCK, MARBLES_BANK_RANDOM, MARBLES_BANK_ROUTE_DEST, MARBLES_BANK_ROUTE_AMOUNT, MARBLES_BANK_ROUTE_POLARITY, MARBLES_BANK_COUNT };
 #define MARBLES_VALUE_MAX 65535u
 
 typedef struct {
@@ -33,7 +33,7 @@ static inline void marbles_control_init(marbles_control_t *m)
 }
 static inline uint8_t marbles_control_param(uint8_t bank, uint8_t knob)
 {
-    if (knob >= 4u || bank >= MARBLES_BANK_COUNT) return MARBLES_PARAM_COUNT;
+    if (knob >= 4u || bank >= MARBLES_BANK_RANDOM + 1u) return MARBLES_PARAM_COUNT;
     return (uint8_t)(bank * 4u + knob);
 }
 static inline int marbles_control_set(marbles_control_t *m, uint8_t bank, uint8_t knob, int32_t delta)
