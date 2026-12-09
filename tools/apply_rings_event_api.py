@@ -132,14 +132,8 @@ implementation = once(implementation, """    float filter_cutoff,
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
 implementation = once(implementation, """  // Process through filter.
-#ifdef TEST
-  for (size_t i = 0; i < size; ++i) host_voice_input_[voice][i] = resonator_input_[i];
-#endif
   excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
       resonator_input_, resonator_input_, size);
-#ifdef TEST
-  for (size_t i = 0; i < size; ++i) host_voice_filtered_[voice][i] = resonator_input_[i];
-#endif
 
   Resonator& r = resonator_[voice];
   r.set_frequency(frequency);
@@ -147,7 +141,11 @@ implementation = once(implementation, """  // Process through filter.
   r.set_brightness(patch.brightness * patch.brightness);
   r.set_position(patch.position);
   r.set_damping(patch.damping);
-  r.Process(resonator_input_, out_buffer_, aux_buffer_, size);""", """  const float filter_q = performance_state.internal_exciter ? 1.5f : 0.8f;
+  r.Process(resonator_input_, out_buffer_, aux_buffer_, size);""", """  // Snapshot the voice's pre-filter input and filter output before mixing.
+#ifdef TEST
+  for (size_t i = 0; i < size; ++i) host_voice_input_[voice][i] = resonator_input_[i];
+#endif
+  const float filter_q = performance_state.internal_exciter ? 1.5f : 0.8f;
   if (strum_offset > 0) {
     excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(previous_filter_cutoff, filter_q);
     excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
@@ -160,6 +158,9 @@ implementation = once(implementation, """  // Process through filter.
     excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
         resonator_input_, resonator_input_, size);
   }
+#ifdef TEST
+  for (size_t i = 0; i < size; ++i) host_voice_filtered_[voice][i] = resonator_input_[i];
+#endif
 
   Resonator& r = resonator_[voice];
   r.set_frequency(strum_offset > 0 ? previous_frequency : frequency);
@@ -180,6 +181,7 @@ implementation = once(implementation, """  // Process through filter.
   }
 #endif
 """, "Modal continuous filter/frequency event")
+
 implementation = once(implementation, """void Part::Process(
     const PerformanceState& performance_state,""", """void Part::ProcessInternal(
     const PerformanceState& performance_state,""", "process definition")
