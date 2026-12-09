@@ -65,8 +65,13 @@ implementation = once(implementation, """    float* aux,
     size_t modal_strum_offset) {
 
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
-implementation = once(implementation, """          voice, performance_state, patch, frequency, filter_cutoff, size);""", """          voice, performance_state, patch, frequency, filter_cutoff, size,
-          modal_strum_offset);""", "modal render call")
+modal_call = """          voice, performance_state, patch, frequency, filter_cutoff, size);"""
+if implementation.count(modal_call) != 3:
+    raise SystemExit("unexpected model render call layout")
+implementation = implementation.replace(
+    modal_call,
+    """          voice, performance_state, patch, frequency, filter_cutoff, size,
+          modal_strum_offset);""", 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(
     const PerformanceState& performance_state,
