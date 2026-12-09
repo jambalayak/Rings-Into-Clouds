@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Host-only tests for the isolated scheduler; no audio-path integration.
 #include <cstdio>
 #include <cstdlib>
 #include "firmware/src/rings_voice_event_scheduler.h"
