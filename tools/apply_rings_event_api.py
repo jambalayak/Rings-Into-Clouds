@@ -119,7 +119,7 @@ implementation = once(implementation, """    float filter_cutoff,
     float previous_frequency,
     float previous_filter_cutoff) {
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
-implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
+implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "if (false) resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
 implementation = once(implementation, """  // Process through filter.
   excitation_filter_[voice].Process<FILTER_MODE_LOW_PASS>(
       resonator_input_, resonator_input_, size);
