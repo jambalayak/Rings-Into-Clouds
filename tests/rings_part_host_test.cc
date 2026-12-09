@@ -424,8 +424,8 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
   PartFixture candidate, control;
   uint16_t candidate_reverb[kReverbWords] = {};
   uint16_t control_reverb[kReverbWords] = {};
-  Configure(candidate.get(), candidate_reverb, rings::RESONATOR_MODEL_MODAL, 1);
-  Configure(control.get(), control_reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  Configure(candidate.get(), candidate_reverb, rings::RESONATOR_MODEL_MODAL, 2);
+  Configure(control.get(), control_reverb, rings::RESONATOR_MODEL_MODAL, 2);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
   state.internal_exciter = true;
