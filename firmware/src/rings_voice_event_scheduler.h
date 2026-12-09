@@ -94,6 +94,35 @@ inline void ApplyOne(State* state, const Event& event,
 // sorted and coincident T1/T2 sources must be merged into one source mask.
 // With no events, the current note is assigned to the active voice exactly as
 // in the legacy Part::Process block-start path.
+// Returns the voice that owns the external input at one sample. The voice
+// changes on the event sample itself, matching the transition's active voice.
+// The initial owner is supplied separately because transitions describe only
+// the changes within this block.
+inline bool InputOwnerAtSample(uint8_t initial_owner,
+                               const Transition* transitions,
+                               size_t transition_count,
+                               size_t block_samples,
+                               size_t sample,
+                               uint8_t* owner) {
+  if (!owner || block_samples == 0 || sample >= block_samples ||
+      (transition_count && !transitions) ||
+      transition_count > kMaxEventsPerBlock) return false;
+  uint8_t current = initial_owner;
+  uint16_t previous_offset = 0;
+  for (size_t i = 0; i < transition_count; ++i) {
+    const Transition& transition = transitions[i];
+    if (transition.sample_offset >= block_samples ||
+        (i && transition.sample_offset <= previous_offset) ||
+        transition.previous_voice >= kMaxVoices ||
+        transition.active_voice >= kMaxVoices) return false;
+    previous_offset = transition.sample_offset;
+    if (sample >= transition.sample_offset) current = transition.active_voice;
+    else break;
+  }
+  *owner = current;
+  return true;
+}
+
 inline bool ProcessBlock(State* state, float block_current_note,
                          const Event* events, size_t event_count,
                          size_t block_samples,
