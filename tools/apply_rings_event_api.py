@@ -401,9 +401,7 @@ implementation = once(implementation, """  note_filter_.Process(
 
   note_filter_.Process(
       performance_state.note,
-      performance_state.strum);
-
-#endif""", "capture and schedule Modal event voices")
+      performance_state.strum);""", "capture and prepare Modal event voices")
 
 implementation = once(implementation, """  note_[active_voice_] = note_filter_.note();""", """  note_[active_voice_] = note_filter_.note();
 #ifdef TEST
