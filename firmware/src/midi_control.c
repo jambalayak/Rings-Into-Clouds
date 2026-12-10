@@ -32,7 +32,14 @@ static midi_channel_t *midi_channel(uint32_t ch)
 
 static uint32_t midi_targets(uint32_t ch)
 {
-    return midi_channel(ch)->targets | (1u << trk_index(midi_track(ch)));
+    uint32_t mask = midi_channel(ch)->targets | (1u << trk_index(midi_track(ch)));
+#if FELUCCA_RIC_RUNTIME
+    uint32_t i;
+    for (i = 0; i < NTRK; i++)
+        if (!project_track_is_live(i))
+            mask &= ~(1u << i);
+#endif
+    return mask;
 }
 
 static void midi_expression(track_t *t, const midi_channel_t *c)
@@ -46,9 +53,17 @@ static void midi_expression(track_t *t, const midi_channel_t *c)
 static void midi_expression_channel(uint32_t ch)
 {
     uint32_t i, mask = midi_targets(ch);
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++) {
+        uint32_t p = live_project_track(i);
+        if (mask & (1u << p))
+            midi_expression(&trk[p], midi_channel(ch));
+    }
+#else
     for (i = 0; i < NPART; i++)
         if (mask & (1u << i))
             midi_expression(&trk[i], midi_channel(ch));
+#endif
 }
 
 /* a MIDI note of track t sounds note: one played as itself, or a tone of one played as a chord (chord.c) */
@@ -94,7 +109,7 @@ static void midi_release(uint32_t ch, uint32_t note)
             m->id = 0;
         }
         for (i = 0; i < n; i++)
-            if (!midi_local_held(&trk[id - 1u], nn[i]))
+            if (project_track_is_live(id - 1u) && !midi_local_held(&trk[id - 1u], nn[i]))
                 input_off(&trk[id - 1u], nn[i]);  /* input_off also checks other MIDI owners */
     }
 }
@@ -316,21 +331,40 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
         break;
     case 120:                                      /* All Sound Off: ignores the pedal */
         mask = midi_targets(ch);
+#if FELUCCA_RIC_RUNTIME
+        for (i = 0; i < NPART_LIVE; i++) {
+            uint32_t p = live_project_track(i);
+            if (mask & (1u << p))
+                midi_silence_track(p);
+        }
+#else
         for (i = 0; i < NTRK; i++)
             if (mask & (1u << i))
                 midi_silence_track(i);
+#endif
         break;
     case 123:                                      /* All Notes Off: normal releases, honours pedal */
         mask = midi_targets(ch);
         for (i = 0; i < 128u; i++)
             if (midi_notes[ch][i])
                 midi_note_event(ch, i, 0);
+#if FELUCCA_RIC_RUNTIME
+        for (i = 0; i < NPART_LIVE; i++) {
+            uint32_t p = live_project_track(i);
+            if ((mask & (1u << p)) && !midi_track_held(p)) {
+                trk_all_off(&trk[p]);
+                trk[p].nheld = trk[p].arp_phys = trk[p].rh_n = 0;
+                arp_forget(&trk[p]);
+            }
+        }
+#else
         for (i = 0; i < NTRK; i++)
             if ((mask & (1u << i)) && !midi_track_held(i)) {
                 trk_all_off(&trk[i]);
                 trk[i].nheld = trk[i].arp_phys = trk[i].rh_n = 0;
                 arp_forget(&trk[i]);
             }
+#endif
         break;
     case 121:                                      /* Reset All Controllers, keep bend sensitivity */
         c->bend = 0;

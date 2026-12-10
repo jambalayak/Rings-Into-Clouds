@@ -10,6 +10,7 @@ on:
       - "firmware/src/voice.c"
       - "firmware/src/audio.c"
       - "firmware/src/seq.c"
+      - "firmware/src/midi_control.c"
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
@@ -53,6 +54,15 @@ jobs:
           grep -Fq 'midi_arp_grid[p]' firmware/src/seq.c
           grep -Fq 'arp_step(&trk[p], arp_n' firmware/src/seq.c
           grep -Fq 'seq_release(t)' firmware/src/seq.c
+      - name: Verify opt-in MIDI expression and panic routing target only live tracks
+        run: |
+          grep -Fq 'mask &= ~(1u << i)' firmware/src/midi_control.c
+          grep -Fq 'for (i = 0; i < NPART_LIVE; i++)' firmware/src/midi_control.c
+          grep -Fq 'uint32_t p = live_project_track(i)' firmware/src/midi_control.c
+          grep -Fq 'midi_expression(&trk[p]' firmware/src/midi_control.c
+          grep -Fq 'midi_silence_track(p)' firmware/src/midi_control.c
+          grep -Fq 'midi_track_held(p)' firmware/src/midi_control.c
+          grep -Fq 'project_track_is_live(id - 1u)' firmware/src/midi_control.c
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
