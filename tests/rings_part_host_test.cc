@@ -437,7 +437,12 @@ void TestPolyphonicModalLastSampleEventTiming() {
           state, patch, input, eout, eaux, kSamples, &event, 1),
           "polyphonic Modal event at final sample was rejected");
 
+      // Warm-up leaves voice 0 active; the event must rotate to voice 1.
+      const int expected_event_voice = 1;
+      const int expected_previous_voice = 0;
       bool exact_excitation_seen = !exciter;
+      bool new_voice_received_event = false;
+      bool old_voice_stopped_at_event = false;
       for (int voice = 0; voice < polyphonies[p]; ++voice) {
         float ri[kSamples], rf[kSamples], ro[kSamples], ra[kSamples];
         float ei[kSamples], ef[kSamples], eo[kSamples], ea[kSamples];
@@ -458,11 +463,22 @@ void TestPolyphonicModalLastSampleEventTiming() {
             }
           }
         }
-        if (exciter) {
-          exact_excitation_seen = exact_excitation_seen ||
-              (ei[offset] > 0.0f && ri[offset] == 0.0f);
+        if (voice == expected_event_voice) {
+          new_voice_received_event = ei[offset] != ri[offset];
+          if (exciter) {
+            exact_excitation_seen = ei[offset] > 0.0f && ri[offset] == 0.0f;
+          }
+        } else if (voice == expected_previous_voice) {
+          old_voice_stopped_at_event = ei[offset] == 0.0f;
+        } else {
+          Require(ei[offset] == ri[offset],
+                  "final-sample event changed an unrelated Modal voice");
         }
       }
+      Require(new_voice_received_event,
+              "final-sample event was not assigned to the next Modal voice");
+      Require(old_voice_stopped_at_event,
+              "previous Modal voice continued receiving input at the event sample");
       Require(exact_excitation_seen,
               "polyphonic Modal final-sample excitation missed its exact offset");
       for (size_t sample = 0; sample < kSamples; ++sample) {
