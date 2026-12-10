@@ -147,11 +147,6 @@ def main():
     compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
                    runner_obj, flags)
 
-    # Compile the identical runner against upstream float delay storage.
-    float_runner_obj = BUILD / "float_benchmark_runner.o"
-    compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
-                   float_runner_obj, float_flags)
-
     size_obj = BUILD / "packed24_size_probe.o"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_size_probe.cc", size_obj, flags)
     dumped = subprocess.run([str(COMMON), "-t", str(size_obj.relative_to(ROOT))],
@@ -178,6 +173,10 @@ def main():
     float_flags = list(flags)
     float_flags[float_flags.index("-Ibuild/pi32v2-packed24/source-patches")] = (
         "-Ibuild/pi32v2-packed24/float-source-patches")
+    # Compile the identical runner against upstream float delay storage.
+    float_runner_obj = BUILD / "float_benchmark_runner.o"
+    compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
+                   float_runner_obj, float_flags)
     float_size_obj = BUILD / "float_size_probe.o"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_float_size_probe.cc",
                    float_size_obj, float_flags)
