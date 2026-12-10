@@ -104,24 +104,6 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
     }
   }
   int HostPreviousActiveVoice(int32_t voice) const;
-  int HostAllocatorVoice() const;
-  int HostAfterRotationVoice() const;
-  int HostBeforeOutputClearVoice() const;
-  int HostAfterOutputClearVoice() const;
-  int HostLoopEntryActiveVoice() const;
-  int HostAfterAuxClearVoice() const;
-  int HostAfterRenderVoice(int32_t voice) const;
-  int HostAfterFilterVoice(int32_t voice) const;
-  int HostAfterResonatorVoice(int32_t voice) const;
-  int HostLoopEntryVoice(int32_t voice) const;
-  int HostBeforeRenderDispatchVoice(int32_t voice) const;
-  bool HostConfigurationDirty() const;
-  int HostEntryActiveVoice() const;
-  int HostConfiguredActiveVoice() const;
-  int HostBeforeConfigureVoice() const;
-  int HostAfterConfigureVoice() const;
-  bool HostEntryConfigurationDirty() const;
-  bool HostConfiguredConfigurationDirty() const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
                            size_t* render_offset, int* delayed,
                            int* event_voice, int* active_voice,
@@ -207,7 +189,6 @@ implementation = once(implementation, """  // Process through filter.
   }
 #ifdef TEST
   for (size_t i = 0; i < size; ++i) host_voice_filtered_[voice][i] = resonator_input_[i];
-  host_allocator_after_filter_voice[voice] = active_voice_;
 #endif
 
   Resonator& r = resonator_[voice];
@@ -223,7 +204,6 @@ implementation = once(implementation, """  // Process through filter.
     r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }
 #ifdef TEST
-  host_allocator_after_resonator_voice[voice] = active_voice_;
   for (size_t i = 0; i < size; ++i) {
     host_voice_out_[voice][i] = out_buffer_[i];
     host_voice_aux_[voice][i] = aux_buffer_[i];
@@ -243,21 +223,9 @@ implementation = once(implementation, """    float* aux,
     size_t modal_second_strum_offset) {
 
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
-implementation = once(implementation, """  // Copy inputs to outputs when bypass mode is enabled.""", """#ifdef TEST
-  host_allocator_entry_voice = active_voice_;
-  host_allocator_entry_dirty = dirty_;
-#endif
-  // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
+implementation = once(implementation, """  // Copy inputs to outputs when bypass mode is enabled.""", """  // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
 
-implementation = once(implementation, """  ConfigureResonators();""", """#ifdef TEST
-  host_allocator_before_configure_voice = active_voice_;
-#endif
-  ConfigureResonators();
-#ifdef TEST
-  host_allocator_after_configure_voice = active_voice_;
-  host_allocator_configured_voice = active_voice_;
-  host_allocator_configured_dirty = dirty_;
-#endif""", "allocator before/after ConfigureResonators capture");
+implementation = once(implementation, """  ConfigureResonators();""", """  ConfigureResonators();""", "allocator before/after ConfigureResonators capture");
 
 implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
@@ -288,7 +256,6 @@ if implementation.count(modal_call) != 1:
 implementation = implementation.replace(
     modal_call,
     """#ifdef TEST
-      host_before_render_dispatch_voice[voice] = active_voice_;
 #endif
       PerformanceState voice_performance_state = performance_state;
       if (modal_delayed_event) {
@@ -317,7 +284,6 @@ implementation = implementation.replace(
             frequency, filter_cutoff);
       }
 #ifdef TEST
-      host_allocator_after_render_voice[voice] = active_voice_;
 #endif
       """, 1)
 
@@ -427,67 +393,25 @@ implementation = once(implementation, """  note_filter_.Process(
     host_event_voice_flag[trace_voice] = modal_event_voice[trace_voice] ? 1 : 0;
     host_active_voice[trace_voice] = active_voice_;
   }
-  HostAllocatorCheckpoint(this).after_rotation = active_voice_;
 #endif""", "capture and schedule Modal event voices")
 
 implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
   fill(&aux[0], &aux[size], 0.0f);""", """#ifdef TEST
-  HostAllocatorCheckpoint(this).before_clear = active_voice_;
 #endif
   fill(&out[0], &out[size], 0.0f);
 #ifdef TEST
-  HostAllocatorCheckpoint(this).after_output_clear = active_voice_;
 #endif
   fill(&aux[0], &aux[size], 0.0f);
 #ifdef TEST
-  HostAllocatorCheckpoint(this).after_aux_clear = active_voice_;
-  HostAllocatorCheckpoint(this).loop_entry = active_voice_;
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
 
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
-struct HostAllocatorCheckpointData {
-  const Part* owner;
-  int after_rotation;
-  int before_clear;
-  int after_output_clear;
-  int after_aux_clear;
-  int loop_entry;
-};
-static HostAllocatorCheckpointData host_allocator_checkpoints[8] = {};
-static HostAllocatorCheckpointData& HostAllocatorCheckpoint(const Part* owner) {
-  for (size_t i = 0; i < 8; ++i) {
-    if (host_allocator_checkpoints[i].owner == owner) return host_allocator_checkpoints[i];
-  }
-  for (size_t i = 0; i < 8; ++i) {
-    if (host_allocator_checkpoints[i].owner == NULL) {
-      host_allocator_checkpoints[i].owner = owner;
-      return host_allocator_checkpoints[i];
-    }
-  }
-  return host_allocator_checkpoints[0];
-}
-static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
-static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
-static int host_loop_entry_voice[kMaxPolyphony] = {};
-static int host_before_render_dispatch_voice[kMaxPolyphony] = {};
 static size_t host_process_offset[kMaxPolyphony] = {};
 static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_delayed_flag[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
-static int host_allocator_entry_voice = 0;
-static int host_allocator_after_rotation_voice = 0;
-static int host_before_output_clear_voice = 0;
-static int host_after_output_clear_voice = 0;
-static int host_after_aux_clear_voice = 0;
-static int host_allocator_after_render_voice[kMaxPolyphony] = {};
-static int host_allocator_configured_voice = 0;
-static int host_loop_entry_active_voice = 0;
-static int host_allocator_before_configure_voice = 0;
-static int host_allocator_after_configure_voice = 0;
-static bool host_allocator_entry_dirty = false;
-static bool host_allocator_configured_dirty = false;
 static int host_strum_flag[kMaxPolyphony] = {};
 static int host_render_active_voice[kMaxPolyphony] = {};
 static int host_render_strum[kMaxPolyphony] = {};
@@ -496,24 +420,6 @@ static int host_render_strum[kMaxPolyphony] = {};
 void Part::RenderModalVoice(""", "host diagnostic globals before all render methods")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
-int Part::HostAllocatorVoice() const { return active_voice_; }
-int Part::HostAfterRotationVoice() const { return HostAllocatorCheckpoint(this).after_rotation; }
-int Part::HostBeforeOutputClearVoice() const { return HostAllocatorCheckpoint(this).before_clear; }
-int Part::HostAfterOutputClearVoice() const { return HostAllocatorCheckpoint(this).after_output_clear; }
-int Part::HostLoopEntryActiveVoice() const { return HostAllocatorCheckpoint(this).loop_entry; }
-int Part::HostAfterAuxClearVoice() const { return HostAllocatorCheckpoint(this).after_aux_clear; }
-int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
-int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
-int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
-int Part::HostLoopEntryVoice(int32_t voice) const { return host_loop_entry_voice[voice]; }
-int Part::HostBeforeRenderDispatchVoice(int32_t voice) const { return host_before_render_dispatch_voice[voice]; }
-bool Part::HostConfigurationDirty() const { return dirty_; }
-int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
-int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
-int Part::HostBeforeConfigureVoice() const { return host_allocator_before_configure_voice; }
-int Part::HostAfterConfigureVoice() const { return host_allocator_after_configure_voice; }
-bool Part::HostEntryConfigurationDirty() const { return host_allocator_entry_dirty; }
-bool Part::HostConfiguredConfigurationDirty() const { return host_allocator_configured_dirty; }
 
 int Part::HostPreviousActiveVoice(int32_t voice) const {
   return host_previous_active_voice[voice];
