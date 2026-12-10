@@ -104,6 +104,12 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
     }
   }
   int HostPreviousActiveVoice(int32_t voice) const;
+  int HostAllocatorVoice() const;
+  bool HostConfigurationDirty() const;
+  int HostEntryActiveVoice() const;
+  int HostConfiguredActiveVoice() const;
+  bool HostEntryConfigurationDirty() const;
+  bool HostConfiguredConfigurationDirty() const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
                            size_t* render_offset, int* delayed,
                            int* event_voice, int* active_voice,
@@ -223,6 +229,18 @@ implementation = once(implementation, """    float* aux,
     size_t modal_second_strum_offset) {
 
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
+implementation = once(implementation, """  // Copy inputs to outputs when bypass mode is enabled.""", """#ifdef TEST
+  host_entry_active_voice_ = active_voice_;
+  host_entry_dirty_ = dirty_;
+#endif
+  // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
+
+implementation = once(implementation, """  ConfigureResonators();""", """  ConfigureResonators();
+#ifdef TEST
+  host_configured_active_voice_ = active_voice_;
+  host_configured_dirty_ = dirty_;
+#endif""", "allocator post-config capture");
+
 implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
     } else {
@@ -403,6 +421,13 @@ static int host_render_strum[kMaxPolyphony] = {};
 using namespace std;""", "host diagnostic globals")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
+int Part::HostAllocatorVoice() const { return active_voice_; }
+bool Part::HostConfigurationDirty() const { return dirty_; }
+int Part::HostEntryActiveVoice() const { return host_entry_active_voice_; }
+int Part::HostConfiguredActiveVoice() const { return host_configured_active_voice_; }
+bool Part::HostEntryConfigurationDirty() const { return host_entry_dirty_; }
+bool Part::HostConfiguredConfigurationDirty() const { return host_configured_dirty_; }
+
 int Part::HostPreviousActiveVoice(int32_t voice) const {
   return host_previous_active_voice[voice];
 }
@@ -442,6 +467,10 @@ legacy_wrapper = """void Part::Process(
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", legacy_wrapper + "/* static */\nfloat Part::model_gains_[]", "legacy wrapper insertion")
 
 header = once(header, "  DISALLOW_COPY_AND_ASSIGN(Part);\n", """#ifdef TEST
+  int host_entry_active_voice_;
+  int host_configured_active_voice_;
+  bool host_entry_dirty_;
+  bool host_configured_dirty_;
   float host_voice_input_[kMaxPolyphony][kMaxBlockSize];
   float host_voice_filtered_[kMaxPolyphony][kMaxBlockSize];
   float host_voice_out_[kMaxPolyphony][kMaxBlockSize];
