@@ -891,6 +891,89 @@ void TestAdjacentBlockBoundaryModalEvents() {
   }
 }
 
+void TestLongAlternatingModalEventSequence() {
+  const int polyphonies[] = {1, 2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    const int polyphony = polyphonies[p];
+    for (int exciter = 0; exciter <= 1; ++exciter) {
+      PartFixture part;
+      uint16_t reverb[kReverbWords] = {};
+      Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, polyphony);
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      rings::PerformanceState state = {};
+      state.internal_exciter = exciter != 0;
+      state.note = 48.0f;
+      state.chord = 4;
+      float input[kSamples] = {};
+      float out[kSamples], aux[kSamples];
+      bool visited[4] = {false, false, false, false};
+      int last_voice = -1;
+      int voice_changes = 0;
+      const int event_count = 16;
+
+      for (int event_index = 0; event_index < event_count; ++event_index) {
+        const size_t offset = (event_index & 1) ? 0 : kSamples - 1;
+        const rings::StrumEvent event = {
+            static_cast<uint16_t>(offset),
+            static_cast<uint8_t>((event_index & 1) ? 2 : 1)};
+        state.note = 48.0f + static_cast<float>((event_index * 7) % 24);
+        state.strum = false;
+        stmlib::Random::Seed(kSeed + 2800u +
+            static_cast<unsigned>(polyphony * 100 + exciter * 20 + event_index));
+        Require(part->ProcessWithStrumEvents(
+            state, patch, input, out, aux, kSamples, &event, 1),
+            "long alternating Modal event sequence was rejected");
+
+        size_t process_offset = 0, render_offset = 0;
+        int event_voice = -1, active_voice = -1;
+        part->HostVoiceEventTrace(0, &process_offset, &render_offset,
+                                  &event_voice, &active_voice);
+        Require(active_voice >= 0 && active_voice < polyphony,
+                "long sequence allocator selected an invalid voice");
+        Require(event_voice == active_voice,
+                "long sequence event destination disagrees with allocator");
+        visited[active_voice] = true;
+        if (last_voice >= 0 && active_voice != last_voice) ++voice_changes;
+        last_voice = active_voice;
+
+        for (int voice = 0; voice < polyphony; ++voice) {
+          float voice_input[kSamples], filtered[kSamples];
+          float voice_out[kSamples], voice_aux[kSamples];
+          part->HostCopyVoiceDiagnostics(voice, voice_input, filtered,
+                                         voice_out, voice_aux, kSamples);
+          for (size_t sample = 0; sample < kSamples; ++sample) {
+            Require(std::isfinite(voice_out[sample]) &&
+                        std::isfinite(voice_aux[sample]),
+                    "long sequence produced non-finite per-voice audio");
+          }
+          if (voice == active_voice) {
+            Require(voice_input[offset] > 0.0f,
+                    "long sequence excitation missed allocated voice or offset");
+          } else {
+            Require(voice_input[offset] == 0.0f,
+                    "long sequence excited a voice outside allocator destination");
+          }
+        }
+        for (size_t sample = 0; sample < kSamples; ++sample) {
+          Require(std::isfinite(out[sample]) && std::isfinite(aux[sample]),
+                  "long sequence produced non-finite mixed audio");
+        }
+      }
+
+      int visited_count = 0;
+      for (int voice = 0; voice < polyphony; ++voice) {
+        if (visited[voice]) ++visited_count;
+      }
+      Require(visited_count == polyphony,
+              "long event sequence did not visit every Modal voice");
+      if (polyphony > 1) {
+        Require(voice_changes > 0,
+                "long event sequence did not advance the voice allocator");
+      }
+    }
+  }
+}
+
 void TestInvalidTwoEventOffsetsAreRejected() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -1249,6 +1332,7 @@ int main() {
   TestTwoDistinctModalEventsAtExactOffsets();
   TestTwoDistinctModalEventsAtBlockBoundaries();
   TestAdjacentBlockBoundaryModalEvents();
+  TestLongAlternatingModalEventSequence();
   TestInvalidTwoEventOffsetsAreRejected();
   TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
