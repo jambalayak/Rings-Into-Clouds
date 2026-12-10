@@ -12,6 +12,7 @@ on:
       - "firmware/src/seq.c"
       - "firmware/src/midi_control.c"
       - "firmware/src/engines.c"
+      - "firmware/src/main.c"
       - "firmware/src/eng_phys.c"
       - "firmware/src/eng_grain.c"
       - "firmware/src/eng_drum.c"
@@ -83,6 +84,11 @@ jobs:
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_slice.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_adpcm.c
           ! grep -Fq 'ENG_MEM(t - trk)' firmware/src/eng_phys.c firmware/src/eng_grain.c firmware/src/eng_drum.c firmware/src/eng_fm6.c firmware/src/eng_slice.c firmware/src/eng_adpcm.c
+          grep -Fq 'uint32_t p = eng_mem_index(t)' firmware/src/engines.c
+          grep -Fq 'if (p >= NPART)' firmware/src/engines.c
+          grep -Fq 'eng_mem_claim(t)' firmware/src/main.c
+          grep -Fq 'for (i = 0; i < NTRK; i++)' firmware/src/main.c
+          test "$(grep -Fc 'if (!project_track_is_live((uint32_t)(t - trk)))' firmware/src/voice.c)" -ge 2
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
