@@ -904,8 +904,13 @@ static void seq_start(void)
     midi_grid_reset();
     motion_begin();
     chain_start();
-    for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++) {             /* Rings and Drums only; legacy project slots stay serialized */
+        track_t *t = &trk[live_project_track(i)];
+#else
+    for (i = 0; i < NTRK; i++) {                   /* every legacy track from its step 0, together */
         track_t *t = &trk[i];
+#endif
         t->seq_idx = (uint16_t)(t->p[P_SLEN] - 1);
         t->seq_pos = 0x7FFFFFFF;                   /* step 0 fires on the first block */
         t->rskip_n = 0;
@@ -940,16 +945,30 @@ static void seq_stop(void)
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
-    if (song.g[G_CLOCK])                           /* external clock: the arp stops with the transport, */
-        for (i = 0; i < NPART; i++)                /* its sounding note too (HOLD keeps the latched chord) */
-            if (trk[i].arp_note)
-                arp_off(&trk[i]);
+    if (song.g[G_CLOCK]) {                         /* external clock: stop only live arp voices; HOLD keeps latched notes */
+#if FELUCCA_RIC_RUNTIME
+        for (i = 0; i < NPART_LIVE; i++) {
+            track_t *t = &trk[live_project_track(i)];
+#else
+        for (i = 0; i < NPART; i++) {
+            track_t *t = &trk[i];
+#endif
+            if (t->arp_note)
+                arp_off(t);
+        }
+    }
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++) {
+        track_t *t = &trk[live_project_track(i)];
+#else
     for (i = 0; i < NTRK; i++) {
-        seq_release(&trk[i]);
-        trk[i].rh_n = 0;                           /* a recorded note held over the stop: as far as it got */
-        trk[i].rat_left = 0;
-        trk[i].nd_late = trk[i].nd_early = ND_NONE;   /* (a nudged step not played yet: not after the stop) */
-        trk[i].nd_fired = 0;
+        track_t *t = &trk[i];
+#endif
+        seq_release(t);
+        t->rh_n = 0;                               /* a recorded note held over the stop: as far as it got */
+        t->rat_left = 0;
+        t->nd_late = t->nd_early = ND_NONE;         /* (a nudged step not played yet: not after the stop) */
+        t->nd_fired = 0;
     }
     chain_stop();
     motion_end();
@@ -1411,7 +1430,7 @@ static void marbles_runtime_init(void)
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
-    uint32_t i, pr, seq_n = n;
+    uint32_t i, p, pr, seq_n = n;
     uint8_t marbles_external_pulses = 0u;
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
@@ -1586,16 +1605,31 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        seq_tick(&trk[live_project_track(i)], seq_n);
+#else
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
+#endif
     if (cin_flush)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
+ #if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++) {
+        p = live_project_track(i);
+        {
+            uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[p], seq_n, (uint32_t)trk[p].p[P_ARATE]) : n;
+            arp_step(&trk[p], arp_n, clock_mode && song.playing ? arp_n : n);
+        }
+    }
+#else
     for (i = 0; i < NPART; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
         arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
+#endif
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
         beat_pos -= beat_samples();

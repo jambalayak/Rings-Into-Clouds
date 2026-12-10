@@ -9,6 +9,7 @@ on:
       - "firmware/src/fx.c"
       - "firmware/src/voice.c"
       - "firmware/src/audio.c"
+      - "firmware/src/seq.c"
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
@@ -44,6 +45,14 @@ jobs:
           grep -Fq 'if (!project_track_is_live((uint32_t)(t - trk)))' firmware/src/voice.c
           grep -Fq 'for (p = 0; p < NPART_LIVE; p++)' firmware/src/audio.c
           grep -Fq 'trk[live_project_track(p)]' firmware/src/audio.c
+      - name: Verify opt-in sequencer and arpeggiator process only Rings and Drums
+        run: |
+          grep -Fq 'for (i = 0; i < NPART_LIVE; i++)' firmware/src/seq.c
+          grep -Fq 'seq_tick(&trk[live_project_track(i)], seq_n)' firmware/src/seq.c
+          grep -Fq 'p = live_project_track(i)' firmware/src/seq.c
+          grep -Fq 'midi_arp_grid[p]' firmware/src/seq.c
+          grep -Fq 'arp_step(&trk[p], arp_n' firmware/src/seq.c
+          grep -Fq 'seq_release(t)' firmware/src/seq.c
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
