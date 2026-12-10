@@ -958,17 +958,18 @@ void TestLongAlternatingModalEventSequence() {
                     &voice_render_offset, &voice_event_flag, &voice_active);
                 const int previous_active = part->HostPreviousActiveVoice(voice);
                 const int pre_configure_active = part->HostPreConfigureActiveVoice(voice);
+                const int loop_start_active = part->HostLoopStartActiveVoice(voice);
                 const int strum_flag = part->HostVoiceStrumFlag(voice);
                 const int render_active = part->HostVoiceRenderActiveVoice(voice);
                 const int renderer_is_active = part->HostModalRendererIsActive(voice);
                 std::fprintf(stderr,
                     "LONG-DIAG poly=%d exciter=%d event=%d offset=%zu "
                     "allocated=%d impulse_voice=%d impulse=%.9g "
-                    "pre_configure=%d previous=%d process_offset=%zu render_offset=%zu "
+                    "pre_configure=%d previous=%d loop_start=%d process_offset=%zu render_offset=%zu "
                     "event_voice=%d strum=%d render_active=%d "
                     "renderer_is_active=%d active=%d\\n",
                     polyphony, exciter, event_index, offset, active_voice,
-                    voice, voice_input[offset], pre_configure_active, previous_active,
+                    voice, voice_input[offset], pre_configure_active, previous_active, loop_start_active,
                     voice_process_offset, voice_render_offset,
                     voice_event_flag, strum_flag, render_active,
                     renderer_is_active, voice_active);

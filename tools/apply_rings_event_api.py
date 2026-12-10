@@ -105,6 +105,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   }
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostPreConfigureActiveVoice(int32_t voice) const;
+  int HostLoopStartActiveVoice(int32_t voice) const;
   int HostVoiceStrumFlag(int32_t voice) const;
   int HostVoiceRenderActiveVoice(int32_t voice) const;
   int HostModalRendererIsActive(int32_t voice) const;
@@ -428,10 +429,8 @@ implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
 #endif
   fill(&aux[0], &aux[size], 0.0f);
 #ifdef TEST
-  if (polyphony_ == 2 && performance_state.strum) {
-    fprintf(stderr, "LOOP-START active=%d previous=%d offset=%zu delayed=%d\\n",
-        active_voice_, modal_previous_voice, modal_strum_offset,
-        modal_delayed_event ? 1 : 0);
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_loop_start_active_voice[trace_voice] = active_voice_;
   }
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
 
@@ -442,6 +441,7 @@ static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_pre_configure_active_voice[kMaxPolyphony] = {};
+static int host_loop_start_active_voice[kMaxPolyphony] = {};
 static int host_voice_strum_flag[kMaxPolyphony] = {};
 static int host_voice_render_active[kMaxPolyphony] = {};
 static int host_modal_renderer_active_voice[kMaxPolyphony] = {};
@@ -458,6 +458,10 @@ int Part::HostPreviousActiveVoice(int32_t voice) const {
 
 int Part::HostPreConfigureActiveVoice(int32_t voice) const {
   return host_pre_configure_active_voice[voice];
+}
+
+int Part::HostLoopStartActiveVoice(int32_t voice) const {
+  return host_loop_start_active_voice[voice];
 }
 
 int Part::HostVoiceStrumFlag(int32_t voice) const {
