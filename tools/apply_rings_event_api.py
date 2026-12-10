@@ -109,6 +109,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostAfterRenderVoice(int32_t voice) const;
   int HostAfterFilterVoice(int32_t voice) const;
   int HostAfterResonatorVoice(int32_t voice) const;
+  int HostLoopEntryVoice(int32_t voice) const;
+  int HostBeforeRenderDispatchVoice(int32_t voice) const;
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
