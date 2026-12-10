@@ -504,6 +504,16 @@ void TestPolyphonicModalDelayedVoiceRotation() {
     state.chord = 4;
     float input[kSamples] = {};
     float out[kSamples], aux[kSamples];
+    // Match the established Rings state used by the single-event regression:
+    // let the no-strum renderer settle before checking its allocation cycle.
+    for (unsigned warmup = 0; warmup < 6; ++warmup) {
+      state.strum = false;
+      state.note = 48.0f;
+      stmlib::Random::Seed(kSeed + 2450u + warmup);
+      Require(part->ProcessWithStrumEvents(
+          state, patch, input, out, aux, kSamples, NULL, 0),
+          "polyphonic Modal voice-rotation warm-up was rejected");
+    }
     const int event_count = polyphony == 2 ? 4 : 5;
     for (int event_index = 0; event_index < event_count; ++event_index) {
       const int expected_voice = (event_index + 1) % polyphony;
