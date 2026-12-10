@@ -10,7 +10,7 @@ static uint32_t rings_bench_diag_append(char *dst, uint32_t at, const char *src)
     return at;
 }
 
-static uint32_t rings_bench_number(char *dst, uint32_t at, uint32_t value)
+static uint32_t ric_diag_number(char *dst, uint32_t at, uint32_t value)
 {
     char digits[10];
     uint32_t n = 0u;
@@ -87,11 +87,11 @@ static void rings_bench_diag_boot(void)
             at = rings_bench_diag_append(line, at, "INVALID OUTPUT");
             line[at] = 0;
         } else {
-            at = rings_bench_number(line, at, one->elapsed_ticks);
+            at = ric_diag_number(line, at, one->elapsed_ticks);
             at = rings_bench_diag_append(line, at, " ");
-            at = rings_bench_number(line, at, two->elapsed_ticks);
+            at = ric_diag_number(line, at, two->elapsed_ticks);
             at = rings_bench_diag_append(line, at, " ");
-            at = rings_bench_number(line, at, four->elapsed_ticks);
+            at = ric_diag_number(line, at, four->elapsed_ticks);
             line[at] = 0;
         }
         draw_text_line(8, 73 + (int32_t)model * 20, 224, &AF_S,
@@ -99,7 +99,7 @@ static void rings_bench_diag_boot(void)
     }
     {
         uint32_t at = rings_bench_diag_append(line, 0u, "PART STORAGE: ");
-        at = rings_bench_number(line, at, ric_rings_bench_part_bytes());
+        at = ric_diag_number(line, at, ric_rings_bench_part_bytes());
         at = rings_bench_diag_append(line, at, " BYTES");
         line[at] = 0;
     }
