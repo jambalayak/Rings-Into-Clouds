@@ -395,7 +395,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
  * engine's voices), and the DIST / INSERT / stereo mix while it sounds or its tail runs. ENGINES[] order; DIGITAL as FM6
  * when built, nothing when retired. An estimate: it only steers the split, the sound does not depend on it */
 #if FELUCCA_CPU2
-static uint16_t part_cost[NTRK];                        /* the last block's, per part */
+static uint16_t part_cost[NTRK];                        /* legacy project-indexed costs; RIC uses live-slot indices */
 static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134,
                                              181,
 #if FELUCCA_SLICE
@@ -425,7 +425,11 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
 #if FELUCCA_CPU2
     nr = track_render(t, b, n);
+#if FELUCCA_RIC_RUNTIME
+    part_cost[project_live_part((uint32_t)(t - trk))] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
+#else
     part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
+#endif
     if (nr)
 #else
     if (track_render(t, b, n))
@@ -526,9 +530,15 @@ static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k
     mixsum_t *sm = &mx[1];
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->b[i] = 0;
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        if (arg >> i & 1u)
+            mix_part(&trk[live_project_track(i)], n, sm);
+#else
     for (i = 0; i < NPART; i++)
         if (arg >> i & 1u)
             mix_part(&trk[i], n, sm);
+#endif
 }
 
 /* which parts go to the second core: the split of the last block's costs that leaves the busier core the least; none
@@ -537,6 +547,16 @@ static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k
 static uint32_t mix_split(void)
 {
     uint32_t m, i, best = 0, all = 0, lo;
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        all += part_cost[i];
+    lo = all;
+    for (m = 1; m < (1u << NPART_LIVE) - 1u; m++) {
+        uint32_t a = 0, w;
+        for (i = 0; i < NPART_LIVE; i++)
+            if (m >> i & 1u)
+                a += part_cost[i];
+#else
     for (i = 0; i < NPART; i++)
         all += part_cost[i];
     lo = all;
@@ -545,6 +565,7 @@ static uint32_t mix_split(void)
         for (i = 0; i < NPART; i++)
             if (m >> i & 1u)
                 a += part_cost[i];
+#endif
         w = (a > all - a ? a : all - a) + C1_HAND;
         if (w < lo) {
             lo = w;
@@ -565,13 +586,23 @@ static void mix_block(int32_t *out, uint32_t n)
     events_block(n);
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
 #if FELUCCA_CPU2
+#if FELUCCA_RIC_RUNTIME
+    uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART_LIVE) - 1u) : 0u;
+#else
     uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
+#endif
     if (m && !C1_RUN(c1_parts, m | n << 8))
         m = 0;
     c1_blocks += m != 0;
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        if (!(m >> i & 1u))
+            mix_part(&trk[live_project_track(i)], n, &mx[0]);
+#else
     for (i = 0; i < NPART; i++)
         if (!(m >> i & 1u))
             mix_part(&trk[i], n, &mx[0]);
+#endif
     if (m) {
         const mixsum_t *sm = &mx[1];
         if (C1_WAIT())                                  /* it stopped answering (held from now on): its parts here */
@@ -581,11 +612,21 @@ static void mix_block(int32_t *out, uint32_t n)
             mix_r[i] += sm->r[i];
         }
     }
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        track_lfo_end(&trk[live_project_track(i)]);
+#else
     for (i = 0; i < NPART; i++)                         /* the LFOs' blocks, part by part (voice.c) */
         track_lfo_end(&trk[i]);
+#endif
+#else
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        mix_part(&trk[live_project_track(i)], n);
 #else
     for (i = 0; i < NPART; i++)                         /* (one core: as 1.6) */
         mix_part(&trk[i], n);
+#endif
 #endif
     if (scope_mix)
         scope_take_mix(n);
