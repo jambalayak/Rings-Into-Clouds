@@ -135,6 +135,7 @@ def main():
     sources = sorted(set(list((EUR / "rings/dsp").glob("*.cc")) + [EUR / "rings/resources.cc"] +
                             list((STM / "dsp").glob("*.cc")) + list((STM / "utils").glob("*.cc"))))
     sources = [p for p in sources if "string_synth" not in p.name]
+    sources = [PATCH / "rings/dsp/part.cc" if p == EUR / "rings/dsp/part.cc" else p for p in sources]
     for src in sources:
         obj = BUILD / "objects" / (src.relative_to(ROOT).as_posix().replace("/", "__") + ".o")
         obj.parent.mkdir(parents=True, exist_ok=True)
