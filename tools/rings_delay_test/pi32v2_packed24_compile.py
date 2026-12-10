@@ -11,7 +11,7 @@ COMMON = TOOLCHAIN / "common/bin/objdump"
 BUILD = ROOT / "build/pi32v2-packed24"
 PATCH = BUILD / "source-patches"
 EUR = ROOT / "third_party/eurorack"
-STM = ROOT / "third_party/stmlib"
+STM = EUR / "stmlib"
 
 def run(args):
     p = subprocess.run(args, cwd=ROOT, text=True, capture_output=True)
