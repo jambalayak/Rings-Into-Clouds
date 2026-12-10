@@ -413,6 +413,10 @@ static int host_delayed_flag[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
+static int host_allocator_entry_voice = 0;
+static int host_allocator_configured_voice = 0;
+static bool host_allocator_entry_dirty = false;
+static bool host_allocator_configured_dirty = false;
 static int host_strum_flag[kMaxPolyphony] = {};
 static int host_render_active_voice[kMaxPolyphony] = {};
 static int host_render_strum[kMaxPolyphony] = {};
@@ -421,11 +425,6 @@ static int host_render_strum[kMaxPolyphony] = {};
 using namespace std;""", "host diagnostic globals")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
-static int host_allocator_entry_voice = 0;
-static int host_allocator_configured_voice = 0;
-static bool host_allocator_entry_dirty = false;
-static bool host_allocator_configured_dirty = false;
-
 int Part::HostAllocatorVoice() const { return active_voice_; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
