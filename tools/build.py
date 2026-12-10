@@ -259,15 +259,16 @@ def build_app():
         if not dsp_objects:
             raise SystemExit("Rings/Clouds link object manifest is empty")
     elif RINGS_BENCH_DIAG:
-        subprocess.run([sys.executable, SRC / "tools" / "rings_delay_test" / "pi32v2_packed24_compile.py"],
-                       cwd=SRC, check=True)
-        bench_root = OUT / "pi32v2-packed24"
-        dsp_objects = sorted((bench_root / "objects").glob("*.o"))
-        runner = bench_root / ("packed24_benchmark_runner.o" if RINGS_BENCH_PACKED24
-                               else "float_benchmark_runner.o")
-        if not dsp_objects or not runner.is_file():
-            raise SystemExit("Isolated Rings benchmark target objects are incomplete")
-        dsp_objects.append(runner)
+        subprocess.run([sys.executable, SRC / "tools" / "rings_delay_test" / "pi32v2_packed24_compile.py",
+                        "--link-objects"], cwd=SRC, check=True)
+        variant = "packed24" if RINGS_BENCH_PACKED24 else "float"
+        bench_root = OUT / f"rings-bench-{variant}"
+        object_list = bench_root / "objects.txt"
+        if not object_list.is_file():
+            raise SystemExit("Isolated Rings benchmark object manifest is missing")
+        dsp_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
+        if not dsp_objects:
+            raise SystemExit("Isolated Rings benchmark target object list is empty")
 
     elf = OUT / "felucca.elf"
     link_libdir = ("/opt/jieli/pi32v2/lib/r3" if use_docker()

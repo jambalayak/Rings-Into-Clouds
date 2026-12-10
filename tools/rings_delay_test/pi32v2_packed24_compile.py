@@ -177,6 +177,41 @@ def main():
     float_runner_obj = BUILD / "float_benchmark_runner.o"
     compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
                    float_runner_obj, float_flags)
+
+    if "--link-objects" in sys.argv:
+        # Build separate target link sets. Never mix float Part storage with
+        # packed-24 String delay-line translation units.
+        packed_root = ROOT / "build/rings-bench-packed24"
+        packed_flags = [x for x in flags if x != "-DTEST"]
+        packed_objects = []
+        for src in sources:
+            obj = packed_root / "objects" / (src.relative_to(ROOT).as_posix().replace("/", "__") + ".o")
+            obj.parent.mkdir(parents=True, exist_ok=True)
+            compile_source(src, obj, packed_flags)
+            packed_objects.append(obj)
+        packed_runner = packed_root / "benchmark_runner.o"
+        compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
+                       packed_runner, packed_flags)
+        packed_objects.append(packed_runner)
+        (packed_root / "objects.txt").write_text(
+            "".join(str(p.relative_to(ROOT)) + "\n" for p in packed_objects))
+
+        float_root = ROOT / "build/rings-bench-float"
+        float_flags_link = [x for x in float_flags if x != "-DTEST"]
+        float_objects = []
+        for src in sources:
+            float_src = float_patch / "rings/dsp/part.cc" if src == PATCH / "rings/dsp/part.cc" else src
+            obj = float_root / "objects" / (src.relative_to(ROOT).as_posix().replace("/", "__") + ".o")
+            obj.parent.mkdir(parents=True, exist_ok=True)
+            compile_source(float_src, obj, float_flags_link)
+            float_objects.append(obj)
+        float_runner = float_root / "benchmark_runner.o"
+        compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
+                       float_runner, float_flags_link)
+        float_objects.append(float_runner)
+        (float_root / "objects.txt").write_text(
+            "".join(str(p.relative_to(ROOT)) + "\n" for p in float_objects))
+        print("LINK OBJECTS: float and packed-24 isolated Rings variants prepared.")
     float_size_obj = BUILD / "float_size_probe.o"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_float_size_probe.cc",
                    float_size_obj, float_flags)

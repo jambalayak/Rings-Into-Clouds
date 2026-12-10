@@ -16,7 +16,7 @@ static void rings_bench_diag_boot(void)
     };
     ric_rings_bench_result_t results[RIC_RINGS_BENCH_CASES];
     char line[56];
-    int32_t count;
+    int32_t status;
     uint32_t model;
 
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);
@@ -28,9 +28,13 @@ static void rings_bench_diag_boot(void)
 #endif
     draw_text_line(8, 39, 224, &AF_S, "HARBOR EMULATOR ONLY - RAW TICKS", UI_CRASH_INK, UI_CRASH_BG, 0);
 
-    count = ric_rings_bench_run(rings_bench_read_ticks, results, RIC_RINGS_BENCH_CASES);
-    if (count != (int32_t)RIC_RINGS_BENCH_CASES) {
-        snprintf(line, sizeof line, "BENCHMARK FAILED: %ld", (long)count);
+    status = ric_rings_bench_start(results, RIC_RINGS_BENCH_CASES);
+    while (status == 0) {
+        status = ric_rings_bench_step(rings_bench_read_ticks, 8u);
+        fm1_wdt_feed();
+    }
+    if (status != 1 || ric_rings_bench_cases_completed() != RIC_RINGS_BENCH_CASES) {
+        snprintf(line, sizeof line, "BENCHMARK FAILED: %ld", (long)status);
         draw_text_line(8, 75, 224, &AF_M, line, UI_CRASH_INK, UI_CRASH_BG, 0);
         return;
     }
