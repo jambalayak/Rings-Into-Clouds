@@ -365,10 +365,8 @@ void TestModalPolyphonicOffsetTiming() {
         float ei[kSamples], ef[kSamples], eo[kSamples], ea[kSamples];
         reference->HostCopyVoiceDiagnostics(voice, ri, rf, ro, ra, kSamples);
         event_part->HostCopyVoiceDiagnostics(voice, ei, ef, eo, ea, kSamples);
-        size_t process_offset, render_offset; int delayed, ev, active, strum, render_active, render_strum;
-        event_part->HostVoiceEventTrace(voice, &process_offset, &render_offset, &delayed, &ev, &active, &strum, &render_active, &render_strum);
-        std::fprintf(stderr, "DIAG-ARG poly=%d exciter=%d voice=%d process-offset=%zu render-offset=%zu delayed=%d event-voice=%d active=%d strum=%d render-active=%d render-strum=%d\\n",
-            polyphonies[p], exciter, voice, process_offset, render_offset, delayed, ev, active, strum, render_active, render_strum);
+        size_t process_offset, render_offset; int ev, active;
+        event_part->HostVoiceEventTrace(voice, &process_offset, &render_offset, &ev, &active);
         const float* x[] = {ri, rf, ro, ra}; const float* y[] = {ei, ef, eo, ea};
         Require(process_offset == offset, "Modal event offset changed before Part render");
         Require(render_offset == (ev ? offset : 0),
@@ -529,12 +527,9 @@ void TestPolyphonicModalDelayedVoiceRotation() {
       // The allocator is stateful and polyphony 4 uses a ping pattern.
       // Read the actual destination selected by this event.
       size_t trace_process_offset = 0, trace_render_offset = 0;
-      int trace_delayed = 0, trace_event_voice = 0, trace_active_voice = 0;
-      int trace_strum = 0, trace_render_active = 0, trace_render_strum = 0;
+      int trace_event_voice = 0, trace_active_voice = 0;
       part->HostVoiceEventTrace(0, &trace_process_offset,
-          &trace_render_offset, &trace_delayed, &trace_event_voice,
-          &trace_active_voice, &trace_strum, &trace_render_active,
-          &trace_render_strum);
+          &trace_render_offset, &trace_event_voice, &trace_active_voice);
       expected_voice = trace_active_voice;
       Require(expected_voice >= 0 && expected_voice < polyphony,
               "Modal allocator reported an invalid destination voice");
@@ -546,18 +541,15 @@ void TestPolyphonicModalDelayedVoiceRotation() {
         if (voice == expected_voice) {
           if (!(voice_input[offset] > 0.0f)) {
             size_t process_offset = 0, render_offset = 0;
-            int delayed = 0, event_voice = 0, active_voice = 0, strum = 0;
-            int render_active = 0, render_strum = 0;
+            int event_voice = 0, active_voice = 0;
             part->HostVoiceEventTrace(voice, &process_offset, &render_offset,
-                &delayed, &event_voice, &active_voice, &strum,
-                &render_active, &render_strum);
+                &event_voice, &active_voice);
             const int previous_active = part->HostPreviousActiveVoice(voice);
             std::fprintf(stderr,
-                "ROTATION-DIAG poly=%d event=%d voice=%d expected=%d input=%.9g previous=%d event-voice=%d active=%d strum=%d delayed=%d process-offset=%zu render-offset=%zu render-strum=%d\\n",
+                "ROTATION-DIAG poly=%d event=%d voice=%d expected=%d input=%.9g previous=%d event-voice=%d active=%d process-offset=%zu render-offset=%zu\\n",
                 polyphony, event_index, voice, expected_voice,
                 voice_input[offset], previous_active, event_voice,
-                active_voice, strum, delayed, process_offset,
-                render_offset, render_strum);
+                active_voice, process_offset, render_offset);
           }
           Require(voice_input[offset] > 0.0f,
                   "Modal delayed event did not excite the next allocated voice");

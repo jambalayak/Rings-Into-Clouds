@@ -105,10 +105,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   }
   int HostPreviousActiveVoice(int32_t voice) const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
-                           size_t* render_offset, int* delayed,
-                           int* event_voice, int* active_voice,
-                           int* strum, int* render_active,
-                           int* render_strum) const;
+                           size_t* render_offset, int* event_voice,
+                           int* active_voice) const;
 #endif
   inline bool bypass() const { return bypass_; }
 """, "public API")
@@ -139,8 +137,6 @@ implementation = once(implementation, """    float filter_cutoff,
     float previous_filter_cutoff) {
 #ifdef TEST
   host_render_offset[voice] = strum_offset;
-  host_render_active_voice[voice] = active_voice_;
-  host_render_strum[voice] = performance_state.strum ? 1 : 0;
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
@@ -333,10 +329,8 @@ implementation = once(implementation, """  note_filter_.Process(
 #ifdef TEST
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
     host_process_offset[trace_voice] = modal_strum_offset;
-    host_delayed_flag[trace_voice] = modal_delayed_event ? 1 : 0;
     host_event_voice_flag[trace_voice] = 0;
     host_active_voice[trace_voice] = active_voice_;
-    host_strum_flag[trace_voice] = performance_state.strum ? 1 : 0;
   }
 #endif
   const int32_t modal_previous_voice = active_voice_;
@@ -408,13 +402,9 @@ implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
 static size_t host_process_offset[kMaxPolyphony] = {};
 static size_t host_render_offset[kMaxPolyphony] = {};
-static int host_delayed_flag[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
-static int host_strum_flag[kMaxPolyphony] = {};
-static int host_render_active_voice[kMaxPolyphony] = {};
-static int host_render_strum[kMaxPolyphony] = {};
 #endif
 
 void Part::RenderModalVoice(""", "host diagnostic globals before all render methods")
@@ -427,19 +417,11 @@ int Part::HostPreviousActiveVoice(int32_t voice) const {
 
 void Part::HostVoiceEventTrace(
     int32_t voice, size_t* process_offset, size_t* render_offset,
-    int* delayed, int* event_voice, int* active_voice, int* strum,
-    int* render_active, int* render_strum) const {
+    int* event_voice, int* active_voice) const {
   *process_offset = host_process_offset[voice];
   *render_offset = host_render_offset[voice];
-  *delayed = host_delayed_flag[voice];
   *event_voice = host_event_voice_flag[voice];
   *active_voice = host_active_voice[voice];
-  *strum = host_strum_flag[voice];
-  *render_active = host_render_active_voice[voice];
-  *render_strum = host_render_strum[voice];
-  // Render-time state is appended to the existing diagnostic result via
-  // the last two output slots (kept separate from audio buffers).
-
 }
 #endif
 
