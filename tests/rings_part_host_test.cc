@@ -538,19 +538,6 @@ void TestPolyphonicModalDelayedVoiceRotation() {
       expected_voice = trace_active_voice;
       Require(expected_voice >= 0 && expected_voice < polyphony,
               "Modal allocator reported an invalid destination voice");
-      std::fprintf(stderr,
-          "ALLOCATOR-STATE poly=%d event=%d entry=%d before-configure=%d after-configure=%d configured=%d after-rotation=%d before-clear=%d after-out-clear=%d after-aux-clear=%d loop-entry=%d loop-entry-v0=%d before-render-v0=%d after-filter-v0=%d after-resonator-v0=%d after-render-v0=%d exit=%d entry-dirty=%d configured-dirty=%d exit-dirty=%d\\n",
-          polyphony, event_index, part->HostEntryActiveVoice(),
-          part->HostBeforeConfigureVoice(), part->HostAfterConfigureVoice(),
-          part->HostConfiguredActiveVoice(), part->HostAfterRotationVoice(),
-          part->HostBeforeOutputClearVoice(), part->HostAfterOutputClearVoice(),
-          part->HostAfterAuxClearVoice(), part->HostLoopEntryActiveVoice(),
-          part->HostLoopEntryVoice(0), part->HostBeforeRenderDispatchVoice(0),
-          part->HostAfterFilterVoice(0), part->HostAfterResonatorVoice(0),
-          part->HostAfterRenderVoice(0), part->HostAllocatorVoice(),
-          part->HostEntryConfigurationDirty() ? 1 : 0,
-          part->HostConfiguredConfigurationDirty() ? 1 : 0,
-          part->HostConfigurationDirty() ? 1 : 0);
       for (int voice = 0; voice < polyphony; ++voice) {
         float voice_input[kSamples], filtered[kSamples];
         float voice_out[kSamples], voice_aux[kSamples];
