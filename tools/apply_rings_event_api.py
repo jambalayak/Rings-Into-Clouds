@@ -103,6 +103,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
       voice_aux[i] = host_voice_aux_[voice][i];
     }
   }
+  int HostPreviousActiveVoice(int32_t voice) const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
                            size_t* render_offset, int* delayed,
                            int* event_voice, int* active_voice,
@@ -330,6 +331,11 @@ implementation = once(implementation, """  note_filter_.Process(
   }
 #endif
   const int32_t modal_previous_voice = active_voice_;
+#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_previous_active_voice[trace_voice] = modal_previous_voice;
+  }
+#endif
   int32_t modal_event_new_voice = active_voice_;
   bool modal_event_voice[kMaxPolyphony] = {};
   float modal_previous_frequency[kMaxPolyphony] = {};
@@ -388,6 +394,7 @@ static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_delayed_flag[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
+static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_strum_flag[kMaxPolyphony] = {};
 static int host_render_active_voice[kMaxPolyphony] = {};
 static int host_render_strum[kMaxPolyphony] = {};
@@ -396,6 +403,10 @@ static int host_render_strum[kMaxPolyphony] = {};
 using namespace std;""", "host diagnostic globals")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
+int Part::HostPreviousActiveVoice(int32_t voice) const {
+  return host_previous_active_voice[voice];
+}
+
 void Part::HostVoiceEventTrace(
     int32_t voice, size_t* process_offset, size_t* render_offset,
     int* delayed, int* event_voice, int* active_voice, int* strum,
