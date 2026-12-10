@@ -7,6 +7,8 @@ on:
     paths:
       - "firmware/src/core.h"
       - "firmware/src/fx.c"
+      - "firmware/src/voice.c"
+      - "firmware/src/audio.c"
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
@@ -35,6 +37,13 @@ jobs:
           grep -Fq 'mix_part(&trk[live_project_track(i)], n)' firmware/src/fx.c
           grep -Fq 'mix_part(&trk[live_project_track(i)], n, sm)' firmware/src/fx.c
           grep -Fq 'track_lfo_end(&trk[live_project_track(i)])' firmware/src/fx.c
+      - name: Verify opt-in voice allocation and audio shedding use only live tracks
+        run: |
+          grep -Fq 'for (p = 0; p < NPART_LIVE; p++)' firmware/src/voice.c
+          grep -Fq 'trk[live_project_track(p)]' firmware/src/voice.c
+          grep -Fq 'if (!project_track_is_live((uint32_t)(t - trk)))' firmware/src/voice.c
+          grep -Fq 'for (p = 0; p < NPART_LIVE; p++)' firmware/src/audio.c
+          grep -Fq 'trk[live_project_track(p)]' firmware/src/audio.c
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
