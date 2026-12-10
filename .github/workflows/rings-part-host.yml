@@ -53,3 +53,4 @@ jobs:
       - name: Run pure voice-event scheduler tests
         run: /tmp/rings_voice_event_scheduler_test
 # Keep the diagnostic Modal endpoint regression covered by this host workflow.
+# Re-run allocator checkpoint diagnostics after overlay-anchor correction.
