@@ -532,6 +532,11 @@ void TestPolyphonicModalDelayedVoiceRotation() {
         part->HostCopyVoiceDiagnostics(voice, voice_input, filtered,
                                        voice_out, voice_aux, kSamples);
         if (voice == expected_voice) {
+          if (!(voice_input[offset] > 0.0f)) {
+            std::fprintf(stderr,
+                "ROTATION-DIAG poly=%d event=%d expected=%d actual-input=%.9g\\n",
+                polyphony, event_index, expected_voice, voice_input[offset]);
+          }
           Require(voice_input[offset] > 0.0f,
                   "Modal delayed event did not excite the next allocated voice");
         } else {
