@@ -152,9 +152,17 @@ static uint32_t trk_vmode(const track_t *t)
 static uint32_t voices_busy(void)                       /* sounding voices of all parts (not the fading ones) */
 {
     uint32_t p, i, n = 0;
+#if FELUCCA_RIC_RUNTIME
+    for (p = 0; p < NPART_LIVE; p++) {
+        const track_t *t = &trk[live_project_track(p)];
+        for (i = 0; i < NVOICE; i++)
+            n += t->v[i].active && t->v[i].stage != 4u;
+    }
+#else
     for (p = 0; p < NPART; p++)
         for (i = 0; i < NVOICE; i++)
             n += trk[p].v[i].active && trk[p].v[i].stage != 4u;
+#endif
     return n;
 }
 
@@ -173,8 +181,13 @@ static uint32_t lowest_held(const track_t *t)           /* index of the lowest h
 static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
 {
     uint32_t p, i, best = NVOICE, cat = 4;
+#if FELUCCA_RIC_RUNTIME
+    for (p = 0; p < NPART_LIVE; p++) {
+        track_t *t = &trk[live_project_track(p)];
+#else
     for (p = 0; p < NPART; p++) {
         track_t *t = &trk[p];
+#endif
         uint32_t mode = trk_vmode(t);
         uint32_t low = mode == V_POLY ? lowest_held(t) : NVOICE;
         if (soft && t == self)
@@ -422,6 +435,10 @@ static void mono_remove(track_t *t, uint32_t note)
 static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
     uint32_t any = 0, i, mode = trk_vmode(t);
+#if FELUCCA_RIC_RUNTIME
+    if (!project_track_is_live((uint32_t)(t - trk)))
+        return;
+#endif
     if (t->p[P_MUTE])
         return;
     if (t->xf_on || t->eng_req != t->engine) {          /* engine switch under way: after the fade */
@@ -690,6 +707,14 @@ static __attribute__((noinline)) void spread_sum(int32_t *out)
 static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
+#if FELUCCA_RIC_RUNTIME
+    if (!project_track_is_live((uint32_t)(t - trk))) {
+        uint32_t i;
+        for (i = 0; i < n; i++)
+            out[i] = 0;
+        return 0;
+    }
+#endif
     const engine_t *e = ENGINES[t->engine];
     const int16_t *p = t->p;
     uint32_t i;
