@@ -195,8 +195,8 @@ def main():
         current = None
         for raw in text.splitlines():
             label = raw.strip()
-            if label.endswith(":") and label.startswith(prefix):
-                current = label[:-1]
+            if not raw[:1].isspace() and label.startswith(prefix) and ":" in label:
+                current = label.split(":", 1)[0]
                 result[current] = []
             elif current and raw[:1].isspace() and label and not label.startswith((".", "#", ";")):
                 result[current].append(label)
@@ -214,6 +214,9 @@ def main():
     float_metrics = profile_metrics(float_asm, "ric_float_")
     print("PI32V2 PACKED24 API METRICS " + repr(packed_metrics))
     print("PI32V2 FLOAT API METRICS " + repr(float_metrics))
+    print("PI32V2 FLOAT ASSEMBLY BEGIN")
+    print(float_asm.read_text(), end="")
+    print("PI32V2 FLOAT ASSEMBLY END")
     asm_text = asm.read_text()
     asm_lines = asm_text.splitlines()
     byte_loads = sum(" = b[" in line for line in asm_lines)
