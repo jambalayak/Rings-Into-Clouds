@@ -527,8 +527,9 @@ void TestPolyphonicModalDelayedVoiceRotation() {
           state, patch, input, out, aux, kSamples, &event, 1),
           "polyphonic Modal voice-rotation event was rejected");
       std::fprintf(stderr,
-          "ALLOCATOR-STATE poly=%d event=%d entry=%d configured=%d after-rotation=%d before-clear=%d after-out-clear=%d after-aux-clear=%d loop-entry-v0=%d before-render-v0=%d after-filter-v0=%d after-resonator-v0=%d after-render-v0=%d exit=%d entry-dirty=%d configured-dirty=%d exit-dirty=%d\\n",
+          "ALLOCATOR-STATE poly=%d event=%d entry=%d before-configure=%d after-configure=%d configured=%d after-rotation=%d before-clear=%d after-out-clear=%d after-aux-clear=%d loop-entry-v0=%d before-render-v0=%d after-filter-v0=%d after-resonator-v0=%d after-render-v0=%d exit=%d entry-dirty=%d configured-dirty=%d exit-dirty=%d\\n",
           polyphony, event_index, part->HostEntryActiveVoice(),
+          part->HostBeforeConfigureVoice(), part->HostAfterConfigureVoice(),
           part->HostConfiguredActiveVoice(), part->HostAfterRotationVoice(),
           part->HostBeforeOutputClearVoice(), part->HostAfterOutputClearVoice(),
           part->HostAfterAuxClearVoice(), part->HostLoopEntryVoice(0), part->HostBeforeRenderDispatchVoice(0),

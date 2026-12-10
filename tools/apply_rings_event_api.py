@@ -117,6 +117,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
+  int HostBeforeConfigureVoice() const;
+  int HostAfterConfigureVoice() const;
   bool HostEntryConfigurationDirty() const;
   bool HostConfiguredConfigurationDirty() const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
@@ -246,11 +248,15 @@ implementation = once(implementation, """  // Copy inputs to outputs when bypass
 #endif
   // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
 
-implementation = once(implementation, """  ConfigureResonators();""", """  ConfigureResonators();
+implementation = once(implementation, """#ifdef TEST
+  host_allocator_before_configure_voice = active_voice_;
+#endif
+  ConfigureResonators();
 #ifdef TEST
+  host_allocator_after_configure_voice = active_voice_;
   host_allocator_configured_voice = active_voice_;
   host_allocator_configured_dirty = dirty_;
-#endif""", "allocator post-config capture");
+#endif""", "allocator before/after ConfigureResonators capture");
 
 implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
@@ -454,6 +460,8 @@ static int host_after_output_clear_voice = 0;
 static int host_after_aux_clear_voice = 0;
 static int host_allocator_after_render_voice[kMaxPolyphony] = {};
 static int host_allocator_configured_voice = 0;
+static int host_allocator_before_configure_voice = 0;
+static int host_allocator_after_configure_voice = 0;
 static bool host_allocator_entry_dirty = false;
 static bool host_allocator_configured_dirty = false;
 static int host_strum_flag[kMaxPolyphony] = {};
@@ -477,6 +485,8 @@ int Part::HostBeforeRenderDispatchVoice(int32_t voice) const { return host_befor
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
+int Part::HostBeforeConfigureVoice() const { return host_allocator_before_configure_voice; }
+int Part::HostAfterConfigureVoice() const { return host_allocator_after_configure_voice; }
 bool Part::HostEntryConfigurationDirty() const { return host_allocator_entry_dirty; }
 bool Part::HostConfiguredConfigurationDirty() const { return host_allocator_configured_dirty; }
 
