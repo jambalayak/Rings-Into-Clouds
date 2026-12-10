@@ -248,7 +248,7 @@ implementation = once(implementation, """  // Copy inputs to outputs when bypass
 #endif
   // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
 
-implementation = once(implementation, """#ifdef TEST
+implementation = once(implementation, """  ConfigureResonators();""", """#ifdef TEST
   host_allocator_before_configure_voice = active_voice_;
 #endif
   ConfigureResonators();
