@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Pure voice-allocation transition layer for the Rings offset-event renderer.
+// This header is intentionally not connected to the firmware audio path yet.
+#ifndef RIC_RINGS_VOICE_EVENT_SCHEDULER_H_
+#define RIC_RINGS_VOICE_EVENT_SCHEDULER_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace ric {
+namespace rings_event {
+
+static const size_t kMaxVoices = 4;
+static const size_t kMaxEventsPerBlock = 2;
+
+struct Event {
+  uint16_t sample_offset;
+  uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
+  float stable_note;
+  float current_note;
+};
+
+struct State {
+  uint8_t polyphony;
+  uint8_t active_voice;
+  uint8_t step_counter;
+  float notes[kMaxVoices];
+};
+
+struct Transition {
+  uint16_t sample_offset;
+  uint8_t source_mask;
+  uint8_t previous_voice;
+  uint8_t active_voice;
+};
+
+inline bool IsFinite(float value) {
+  // C++11 freestanding-friendly finite check without pulling in <cmath>.
+  return value == value && value <= 3.402823466e+38F &&
+         value >= -3.402823466e+38F;
+}
+
+inline bool Init(State* state, uint8_t polyphony,
+                 const float* initial_notes = NULL) {
+  if (!state || polyphony == 0 || polyphony > kMaxVoices) return false;
+  state->polyphony = polyphony;
+  state->active_voice = 0;
+  state->step_counter = 0;
+  for (size_t i = 0; i < kMaxVoices; ++i) {
+    state->notes[i] = initial_notes && i < polyphony ? initial_notes[i] : 0.0f;
+  }
+  return true;
+}
+
+inline bool ValidState(const State& state) {
+  if (state.polyphony == 0 || state.polyphony > kMaxVoices ||
+      state.active_voice >= state.polyphony || state.step_counter >= 8) {
+    return false;
+  }
+  for (size_t i = 0; i < state.polyphony; ++i) {
+    if (!IsFinite(state.notes[i])) return false;
+  }
+  return true;
+}
+
+inline void SetCurrentNote(State* state, float current_note) {
+  state->notes[state->active_voice] = current_note;
+}
+
+inline void ApplyOne(State* state, const Event& event,
+                     Transition* transition) {
+  static const uint8_t kPingPattern[8] = {1, 0, 2, 1, 0, 2, 1, 0};
+  const uint8_t previous = state->active_voice;
+  state->notes[previous] = event.stable_note;
+
+  if (state->polyphony > 1 && (state->polyphony & 1u)) {
+    state->active_voice = kPingPattern[state->step_counter];
+    state->step_counter = static_cast<uint8_t>((state->step_counter + 1u) & 7u);
+  } else {
+    state->active_voice = static_cast<uint8_t>(
+        (state->active_voice + 1u) % state->polyphony);
+  }
+  state->notes[state->active_voice] = event.current_note;
+
+  if (transition) {
+    transition->sample_offset = event.sample_offset;
+    transition->source_mask = event.source_mask;
+    transition->previous_voice = previous;
+    transition->active_voice = state->active_voice;
+  }
+}
+
+// Validates the complete block before mutating state. Events must already be
+// sorted and coincident T1/T2 sources must be merged into one source mask.
+// With no events, the current note is assigned to the active voice exactly as
+// in the legacy Part::Process block-start path.
+// Returns the voice that owns the external input at one sample. The voice
+// changes on the event sample itself, matching the transition's active voice.
+// The initial owner is supplied separately because transitions describe only
+// the changes within this block.
+inline bool InputOwnerAtSample(uint8_t polyphony,
+                               uint8_t initial_owner,
+                               const Transition* transitions,
+                               size_t transition_count,
+                               size_t block_samples,
+                               size_t sample,
+                               uint8_t* owner) {
+  if (!owner || polyphony == 0 || polyphony > kMaxVoices ||
+      initial_owner >= polyphony || block_samples == 0 ||
+      sample >= block_samples || (transition_count && !transitions) ||
+      transition_count > kMaxEventsPerBlock) return false;
+  uint8_t current = initial_owner;
+  uint16_t previous_offset = 0;
+  for (size_t i = 0; i < transition_count; ++i) {
+    const Transition& transition = transitions[i];
+    if (transition.sample_offset >= block_samples ||
+        (i && transition.sample_offset <= previous_offset) ||
+        transition.previous_voice >= polyphony ||
+        transition.active_voice >= polyphony) return false;
+    previous_offset = transition.sample_offset;
+    if (sample >= transition.sample_offset) current = transition.active_voice;
+    else break;
+  }
+  *owner = current;
+  return true;
+}
+
+inline bool ProcessBlock(State* state, float block_current_note,
+                         const Event* events, size_t event_count,
+                         size_t block_samples,
+                         Transition* transitions) {
+  if (!state || !ValidState(*state) || !IsFinite(block_current_note) ||
+      event_count > kMaxEventsPerBlock || (event_count && !events) ||
+      block_samples == 0) {
+    return false;
+  }
+
+  uint16_t previous_offset = 0;
+  for (size_t i = 0; i < event_count; ++i) {
+    const Event& event = events[i];
+    if (event.sample_offset >= block_samples ||
+        (i && event.sample_offset <= previous_offset) ||
+        event.source_mask == 0 || (event.source_mask & ~0x03u) != 0 ||
+        !IsFinite(event.stable_note) || !IsFinite(event.current_note)) {
+      return false;
+    }
+    previous_offset = event.sample_offset;
+  }
+
+  if (!event_count) {
+    SetCurrentNote(state, block_current_note);
+    return true;
+  }
+
+  for (size_t i = 0; i < event_count; ++i) {
+    ApplyOne(state, events[i], transitions ? &transitions[i] : NULL);
+  }
+  return true;
+}
+
+}  // namespace rings_event
+}  // namespace ric
+
+#endif  // RIC_RINGS_VOICE_EVENT_SCHEDULER_H_

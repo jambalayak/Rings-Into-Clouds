@@ -1,0 +1,64 @@
+name: Marbles transport and generator host tests
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "firmware/src/marbles_transport.h"
+      - "firmware/src/marbles_engine.h"
+      - "firmware/src/marbles_control.h"
+      - "firmware/src/marbles_outputs.h"
+      - "firmware/src/marbles_routing.h"
+      - "firmware/src/marbles_rings_adapter.h"
+      - "firmware/src/marbles_rings_trigger_bridge.h"
+      - "tests/marbles_transport_test.c"
+      - "tests/marbles_engine_test.c"
+      - "tests/marbles_outputs_test.c"
+      - "tests/marbles_routing_test.c"
+      - "tests/marbles_rings_adapter_test.c"
+      - "tests/marbles_rings_trigger_bridge_test.c"
+      - ".github/workflows/marbles-transport-host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  marbles-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v7
+      - name: Identify tested revision
+        run: echo "Testing $GITHUB_SHA"
+      - name: Compile transport tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_transport_test tests/marbles_transport_test.c
+      - name: Run transport tests
+        run: /tmp/marbles_transport_test
+      - name: Compile generator tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_engine_test tests/marbles_engine_test.c
+      - name: Run generator tests
+        run: /tmp/marbles_engine_test
+      - name: Compile independent output tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_outputs_test tests/marbles_outputs_test.c
+      - name: Run independent output tests
+        run: /tmp/marbles_outputs_test
+      - name: Compile routing contract tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_routing_test tests/marbles_routing_test.c
+      - name: Run routing contract tests
+        run: /tmp/marbles_routing_test
+      - name: Compile Rings adapter tests
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_adapter_test tests/marbles_rings_adapter_test.c
+      - name: Run Rings adapter tests
+        run: /tmp/marbles_rings_adapter_test
+
+      - name: Compile Rings trigger bridge tests
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_trigger_bridge_test tests/marbles_rings_trigger_bridge_test.c
+      - name: Run Rings trigger bridge tests
+        run: /tmp/marbles_rings_trigger_bridge_test

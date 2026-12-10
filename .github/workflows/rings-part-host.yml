@@ -1,0 +1,60 @@
+name: Pinned Rings C++ host harness
+# Trigger allocator checkpoint declaration-order regression run
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tests/rings_part_host_test.cc"
+      - "third_party/eurorack/rings/dsp/resonator.h"
+      - "third_party/eurorack/rings/dsp/resonator.cc"
+      - "tests/rings_voice_event_scheduler_test.cc"
+      - "firmware/src/rings_voice_event_scheduler.h"
+      - "tools/apply_rings_event_api.py"
+      - ".github/workflows/rings-part-host.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rings-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out feature branch and pinned DSP submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify exact upstream source revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+      - name: Apply project-owned additive Rings API host overlay
+        run: python3 tools/apply_rings_event_api.py
+      - name: Compile the real Rings DSP and its pinned stmlib sources
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -Ithird_party/eurorack \
+            tests/rings_part_host_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_host_test
+      - name: Run pinned Rings equivalence tests
+        run: /tmp/rings_part_host_test
+      - name: Compile pure voice-event scheduler tests
+        run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
+      - name: Run pure voice-event scheduler tests
+        run: /tmp/rings_voice_event_scheduler_test
+# Keep the diagnostic Modal endpoint regression covered by this host workflow.
+# Re-run allocator checkpoint diagnostics after overlay-anchor correction.
+# Re-run after moving buffer-clear checkpoints into ProcessInternal.
+
+# Trigger allocator-derived destination regression test
