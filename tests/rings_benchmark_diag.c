@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "../tools/rings_delay_test/rings_benchmark_runner.h"
 
-static uint32_t rings_bench_append(char *dst, uint32_t at, const char *src)
+static uint32_t rings_bench_diag_append(char *dst, uint32_t at, const char *src)
 {
     while (*src && at < 54u)
         dst[at++] = *src++;
@@ -28,7 +28,7 @@ static uint32_t rings_bench_read_ticks(void)
     return fm1_ticks();
 }
 
-static void rings_bench_append(char *dst, uint32_t capacity, const char *src)
+static void rings_bench_diag_append(char *dst, uint32_t capacity, const char *src)
 {
     uint32_t n = 0u, i = 0u;
     while (n + 1u < capacity && dst[n])
@@ -38,11 +38,11 @@ static void rings_bench_append(char *dst, uint32_t capacity, const char *src)
     dst[n] = 0;
 }
 
-static void rings_bench_append_number(char *dst, uint32_t capacity, int32_t value)
+static void rings_bench_diag_append_number(char *dst, uint32_t capacity, int32_t value)
 {
     char digits[12];
     fmt_int(digits, value);
-    rings_bench_append(dst, capacity, digits);
+    rings_bench_diag_append(dst, capacity, digits);
 }
 
 static void rings_bench_diag_boot(void)
@@ -81,16 +81,16 @@ static void rings_bench_diag_boot(void)
         const ric_rings_bench_result_t *four = &results[model * 3u + 2u];
         uint32_t at = 0u;
         line[0] = 0;
-        at = rings_bench_append(line, at, model_names[model]);
-        at = rings_bench_append(line, at, " ");
+        at = rings_bench_diag_append(line, at, model_names[model]);
+        at = rings_bench_diag_append(line, at, " ");
         if (!one->valid || !two->valid || !four->valid) {
-            at = rings_bench_append(line, at, "INVALID OUTPUT");
+            at = rings_bench_diag_append(line, at, "INVALID OUTPUT");
             line[at] = 0;
         } else {
             at = rings_bench_number(line, at, one->elapsed_ticks);
-            at = rings_bench_append(line, at, " ");
+            at = rings_bench_diag_append(line, at, " ");
             at = rings_bench_number(line, at, two->elapsed_ticks);
-            at = rings_bench_append(line, at, " ");
+            at = rings_bench_diag_append(line, at, " ");
             at = rings_bench_number(line, at, four->elapsed_ticks);
             line[at] = 0;
         }
@@ -98,9 +98,9 @@ static void rings_bench_diag_boot(void)
                        line, UI_CRASH_INK, UI_CRASH_BG, 0);
     }
     {
-        uint32_t at = rings_bench_append(line, 0u, "PART STORAGE: ");
+        uint32_t at = rings_bench_diag_append(line, 0u, "PART STORAGE: ");
         at = rings_bench_number(line, at, ric_rings_bench_part_bytes());
-        at = rings_bench_append(line, at, " BYTES");
+        at = rings_bench_diag_append(line, at, " BYTES");
         line[at] = 0;
     }
     draw_text_line(8, 180, 224, &AF_S, line, UI_CRASH_INK, UI_CRASH_BG, 0);
