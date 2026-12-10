@@ -378,9 +378,6 @@ void TestModalPolyphonicOffsetTiming() {
             std::fprintf(stderr, "DIAG poly=%d exciter=%d voice=%d stage=%s first=%zu ref=%.9g event=%.9g\\n",
                 polyphonies[p], exciter, voice, stages[stage], first, x[stage][first], y[stage][first]);
             Require(false, "polyphonic Modal event changed a voice before its sample offset");
-          } else {
-            std::fprintf(stderr, "DIAG poly=%d exciter=%d voice=%d stage=%s pre-event=identical\\n",
-                polyphonies[p], exciter, voice, stages[stage]);
           }
         }
         if (exciter && voice == active) {
