@@ -105,6 +105,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   }
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostAllocatorVoice() const;
+  int HostAfterRotationVoice() const;
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
@@ -402,6 +403,7 @@ implementation = once(implementation, """  note_filter_.Process(
     host_event_voice_flag[trace_voice] = modal_event_voice[trace_voice] ? 1 : 0;
     host_active_voice[trace_voice] = active_voice_;
   }
+  host_allocator_after_rotation_voice = active_voice_;
 #endif""", "capture and schedule Modal event voices")
 
 implementation = once(implementation, "namespace rings {\n\nusing namespace std;", """namespace rings {
@@ -414,6 +416,7 @@ static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_allocator_entry_voice = 0;
+static int host_allocator_after_rotation_voice = 0;
 static int host_allocator_configured_voice = 0;
 static bool host_allocator_entry_dirty = false;
 static bool host_allocator_configured_dirty = false;
@@ -426,6 +429,7 @@ using namespace std;""", "host diagnostic globals")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
+int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_voice; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
