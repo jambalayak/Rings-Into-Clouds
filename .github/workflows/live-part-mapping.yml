@@ -1,0 +1,28 @@
+name: Two-live-part mapping contract
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "firmware/src/core.h"
+      - "tests/live_part_mapping_test.c"
+      - ".github/workflows/live-part-mapping.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mapping-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out feature branch and pinned engine submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Compile live-part mapping regression test
+        run: cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/live_part_mapping_test tests/live_part_mapping_test.c
+      - name: Run live-part mapping regression test
+        run: /tmp/live_part_mapping_test
