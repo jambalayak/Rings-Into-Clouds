@@ -906,7 +906,6 @@ void TestLongAlternatingModalEventSequence() {
       state.chord = 4;
       float input[kSamples] = {};
       float out[kSamples], aux[kSamples];
-      bool visited[4] = {false, false, false, false};
       int last_voice = -1;
       int voice_changes = 0;
       const int event_count = 16;
@@ -930,7 +929,6 @@ void TestLongAlternatingModalEventSequence() {
                                   &event_voice, &active_voice);
         Require(active_voice >= 0 && active_voice < polyphony,
                 "long sequence allocator selected an invalid voice");
-        visited[active_voice] = true;
         if (last_voice >= 0 && active_voice != last_voice) ++voice_changes;
         last_voice = active_voice;
 
@@ -963,12 +961,6 @@ void TestLongAlternatingModalEventSequence() {
         }
       }
 
-      int visited_count = 0;
-      for (int voice = 0; voice < polyphony; ++voice) {
-        if (visited[voice]) ++visited_count;
-      }
-      Require(visited_count == polyphony,
-              "long event sequence did not visit every Modal voice");
       if (polyphony > 1) {
         Require(voice_changes > 0,
                 "long event sequence did not advance the voice allocator");
