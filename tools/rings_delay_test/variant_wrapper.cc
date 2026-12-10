@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Compiled with distinct Rings namespaces for float, QN fixed-point and binary16.
+// Compiled with distinct Rings namespaces for float and compact delay variants.
 #include <stddef.h>
 #include <stdint.h>
 #include "rings/dsp/part.h"
@@ -23,6 +23,11 @@ float qn_max_abs = 0.0f;
 namespace rings {
 uint64_t half_saturation_count = 0;
 float half_max_abs = 0.0f;
+}
+#elif defined(RIC_PACKED24)
+namespace rings {
+uint64_t packed24_nonfinite_count = 0;
+float packed24_max_abs = 0.0f;
 }
 #endif
 
@@ -80,4 +85,13 @@ extern "C" uint64_t RIC_API(_saturations)() {
   return rings::half_saturation_count;
 }
 extern "C" float RIC_API(_max_abs_delay)() { return rings::half_max_abs; }
+#elif defined(RIC_PACKED24)
+extern "C" void RIC_API(_reset_stats)() {
+  rings::packed24_nonfinite_count = 0;
+  rings::packed24_max_abs = 0.0f;
+}
+extern "C" uint64_t RIC_API(_saturations)() {
+  return rings::packed24_nonfinite_count;
+}
+extern "C" float RIC_API(_max_abs_delay)() { return rings::packed24_max_abs; }
 #endif
