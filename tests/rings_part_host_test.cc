@@ -939,7 +939,8 @@ void TestLongAlternatingModalEventSequence() {
         part->HostVoiceEventTrace(expected_active_voice,
             &allocated_process_offset, &allocated_render_offset,
             &allocated_event_voice, &allocated_active_voice);
-        Require(allocated_event_voice == 1 &&
+        const int expected_event_voice_flag = offset > 0 ? 1 : 0;
+        Require(allocated_event_voice == expected_event_voice_flag &&
                     allocated_render_offset == offset &&
                     allocated_process_offset == offset &&
                     allocated_active_voice == expected_active_voice,
