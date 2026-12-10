@@ -19,7 +19,7 @@ This directory contains test-only code for the Harbor timing investigation.
 - No UI, USB/CDC, audio callback, production route, firmware package, or
   Harbor timing claim is included at this stage.
 
-## Interpretation
+## Host execution tests\n\nThe host test compiles this same runner against the pinned upstream float Rings\nimplementation (with its normal, separately allocated upstream reverb buffer).\nIt checks argument validation, all 15 cases, result ordering, finite outputs,\nrepeatable checksums, and unsigned timer wrap handling. It is a functional\nrunner test only; host execution timings are not used as performance evidence.\n\n## Interpretation
 
 A Harbor run can check that the runner executes and compare emulator timings
 between otherwise identical builds. Those timings are emulator-only and do

@@ -27,6 +27,10 @@ rings::Part *part;
 rings::Patch patch;
 rings::PerformanceState state;
 uint8_t constructed;
+#if defined(RIC_BENCH_HOST_TEST)
+__attribute__((used, section(".pool"), aligned(16)))
+uint16_t ric_bench_host_reverb[32768];
+#endif
 
 void PrepareInput() {
   for (uint32_t i = 0; i < rings::kMaxBlockSize; ++i) {
@@ -36,7 +40,11 @@ void PrepareInput() {
 }
 
 void Configure(uint32_t model, uint32_t polyphony) {
+#if !defined(RIC_BENCH_HOST_TEST)
   part->Init();
+#else
+  part->Init(ric_bench_host_reverb);
+#endif
   part->set_model(static_cast<rings::ResonatorModel>(model));
   part->set_polyphony(static_cast<int32_t>(polyphony));
   patch.structure = 0.43f;
@@ -77,6 +85,9 @@ extern "C" int32_t ric_rings_bench_run(ric_rings_bench_ticks_fn read_ticks,
   }
   if (!constructed) {
     part = new (ric_bench_part_storage) rings::Part();
+#if defined(RIC_BENCH_HOST_TEST)
+    part->Init(ric_bench_host_reverb);
+#endif
     constructed = 1u;
   }
   PrepareInput();

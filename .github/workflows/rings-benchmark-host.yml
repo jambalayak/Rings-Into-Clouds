@@ -1,0 +1,47 @@
+name: Isolated Rings benchmark runner host tests
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tools/rings_delay_test/benchmark_runner.cc"
+      - "tools/rings_delay_test/rings_benchmark_runner.h"
+      - "tests/rings_benchmark_runner_host_test.cc"
+      - ".github/workflows/rings-benchmark-host.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out pinned Rings and stmlib
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify pinned upstream source revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+      - name: Compile isolated runner and pinned Rings DSP
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -DRIC_BENCH_HOST_TEST \
+            -Wall -Wextra -Ithird_party/eurorack \
+            -Itools/rings_delay_test \
+            tests/rings_benchmark_runner_host_test.cc \
+            tools/rings_delay_test/benchmark_runner.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_benchmark_runner_host_test
+      - name: Run isolated benchmark execution tests
+        run: /tmp/rings_benchmark_runner_host_test
