@@ -169,3 +169,7 @@ extern "C" int32_t ric_rings_bench_step(ric_rings_bench_ticks_fn read_ticks,
 extern "C" uint32_t ric_rings_bench_part_bytes(void) {
   return static_cast<uint32_t>(sizeof(rings::Part));
 }
+
+extern "C" uint32_t ric_rings_bench_cases_completed(void) {
+  return case_index;
+}

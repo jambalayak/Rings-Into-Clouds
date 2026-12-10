@@ -79,6 +79,8 @@ void TestIncrementalWorkload() {
   }
   Require(ric_rings_bench_part_bytes() > 0u,
           "runner Part storage size must be reported");
+  Require(ric_rings_bench_cases_completed() == RIC_RINGS_BENCH_CASES,
+          "completed case counter must reach all 15 cases");
 }
 }  // namespace
 

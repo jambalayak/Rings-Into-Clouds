@@ -28,6 +28,7 @@ int32_t ric_rings_bench_start(ric_rings_bench_result_t *results,
 int32_t ric_rings_bench_step(ric_rings_bench_ticks_fn read_ticks,
                              uint32_t max_blocks);
 uint32_t ric_rings_bench_part_bytes(void);
+uint32_t ric_rings_bench_cases_completed(void);
 
 #ifdef __cplusplus
 }

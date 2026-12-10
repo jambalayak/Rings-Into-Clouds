@@ -10,6 +10,9 @@
 #ifndef FELUCCA_MARBLES_TIMING_DIAG
 #define FELUCCA_MARBLES_TIMING_DIAG 0
 #endif
+#ifndef FELUCCA_RINGS_BENCH_DIAG
+#define FELUCCA_RINGS_BENCH_DIAG 0 /* isolated Harbor benchmark; no production DSP route */
+#endif
 #ifndef FELUCCA_RIC
 #define FELUCCA_RIC 0          /* link Rings/Clouds C ABI for memory diagnostics; no audio route */
 #endif

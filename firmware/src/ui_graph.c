@@ -7,6 +7,53 @@
  * graph_signature() changes. The look:
  * curves THEME (2 px), guides and empty marks RAISE, captions MID / DIM, the active thing ACCENT,
  * bars rounded; a list's selected row is a THEME bar with INK text. */
+#if FELUCCA_RINGS_BENCH_DIAG
+#include "rings_benchmark_runner.h"
+static ric_rings_bench_result_t rings_bench_results[RIC_RINGS_BENCH_CASES];
+static uint8_t rings_bench_started;
+static int32_t rings_bench_status;
+static uint32_t rings_bench_ticks(void) { return fm1_ticks(); }
+
+static void graph_rings_benchmark(void)
+{
+    static const char *const model_name[5] = {"MOD", "SYM", "STR", "FM", "QSY"};
+    char value[12];
+    uint32_t model, voice;
+    if (!rings_bench_started) {
+        rings_bench_started = 1u;
+        rings_bench_status = ric_rings_bench_start(
+            rings_bench_results, RIC_RINGS_BENCH_CASES);
+    }
+    if (rings_bench_status == 0) {
+        rings_bench_status = ric_rings_bench_step(rings_bench_ticks, 8u);
+        if (rings_bench_status == 0)
+            ui.force = 1u;
+    }
+    cv_text_on(12, 7, &AF_M, "RINGS TIMING / HARBOR", T_TEXT, T_SURF);
+    cv_text_on(12, 20, &AF_S,
+               rings_bench_status == 1 ? "COMPLETE - EMULATOR ONLY" :
+               rings_bench_status < 0 ? "RUNNER ERROR" : "RUNNING - NO AUDIO ROUTE",
+               rings_bench_status == 1 ? T_ACCENT : rings_bench_status < 0 ? T_REC : T_MID, T_SURF);
+    cv_text_on(12, 33, &AF_S, "MODEL      1V       2V       4V", T_MID, T_SURF);
+    for (model = 0; model < 5u; ++model) {
+        cv_text_on(14, 46 + (int32_t)model * 11, &AF_S,
+                   model_name[model], T_TEXT, T_SURF);
+        for (voice = 0; voice < 3u; ++voice) {
+            const ric_rings_bench_result_t *r =
+                &rings_bench_results[model * 3u + voice];
+            const int32_t x = voice == 0u ? 67 : voice == 1u ? 122 : 177;
+            if (r->valid) {
+                fmt_int(value, (int32_t)(r->elapsed_ticks / 24000u));
+                cv_text_on(x, 46 + (int32_t)model * 11, &AF_S, value, T_ACCENT, T_SURF);
+            } else {
+                cv_text_on(x, 46 + (int32_t)model * 11, &AF_S, "--", T_DIM, T_SURF);
+            }
+        }
+    }
+    cv_text_on(12, 105, &AF_S, "MS FROM TIMER / HARBOR ONLY", T_MID, T_SURF);
+}
+#endif
+
 #define PANEL_X0 10                                  /* the graphs' inner area: x 10..230 */
 #define PANEL_W 220
 #define GOY 11                                       /* graphs drawn on a 100 px scale sit at y 11..111 */
@@ -1219,6 +1266,9 @@ static uint32_t graph_signature(void)
         h ^= (uint32_t)marbles_ui.bank * 40503u + (uint32_t)marbles_ui.enabled * 7919u +
              (uint32_t)song.playing * 1299709u;
     }
+#if FELUCCA_RINGS_BENCH_DIAG
+    if (pg->graph == GR_MARBLES) h ^= ui.frame * 2654435761u;
+#endif
     if (pg->graph == GR_ROLL) {
         uint32_t ph = song.playing ? t->seq_idx : 0xFFFFu;
         if (ph / 16u != ui.bank)
@@ -2217,6 +2267,10 @@ static void graph_song(void)
 }
 static void graph_marbles(void)
 {
+#if FELUCCA_RINGS_BENCH_DIAG
+    graph_rings_benchmark();
+    return;
+#endif
     static const char *const lane_name[MARBLES_LANE_COUNT] = {"X1", "X2", "X3", "Y"};
     static const char *const route_name[MARBLES_ROUTE_DEST_COUNT] = {"OFF", "PITCH", "STRUCT", "BRIT", "DAMP", "POS"};
     static const char *const polarity_name[MARBLES_POLARITY_COUNT] = {"POS", "NEG", "BI"};
