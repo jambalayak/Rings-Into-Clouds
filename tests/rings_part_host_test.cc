@@ -944,12 +944,17 @@ void TestLongAlternatingModalEventSequence() {
                         std::isfinite(voice_aux[sample]),
                     "long sequence produced non-finite per-voice audio");
           }
-          if (voice == active_voice) {
-            Require(voice_input[offset] > 0.0f,
-                    "long sequence excitation missed allocated voice or offset");
+          if (exciter) {
+            if (voice == active_voice) {
+              Require(voice_input[offset] > 0.0f,
+                      "long sequence excitation missed allocated voice or offset");
+            } else {
+              Require(voice_input[offset] == 0.0f,
+                      "long sequence excited a voice outside allocator destination");
+            }
           } else {
             Require(voice_input[offset] == 0.0f,
-                    "long sequence excited a voice outside allocator destination");
+                    "external-input-only sequence unexpectedly generated an internal impulse");
           }
         }
         for (size_t sample = 0; sample < kSamples; ++sample) {
