@@ -106,6 +106,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostAfterNoteActiveVoice(int32_t voice) const;
   int HostAfterScheduleActiveVoice(int32_t voice) const;
+  int HostAfterScheduleDiagnosticsActiveVoice(int32_t voice) const;
   int HostBeforeOutputClearActiveVoice(int32_t voice) const;
   int HostAfterOutputClearActiveVoice(int32_t voice) const;
   int HostAfterAuxClearActiveVoice(int32_t voice) const;
@@ -432,6 +433,9 @@ implementation = once(implementation, """  note_filter_.Process(
     host_event_voice_flag[trace_voice] = modal_event_voice[trace_voice] ? 1 : 0;
     host_active_voice[trace_voice] = active_voice_;
   }
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_after_schedule_diagnostics_active_voice[trace_voice] = active_voice_;
+  }
 #endif""", "capture and schedule Modal event voices")
 
 implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
@@ -464,6 +468,7 @@ static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_after_note_active_voice[kMaxPolyphony] = {};
 static int host_after_schedule_active_voice[kMaxPolyphony] = {};
+static int host_after_schedule_diagnostics_active_voice[kMaxPolyphony] = {};
 static int host_before_output_clear_active_voice[kMaxPolyphony] = {};
 static int host_after_output_clear_active_voice[kMaxPolyphony] = {};
 static int host_after_aux_clear_active_voice[kMaxPolyphony] = {};
@@ -489,6 +494,10 @@ int Part::HostAfterNoteActiveVoice(int32_t voice) const {
 
 int Part::HostAfterScheduleActiveVoice(int32_t voice) const {
   return host_after_schedule_active_voice[voice];
+}
+
+int Part::HostAfterScheduleDiagnosticsActiveVoice(int32_t voice) const {
+  return host_after_schedule_diagnostics_active_voice[voice];
 }
 
 int Part::HostBeforeOutputClearActiveVoice(int32_t voice) const {

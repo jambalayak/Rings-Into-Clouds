@@ -923,11 +923,12 @@ void TestLongAlternatingModalEventSequence() {
         if (polyphony == 2 && exciter && event_index < 2) {
           size_t po = 0, ro = 0; int ev = -1, av = -1;
           part->HostVoiceEventTrace(0, &po, &ro, &ev, &av);
-          std::fprintf(stderr, "LONG-STEP event=%d pre_configure=%d previous=%d after_note=%d after_schedule=%d before_out_clear=%d after_out_clear=%d after_aux_clear=%d loop_start=%d post_allocator=%d render_pre=%d strum0=%d\\n",
+          std::fprintf(stderr, "LONG-STEP event=%d pre_configure=%d previous=%d after_note=%d after_schedule=%d after_schedule_diag=%d before_out_clear=%d after_out_clear=%d after_aux_clear=%d loop_start=%d post_allocator=%d render_pre=%d strum0=%d\\n",
               event_index, part->HostPreConfigureActiveVoice(0),
               part->HostPreviousActiveVoice(0),
               part->HostAfterNoteActiveVoice(0),
               part->HostAfterScheduleActiveVoice(0),
+              part->HostAfterScheduleDiagnosticsActiveVoice(0),
               part->HostBeforeOutputClearActiveVoice(0),
               part->HostAfterOutputClearActiveVoice(0),
               part->HostAfterAuxClearActiveVoice(0),
