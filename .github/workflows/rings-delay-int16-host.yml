@@ -1,0 +1,41 @@
+name: Rings signed-16 delay storage host experiment
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tools/rings_delay_int16_host_test.py"
+      - "tools/rings_delay_test/qn_delay_line.h"
+      - "tools/rings_delay_test/variant_wrapper.cc"
+      - "tools/rings_delay_test/compare_main.cc"
+      - ".github/workflows/rings-delay-int16-host.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rings-delay-int16-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out pinned Rings and nested stmlib sources
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify exact upstream revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+      - name: Run float-reference versus signed-16 delay matrix
+        run: python3 tools/rings_delay_int16_host_test.py
+      - name: Upload per-case comparison metrics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rings-delay-int16-host-${{ github.sha }}
+          path: build/rings-delay-int16-host/metrics.csv
+          if-no-files-found: warn
+          retention-days: 14
