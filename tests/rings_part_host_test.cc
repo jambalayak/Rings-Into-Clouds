@@ -809,6 +809,98 @@ void TestTwoDistinctModalEventsAtBlockBoundaries() {
   }
 }
 
+void TestAdjacentBlockBoundaryModalEvents() {
+  const int polyphonies[] = {1, 2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    for (int exciter = 0; exciter <= 1; ++exciter) {
+      PartFixture adjacent, first_only;
+      uint16_t adjacent_reverb[kReverbWords] = {};
+      uint16_t first_only_reverb[kReverbWords] = {};
+      Configure(adjacent.get(), adjacent_reverb,
+                rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+      Configure(first_only.get(), first_only_reverb,
+                rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      rings::PerformanceState state = {};
+      state.internal_exciter = exciter != 0;
+      state.note = 48.25f;
+      state.chord = 4;
+      float input[kSamples], adjacent_out[kSamples], adjacent_aux[kSamples];
+      float reference_out[kSamples], reference_aux[kSamples];
+
+      for (unsigned block = 0; block < 6; ++block) {
+        FillInput(input, kSamples, 271u + block);
+        state.strum = false;
+        stmlib::Random::Seed(kSeed + 2700u + block);
+        adjacent->Process(state, patch, input, adjacent_out,
+                          adjacent_aux, kSamples);
+        stmlib::Random::Seed(kSeed + 2700u + block);
+        first_only->Process(state, patch, input, reference_out,
+                            reference_aux, kSamples);
+        CompareNear(adjacent_out, reference_out, kSamples,
+                    "adjacent-boundary warm-up main mismatch", 1.0e-6f);
+        CompareNear(adjacent_aux, reference_aux, kSamples,
+                    "adjacent-boundary warm-up aux mismatch", 1.0e-6f);
+      }
+
+      // The first event is exactly the final sample of this block.
+      const rings::StrumEvent final_sample = {
+          static_cast<uint16_t>(kSamples - 1), 1};
+      state.note = 60.0f;
+      state.strum = false;
+      FillInput(input, kSamples, 281u);
+      stmlib::Random::Seed(kSeed + 2710u + polyphonies[p] + exciter * 10u);
+      Require(adjacent->ProcessWithStrumEvents(
+          state, patch, input, adjacent_out, adjacent_aux, kSamples,
+          &final_sample, 1),
+          "final-sample event before block boundary was rejected");
+      stmlib::Random::Seed(kSeed + 2710u + polyphonies[p] + exciter * 10u);
+      Require(first_only->ProcessWithStrumEvents(
+          state, patch, input, reference_out, reference_aux, kSamples,
+          &final_sample, 1),
+          "reference final-sample event before block boundary was rejected");
+      Compare(adjacent_out, reference_out, kSamples,
+              "first boundary event main output mismatch");
+      Compare(adjacent_aux, reference_aux, kSamples,
+              "first boundary event aux output mismatch");
+
+      // The next event is at sample zero of the immediately following block.
+      // The comparison fixture receives no second strum, but otherwise gets
+      // the same state, input and RNG seed.
+      rings::StrumEvent next_block_zero = {0, 2};
+      state.note = 67.0f;
+      state.strum = false;
+      FillInput(input, kSamples, 282u);
+      stmlib::Random::Seed(kSeed + 2720u + polyphonies[p] + exciter * 10u);
+      Require(adjacent->ProcessWithStrumEvents(
+          state, patch, input, adjacent_out, adjacent_aux, kSamples,
+          &next_block_zero, 1),
+          "sample-zero event after block boundary was rejected");
+      stmlib::Random::Seed(kSeed + 2720u + polyphonies[p] + exciter * 10u);
+      Require(first_only->ProcessWithStrumEvents(
+          state, patch, input, reference_out, reference_aux, kSamples,
+          NULL, 0),
+          "no-event boundary reference block was rejected");
+
+      bool second_event_changed_audio = false;
+      for (size_t i = 0; i < kSamples; ++i) {
+        Require(std::isfinite(adjacent_out[i]) &&
+                    std::isfinite(adjacent_aux[i]) &&
+                    std::isfinite(reference_out[i]) &&
+                    std::isfinite(reference_aux[i]),
+                "adjacent block-boundary events produced non-finite audio");
+        second_event_changed_audio =
+            second_event_changed_audio ||
+            std::fabs(adjacent_out[i] - reference_out[i]) > 1.0e-8f ||
+            std::fabs(adjacent_aux[i] - reference_aux[i]) > 1.0e-8f;
+      }
+      Require(second_event_changed_audio,
+              "sample-zero event in the next block had no audible effect");
+    }
+  }
+}
+
 void TestInvalidTwoEventOffsetsAreRejected() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -1166,6 +1258,7 @@ int main() {
   TestUnsupportedModelPolyphonyRejectionMatrix();
   TestTwoDistinctModalEventsAtExactOffsets();
   TestTwoDistinctModalEventsAtBlockBoundaries();
+  TestAdjacentBlockBoundaryModalEvents();
   TestInvalidTwoEventOffsetsAreRejected();
   TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
