@@ -170,6 +170,12 @@ def main():
     (float_patch / "rings/dsp").mkdir(parents=True, exist_ok=True)
     (float_patch / "rings/dsp/part.h").write_text((PATCH / "rings/dsp/part.h").read_text())
     (float_patch / "rings/dsp/part.cc").write_text((PATCH / "rings/dsp/part.cc").read_text())
+    # Both variants need the portable PI32v2 stmlib Clip/Sqrt overlay.
+    # The float source path takes precedence for Rings headers, while this
+    # copied stmlib header prevents the ARM inline-assembly fallback.
+    (float_patch / "stmlib/dsp").mkdir(parents=True, exist_ok=True)
+    (float_patch / "stmlib/dsp/dsp.h").write_text(
+        (PATCH / "stmlib/dsp/dsp.h").read_text())
     float_flags = list(flags)
     float_flags[float_flags.index("-Ibuild/pi32v2-packed24/source-patches")] = (
         "-Ibuild/pi32v2-packed24/float-source-patches")
