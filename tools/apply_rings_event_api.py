@@ -107,6 +107,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostAllocatorVoice() const;
   int HostAfterRotationVoice() const;
   int HostAfterRenderVoice(int32_t voice) const;
+  int HostAfterFilterVoice(int32_t voice) const;
+  int HostAfterResonatorVoice(int32_t voice) const;
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
@@ -197,6 +199,7 @@ implementation = once(implementation, """  // Process through filter.
   }
 #ifdef TEST
   for (size_t i = 0; i < size; ++i) host_voice_filtered_[voice][i] = resonator_input_[i];
+  host_allocator_after_filter_voice[voice] = active_voice_;
 #endif
 
   Resonator& r = resonator_[voice];
@@ -212,6 +215,7 @@ implementation = once(implementation, """  // Process through filter.
     r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }
 #ifdef TEST
+  host_allocator_after_resonator_voice[voice] = active_voice_;
   for (size_t i = 0; i < size; ++i) {
     host_voice_out_[voice][i] = out_buffer_[i];
     host_voice_aux_[voice][i] = aux_buffer_[i];
@@ -414,6 +418,8 @@ implementation = once(implementation, """  note_filter_.Process(
 implementation = once(implementation, "namespace rings {\n\nusing namespace std;", """namespace rings {
 
 #ifdef TEST
+static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
+static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
 static size_t host_process_offset[kMaxPolyphony] = {};
 static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_delayed_flag[kMaxPolyphony] = {};
@@ -437,6 +443,8 @@ implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]"
 int Part::HostAllocatorVoice() const { return active_voice_; }
 int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_voice; }
 int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
+int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
+int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
