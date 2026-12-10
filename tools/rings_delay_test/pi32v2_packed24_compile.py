@@ -159,13 +159,17 @@ def main():
     asm = BUILD / "packed24_probe_pi32v2.s"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_profile.cc", asm, flags, assembly=True)
     asm_text = asm.read_text()
-    instructions = re.findall(r"(?m)^\\s+([A-Za-z][A-Za-z0-9_.]*)\\s+", asm_text)
-    from collections import Counter
-    counts = Counter(m.lower() for m in instructions if not m.startswith("."))
-    helpers = sorted(set(re.findall(
+    byte_loads = len(re.findall(r"(?m)^\\s+\\w+\\s+=\\s+b\\[", asm_text))
+    byte_stores = len(re.findall(r"(?m)^\\s+b\\[.*?\\]\\s*=", asm_text))
+    shifts = len(re.findall(r"(?m)^\\s+\\w+\\s*=.*(?:<<|>>)", asm_text))
+    inserts = len(re.findall(r"(?m)^\\s+\\w+\\s*<=\\s*insert\\(", asm_text))
+    arithmetic_helpers = sorted(set(re.findall(
         r"(?m)\\b(__aeabi_[A-Za-z0-9_]+|__u?divdi3|__muldi3)\\b", asm_text)))
-    print("ASSEMBLY INSTRUCTION COUNTS " + repr(dict(sorted(counts.items()))))
-    print("ASSEMBLY EXTERNAL ARITHMETIC HELPERS " + repr(helpers))
+    print("PACKED24 BYTE LOADS " + str(byte_loads))
+    print("PACKED24 BYTE STORES " + str(byte_stores))
+    print("PACKED24 SHIFT INSTRUCTIONS " + str(shifts))
+    print("PACKED24 INSERT INSTRUCTIONS " + str(inserts))
+    print("PACKED24 EXTERNAL ARITHMETIC HELPERS " + repr(arithmetic_helpers))
     print("PACKED24 PI32V2 ASSEMBLY BEGIN")
     print(asm_text, end="")
     print("PACKED24 PI32V2 ASSEMBLY END")
