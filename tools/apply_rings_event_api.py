@@ -227,12 +227,7 @@ implementation = once(implementation, """    float* aux,
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
 implementation = once(implementation, """  // Copy inputs to outputs when bypass mode is enabled.""", """  // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
 
-implementation = once(implementation, """#ifdef TEST
-  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
-    host_pre_configure_active_voice[trace_voice] = active_voice_;
-  }
-#endif
-  ConfigureResonators();""", """#ifdef TEST
+implementation = once(implementation, """  ConfigureResonators();""", """#ifdef TEST
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
     host_pre_configure_active_voice[trace_voice] = active_voice_;
   }
