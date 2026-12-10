@@ -159,15 +159,16 @@ def main():
     asm = BUILD / "packed24_probe_pi32v2.s"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_profile.cc", asm, flags, assembly=True)
     asm_text = asm.read_text()
-    counts = {
-        "byte_load_mnemonics": len(re.findall(r"(?im)^\s*(?:ld\.b|ldb|lbu)\b", asm_text)),
-        "byte_store_mnemonics": len(re.findall(r"(?im)^\s*(?:st\.b|stb)\b", asm_text)),
-        "division_mnemonics": len(re.findall(r"(?im)^\s*div\.", asm_text)),
-        "multiply_mnemonics": len(re.findall(r"(?im)^\s*mul\.", asm_text)),
-        "external_arithmetic_helpers": sorted(set(re.findall(
-            r"(?m)\b(__aeabi_[A-Za-z0-9_]+|__u?divdi3|__muldi3)\b", asm_text))),
-    }
-    print("ASSEMBLY COUNTS " + repr(counts))
+    instructions = re.findall(r"(?m)^\\s+([A-Za-z][A-Za-z0-9_.]*)\\s+", asm_text)
+    from collections import Counter
+    counts = Counter(m.lower() for m in instructions if not m.startswith("."))
+    helpers = sorted(set(re.findall(
+        r"(?m)\\b(__aeabi_[A-Za-z0-9_]+|__u?divdi3|__muldi3)\\b", asm_text)))
+    print("ASSEMBLY INSTRUCTION COUNTS " + repr(dict(sorted(counts.items()))))
+    print("ASSEMBLY EXTERNAL ARITHMETIC HELPERS " + repr(helpers))
+    print("PACKED24 PI32V2 ASSEMBLY BEGIN")
+    print(asm_text, end="")
+    print("PACKED24 PI32V2 ASSEMBLY END")
     print(f"PASS: compiled {len(sources)} pinned Rings/stmlib translation units for PI32v2.")
     print("Compile-only: no firmware link, object construction, DSP processing or audio route.")
 
