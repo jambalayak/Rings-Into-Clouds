@@ -34,6 +34,31 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Print generated ProcessInternal source and allocator writes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("third_party/eurorack/rings/dsp/part.cc").read_text().splitlines()
+          start = next(i for i, line in enumerate(source)
+                       if line.startswith("void Part::ProcessInternal("))
+          depth = 0
+          opened = False
+          end = start
+          for i in range(start, len(source)):
+              line = source[i]
+              depth += line.count("{") - line.count("}")
+              opened = opened or "{" in line
+              if opened and depth == 0:
+                  end = i
+                  break
+          print(f"GENERATED ProcessInternal lines {start + 1}-{end + 1}")
+          for i in range(start, end + 1):
+              print(f"{i + 1:04d}: {source[i]}")
+          print("ALLOCATOR ASSIGNMENTS IN GENERATED FUNCTION:")
+          for i in range(start, end + 1):
+              if "active_voice_" in source[i] and "=" in source[i]:
+                  print(f"{i + 1:04d}: {source[i].strip()}")
+          PY
       - name: Compile the real Rings DSP and its pinned stmlib sources
         run: |
           mapfile -t sources < <(
