@@ -6,6 +6,7 @@ on:
     paths:
       - "tools/rings_delay_int16_host_test.py"
       - "tools/rings_delay_test/qn_delay_line.h"
+      - "tools/rings_delay_test/half_delay_line.h"
       - "tools/rings_delay_test/variant_wrapper.cc"
       - "tools/rings_delay_test/compare_main.cc"
       - ".github/workflows/rings-delay-int16-host.yml"
@@ -29,7 +30,7 @@ jobs:
         run: |
           test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
-      - name: Run float-reference versus signed-16 delay matrix
+      - name: Run float, signed-16 and binary16 delay comparison
         run: python3 tools/rings_delay_int16_host_test.py
       - name: Upload per-case comparison metrics
         if: always()

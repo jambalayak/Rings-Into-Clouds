@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Host-only float-vs-Q2.75 delay storage test for pinned five-model Rings."""
+"""Host-only float vs Q2.75 signed-16 vs IEEE binary16 Rings delay comparison."""
 import csv
 import pathlib
 import subprocess
-import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EUR = ROOT / "third_party" / "eurorack"
 STM = EUR / "stmlib"
 TEST_DIR = ROOT / "tools" / "rings_delay_test"
 BUILD = ROOT / "build" / "rings-delay-int16-host"
-PATCH_FLOAT = BUILD / "patch-float"
-PATCH_COMPACT = BUILD / "patch-compact"
-SCALE = 11915  # +/-2.75 sample range; prior target-rate matrix observed no saturation.
+PATCHES = {
+    "float": BUILD / "patch-float",
+    "qn": BUILD / "patch-qn",
+    "half": BUILD / "patch-half",
+}
+SCALE = 11915  # Q2.75; fixed-scale comparison candidate.
 
 
 def run(args):
@@ -21,13 +23,14 @@ def run(args):
     subprocess.run(list(map(str, args)), cwd=ROOT, check=True)
 
 
-def prepare_patch(root, compact):
+def prepare_patch(root, storage):
     rings_dir = root / "rings" / "dsp"
     rings_dir.mkdir(parents=True, exist_ok=True)
     part_h = (EUR / "rings" / "dsp" / "part.h").read_text()
     part_cc = (EUR / "rings" / "dsp" / "part.cc").read_text()
     string_h = (EUR / "rings" / "dsp" / "string.h").read_text()
     dsp_h = (EUR / "rings" / "dsp" / "dsp.h").read_text()
+
     for line in (
         '#include "rings/dsp/fx/reverb.h"',
         "  RESONATOR_MODEL_STRING_AND_REVERB,",
@@ -94,7 +97,7 @@ def prepare_patch(root, compact):
     if "RESONATOR_MODEL_STRING_AND_REVERB" in part_cc or "reverb_" in part_cc:
         raise SystemExit("Rings reverb references remain after five-model overlay")
 
-    if compact:
+    if storage == "qn":
         include = '#include "stmlib/dsp/delay_line.h"'
         if include not in string_h:
             raise SystemExit("Pinned Rings String delay include changed")
@@ -109,6 +112,21 @@ def prepare_patch(root, compact):
             old_stiff, f"typedef QNDelayLine<kDelayLineSize / 2, {SCALE}> StiffnessDelayLine;")
         (rings_dir / "qn_delay_line.h").write_text(
             (TEST_DIR / "qn_delay_line.h").read_text())
+    elif storage == "half":
+        include = '#include "stmlib/dsp/delay_line.h"'
+        if include not in string_h:
+            raise SystemExit("Pinned Rings String delay include changed")
+        string_h = string_h.replace(include, include + '\n#include "half_delay_line.h"')
+        old_main = "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;"
+        old_stiff = "typedef stmlib::DelayLine<float, kDelayLineSize / 2> StiffnessDelayLine;"
+        if old_main not in string_h or old_stiff not in string_h:
+            raise SystemExit("Pinned Rings String delay typedefs changed")
+        string_h = string_h.replace(old_main,
+                                    "typedef HalfDelayLine<kDelayLineSize> StringDelayLine;")
+        string_h = string_h.replace(old_stiff,
+                                    "typedef HalfDelayLine<kDelayLineSize / 2> StiffnessDelayLine;")
+        (rings_dir / "half_delay_line.h").write_text(
+            (TEST_DIR / "half_delay_line.h").read_text())
 
     (rings_dir / "part.h").write_text(part_h)
     (rings_dir / "part.cc").write_text(part_cc)
@@ -117,26 +135,26 @@ def prepare_patch(root, compact):
         dsp_h.replace("48000.0f", "44117.6470588f"))
 
 
-def compile_variant(name, patch_root, namespace, compact, build_dir):
+def compile_variant(name, patch_root, namespace, storage, build_dir):
     build_dir.mkdir(parents=True, exist_ok=True)
     include = ["-I" + str(patch_root), "-I" + str(TEST_DIR), "-I" + str(EUR)]
     common = ["c++", "-std=c++11", "-O2", "-DTEST", "-Wall", "-Wextra", *include]
     ring_sources = sorted((EUR / "rings" / "dsp").glob("*.cc"))
     ring_sources = [p for p in ring_sources if "string_synth" not in p.name]
     ring_sources.append(EUR / "rings" / "resources.cc")
-    stmlib_sources = sorted(list((STM / "dsp").glob("*.cc")) +
-                            list((STM / "utils").glob("*.cc")))
     objects = []
-    for src in ring_sources:
+    for index, src in enumerate(ring_sources):
         actual = patch_root / "rings" / "dsp" / "part.cc" if src.name == "part.cc" else src
-        obj = build_dir / (src.name + "_" + str(len(objects)) + ".o")
+        obj = build_dir / (src.stem + "_" + str(index) + ".o")
         run([*common, "-D" + "rings=" + namespace, "-c", actual, "-o", obj])
         objects.append(obj)
     wrapper_obj = build_dir / "variant_wrapper.o"
     wrapper_flags = [*common, "-D" + "rings=" + namespace,
                      "-DRIC_VARIANT=" + name]
-    if compact:
+    if storage == "qn":
         wrapper_flags.append("-DRIC_COMPACT=1")
+    elif storage == "half":
+        wrapper_flags.append("-DRIC_HALF=1")
     run([*wrapper_flags, "-c", TEST_DIR / "variant_wrapper.cc", "-o", wrapper_obj])
     objects.append(wrapper_obj)
     return objects
@@ -147,8 +165,8 @@ def main():
         raise SystemExit("Pinned eurorack submodule is missing")
     if not (STM / "dsp" / "dsp.h").is_file():
         raise SystemExit("Nested pinned stmlib submodule is missing")
-    prepare_patch(PATCH_FLOAT, compact=False)
-    prepare_patch(PATCH_COMPACT, compact=True)
+    for storage, patch in PATCHES.items():
+        prepare_patch(patch, storage)
 
     build_dir = BUILD / "objects"
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -162,15 +180,17 @@ def main():
         run([*common, "-c", src, "-o", obj])
         stmlib_objects.append(obj)
 
-    float_objects = compile_variant("ric_float", PATCH_FLOAT, "rings_float",
-                                    False, build_dir / "float")
-    compact_objects = compile_variant("ric_compact", PATCH_COMPACT, "rings_compact",
-                                      True, build_dir / "compact")
+    float_objects = compile_variant("ric_float", PATCHES["float"], "rings_float",
+                                    "float", build_dir / "float")
+    qn_objects = compile_variant("ric_compact", PATCHES["qn"], "rings_compact",
+                                 "qn", build_dir / "qn")
+    half_objects = compile_variant("ric_half", PATCHES["half"], "rings_half",
+                                   "half", build_dir / "half")
     main_obj = build_dir / "compare_main.o"
     run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra",
          "-c", TEST_DIR / "compare_main.cc", "-o", main_obj])
     exe = BUILD / "rings_delay_int16_compare"
-    run(["c++", "-O2", *float_objects, *compact_objects,
+    run(["c++", "-O2", *float_objects, *qn_objects, *half_objects,
          *stmlib_objects, main_obj, "-o", exe])
     csv_path = BUILD / "metrics.csv"
     run([exe, csv_path])
@@ -181,12 +201,13 @@ def main():
         for poly in (1, 2, 4):
             group = [r for r in rows if int(r["model"]) == model and
                      int(r["polyphony"]) == poly]
-            snrs = [float(r["snr_db"]) for r in group]
-            ratios = [float(r["rms_ratio"]) for r in group]
+            qn = [float(r["qn_snr_db"]) for r in group]
+            half = [float(r["half_snr_db"]) for r in group]
+            qn_sat = sum(int(r["qn_saturations"]) for r in group)
+            half_sat = sum(int(r["half_saturations"]) for r in group)
             print(f"model={model} poly={poly} cases={len(group)} "
-                  f"mean_snr={sum(snrs)/len(snrs):.2f}dB "
-                  f"worst_snr={min(snrs):.2f}dB "
-                  f"RMS_ratio=[{min(ratios):.4f},{max(ratios):.4f}]")
+                  f"QN mean/worst={sum(qn)/len(qn):.1f}/{min(qn):.1f}dB sat={qn_sat} "
+                  f"HALF mean/worst={sum(half)/len(half):.1f}/{min(half):.1f}dB sat={half_sat}")
     print(f"Detailed metrics: {csv_path}")
 
 

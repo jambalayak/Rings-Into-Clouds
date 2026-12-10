@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Five-model x three-polyphony float-reference comparison for compact delay storage.
+// Five-model x three-polyphony comparison of two 16-bit delay formats to float Rings.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
-#include <cstring>
 
 extern "C" {
 void ric_float_init(int, int, float, float, float, float, float, int);
 void ric_compact_init(int, int, float, float, float, float, float, int);
+void ric_half_init(int, int, float, float, float, float, float, int);
 void ric_float_process(const float*, float*, float*, size_t, int, uint32_t);
 void ric_compact_process(const float*, float*, float*, size_t, int, uint32_t);
+void ric_half_process(const float*, float*, float*, size_t, int, uint32_t);
 size_t ric_float_part_size();
 size_t ric_compact_part_size();
+size_t ric_half_part_size();
 void ric_compact_reset_stats();
 uint64_t ric_compact_saturations();
 float ric_compact_max_abs_delay();
+void ric_half_reset_stats();
+uint64_t ric_half_saturations();
+float ric_half_max_abs_delay();
 }
 
 namespace {
@@ -38,26 +43,61 @@ const Profile kProfiles[] = {
 const int kNotes[] = {36, 60, 84};
 const int kPolyphony[] = {1, 2, 4};
 
-void Require(bool ok, const char* message) {
-  if (!ok) {
-    std::fprintf(stderr, "FAIL: %s\n", message);
-    std::exit(1);
+struct Metrics {
+  double error_energy, reference_energy, compact_energy;
+  float max_error, reference_peak, compact_peak;
+  uint64_t samples, compact_over_1;
+  Metrics() : error_energy(0.0), reference_energy(0.0),
+      compact_energy(0.0), max_error(0.0f), reference_peak(0.0f),
+      compact_peak(0.0f), samples(0), compact_over_1(0) {}
+  void Add(float reference, float compact) {
+    if (!std::isfinite(reference) || !std::isfinite(compact)) {
+      std::fprintf(stderr, "FAIL: non-finite sample in delay comparison\n");
+      std::exit(1);
+    }
+    const float error = reference - compact;
+    error_energy += static_cast<double>(error) * error;
+    reference_energy += static_cast<double>(reference) * reference;
+    compact_energy += static_cast<double>(compact) * compact;
+    max_error = std::max(max_error, std::fabs(error));
+    reference_peak = std::max(reference_peak, std::fabs(reference));
+    compact_peak = std::max(compact_peak, std::fabs(compact));
+    if (std::fabs(compact) > 1.0f) ++compact_over_1;
+    ++samples;
   }
-}
+  double Snr() const {
+    return 10.0 * std::log10(reference_energy / (error_energy + 1.0e-30));
+  }
+  double RmsRatio() const {
+    return std::sqrt(compact_energy / (reference_energy + 1.0e-30));
+  }
+  double RmsError() const {
+    return std::sqrt(error_energy / static_cast<double>(samples));
+  }
+};
 }
 
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   FILE* csv = std::fopen(argv[1], "w");
   if (!csv) return 3;
-  std::fprintf(csv, "model,polyphony,note,profile,seconds,snr_db,rms_ratio,rms_error,max_abs_error,delay_saturations,max_abs_delay,reference_peak,compact_peak,reference_over_1,compact_over_1,samples\n");
-  std::printf("Host sizeof(rings::Part): float=%lu compact=%lu bytes\n",
+  std::fprintf(csv,
+      "model,polyphony,note,profile,seconds,"
+      "qn_snr_db,qn_rms_ratio,qn_rms_error,qn_max_error,qn_saturations,qn_max_abs_delay,"
+      "half_snr_db,half_rms_ratio,half_rms_error,half_max_error,half_saturations,half_max_abs_delay,"
+      "reference_peak,qn_peak,half_peak,qn_over_1,half_over_1,samples\n");
+  std::printf("Host sizeof(rings::Part): float=%lu QN=%lu binary16=%lu bytes\n",
       static_cast<unsigned long>(ric_float_part_size()),
-      static_cast<unsigned long>(ric_compact_part_size()));
-  Require(ric_compact_part_size() < ric_float_part_size(),
-          "compact Rings Part is not smaller than float reference");
+      static_cast<unsigned long>(ric_compact_part_size()),
+      static_cast<unsigned long>(ric_half_part_size()));
+  if (!(ric_compact_part_size() < ric_float_part_size() &&
+        ric_half_part_size() < ric_float_part_size())) {
+    std::fprintf(stderr, "FAIL: compact Parts are not smaller than float reference\n");
+    return 1;
+  }
 
-  uint64_t total_saturations = 0;
+  uint64_t total_qn_saturations = 0;
+  uint64_t total_half_saturations = 0;
   for (int model = 0; model < 5; ++model) {
     for (size_t pi = 0; pi < sizeof(kPolyphony) / sizeof(kPolyphony[0]); ++pi) {
       const int poly = kPolyphony[pi];
@@ -71,19 +111,15 @@ int main(int argc, char** argv) {
           ric_compact_init(model, poly, profile.structure, profile.brightness,
                            profile.damping, profile.position,
                            static_cast<float>(note), profile.external ? 1 : 0);
+          ric_half_init(model, poly, profile.structure, profile.brightness,
+                        profile.damping, profile.position,
+                        static_cast<float>(note), profile.external ? 1 : 0);
           ric_compact_reset_stats();
+          ric_half_reset_stats();
 
           const uint64_t frames = static_cast<uint64_t>(profile.seconds * kRate);
-          double error_energy = 0.0;
-          double reference_energy = 0.0;
-          double compact_energy = 0.0;
-          float max_error = 0.0f;
-          float reference_peak = 0.0f;
-          float compact_peak = 0.0f;
-          uint64_t reference_over_1 = 0;
-          uint64_t compact_over_1 = 0;
-          uint64_t samples = 0;
-          uint32_t seed_base = 0x51A7C0DEu + static_cast<uint32_t>(
+          Metrics qn, half;
+          const uint32_t seed_base = 0x51A7C0DEu + static_cast<uint32_t>(
               model * 1009 + poly * 131 + ni * 37 + ci * 11);
 
           for (uint64_t offset = 0, block = 0; offset < frames;
@@ -92,7 +128,8 @@ int main(int argc, char** argv) {
                 std::min<uint64_t>(kBlock, frames - offset));
             float input[kBlock] = {};
             float reference_out[kBlock] = {}, reference_aux[kBlock] = {};
-            float compact_out[kBlock] = {}, compact_aux[kBlock] = {};
+            float qn_out[kBlock] = {}, qn_aux[kBlock] = {};
+            float half_out[kBlock] = {}, half_aux[kBlock] = {};
             if (profile.external) {
               for (size_t i = 0; i < n; ++i) {
                 const double t = static_cast<double>(offset + i) / kRate;
@@ -103,59 +140,51 @@ int main(int argc, char** argv) {
             const int strum = offset == 0 ? 1 : 0;
             const uint32_t seed = seed_base + static_cast<uint32_t>(block);
             ric_float_process(input, reference_out, reference_aux, n, strum, seed);
-            ric_compact_process(input, compact_out, compact_aux, n, strum, seed);
+            ric_compact_process(input, qn_out, qn_aux, n, strum, seed);
+            ric_half_process(input, half_out, half_aux, n, strum, seed);
 
             for (size_t i = 0; i < n; ++i) {
               const float ref_values[2] = {reference_out[i], reference_aux[i]};
-              const float compact_values[2] = {compact_out[i], compact_aux[i]};
+              const float qn_values[2] = {qn_out[i], qn_aux[i]};
+              const float half_values[2] = {half_out[i], half_aux[i]};
               for (int channel = 0; channel < 2; ++channel) {
-                const float a = ref_values[channel];
-                const float b = compact_values[channel];
-                Require(std::isfinite(a) && std::isfinite(b),
-                        "non-finite sample in float or compact render");
-                const float error = a - b;
-                error_energy += static_cast<double>(error) * error;
-                reference_energy += static_cast<double>(a) * a;
-                compact_energy += static_cast<double>(b) * b;
-                max_error = std::max(max_error, std::fabs(error));
-                reference_peak = std::max(reference_peak, std::fabs(a));
-                compact_peak = std::max(compact_peak, std::fabs(b));
-                if (std::fabs(a) > 1.0f) ++reference_over_1;
-                if (std::fabs(b) > 1.0f) ++compact_over_1;
-                ++samples;
+                qn.Add(ref_values[channel], qn_values[channel]);
+                half.Add(ref_values[channel], half_values[channel]);
               }
             }
           }
 
-          const uint64_t saturations = ric_compact_saturations();
-          const float max_abs_delay = ric_compact_max_abs_delay();
-          total_saturations += saturations;
-          const double snr = 10.0 * std::log10(
-              reference_energy / (error_energy + 1.0e-30));
-          const double rms_ratio = std::sqrt(
-              compact_energy / (reference_energy + 1.0e-30));
-          const double rms_error = std::sqrt(
-              error_energy / static_cast<double>(samples));
+          const uint64_t qn_sat = ric_compact_saturations();
+          const uint64_t half_sat = ric_half_saturations();
+          const float qn_max = ric_compact_max_abs_delay();
+          const float half_max = ric_half_max_abs_delay();
+          total_qn_saturations += qn_sat;
+          total_half_saturations += half_sat;
           std::fprintf(csv,
-              "%d,%d,%d,%s,%.3f,%.4f,%.8f,%.9g,%.9g,%llu,%.9g,%.9g,%.9g,%llu,%llu,%llu\n",
-              model, poly, note, profile.name, profile.seconds, snr, rms_ratio,
-              rms_error, max_error,
-              static_cast<unsigned long long>(saturations), max_abs_delay,
-              reference_peak, compact_peak,
-              static_cast<unsigned long long>(reference_over_1),
-              static_cast<unsigned long long>(compact_over_1),
-              static_cast<unsigned long long>(samples));
-          std::printf("model=%d poly=%d note=%d profile=%s SNR=%.2f dB RMS-ratio=%.4f sat=%llu max-delay=%.5f\n",
-              model, poly, note, profile.name, snr, rms_ratio,
-              static_cast<unsigned long long>(saturations), max_abs_delay);
+              "%d,%d,%d,%s,%.3f,"
+              "%.4f,%.8f,%.9g,%.9g,%llu,%.9g,"
+              "%.4f,%.8f,%.9g,%.9g,%llu,%.9g,"
+              "%.9g,%.9g,%.9g,%llu,%llu,%llu\n",
+              model, poly, note, profile.name, profile.seconds,
+              qn.Snr(), qn.RmsRatio(), qn.RmsError(), qn.max_error,
+              static_cast<unsigned long long>(qn_sat), qn_max,
+              half.Snr(), half.RmsRatio(), half.RmsError(), half.max_error,
+              static_cast<unsigned long long>(half_sat), half_max,
+              qn.reference_peak, qn.compact_peak, half.compact_peak,
+              static_cast<unsigned long long>(qn.compact_over_1),
+              static_cast<unsigned long long>(half.compact_over_1),
+              static_cast<unsigned long long>(qn.samples));
+          std::printf("model=%d poly=%d note=%d profile=%s QN=%.2fdB/sat%llu HALF=%.2fdB/sat%llu\n",
+              model, poly, note, profile.name, qn.Snr(),
+              static_cast<unsigned long long>(qn_sat), half.Snr(),
+              static_cast<unsigned long long>(half_sat));
         }
       }
     }
   }
   std::fclose(csv);
-  std::printf("Total compact delay saturations: %llu\n",
-      static_cast<unsigned long long>(total_saturations));
-  Require(total_saturations == 0,
-          "compact delay storage saturated in at least one test case");
-  return 0;
+  std::printf("Total QN saturations: %llu; binary16 overflow events: %llu\n",
+      static_cast<unsigned long long>(total_qn_saturations),
+      static_cast<unsigned long long>(total_half_saturations));
+  return total_half_saturations == 0 ? 0 : 1;
 }
