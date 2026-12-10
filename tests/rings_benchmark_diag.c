@@ -28,6 +28,23 @@ static uint32_t rings_bench_read_ticks(void)
     return fm1_ticks();
 }
 
+static void rings_bench_append(char *dst, uint32_t capacity, const char *src)
+{
+    uint32_t n = 0u, i = 0u;
+    while (n + 1u < capacity && dst[n])
+        ++n;
+    while (n + 1u < capacity && src[i])
+        dst[n++] = src[i++];
+    dst[n] = 0;
+}
+
+static void rings_bench_append_number(char *dst, uint32_t capacity, int32_t value)
+{
+    char digits[12];
+    fmt_int(digits, value);
+    rings_bench_append(dst, capacity, digits);
+}
+
 static void rings_bench_diag_boot(void)
 {
     static const char *const model_names[5] = {
