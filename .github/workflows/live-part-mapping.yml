@@ -6,6 +6,8 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "firmware/src/core.h"
+      - "firmware/src/felucca.c"
+      - "tools/build.py"
       - "tests/live_part_mapping_test.c"
       - ".github/workflows/live-part-mapping.yml"
   workflow_dispatch:
@@ -22,6 +24,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Verify opt-in runtime flag is exposed but defaults off
+        run: |
+          grep -q '#define FELUCCA_RIC_RUNTIME 0' firmware/src/felucca.c
+          grep -q '"FELUCCA_RIC_RUNTIME"' tools/build.py
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
