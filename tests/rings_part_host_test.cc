@@ -642,6 +642,82 @@ void TestDistinctEventsAreRejectedWithoutMutation() {
   }
 }
 
+
+void CheckRejectedRequestPreservesState(
+    rings::ResonatorModel model, int polyphony,
+    const rings::StrumEvent* rejected_events, size_t rejected_count,
+    const char* label) {
+  PartFixture candidate, control;
+  uint16_t candidate_reverb[kReverbWords] = {};
+  uint16_t control_reverb[kReverbWords] = {};
+  Configure(candidate.get(), candidate_reverb, model, polyphony);
+  Configure(control.get(), control_reverb, model, polyphony);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  float input[kSamples], candidate_out[kSamples], candidate_aux[kSamples];
+  float control_out[kSamples], control_aux[kSamples];
+  FillInput(input, kSamples, 131u + static_cast<unsigned>(polyphony));
+  for (size_t i = 0; i < kSamples; ++i) {
+    candidate_out[i] = 321.0f;
+    candidate_aux[i] = -321.0f;
+  }
+  Require(!candidate->ProcessWithStrumEvents(
+      state, patch, input, candidate_out, candidate_aux, kSamples,
+      rejected_events, rejected_count), label);
+  for (size_t i = 0; i < kSamples; ++i) {
+    Require(candidate_out[i] == 321.0f && candidate_aux[i] == -321.0f,
+            "rejected model/polyphony request modified output buffers");
+  }
+
+  // A subsequent valid block must match a fresh Part, proving that the
+  // rejected request did not advance allocator, filter, resonator or RNG state.
+  rings::StrumEvent valid_event = {0, 1};
+  stmlib::Random::Seed(kSeed + 2301u);
+  Require(candidate->ProcessWithStrumEvents(
+      state, patch, input, candidate_out, candidate_aux, kSamples,
+      &valid_event, 1), "valid event after rejection was rejected");
+  stmlib::Random::Seed(kSeed + 2301u);
+  Require(control->ProcessWithStrumEvents(
+      state, patch, input, control_out, control_aux, kSamples,
+      &valid_event, 1), "fresh control event was rejected");
+  Compare(candidate_out, control_out, kSamples,
+          "rejected request changed subsequent main DSP state");
+  Compare(candidate_aux, control_aux, kSamples,
+          "rejected request changed subsequent aux DSP state");
+}
+
+void TestUnsupportedModelPolyphonyRejectionMatrix() {
+  const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_MODAL,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+      rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_FM_VOICE,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+  };
+  const int polyphonies[] = {1, 2, 4};
+  rings::StrumEvent delayed = {17, 1};
+  rings::StrumEvent distinct[2] = {{7, 1}, {17, 2}};
+  for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
+    for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+      const bool modal = models[m] == rings::RESONATOR_MODEL_MODAL;
+      const bool two_event_supported = modal && polyphonies[p] == 1;
+      if (!modal) {
+        CheckRejectedRequestPreservesState(
+            models[m], polyphonies[p], &delayed, 1,
+            "non-Modal delayed event should be rejected");
+      }
+      if (!two_event_supported) {
+        CheckRejectedRequestPreservesState(
+            models[m], polyphonies[p], distinct, 2,
+            "two distinct events outside single-voice Modal should be rejected");
+      }
+    }
+  }
+}
+
 void TestTwoDistinctModalEventsAtExactOffsets() {
   PartFixture one_event, two_events;
   uint16_t one_reverb[kReverbWords] = {};
@@ -937,6 +1013,7 @@ int main() {
   TestPolyphonicModalDelayedVoiceRotation();
   TestRejectedOffsetsDoNotProcess();
   TestDistinctEventsAreRejectedWithoutMutation();
+  TestUnsupportedModelPolyphonyRejectionMatrix();
   TestTwoDistinctModalEventsAtExactOffsets();
   TestTwoDistinctModalEventsAtBlockBoundaries();
   TestInvalidTwoEventOffsetsAreRejected();
