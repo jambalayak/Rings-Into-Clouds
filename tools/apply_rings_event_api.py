@@ -426,6 +426,8 @@ implementation = once(implementation, "namespace rings {\n\nusing namespace std;
 #ifdef TEST
 static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
 static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
+static int host_loop_entry_voice[kMaxPolyphony] = {};
+static int host_before_render_dispatch_voice[kMaxPolyphony] = {};
 static size_t host_process_offset[kMaxPolyphony] = {};
 static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_delayed_flag[kMaxPolyphony] = {};
