@@ -18,6 +18,17 @@ int main(void)
     assert(live_project_track(NPART_LIVE) == NTRK);
     assert(live_project_track(NPART_LIVE + 1u) == NTRK);
 
+    /* The opt-in runtime state index follows the non-contiguous project mapping. */
+#if FELUCCA_RIC_RUNTIME
+    assert(C1_NP == (FELUCCA_CPU2 ? NPART_LIVE : 1u));
+    assert(ric_state_index(PROJ_TRACK_RINGS) == (FELUCCA_CPU2 ? LIVE_PART_RINGS : 0u));
+    assert(ric_state_index(PROJ_TRACK_DRUMS) == (FELUCCA_CPU2 ? LIVE_PART_DRUMS : 0u));
+    assert(ric_state_index(1u) == NPART_LIVE);
+    assert(ric_state_index(2u) == NPART_LIVE);
+#else
+    assert(C1_NP == (FELUCCA_CPU2 ? NPART : 1u));
+#endif
+
     /* Only project Track 1 and Track 4 have live runtime slots. */
     assert(project_live_part(PROJ_TRACK_RINGS) == LIVE_PART_RINGS);
     assert(project_live_part(PROJ_TRACK_DRUMS) == LIVE_PART_DRUMS);

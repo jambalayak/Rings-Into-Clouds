@@ -22,7 +22,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Compile live-part mapping regression test
-        run: cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_test tests/live_part_mapping_test.c
-      - name: Run live-part mapping regression test
-        run: /tmp/live_part_mapping_test
+      - name: Compile and run legacy four-track mapping contract
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_legacy
+      - name: Compile and run opt-in Rings Into Clouds state mapping contract
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -DFELUCCA_RIC_RUNTIME=1 -o /tmp/live_part_mapping_ric tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_ric

@@ -69,10 +69,23 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 #define FELUCCA_CPU2 1           /* the second core (src/felucca.c): 1 = built in, MENU > 2ND CORE ON lets it render
                                   * some parts; 0 = none of it */
 #endif
-#define C1_NP (FELUCCA_CPU2 ? NPART : 1)   /* the copies of the state a part's render writes that parts shared before the
-                                            * second core (mod.c, voice.c SPREAD, eng_formant.c): one each with two cores,
-                                            * one for all with one, as up to 1.6 */
-#define C1_PI(t) ((uint32_t)((t) - trk) % C1_NP)   /* a part's copy */
+/* RINGS INTO CLOUDS runtime is opt-in until every runtime consumer has a live-part gate.
+ * Generic/legacy builds keep four project-track state slots and their original indexing. */
+#ifndef FELUCCA_RIC_RUNTIME
+#define FELUCCA_RIC_RUNTIME 0
+#endif
+#if FELUCCA_RIC_RUNTIME
+#define C1_NP (FELUCCA_CPU2 ? NPART_LIVE : 1)
+static inline uint32_t ric_state_index(uint32_t project_track)
+{
+    uint32_t live = project_live_part(project_track);
+    return live < NPART_LIVE ? (FELUCCA_CPU2 ? live : 0u) : NPART_LIVE;
+}
+#define C1_PI(t) ric_state_index((uint32_t)((t) - trk))
+#else
+#define C1_NP (FELUCCA_CPU2 ? NPART : 1)
+#define C1_PI(t) ((uint32_t)((t) - trk) % C1_NP)
+#endif
 #ifndef FELUCCA_ADPCM
 #define FELUCCA_ADPCM 0          /* the ADPCM engine (eng_adpcm.c), engine 14: not built by default (FELUCCA_ADPCM=1 builds
                                   * it): on the FM-1 it costs about three ANALOG voices a voice (eng_adpcm.c, the figures) */
