@@ -943,6 +943,20 @@ void TestLongAlternatingModalEventSequence() {
               Require(voice_input[offset] > 0.0f,
                       "long sequence excitation missed allocated voice or offset");
             } else {
+              if (voice_input[offset] != 0.0f) {
+                size_t voice_process_offset = 0, voice_render_offset = 0;
+                int voice_event_flag = -1, voice_active = -1;
+                part->HostVoiceEventTrace(voice, &voice_process_offset,
+                    &voice_render_offset, &voice_event_flag, &voice_active);
+                std::fprintf(stderr,
+                    "LONG-DIAG poly=%d exciter=%d event=%d offset=%zu "
+                    "allocated=%d impulse_voice=%d impulse=%.9g "
+                    "process_offset=%zu render_offset=%zu event_voice=%d "
+                    "active=%d\\n",
+                    polyphony, exciter, event_index, offset, active_voice,
+                    voice, voice_input[offset], voice_process_offset,
+                    voice_render_offset, voice_event_flag, voice_active);
+              }
               Require(voice_input[offset] == 0.0f,
                       "long sequence excited a voice outside allocator destination");
             }
