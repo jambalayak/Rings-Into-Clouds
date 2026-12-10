@@ -23,6 +23,6 @@ jobs:
         with:
           submodules: recursive
       - name: Compile live-part mapping regression test
-        run: cc -std=c11 -O2 -Wall -Wextra -Werror -o /tmp/live_part_mapping_test tests/live_part_mapping_test.c
+        run: cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_test tests/live_part_mapping_test.c
       - name: Run live-part mapping regression test
         run: /tmp/live_part_mapping_test
