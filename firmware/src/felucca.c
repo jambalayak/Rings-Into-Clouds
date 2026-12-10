@@ -11,6 +11,12 @@
 #define FELUCCA_MARBLES_TIMING_DIAG 0
 #endif
 #ifndef FELUCCA_RINGS_BENCH_DIAG
+#define FELUCCA_RINGS_BENCH_DIAG 0
+#endif
+#ifndef FELUCCA_RINGS_BENCH_PACKED24
+#define FELUCCA_RINGS_BENCH_PACKED24 0
+#endif
+#ifndef FELUCCA_RINGS_BENCH_DIAG
 #define FELUCCA_RINGS_BENCH_DIAG 0 /* isolated Harbor benchmark; no production DSP route */
 #endif
 #ifndef FELUCCA_RIC
@@ -164,4 +170,7 @@ static void usb_poll(void)
 #endif
 #include "keytouch.c"           /* 1.8 AFTERTOUCH: the keys' pressure (MPL-2.0, from fm1-base) */
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
+#if FELUCCA_RINGS_BENCH_DIAG
+#include "../../tests/rings_benchmark_diag.c"
+#endif
 #include "main.c"

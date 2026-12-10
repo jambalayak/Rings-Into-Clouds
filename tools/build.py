@@ -55,7 +55,7 @@ VERSION = None                      # FELUCCA_VERSION for release builds (defaul
 # stacks (firmware/bsp/chip/fm1_cpu1.S) linked and its waiting loop (.c1_text) checked; MENU > SYSTEM > 2ND CORE starts it
 # (OFF by default: one core, as 1.6). FELUCCA_CPU2=0: none of it is built (1.6's one-core code and RAM)
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
-RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"
+RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"\nRINGS_BENCH_DIAG = os.environ.get("FELUCCA_RINGS_BENCH_DIAG") == "1"\nRINGS_BENCH_PACKED24 = os.environ.get("FELUCCA_RINGS_BENCH_PACKED24") == "1"
 
 
 def toolchain():
@@ -245,6 +245,8 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     dsp_objects = []
+    if RIC_LINK and RINGS_BENCH_DIAG:
+        raise SystemExit("FELUCCA_RIC and FELUCCA_RINGS_BENCH_DIAG are mutually exclusive")
     if RIC_LINK:
         subprocess.run([sys.executable, SRC / "tools" / "check_upstream_dsp_compile.py", "--link-objects"],
                        cwd=SRC, check=True)
@@ -254,12 +256,22 @@ def build_app():
         dsp_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
         if not dsp_objects:
             raise SystemExit("Rings/Clouds link object manifest is empty")
+    elif RINGS_BENCH_DIAG:
+        subprocess.run([sys.executable, SRC / "tools" / "rings_delay_test" / "pi32v2_packed24_compile.py"],
+                       cwd=SRC, check=True)
+        bench_root = OUT / "pi32v2-packed24"
+        dsp_objects = sorted((bench_root / "objects").glob("*.o"))
+        runner = bench_root / ("packed24_benchmark_runner.o" if RINGS_BENCH_PACKED24
+                               else "float_benchmark_runner.o")
+        if not dsp_objects or not runner.is_file():
+            raise SystemExit("Isolated Rings benchmark target objects are incomplete")
+        dsp_objects.append(runner)
 
     elf = OUT / "felucca.elf"
     link_libdir = ("/opt/jieli/pi32v2/lib/r3" if use_docker()
                     else str(toolchain() / "pi32v2" / "lib" / "r3"))
     dsp_libraries = (["--start-group", f"{link_libdir}/libm.a",
-                      f"{link_libdir}/libcompiler_rt.a", "--end-group"] if RIC_LINK else [])
+                      f"{link_libdir}/libcompiler_rt.a", "--end-group"] if (RIC_LINK or RINGS_BENCH_DIAG) else [])
     link_args = ["-T", FW / "app.ld", "-Map", OUT / "felucca.map", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
                  *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *dsp_objects, *dsp_libraries, "-o", elf]
     if RIC_LINK:

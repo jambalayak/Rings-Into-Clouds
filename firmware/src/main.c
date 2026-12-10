@@ -105,6 +105,16 @@ extern uint32_t ric_dsp_link_anchor(void);
 static void fm1_main(void)
 {
     uint32_t ms;
+#if FELUCCA_RINGS_BENCH_DIAG
+    /* Standalone Harbor diagnostic: no production audio, USB, flash, or Rings ABI path. */
+    lcd_init();
+    fm1_irq_enable_all();
+    rings_bench_diag_boot();
+    for (;;) {
+        fm1_wdt_feed();
+        fm1_delay_ms(100);
+    }
+#endif
 #if FELUCCA_RIC
     /* Link-retention root only: do not construct, initialise or process DSP here. */
     (void)ric_dsp_link_anchor();
