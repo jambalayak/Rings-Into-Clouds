@@ -449,7 +449,7 @@ int Part::HostVoiceStrumFlag(int32_t voice) const {
 }
 
 int Part::HostVoiceRenderActiveVoice(int32_t voice) const {
-  return host_modal_renderer_active_voice[voice];
+  return host_voice_render_active[voice];
 }
 
 int Part::HostModalRendererIsActive(int32_t voice) const {
