@@ -1046,6 +1046,77 @@ void TestBypassWithValidEventsDoesNotAdvanceRingsState() {
   }
 }
 
+
+float MaxAbsDifference(const float* a, const float* b,
+                       size_t begin, size_t end) {
+  float maximum = 0.0f;
+  for (size_t i = begin; i < end; ++i) {
+    Require(std::isfinite(a[i]) && std::isfinite(b[i]),
+            "parameter continuity comparison produced non-finite audio");
+    maximum = std::max(maximum, std::fabs(a[i] - b[i]));
+  }
+  return maximum;
+}
+
+void TestModalPatchParameterContinuityAcrossDelayedEvent() {
+  const size_t event_offset = 23;
+  rings::StrumEvent event = {
+      static_cast<uint16_t>(event_offset), 1};
+  const rings::Patch baseline = {0.31f, 0.42f, 0.57f, 0.68f};
+  const rings::Patch variants[] = {
+      {0.79f, baseline.brightness, baseline.damping, baseline.position},
+      {baseline.structure, 0.83f, baseline.damping, baseline.position},
+      {baseline.structure, baseline.brightness, 0.91f, baseline.position},
+      {baseline.structure, baseline.brightness, baseline.damping, 0.12f},
+  };
+  const char* names[] = {
+      "structure", "brightness", "damping", "position"};
+  rings::PerformanceState state = {};
+  state.note = 60.0f;
+  state.tonic = 0.0f;
+  state.fm = 0.0f;
+  state.internal_exciter = false;
+  float input[kSamples], baseline_out[kSamples], baseline_aux[kSamples];
+  float variant_out[kSamples], variant_aux[kSamples];
+  FillInput(input, kSamples, 211u);
+
+  for (size_t parameter = 0; parameter < 4; ++parameter) {
+    PartFixture baseline_part, variant_part;
+    uint16_t baseline_reverb[kReverbWords] = {};
+    uint16_t variant_reverb[kReverbWords] = {};
+    Configure(baseline_part.get(), baseline_reverb,
+              rings::RESONATOR_MODEL_MODAL, 1);
+    Configure(variant_part.get(), variant_reverb,
+              rings::RESONATOR_MODEL_MODAL, 1);
+    stmlib::Random::Seed(kSeed + 2501u);
+    Require(baseline_part->ProcessWithStrumEvents(
+        state, baseline, input, baseline_out, baseline_aux, kSamples,
+        &event, 1), "baseline parameter event was rejected");
+    stmlib::Random::Seed(kSeed + 2501u);
+    Require(variant_part->ProcessWithStrumEvents(
+        state, variants[parameter], input, variant_out, variant_aux, kSamples,
+        &event, 1), "variant parameter event was rejected");
+
+    const float before_main = MaxAbsDifference(
+        baseline_out, variant_out, 0, event_offset);
+    const float after_main = MaxAbsDifference(
+        baseline_out, variant_out, event_offset, kSamples);
+    const float before_aux = MaxAbsDifference(
+        baseline_aux, variant_aux, 0, event_offset);
+    const float after_aux = MaxAbsDifference(
+        baseline_aux, variant_aux, event_offset, kSamples);
+    if (before_main < 1.0e-7f || after_main < 1.0e-7f ||
+        before_aux < 1.0e-7f || after_aux < 1.0e-7f) {
+      std::fprintf(stderr,
+          "FAIL: Modal %s parameter did not remain effective across event "
+          "(main %.9g/%.9g, aux %.9g/%.9g)\\n",
+          names[parameter], before_main, after_main,
+          before_aux, after_aux);
+      std::exit(1);
+    }
+  }
+}
+
 void TestLegacyBypass() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -1099,6 +1170,7 @@ int main() {
   TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
   TestBypassWithValidEventsDoesNotAdvanceRingsState();
+  TestModalPatchParameterContinuityAcrossDelayedEvent();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
   return 0;
 }
