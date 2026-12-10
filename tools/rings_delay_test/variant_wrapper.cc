@@ -8,7 +8,7 @@
 #include "stmlib/utils/random.h"
 
 #ifndef RIC_VARIANT
-#error RIC_VARIANT must identify this build's exported C API
+#error RIC_VARIANT must identify the build exported C API
 #endif
 #define RIC_JOIN_INNER(a, b) a##b
 #define RIC_JOIN(a, b) RIC_JOIN_INNER(a, b)
