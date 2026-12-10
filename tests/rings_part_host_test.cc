@@ -951,15 +951,18 @@ void TestLongAlternatingModalEventSequence() {
                 const int previous_active = part->HostPreviousActiveVoice(voice);
                 const int strum_flag = part->HostVoiceStrumFlag(voice);
                 const int render_active = part->HostVoiceRenderActiveVoice(voice);
+                const int renderer_is_active = part->HostModalRendererIsActive(voice);
                 std::fprintf(stderr,
                     "LONG-DIAG poly=%d exciter=%d event=%d offset=%zu "
                     "allocated=%d impulse_voice=%d impulse=%.9g "
                     "previous=%d process_offset=%zu render_offset=%zu "
-                    "event_voice=%d strum=%d render_active=%d active=%d\\n",
+                    "event_voice=%d strum=%d render_active=%d "
+                    "renderer_is_active=%d active=%d\\n",
                     polyphony, exciter, event_index, offset, active_voice,
                     voice, voice_input[offset], previous_active,
                     voice_process_offset, voice_render_offset,
-                    voice_event_flag, strum_flag, render_active, voice_active);
+                    voice_event_flag, strum_flag, render_active,
+                    renderer_is_active, voice_active);
               }
               Require(voice_input[offset] == 0.0f,
                       "long sequence excited a voice outside allocator destination");

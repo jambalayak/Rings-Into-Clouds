@@ -106,6 +106,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostVoiceStrumFlag(int32_t voice) const;
   int HostVoiceRenderActiveVoice(int32_t voice) const;
+  int HostModalRendererIsActive(int32_t voice) const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
                            size_t* render_offset, int* event_voice,
                            int* active_voice) const;
@@ -139,6 +140,8 @@ implementation = once(implementation, """    float filter_cutoff,
     float previous_filter_cutoff) {
 #ifdef TEST
   host_render_offset[voice] = strum_offset;
+  host_modal_renderer_active_voice[voice] = active_voice_;
+  host_modal_renderer_is_active[voice] = voice == active_voice_ ? 1 : 0;
 #endif
   // Internal exciter is a pulse, pre-filter.""", "modal definition")
 implementation = once(implementation, "resonator_input_[0] += 0.25f * SemitonesToRatio(", "resonator_input_[strum_offset] += 0.25f * SemitonesToRatio(", "modal impulse index")
@@ -429,6 +432,8 @@ static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_voice_strum_flag[kMaxPolyphony] = {};
 static int host_voice_render_active[kMaxPolyphony] = {};
+static int host_modal_renderer_active_voice[kMaxPolyphony] = {};
+static int host_modal_renderer_is_active[kMaxPolyphony] = {};
 #endif
 
 void Part::RenderModalVoice(""", "host diagnostic globals before all render methods")
@@ -444,7 +449,11 @@ int Part::HostVoiceStrumFlag(int32_t voice) const {
 }
 
 int Part::HostVoiceRenderActiveVoice(int32_t voice) const {
-  return host_voice_render_active[voice];
+  return host_modal_renderer_active_voice[voice];
+}
+
+int Part::HostModalRendererIsActive(int32_t voice) const {
+  return host_modal_renderer_is_active[voice];
 }
 
 void Part::HostVoiceEventTrace(
