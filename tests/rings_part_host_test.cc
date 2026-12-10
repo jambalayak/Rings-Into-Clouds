@@ -866,8 +866,9 @@ void TestAdjacentBlockBoundaryModalEvents() {
               "first boundary event aux output mismatch");
 
       // The next event is at sample zero of the immediately following block.
-      // The comparison fixture receives no second strum, but otherwise gets
-      // the same state, input and RNG seed.
+      // At offset zero, the event-aware path must remain equivalent to the
+      // legacy block-level strum path, including allocator state carried from
+      // the final-sample event in the preceding block.
       rings::StrumEvent next_block_zero = {0, 2};
       state.note = 67.0f;
       state.strum = false;
@@ -877,26 +878,15 @@ void TestAdjacentBlockBoundaryModalEvents() {
           state, patch, input, adjacent_out, adjacent_aux, kSamples,
           &next_block_zero, 1),
           "sample-zero event after block boundary was rejected");
+      rings::PerformanceState legacy_strum_state = state;
+      legacy_strum_state.strum = true;
       stmlib::Random::Seed(kSeed + 2720u + polyphonies[p] + exciter * 10u);
-      Require(first_only->ProcessWithStrumEvents(
-          state, patch, input, reference_out, reference_aux, kSamples,
-          NULL, 0),
-          "no-event boundary reference block was rejected");
-
-      bool second_event_changed_audio = false;
-      for (size_t i = 0; i < kSamples; ++i) {
-        Require(std::isfinite(adjacent_out[i]) &&
-                    std::isfinite(adjacent_aux[i]) &&
-                    std::isfinite(reference_out[i]) &&
-                    std::isfinite(reference_aux[i]),
-                "adjacent block-boundary events produced non-finite audio");
-        second_event_changed_audio =
-            second_event_changed_audio ||
-            std::fabs(adjacent_out[i] - reference_out[i]) > 1.0e-8f ||
-            std::fabs(adjacent_aux[i] - reference_aux[i]) > 1.0e-8f;
-      }
-      Require(second_event_changed_audio,
-              "sample-zero event in the next block had no audible effect");
+      first_only->Process(legacy_strum_state, patch, input,
+                          reference_out, reference_aux, kSamples);
+      CompareNear(adjacent_out, reference_out, kSamples,
+                  "sample-zero boundary event differs from legacy main strum", 1.0e-6f);
+      CompareNear(adjacent_aux, reference_aux, kSamples,
+                  "sample-zero boundary event differs from legacy aux strum", 1.0e-6f);
     }
   }
 }
