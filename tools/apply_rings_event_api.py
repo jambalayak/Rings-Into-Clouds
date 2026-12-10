@@ -428,6 +428,11 @@ implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
 #endif
   fill(&aux[0], &aux[size], 0.0f);
 #ifdef TEST
+  if (polyphony_ == 2 && performance_state.strum) {
+    fprintf(stderr, "LOOP-START active=%d previous=%d offset=%zu delayed=%d\\n",
+        active_voice_, modal_previous_voice, modal_strum_offset,
+        modal_delayed_event ? 1 : 0);
+  }
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
 
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
