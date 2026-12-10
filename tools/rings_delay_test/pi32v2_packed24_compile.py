@@ -156,6 +156,9 @@ def main():
     if wanted - sizes.keys(): raise SystemExit("Missing target size symbols: " + ", ".join(sorted(wanted - sizes.keys())))
     for name, value in sorted(sizes.items()): print(f"TARGET SIZE {name}: {value} bytes")
 
+    asm = BUILD / "packed24_probe_pi32v2.s"
+    compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_profile.cc", asm, flags, assembly=True)
+
     # Compile the same five-model Part and isolated API probes with upstream float delays.
     float_patch = BUILD / "float-source-patches"
     (float_patch / "rings/dsp").mkdir(parents=True, exist_ok=True)
@@ -211,8 +214,6 @@ def main():
     float_metrics = profile_metrics(float_asm, "ric_float_")
     print("PI32V2 PACKED24 API METRICS " + repr(packed_metrics))
     print("PI32V2 FLOAT API METRICS " + repr(float_metrics))
-    asm = BUILD / "packed24_probe_pi32v2.s"
-    compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_profile.cc", asm, flags, assembly=True)
     asm_text = asm.read_text()
     asm_lines = asm_text.splitlines()
     byte_loads = sum(" = b[" in line for line in asm_lines)
