@@ -106,6 +106,9 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostAllocatorVoice() const;
   int HostAfterRotationVoice() const;
+  int HostBeforeOutputClearVoice() const;
+  int HostAfterOutputClearVoice() const;
+  int HostAfterAuxClearVoice() const;
   int HostAfterRenderVoice(int32_t voice) const;
   int HostAfterFilterVoice(int32_t voice) const;
   int HostAfterResonatorVoice(int32_t voice) const;
@@ -420,6 +423,19 @@ implementation = once(implementation, """  note_filter_.Process(
   host_allocator_after_rotation_voice = active_voice_;
 #endif""", "capture and schedule Modal event voices")
 
+implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
+  fill(&aux[0], &aux[size], 0.0f);""", """#ifdef TEST
+  host_before_output_clear_voice = active_voice_;
+#endif
+  fill(&out[0], &out[size], 0.0f);
+#ifdef TEST
+  host_after_output_clear_voice = active_voice_;
+#endif
+  fill(&aux[0], &aux[size], 0.0f);
+#ifdef TEST
+  host_after_aux_clear_voice = active_voice_;
+#endif""", "output and aux clear checkpoints");
+
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
 static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
 static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
@@ -433,6 +449,9 @@ static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_allocator_entry_voice = 0;
 static int host_allocator_after_rotation_voice = 0;
+static int host_before_output_clear_voice = 0;
+static int host_after_output_clear_voice = 0;
+static int host_after_aux_clear_voice = 0;
 static int host_allocator_after_render_voice[kMaxPolyphony] = {};
 static int host_allocator_configured_voice = 0;
 static bool host_allocator_entry_dirty = false;
@@ -447,6 +466,9 @@ void Part::RenderModalVoice(""", "host diagnostic globals before all render meth
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
 int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_voice; }
+int Part::HostBeforeOutputClearVoice() const { return host_before_output_clear_voice; }
+int Part::HostAfterOutputClearVoice() const { return host_after_output_clear_voice; }
+int Part::HostAfterAuxClearVoice() const { return host_after_aux_clear_voice; }
 int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
 int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
 int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
