@@ -453,6 +453,8 @@ int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_
 int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
 int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
 int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
+int Part::HostLoopEntryVoice(int32_t voice) const { return host_loop_entry_voice[voice]; }
+int Part::HostBeforeRenderDispatchVoice(int32_t voice) const { return host_before_render_dispatch_voice[voice]; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
