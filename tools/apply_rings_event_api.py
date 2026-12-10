@@ -106,6 +106,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostAllocatorVoice() const;
   int HostAfterRotationVoice() const;
+  int HostAfterRenderVoice(int32_t voice) const;
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
@@ -295,7 +296,11 @@ implementation = implementation.replace(
             voice, voice_performance_state, patch, frequency, filter_cutoff,
             size, 0, modal_second_strum_offset,
             frequency, filter_cutoff);
-      }""", 1)
+      }
+#ifdef TEST
+      host_allocator_after_render_voice[voice] = active_voice_;
+#endif
+      """, 1)
 
 event_api = """bool Part::ProcessWithStrumEvents(
     const PerformanceState& performance_state,
@@ -417,6 +422,7 @@ static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_allocator_entry_voice = 0;
 static int host_allocator_after_rotation_voice = 0;
+static int host_allocator_after_render_voice[kMaxPolyphony] = {};
 static int host_allocator_configured_voice = 0;
 static bool host_allocator_entry_dirty = false;
 static bool host_allocator_configured_dirty = false;
@@ -430,6 +436,7 @@ using namespace std;""", "host diagnostic globals")
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
 int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_voice; }
+int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
