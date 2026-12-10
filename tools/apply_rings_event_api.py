@@ -109,8 +109,6 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostAfterRenderVoice(int32_t voice) const;
   int HostAfterFilterVoice(int32_t voice) const;
   int HostAfterResonatorVoice(int32_t voice) const;
-  int HostLoopEntryVoice(int32_t voice) const;
-  int HostBeforeRenderDispatchVoice(int32_t voice) const;
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
@@ -253,10 +251,7 @@ implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
     } else {
       fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
-    }""", """#ifdef TEST
-    host_loop_entry_voice[voice] = active_voice_;
-#endif
-    if (modal_delayed_event && polyphony_ > 1 &&
+    }""", """    if (modal_delayed_event && polyphony_ > 1 &&
         voice == modal_previous_voice) {
       copy(&in[0], &in[modal_strum_offset], &resonator_input_[0]);
       fill(&resonator_input_[modal_strum_offset],
@@ -280,10 +275,7 @@ if implementation.count(modal_call) != 1:
     raise SystemExit("unexpected Modal render call count")
 implementation = implementation.replace(
     modal_call,
-    """#ifdef TEST
-      host_before_render_dispatch_voice[voice] = active_voice_;
-#endif
-      PerformanceState voice_performance_state = performance_state;
+    """      PerformanceState voice_performance_state = performance_state;
       if (modal_delayed_event) {
         // Scope the excitation edge to the newly allocated voice. Do not
         // consult active_voice_ again inside the per-voice renderer.
@@ -423,11 +415,11 @@ implementation = once(implementation, """  note_filter_.Process(
   host_allocator_after_rotation_voice = active_voice_;
 #endif""", "capture and schedule Modal event voices")
 
-implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
+implementation = once(implementation, "namespace rings {\n\nusing namespace std;", """namespace rings {
+
+#ifdef TEST
 static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
 static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
-static int host_loop_entry_voice[kMaxPolyphony] = {};
-static int host_before_render_dispatch_voice[kMaxPolyphony] = {};
 static size_t host_process_offset[kMaxPolyphony] = {};
 static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_delayed_flag[kMaxPolyphony] = {};
@@ -445,7 +437,7 @@ static int host_render_active_voice[kMaxPolyphony] = {};
 static int host_render_strum[kMaxPolyphony] = {};
 #endif
 
-void Part::RenderModalVoice(""", "host diagnostic globals before render method")
+using namespace std;""", "host diagnostic globals")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
@@ -453,8 +445,6 @@ int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_
 int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
 int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
 int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
-int Part::HostLoopEntryVoice(int32_t voice) const { return host_loop_entry_voice[voice]; }
-int Part::HostBeforeRenderDispatchVoice(int32_t voice) const { return host_before_render_dispatch_voice[voice]; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
