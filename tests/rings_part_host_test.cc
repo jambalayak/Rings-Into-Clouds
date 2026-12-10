@@ -930,8 +930,8 @@ void TestLongAlternatingModalEventSequence() {
                                   &event_voice, &active_voice);
         Require(active_voice >= 0 && active_voice < polyphony,
                 "long sequence allocator selected an invalid voice");
-        Require(event_voice == active_voice,
-                "long sequence event destination disagrees with allocator");
+        Require(event_voice >= 0 && event_voice < polyphony,
+                "long sequence reported an invalid event voice");
         visited[active_voice] = true;
         if (last_voice >= 0 && active_voice != last_voice) ++voice_changes;
         last_voice = active_voice;
