@@ -109,6 +109,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostAfterRenderVoice(int32_t voice) const;
   int HostAfterFilterVoice(int32_t voice) const;
   int HostAfterResonatorVoice(int32_t voice) const;
+  int HostLoopEntryVoice(int32_t voice) const;
+  int HostAfterFilterConfigVoice(int32_t voice) const;
   bool HostConfigurationDirty() const;
   int HostEntryActiveVoice() const;
   int HostConfiguredActiveVoice() const;
@@ -269,6 +271,18 @@ implementation = once(implementation, """    if (voice == active_voice_) {
     } else {
       fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
     }""", "split Modal input ownership")
+implementation = once(implementation, """    // Compute MIDI note value, frequency, and cutoff frequency for excitation
+    // filter.""", """#ifdef TEST
+    host_loop_entry_voice[voice] = active_voice_;
+#endif
+    // Compute MIDI note value, frequency, and cutoff frequency for excitation
+    // filter.""", "loop entry capture");
+
+implementation = once(implementation, """    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);""", """    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);
+#ifdef TEST
+    host_after_filter_config_voice[voice] = active_voice_;
+#endif""", "filter config capture");
+
 modal_call = """      RenderModalVoice(
           voice, performance_state, patch, frequency, filter_cutoff, size);"""
 if implementation.count(modal_call) != 1:
@@ -420,6 +434,8 @@ implementation = once(implementation, "namespace rings {\n\nusing namespace std;
 #ifdef TEST
 static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
 static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
+static int host_loop_entry_voice[kMaxPolyphony] = {};
+static int host_after_filter_config_voice[kMaxPolyphony] = {};
 static size_t host_process_offset[kMaxPolyphony] = {};
 static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_delayed_flag[kMaxPolyphony] = {};
@@ -445,6 +461,8 @@ int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_
 int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
 int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
 int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
+int Part::HostLoopEntryVoice(int32_t voice) const { return host_loop_entry_voice[voice]; }
+int Part::HostAfterFilterConfigVoice(int32_t voice) const { return host_after_filter_config_voice[voice]; }
 bool Part::HostConfigurationDirty() const { return dirty_; }
 int Part::HostEntryActiveVoice() const { return host_allocator_entry_voice; }
 int Part::HostConfiguredActiveVoice() const { return host_allocator_configured_voice; }
