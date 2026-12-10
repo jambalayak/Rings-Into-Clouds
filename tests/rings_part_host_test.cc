@@ -533,9 +533,17 @@ void TestPolyphonicModalDelayedVoiceRotation() {
                                        voice_out, voice_aux, kSamples);
         if (voice == expected_voice) {
           if (!(voice_input[offset] > 0.0f)) {
+            size_t process_offset = 0, render_offset = 0;
+            int delayed = 0, event_voice = 0, active_voice = 0, strum = 0;
+            int render_active = 0, render_strum = 0;
+            part->HostVoiceEventTrace(voice, &process_offset, &render_offset,
+                &delayed, &event_voice, &active_voice, &strum,
+                &render_active, &render_strum);
             std::fprintf(stderr,
-                "ROTATION-DIAG poly=%d event=%d expected=%d actual-input=%.9g\\n",
-                polyphony, event_index, expected_voice, voice_input[offset]);
+                "ROTATION-DIAG poly=%d event=%d voice=%d expected=%d input=%.9g event-voice=%d active=%d delayed=%d process-offset=%zu render-offset=%zu render-strum=%d\\n",
+                polyphony, event_index, voice, expected_voice,
+                voice_input[offset], event_voice, active_voice, delayed,
+                process_offset, render_offset, render_strum);
           }
           Require(voice_input[offset] > 0.0f,
                   "Modal delayed event did not excite the next allocated voice");
