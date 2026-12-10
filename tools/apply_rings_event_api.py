@@ -445,6 +445,27 @@ implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
 
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
+struct HostAllocatorCheckpointData {
+  const Part* owner;
+  int after_rotation;
+  int before_clear;
+  int after_output_clear;
+  int after_aux_clear;
+  int loop_entry;
+};
+static HostAllocatorCheckpointData host_allocator_checkpoints[8] = {};
+static HostAllocatorCheckpointData& HostAllocatorCheckpoint(const Part* owner) {
+  for (size_t i = 0; i < 8; ++i) {
+    if (host_allocator_checkpoints[i].owner == owner) return host_allocator_checkpoints[i];
+  }
+  for (size_t i = 0; i < 8; ++i) {
+    if (host_allocator_checkpoints[i].owner == NULL) {
+      host_allocator_checkpoints[i].owner = owner;
+      return host_allocator_checkpoints[i];
+    }
+  }
+  return host_allocator_checkpoints[0];
+}
 static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
 static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
 static int host_loop_entry_voice[kMaxPolyphony] = {};
@@ -476,27 +497,6 @@ void Part::RenderModalVoice(""", "host diagnostic globals before all render meth
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
-struct HostAllocatorCheckpointData {
-  const Part* owner;
-  int after_rotation;
-  int before_clear;
-  int after_output_clear;
-  int after_aux_clear;
-  int loop_entry;
-};
-static HostAllocatorCheckpointData host_allocator_checkpoints[8] = {};
-static HostAllocatorCheckpointData& HostAllocatorCheckpoint(const Part* owner) {
-  for (size_t i = 0; i < 8; ++i) {
-    if (host_allocator_checkpoints[i].owner == owner) return host_allocator_checkpoints[i];
-  }
-  for (size_t i = 0; i < 8; ++i) {
-    if (host_allocator_checkpoints[i].owner == NULL) {
-      host_allocator_checkpoints[i].owner = owner;
-      return host_allocator_checkpoints[i];
-    }
-  }
-  return host_allocator_checkpoints[0];
-}
 int Part::HostAfterRotationVoice() const { return HostAllocatorCheckpoint(this).after_rotation; }
 int Part::HostBeforeOutputClearVoice() const { return HostAllocatorCheckpoint(this).before_clear; }
 int Part::HostAfterOutputClearVoice() const { return HostAllocatorCheckpoint(this).after_output_clear; }
