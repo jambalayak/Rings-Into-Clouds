@@ -1,0 +1,41 @@
+name: Rings packed-24 PI32v2 compile-only audit
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tools/rings_delay_test/pi32v2_packed24_delay_line.h"
+      - "tools/rings_delay_test/pi32v2_packed24_profile.cc"
+      - "tools/rings_delay_test/pi32v2_packed24_size_probe.cc"
+      - "tools/rings_delay_test/pi32v2_packed24_compile.py"
+      - ".github/workflows/rings-packed24-pi32v2.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rings-packed24-pi32v2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out pinned Rings and stmlib
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Install JieLi PI32v2 toolchain
+        run: sh tools/get_toolchain.sh "$RUNNER_TEMP/jieli"
+      - name: Compile packed-24 Rings with actual FM-1 compiler
+        env:
+          JIELI_TOOLCHAIN: ${{ runner.temp }}/jieli/toolchain
+          FELUCCA_CODE_OPT: -Os
+        run: python3 tools/rings_delay_test/pi32v2_packed24_compile.py
+      - name: Preserve target assembly and compile outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: rings-packed24-pi32v2-compile-${{ github.sha }}
+          path: build/pi32v2-packed24/
+          if-no-files-found: error
+          retention-days: 14
