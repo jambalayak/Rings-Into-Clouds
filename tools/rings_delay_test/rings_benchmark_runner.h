@@ -19,13 +19,14 @@ typedef struct {
   uint32_t valid;
 } ric_rings_bench_result_t;
 
-/* Runs the same fixed workload for five models x three polyphony settings.
- * The caller supplies a free-running tick reader; unsigned subtraction handles
- * timer wrap. This API owns an isolated Rings instance and never calls the
- * production Rings/Clouds ABI. */
-int32_t ric_rings_bench_run(ric_rings_bench_ticks_fn read_ticks,
-                            ric_rings_bench_result_t *results,
-                            uint32_t result_capacity);
+/* Start owns an isolated Rings Part and retains the caller's results buffer
+ * until completion. step processes at most max_blocks per call, allowing a UI
+ * diagnostic to make progress without blocking a whole screen frame.
+ * Returns 0 while running, 1 when complete, and a negative value on error. */
+int32_t ric_rings_bench_start(ric_rings_bench_result_t *results,
+                              uint32_t result_capacity);
+int32_t ric_rings_bench_step(ric_rings_bench_ticks_fn read_ticks,
+                             uint32_t max_blocks);
 uint32_t ric_rings_bench_part_bytes(void);
 
 #ifdef __cplusplus

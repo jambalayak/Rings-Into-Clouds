@@ -13,6 +13,7 @@ namespace {
 const uint32_t kWarmupBlocks = 8u;
 const uint32_t kMeasuredBlocks = 64u;
 const uint32_t kBaseSeed = 0x52494331u;
+enum BenchPhase { BENCH_IDLE, BENCH_WARMUP, BENCH_MEASURE, BENCH_DONE, BENCH_ERROR };
 
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_bench_part_storage[sizeof(rings::Part)];
@@ -31,6 +32,11 @@ uint8_t constructed;
 __attribute__((used, section(".pool"), aligned(16)))
 uint16_t ric_bench_host_reverb[32768];
 #endif
+ric_rings_bench_result_t *bench_results;
+uint32_t case_index;
+uint32_t block_index;
+uint32_t measured_ticks;
+BenchPhase phase = BENCH_IDLE;
 
 void PrepareInput() {
   for (uint32_t i = 0; i < rings::kMaxBlockSize; ++i) {
@@ -61,6 +67,22 @@ void Configure(uint32_t model, uint32_t polyphony) {
   state.chord = 4;
 }
 
+void ConfigureCase() {
+  const uint32_t model = case_index / 3u;
+  const uint32_t poly_index = case_index % 3u;
+  const uint32_t polyphony = poly_index == 0u ? 1u : poly_index == 1u ? 2u : 4u;
+  Configure(model, polyphony);
+  stmlib::Random::Seed(kBaseSeed + model * 17u + polyphony);
+  block_index = 0u;
+  measured_ticks = 0u;
+  phase = BENCH_WARMUP;
+}
+
+void PrepareBlock(uint32_t block) {
+  state.strum = (block & 7u) == 0u;
+  state.note = 48.0f + static_cast<float>(block % 24u) * 0.25f;
+}
+
 bool OutputsFinite(float *checksum) {
   float sum = 0.0f;
   for (uint32_t i = 0; i < rings::kMaxBlockSize; ++i) {
@@ -75,14 +97,16 @@ bool OutputsFinite(float *checksum) {
   *checksum = sum;
   return true;
 }
+
+void ProcessBlock() {
+  part->Process(state, patch, ric_bench_input,
+                ric_bench_out, ric_bench_aux, rings::kMaxBlockSize);
+}
 }  // namespace
 
-extern "C" int32_t ric_rings_bench_run(ric_rings_bench_ticks_fn read_ticks,
-                                       ric_rings_bench_result_t *results,
-                                       uint32_t result_capacity) {
-  if (!read_ticks || !results || result_capacity < RIC_RINGS_BENCH_CASES) {
-    return -1;
-  }
+extern "C" int32_t ric_rings_bench_start(ric_rings_bench_result_t *results,
+                                         uint32_t result_capacity) {
+  if (!results || result_capacity < RIC_RINGS_BENCH_CASES) return -1;
   if (!constructed) {
     part = new (ric_bench_part_storage) rings::Part();
 #if defined(RIC_BENCH_HOST_TEST)
@@ -90,44 +114,56 @@ extern "C" int32_t ric_rings_bench_run(ric_rings_bench_ticks_fn read_ticks,
 #endif
     constructed = 1u;
   }
+  bench_results = results;
+  case_index = 0u;
   PrepareInput();
+  ConfigureCase();
+  return 0;
+}
 
-  uint32_t result_index = 0u;
-  for (uint32_t model = 0u; model < 5u; ++model) {
-    for (uint32_t poly_index = 0u; poly_index < 3u; ++poly_index) {
-      const uint32_t polyphony = poly_index == 0u ? 1u :
-                                 poly_index == 1u ? 2u : 4u;
-      Configure(model, polyphony);
+extern "C" int32_t ric_rings_bench_step(ric_rings_bench_ticks_fn read_ticks,
+                                        uint32_t max_blocks) {
+  if (phase == BENCH_IDLE || !read_ticks || !max_blocks) return -1;
+  if (phase == BENCH_DONE) return 1;
+  if (phase == BENCH_ERROR) return -2;
 
-      stmlib::Random::Seed(kBaseSeed + model * 17u + polyphony);
-      for (uint32_t block = 0u; block < kWarmupBlocks; ++block) {
-        state.strum = (block & 7u) == 0u;
-        state.note = 48.0f + static_cast<float>(block % 24u) * 0.25f;
-        part->Process(state, patch, ric_bench_input,
-                      ric_bench_out, ric_bench_aux, rings::kMaxBlockSize);
+  for (uint32_t processed = 0u; processed < max_blocks; ++processed) {
+    if (phase == BENCH_WARMUP) {
+      PrepareBlock(block_index);
+      ProcessBlock();
+      if (++block_index >= kWarmupBlocks) {
+        const uint32_t model = case_index / 3u;
+        const uint32_t poly_index = case_index % 3u;
+        const uint32_t polyphony = poly_index == 0u ? 1u : poly_index == 1u ? 2u : 4u;
+        stmlib::Random::Seed(kBaseSeed + model * 17u + polyphony);
+        block_index = 0u;
+        phase = BENCH_MEASURE;
       }
-
-      stmlib::Random::Seed(kBaseSeed + model * 17u + polyphony);
+    } else if (phase == BENCH_MEASURE) {
+      PrepareBlock(block_index);
       const uint32_t start = read_ticks();
-      for (uint32_t block = 0u; block < kMeasuredBlocks; ++block) {
-        state.strum = (block & 7u) == 0u;
-        state.note = 48.0f + static_cast<float>(block % 24u) * 0.25f;
-        part->Process(state, patch, ric_bench_input,
-                      ric_bench_out, ric_bench_aux, rings::kMaxBlockSize);
+      ProcessBlock();
+      measured_ticks += read_ticks() - start;
+      if (++block_index >= kMeasuredBlocks) {
+        ric_rings_bench_result_t *result = &bench_results[case_index];
+        result->model = case_index / 3u;
+        result->polyphony = case_index % 3u == 0u ? 1u :
+                            case_index % 3u == 1u ? 2u : 4u;
+        result->elapsed_ticks = measured_ticks;
+        result->valid = OutputsFinite(&result->checksum) ? 1u : 0u;
+        if (!result->valid) {
+          phase = BENCH_ERROR;
+          return -2;
+        }
+        if (++case_index >= RIC_RINGS_BENCH_CASES) {
+          phase = BENCH_DONE;
+          return 1;
+        }
+        ConfigureCase();
       }
-      const uint32_t elapsed = read_ticks() - start;
-
-      results[result_index].model = model;
-      results[result_index].polyphony = polyphony;
-      results[result_index].elapsed_ticks = elapsed;
-      results[result_index].valid = OutputsFinite(&results[result_index].checksum) ? 1u : 0u;
-      if (!results[result_index].valid) {
-        return -2;
-      }
-      ++result_index;
     }
   }
-  return static_cast<int32_t>(result_index);
+  return phase == BENCH_DONE ? 1 : 0;
 }
 
 extern "C" uint32_t ric_rings_bench_part_bytes(void) {
