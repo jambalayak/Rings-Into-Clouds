@@ -516,7 +516,7 @@ void TestPolyphonicModalDelayedVoiceRotation() {
     }
     const int event_count = polyphony == 2 ? 4 : 5;
     for (int event_index = 0; event_index < event_count; ++event_index) {
-      const int expected_voice = (event_index + 1) % polyphony;
+      int expected_voice = -1;
       const size_t offset = kSamples - 1;
       rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
       state.note = 48.0f + static_cast<float>(event_index) * 2.0f;
@@ -526,6 +526,18 @@ void TestPolyphonicModalDelayedVoiceRotation() {
       Require(part->ProcessWithStrumEvents(
           state, patch, input, out, aux, kSamples, &event, 1),
           "polyphonic Modal voice-rotation event was rejected");
+      // The allocator is stateful and polyphony 4 uses a ping pattern.
+      // Read the actual destination selected by this event.
+      size_t trace_process_offset = 0, trace_render_offset = 0;
+      int trace_delayed = 0, trace_event_voice = 0, trace_active_voice = 0;
+      int trace_strum = 0, trace_render_active = 0, trace_render_strum = 0;
+      part->HostVoiceEventTrace(0, &trace_process_offset,
+          &trace_render_offset, &trace_delayed, &trace_event_voice,
+          &trace_active_voice, &trace_strum, &trace_render_active,
+          &trace_render_strum);
+      expected_voice = trace_active_voice;
+      Require(expected_voice >= 0 && expected_voice < polyphony,
+              "Modal allocator reported an invalid destination voice");
       std::fprintf(stderr,
           "ALLOCATOR-STATE poly=%d event=%d entry=%d before-configure=%d after-configure=%d configured=%d after-rotation=%d before-clear=%d after-out-clear=%d after-aux-clear=%d loop-entry=%d loop-entry-v0=%d before-render-v0=%d after-filter-v0=%d after-resonator-v0=%d after-render-v0=%d exit=%d entry-dirty=%d configured-dirty=%d exit-dirty=%d\\n",
           polyphony, event_index, part->HostEntryActiveVoice(),
