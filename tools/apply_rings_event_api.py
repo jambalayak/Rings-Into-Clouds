@@ -427,21 +427,21 @@ implementation = once(implementation, """  note_filter_.Process(
     host_event_voice_flag[trace_voice] = modal_event_voice[trace_voice] ? 1 : 0;
     host_active_voice[trace_voice] = active_voice_;
   }
-  host_allocator_after_rotation_voice = active_voice_;
+  host_allocator_after_rotation_voice_ = active_voice_;
 #endif""", "capture and schedule Modal event voices")
 
 implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
   fill(&aux[0], &aux[size], 0.0f);""", """#ifdef TEST
-  host_before_output_clear_voice = active_voice_;
+  host_before_output_clear_voice_ = active_voice_;
 #endif
   fill(&out[0], &out[size], 0.0f);
 #ifdef TEST
-  host_after_output_clear_voice = active_voice_;
+  host_after_output_clear_voice_ = active_voice_;
 #endif
   fill(&aux[0], &aux[size], 0.0f);
 #ifdef TEST
-  host_after_aux_clear_voice = active_voice_;
-  host_loop_entry_active_voice = active_voice_;
+  host_after_aux_clear_voice_ = active_voice_;
+  host_loop_entry_active_voice_ = active_voice_;
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
 
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
@@ -476,11 +476,11 @@ void Part::RenderModalVoice(""", "host diagnostic globals before all render meth
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
-int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_voice; }
-int Part::HostBeforeOutputClearVoice() const { return host_before_output_clear_voice; }
-int Part::HostAfterOutputClearVoice() const { return host_after_output_clear_voice; }
-int Part::HostLoopEntryActiveVoice() const { return host_loop_entry_active_voice; }
-int Part::HostAfterAuxClearVoice() const { return host_after_aux_clear_voice; }
+int Part::HostAfterRotationVoice() const { return host_allocator_after_rotation_voice_; }
+int Part::HostBeforeOutputClearVoice() const { return host_before_output_clear_voice_; }
+int Part::HostAfterOutputClearVoice() const { return host_after_output_clear_voice_; }
+int Part::HostLoopEntryActiveVoice() const { return host_loop_entry_active_voice_; }
+int Part::HostAfterAuxClearVoice() const { return host_after_aux_clear_voice_; }
 int Part::HostAfterRenderVoice(int32_t voice) const { return host_allocator_after_render_voice[voice]; }
 int Part::HostAfterFilterVoice(int32_t voice) const { return host_allocator_after_filter_voice[voice]; }
 int Part::HostAfterResonatorVoice(int32_t voice) const { return host_allocator_after_resonator_voice[voice]; }
@@ -537,6 +537,12 @@ header = once(header, "  DISALLOW_COPY_AND_ASSIGN(Part);\n", """#ifdef TEST
   float host_voice_filtered_[kMaxPolyphony][kMaxBlockSize];
   float host_voice_out_[kMaxPolyphony][kMaxBlockSize];
   float host_voice_aux_[kMaxPolyphony][kMaxBlockSize];
+  // Per-instance checkpoints: global diagnostics can be overwritten by a second Part.
+  int host_allocator_after_rotation_voice_ = 0;
+  int host_before_output_clear_voice_ = 0;
+  int host_after_output_clear_voice_ = 0;
+  int host_after_aux_clear_voice_ = 0;
+  int host_loop_entry_active_voice_ = 0;
 
 #endif
   DISALLOW_COPY_AND_ASSIGN(Part);
