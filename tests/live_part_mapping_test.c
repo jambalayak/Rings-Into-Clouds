@@ -18,6 +18,19 @@ int main(void)
     assert(live_project_track(NPART_LIVE) == NTRK);
     assert(live_project_track(NPART_LIVE + 1u) == NTRK);
 
+    /* Engine-memory ownership follows live slots without shrinking the four allocations. */
+#if FELUCCA_RIC_RUNTIME
+    assert(project_engine_mem_slot(PROJ_TRACK_RINGS) == LIVE_PART_RINGS);
+    assert(project_engine_mem_slot(PROJ_TRACK_DRUMS) == LIVE_PART_DRUMS);
+    assert(project_engine_mem_slot(1u) == NPART);
+    assert(project_engine_mem_slot(2u) == NPART);
+#else
+    assert(project_engine_mem_slot(0u) == 0u);
+    assert(project_engine_mem_slot(1u) == 1u);
+    assert(project_engine_mem_slot(2u) == 2u);
+    assert(project_engine_mem_slot(3u) == 3u);
+#endif
+
     /* The opt-in runtime state index follows the non-contiguous project mapping. */
 #if FELUCCA_RIC_RUNTIME
     assert(C1_NP == (FELUCCA_CPU2 ? NPART_LIVE : 1u));

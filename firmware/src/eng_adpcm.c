@@ -62,7 +62,11 @@ typedef struct {                        /* a part's state, in its engine memory 
 } adp_part_t;
 ENG_MEM_FITS("ADPCM", sizeof(adp_part_t));
 static uint32_t adp_eclips;             /* DSP samples the echo's input clipped (16 bits, as the original): tests */
-static adp_part_t *adp_part(const track_t *t) { return (adp_part_t *)ENG_MEM((uint32_t)(t - trk) % NPART); }
+static adp_part_t *adp_part(const track_t *t)
+{
+    uint32_t p = eng_mem_index(t);
+    return p < NPART ? (adp_part_t *)ENG_MEM(p) : 0;
+}
 
 
 /* ---------------------------------------------------- the engine --- */

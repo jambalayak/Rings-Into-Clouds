@@ -74,6 +74,17 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 #ifndef FELUCCA_RIC_RUNTIME
 #define FELUCCA_RIC_RUNTIME 0
 #endif
+/* Engine state is indexed by live slot in Rings Into Clouds, but the legacy build
+ * keeps the historical project-track index. NPART remains four until the later
+ * memory-sizing gate; NPART is also the invalid-slot sentinel. */
+static inline uint32_t project_engine_mem_slot(uint32_t project_track)
+{
+#if FELUCCA_RIC_RUNTIME
+    return project_live_part(project_track);
+#else
+    return project_track < NPART ? project_track : NPART;
+#endif
+}
 #if FELUCCA_RIC_RUNTIME
 #define C1_NP (FELUCCA_CPU2 ? NPART_LIVE : 1)
 static inline uint32_t ric_state_index(uint32_t project_track)

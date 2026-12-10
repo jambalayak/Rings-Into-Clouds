@@ -22,8 +22,14 @@ static union {
     uint8_t b[ENG_MEM_PART];
 } eng_mem[NPART] __attribute__((section(".pool")));
 static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in the region, 0 = none (zeros) */
-#define ENG_MEM(p) ((void *)eng_mem[p].b)  /* part p's region (p < NPART) */
+#define ENG_MEM(p) ((void *)eng_mem[p].b)  /* memory slot p (p < NPART) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
+/* Resolve a track's engine-memory slot without changing the four-region allocation. */
+static inline uint32_t eng_mem_index(const track_t *t)
+{
+    uint32_t project_track = (uint32_t)(t - trk);
+    return project_track < NPART ? project_engine_mem_slot(project_track) : NPART;
+}
 
 #include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO WHEEL NOISE */
 #include "../engines/src/eng_phase.c"   /* Felucca-Engines (MIT): PHASE */
@@ -83,7 +89,7 @@ static inline uint32_t eng_idx(uint32_t e) { return e < NENGINES ? e : 0u; }
  * engine's state is in it. An engine without memory leaves it as it is: a switch back finds its state. */
 static void eng_mem_claim(const track_t *t)
 {
-    uint32_t p = (uint32_t)(t - trk), e, k, n;
+    uint32_t p = eng_mem_index(t), e, k, n;
     uint32_t *w;
     if (p >= NPART)
         return;

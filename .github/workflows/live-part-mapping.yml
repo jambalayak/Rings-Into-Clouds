@@ -11,6 +11,13 @@ on:
       - "firmware/src/audio.c"
       - "firmware/src/seq.c"
       - "firmware/src/midi_control.c"
+      - "firmware/src/engines.c"
+      - "firmware/src/eng_phys.c"
+      - "firmware/src/eng_grain.c"
+      - "firmware/src/eng_drum.c"
+      - "firmware/src/eng_fm6.c"
+      - "firmware/src/eng_slice.c"
+      - "firmware/src/eng_adpcm.c"
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
@@ -63,6 +70,19 @@ jobs:
           grep -Fq 'midi_silence_track(p)' firmware/src/midi_control.c
           grep -Fq 'midi_track_held(p)' firmware/src/midi_control.c
           grep -Fq 'project_track_is_live(id - 1u)' firmware/src/midi_control.c
+      - name: Verify engine-memory ownership maps to live slots without shrinking storage
+        run: |
+          grep -Fq 'return project_live_part(project_track)' firmware/src/core.h
+          grep -Fq 'uint32_t p = eng_mem_index(t)' firmware/src/engines.c
+          grep -Fq 'eng_mem_owner[p]' firmware/src/engines.c
+          grep -Fq 'eng_mem[NPART]' firmware/src/engines.c
+          grep -Fq 'eng_mem_index(t)' firmware/src/eng_phys.c
+          grep -Fq 'eng_mem_index(t)' firmware/src/eng_grain.c
+          grep -Fq 'eng_mem_index(t)' firmware/src/eng_drum.c
+          grep -Fq 'eng_mem_index(t)' firmware/src/eng_fm6.c
+          grep -Fq 'eng_mem_index(t)' firmware/src/eng_slice.c
+          grep -Fq 'eng_mem_index(t)' firmware/src/eng_adpcm.c
+          ! grep -Fq 'ENG_MEM(t - trk)' firmware/src/eng_phys.c firmware/src/eng_grain.c firmware/src/eng_drum.c firmware/src/eng_fm6.c firmware/src/eng_slice.c firmware/src/eng_adpcm.c
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
