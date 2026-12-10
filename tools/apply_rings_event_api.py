@@ -423,7 +423,7 @@ implementation = once(implementation, """  note_filter_.Process(
   host_allocator_after_rotation_voice = active_voice_;
 #endif""", "capture and schedule Modal event voices")
 
-implementation = once(implementation, """void Part::ProcessInternal(""", """#ifdef TEST
+implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
 static int host_allocator_after_filter_voice[kMaxPolyphony] = {};
 static int host_allocator_after_resonator_voice[kMaxPolyphony] = {};
 static int host_loop_entry_voice[kMaxPolyphony] = {};
@@ -445,7 +445,7 @@ static int host_render_active_voice[kMaxPolyphony] = {};
 static int host_render_strum[kMaxPolyphony] = {};
 #endif
 
-void Part::ProcessInternal(""", "host diagnostic globals before method")
+void Part::RenderModalVoice(""", "host diagnostic globals before render method")
 
 implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]", """#ifdef TEST
 int Part::HostAllocatorVoice() const { return active_voice_; }
