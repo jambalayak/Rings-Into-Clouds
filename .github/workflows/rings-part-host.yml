@@ -1,4 +1,5 @@
 name: Pinned Rings C++ host harness
+# Trigger allocator checkpoint declaration-order regression run
 
 on:
   push:
