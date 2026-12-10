@@ -1023,7 +1023,7 @@ void TestBypassWithValidEventsDoesNotAdvanceRingsState() {
             two_events, 2), "bypass rejected valid two-event Modal request");
         Compare(input, bypass_out, kSamples,
                 "two-event Modal bypass changed main output");
-        Compare(input, bypass_aux, bypass_aux, kSamples,
+        Compare(input, bypass_aux, kSamples,
                 "two-event Modal bypass changed aux output");
       }
 
