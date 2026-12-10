@@ -80,7 +80,8 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 static inline uint32_t project_engine_mem_slot(uint32_t project_track)
 {
 #if FELUCCA_RIC_RUNTIME
-    return project_live_part(project_track);
+    uint32_t live = project_live_part(project_track);
+    return live < NPART_LIVE ? live : NPART;
 #else
     return project_track < NPART ? project_track : NPART;
 #endif
