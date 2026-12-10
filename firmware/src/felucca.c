@@ -19,6 +19,9 @@
 #ifndef FELUCCA_RIC
 #define FELUCCA_RIC 0          /* link Rings/Clouds C ABI for memory diagnostics; no audio route */
 #endif
+#ifndef FELUCCA_RIC_RUNTIME
+#define FELUCCA_RIC_RUNTIME 0  /* opt-in two-live-part runtime; keep off until every runtime consumer is gated */
+#endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c: settings, projects, user presets */
 #endif
