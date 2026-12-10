@@ -106,6 +106,9 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostAfterNoteActiveVoice(int32_t voice) const;
   int HostAfterScheduleActiveVoice(int32_t voice) const;
+  int HostBeforeOutputClearActiveVoice(int32_t voice) const;
+  int HostAfterOutputClearActiveVoice(int32_t voice) const;
+  int HostAfterAuxClearActiveVoice(int32_t voice) const;
   int HostPreConfigureActiveVoice(int32_t voice) const;
   int HostLoopStartActiveVoice(int32_t voice) const;
   int HostVoiceStrumFlag(int32_t voice) const;
@@ -434,12 +437,21 @@ implementation = once(implementation, """  note_filter_.Process(
 implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
   fill(&aux[0], &aux[size], 0.0f);""", """#ifdef TEST
 #endif
+#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_before_output_clear_active_voice[trace_voice] = active_voice_;
+  }
+#endif
   fill(&out[0], &out[size], 0.0f);
 #ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_after_output_clear_active_voice[trace_voice] = active_voice_;
+  }
 #endif
   fill(&aux[0], &aux[size], 0.0f);
 #ifdef TEST
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_after_aux_clear_active_voice[trace_voice] = active_voice_;
     host_loop_start_active_voice[trace_voice] = active_voice_;
   }
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
@@ -452,6 +464,9 @@ static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_after_note_active_voice[kMaxPolyphony] = {};
 static int host_after_schedule_active_voice[kMaxPolyphony] = {};
+static int host_before_output_clear_active_voice[kMaxPolyphony] = {};
+static int host_after_output_clear_active_voice[kMaxPolyphony] = {};
+static int host_after_aux_clear_active_voice[kMaxPolyphony] = {};
 static int host_pre_configure_active_voice[kMaxPolyphony] = {};
 static int host_loop_start_active_voice[kMaxPolyphony] = {};
 static int host_voice_strum_flag[kMaxPolyphony] = {};
@@ -474,6 +489,18 @@ int Part::HostAfterNoteActiveVoice(int32_t voice) const {
 
 int Part::HostAfterScheduleActiveVoice(int32_t voice) const {
   return host_after_schedule_active_voice[voice];
+}
+
+int Part::HostBeforeOutputClearActiveVoice(int32_t voice) const {
+  return host_before_output_clear_active_voice[voice];
+}
+
+int Part::HostAfterOutputClearActiveVoice(int32_t voice) const {
+  return host_after_output_clear_active_voice[voice];
+}
+
+int Part::HostAfterAuxClearActiveVoice(int32_t voice) const {
+  return host_after_aux_clear_active_voice[voice];
 }
 
 int Part::HostPreConfigureActiveVoice(int32_t voice) const {
