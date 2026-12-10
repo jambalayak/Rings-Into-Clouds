@@ -253,10 +253,7 @@ implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
     } else {
       fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
-    }""", """#ifdef TEST
-    host_loop_entry_voice[voice] = active_voice_;
-#endif
-    if (modal_delayed_event && polyphony_ > 1 &&
+    }""", """if (modal_delayed_event && polyphony_ > 1 &&
         voice == modal_previous_voice) {
       copy(&in[0], &in[modal_strum_offset], &resonator_input_[0]);
       fill(&resonator_input_[modal_strum_offset],
