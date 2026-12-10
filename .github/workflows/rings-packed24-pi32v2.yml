@@ -7,7 +7,7 @@ on:
       - "tools/rings_delay_test/pi32v2_packed24_delay_line.h"
       - "tools/rings_delay_test/pi32v2_packed24_profile.cc"
       - "tools/rings_delay_test/pi32v2_packed24_size_probe.cc"
-      - "tools/rings_delay_test/pi32v2_packed24_compile.py"
+      - "tools/rings_delay_test/pi32v2_packed24_compile.py"\n      - "tools/rings_delay_test/benchmark_runner.cc"\n      - "tools/rings_delay_test/rings_benchmark_runner.h"
       - ".github/workflows/rings-packed24-pi32v2.yml"
       - ".gitmodules"
   workflow_dispatch:

@@ -141,6 +141,17 @@ def main():
         obj.parent.mkdir(parents=True, exist_ok=True)
         compile_source(src, obj, flags)
 
+    # Compile the same isolated benchmark runner against the packed-24 overlay.
+    # This is compile-only: it does not link, construct, or execute the runner.
+    runner_obj = BUILD / "packed24_benchmark_runner.o"
+    compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
+                   runner_obj, flags)
+
+    # Compile the identical runner against upstream float delay storage.
+    float_runner_obj = BUILD / "float_benchmark_runner.o"
+    compile_source(ROOT / "tools/rings_delay_test/benchmark_runner.cc",
+                   float_runner_obj, float_flags)
+
     size_obj = BUILD / "packed24_size_probe.o"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_size_probe.cc", size_obj, flags)
     dumped = subprocess.run([str(COMMON), "-t", str(size_obj.relative_to(ROOT))],
@@ -234,7 +245,7 @@ def main():
     print(asm_text, end="")
     print("PACKED24 PI32V2 ASSEMBLY END")
     print(f"PASS: compiled {len(sources)} pinned Rings/stmlib translation units for PI32v2.")
-    print("Compile-only: no firmware link, object construction, DSP processing or audio route.")
+    print("Compile-only: float and packed-24 benchmark runner objects compiled; no firmware link, object construction, DSP processing or audio route.")
 
 if __name__ == "__main__":
     main()
