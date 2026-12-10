@@ -1,8 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Standalone Rings benchmark screen. Included only by the diagnostic firmware.
 #include <stdint.h>
-#include <stdio.h>
 #include "../tools/rings_delay_test/rings_benchmark_runner.h"
+
+static uint32_t rings_bench_append(char *dst, uint32_t at, const char *src)
+{
+    while (*src && at < 54u)
+        dst[at++] = *src++;
+    return at;
+}
+
+static uint32_t rings_bench_number(char *dst, uint32_t at, uint32_t value)
+{
+    char digits[10];
+    uint32_t n = 0u;
+    do {
+        digits[n++] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value && n < sizeof digits);
+    while (n && at < 54u)
+        dst[at++] = digits[--n];
+    return at;
+}
 
 static uint32_t rings_bench_read_ticks(void)
 {
@@ -34,8 +53,7 @@ static void rings_bench_diag_boot(void)
         fm1_wdt_feed();
     }
     if (status != 1 || ric_rings_bench_cases_completed() != RIC_RINGS_BENCH_CASES) {
-        snprintf(line, sizeof line, "BENCHMARK FAILED: %ld", (long)status);
-        draw_text_line(8, 75, 224, &AF_M, line, UI_CRASH_INK, UI_CRASH_BG, 0);
+        draw_text_line(8, 75, 224, &AF_M, "BENCHMARK FAILED", UI_CRASH_INK, UI_CRASH_BG, 0);
         return;
     }
 
@@ -44,20 +62,30 @@ static void rings_bench_diag_boot(void)
         const ric_rings_bench_result_t *one = &results[model * 3u];
         const ric_rings_bench_result_t *two = &results[model * 3u + 1u];
         const ric_rings_bench_result_t *four = &results[model * 3u + 2u];
+        uint32_t at = 0u;
+        line[0] = 0;
+        at = rings_bench_append(line, at, model_names[model]);
+        at = rings_bench_append(line, at, " ");
         if (!one->valid || !two->valid || !four->valid) {
-            snprintf(line, sizeof line, "%s INVALID OUTPUT", model_names[model]);
+            at = rings_bench_append(line, at, "INVALID OUTPUT");
+            line[at] = 0;
         } else {
-            snprintf(line, sizeof line, "%-5s %7lu %7lu %7lu",
-                     model_names[model],
-                     (unsigned long)one->elapsed_ticks,
-                     (unsigned long)two->elapsed_ticks,
-                     (unsigned long)four->elapsed_ticks);
+            at = rings_bench_number(line, at, one->elapsed_ticks);
+            at = rings_bench_append(line, at, " ");
+            at = rings_bench_number(line, at, two->elapsed_ticks);
+            at = rings_bench_append(line, at, " ");
+            at = rings_bench_number(line, at, four->elapsed_ticks);
+            line[at] = 0;
         }
         draw_text_line(8, 73 + (int32_t)model * 20, 224, &AF_S,
                        line, UI_CRASH_INK, UI_CRASH_BG, 0);
     }
-    snprintf(line, sizeof line, "PART STORAGE: %lu BYTES",
-             (unsigned long)ric_rings_bench_part_bytes());
+    {
+        uint32_t at = rings_bench_append(line, 0u, "PART STORAGE: ");
+        at = rings_bench_number(line, at, ric_rings_bench_part_bytes());
+        at = rings_bench_append(line, at, " BYTES");
+        line[at] = 0;
+    }
     draw_text_line(8, 180, 224, &AF_S, line, UI_CRASH_INK, UI_CRASH_BG, 0);
     draw_text_line(8, 198, 224, &AF_S, "EMULATOR TICKS ARE NOT CPU CYCLES", UI_CRASH_INK, UI_CRASH_BG, 0);
     draw_text_line(8, 212, 224, &AF_S, "NOT FM-1 HARDWARE PERFORMANCE", UI_CRASH_INK, UI_CRASH_BG, 0);
