@@ -105,6 +105,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
   }
   int HostPreviousActiveVoice(int32_t voice) const;
   int HostVoiceStrumFlag(int32_t voice) const;
+  int HostVoiceRenderActiveVoice(int32_t voice) const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
                            size_t* render_offset, int* event_voice,
                            int* active_voice) const;
@@ -262,6 +263,7 @@ implementation = implementation.replace(
             performance_state.strum && voice == modal_event_new_voice;
 #ifdef TEST
         host_voice_strum_flag[voice] = voice_performance_state.strum ? 1 : 0;
+        host_voice_render_active[voice] = active_voice_;
 #endif
         if (modal_event_voice[voice]) {
           RenderModalVoice(
@@ -425,6 +427,7 @@ static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
 static int host_voice_strum_flag[kMaxPolyphony] = {};
+static int host_voice_render_active[kMaxPolyphony] = {};
 #endif
 
 void Part::RenderModalVoice(""", "host diagnostic globals before all render methods")
@@ -437,6 +440,10 @@ int Part::HostPreviousActiveVoice(int32_t voice) const {
 
 int Part::HostVoiceStrumFlag(int32_t voice) const {
   return host_voice_strum_flag[voice];
+}
+
+int Part::HostVoiceRenderActiveVoice(int32_t voice) const {
+  return host_voice_render_active[voice];
 }
 
 void Part::HostVoiceEventTrace(
