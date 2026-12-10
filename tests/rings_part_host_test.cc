@@ -489,6 +489,59 @@ void TestPolyphonicModalLastSampleEventTiming() {
   }
 }
 
+
+void TestPolyphonicModalDelayedVoiceRotation() {
+  const int polyphonies[] = {2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    const int polyphony = polyphonies[p];
+    PartFixture part;
+    uint16_t reverb[kReverbWords] = {};
+    Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, polyphony);
+    rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    rings::PerformanceState state = {};
+    state.internal_exciter = true;
+    state.note = 48.0f;
+    state.chord = 4;
+    float input[kSamples] = {};
+    float out[kSamples], aux[kSamples];
+    const int event_count = polyphony == 2 ? 4 : 5;
+    for (int event_index = 0; event_index < event_count; ++event_index) {
+      const int expected_voice = (event_index + 1) % polyphony;
+      const size_t offset = kSamples - 1;
+      rings::StrumEvent event = {static_cast<uint16_t>(offset), 1};
+      state.note = 48.0f + static_cast<float>(event_index) * 2.0f;
+      state.strum = false;
+      stmlib::Random::Seed(kSeed + 2500u +
+          static_cast<unsigned>(polyphony * 10 + event_index));
+      Require(part->ProcessWithStrumEvents(
+          state, patch, input, out, aux, kSamples, &event, 1),
+          "polyphonic Modal voice-rotation event was rejected");
+      for (int voice = 0; voice < polyphony; ++voice) {
+        float voice_input[kSamples], filtered[kSamples];
+        float voice_out[kSamples], voice_aux[kSamples];
+        part->HostCopyVoiceDiagnostics(voice, voice_input, filtered,
+                                       voice_out, voice_aux, kSamples);
+        if (voice == expected_voice) {
+          Require(voice_input[offset] > 0.0f,
+                  "Modal delayed event did not excite the next allocated voice");
+        } else {
+          Require(voice_input[offset] == 0.0f,
+                  "Modal delayed event excited a voice outside the allocation rotation");
+        }
+        for (size_t sample = 0; sample < kSamples; ++sample) {
+          Require(std::isfinite(voice_out[sample]) &&
+                      std::isfinite(voice_aux[sample]),
+                  "Modal voice-rotation render produced non-finite voice output");
+        }
+      }
+      for (size_t sample = 0; sample < kSamples; ++sample) {
+        Require(std::isfinite(out[sample]) && std::isfinite(aux[sample]),
+                "Modal voice-rotation render produced non-finite output");
+      }
+    }
+  }
+}
+
 void TestRejectedOffsetsDoNotProcess() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -855,6 +908,7 @@ int main() {
   // keep its baseline isolation diagnostic out of this reproduction run.
   TestModalPolyphonicOffsetTiming();
   TestPolyphonicModalLastSampleEventTiming();
+  TestPolyphonicModalDelayedVoiceRotation();
   TestRejectedOffsetsDoNotProcess();
   TestDistinctEventsAreRejectedWithoutMutation();
   TestTwoDistinctModalEventsAtExactOffsets();
