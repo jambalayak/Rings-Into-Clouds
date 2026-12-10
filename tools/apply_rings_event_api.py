@@ -104,6 +104,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
     }
   }
   int HostPreviousActiveVoice(int32_t voice) const;
+  int HostVoiceStrumFlag(int32_t voice) const;
   void HostVoiceEventTrace(int32_t voice, size_t* process_offset,
                            size_t* render_offset, int* event_voice,
                            int* active_voice) const;
@@ -259,6 +260,9 @@ implementation = implementation.replace(
         // consult active_voice_ again inside the per-voice renderer.
         voice_performance_state.strum =
             performance_state.strum && voice == modal_event_new_voice;
+#ifdef TEST
+        host_voice_strum_flag[voice] = voice_performance_state.strum ? 1 : 0;
+#endif
         if (modal_event_voice[voice]) {
           RenderModalVoice(
               voice, voice_performance_state, patch, frequency, filter_cutoff,
@@ -274,6 +278,9 @@ implementation = implementation.replace(
       } else {
         voice_performance_state.strum =
             performance_state.strum && voice == active_voice_;
+#ifdef TEST
+        host_voice_strum_flag[voice] = voice_performance_state.strum ? 1 : 0;
+#endif
         RenderModalVoice(
             voice, voice_performance_state, patch, frequency, filter_cutoff,
             size, 0, modal_second_strum_offset,
@@ -417,6 +424,7 @@ static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
+static int host_voice_strum_flag[kMaxPolyphony] = {};
 #endif
 
 void Part::RenderModalVoice(""", "host diagnostic globals before all render methods")
@@ -425,6 +433,10 @@ implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]"
 
 int Part::HostPreviousActiveVoice(int32_t voice) const {
   return host_previous_active_voice[voice];
+}
+
+int Part::HostVoiceStrumFlag(int32_t voice) const {
+  return host_voice_strum_flag[voice];
 }
 
 void Part::HostVoiceEventTrace(
