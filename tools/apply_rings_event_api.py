@@ -278,7 +278,9 @@ implementation = once(implementation, """    // Compute MIDI note value, frequen
     // Compute MIDI note value, frequency, and cutoff frequency for excitation
     // filter.""", "loop entry capture");
 
-implementation = once(implementation, """    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);""", """    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);
+implementation = once(implementation, """    float filter_q = performance_state.internal_exciter ? 1.5f : 0.8f;
+    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);""", """    float filter_q = performance_state.internal_exciter ? 1.5f : 0.8f;
+    excitation_filter_[voice].set_f_q<FREQUENCY_DIRTY>(filter_cutoff, filter_q);
 #ifdef TEST
     host_after_filter_config_voice[voice] = active_voice_;
 #endif""", "filter config capture");
