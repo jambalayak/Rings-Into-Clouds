@@ -327,6 +327,18 @@ implementation = once(implementation, """  note_filter_.Process(
       performance_state.strum);""", """  const bool modal_delayed_event =
       model_ == RESONATOR_MODEL_MODAL && modal_strum_offset > 0;
 #ifdef TEST
+  // Diagnostics describe this render only. Voices not visited by the
+  // renderer must read as silent rather than retaining a prior block.
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    fill(&host_voice_input_[trace_voice][0],
+         &host_voice_input_[trace_voice][size], 0.0f);
+    fill(&host_voice_filtered_[trace_voice][0],
+         &host_voice_filtered_[trace_voice][size], 0.0f);
+    fill(&host_voice_out_[trace_voice][0],
+         &host_voice_out_[trace_voice][size], 0.0f);
+    fill(&host_voice_aux_[trace_voice][0],
+         &host_voice_aux_[trace_voice][size], 0.0f);
+  }
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
     host_process_offset[trace_voice] = modal_strum_offset;
     host_event_voice_flag[trace_voice] = 0;
