@@ -55,7 +55,9 @@ VERSION = None                      # FELUCCA_VERSION for release builds (defaul
 # stacks (firmware/bsp/chip/fm1_cpu1.S) linked and its waiting loop (.c1_text) checked; MENU > SYSTEM > 2ND CORE starts it
 # (OFF by default: one core, as 1.6). FELUCCA_CPU2=0: none of it is built (1.6's one-core code and RAM)
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
-RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"\nRINGS_BENCH_DIAG = os.environ.get("FELUCCA_RINGS_BENCH_DIAG") == "1"\nRINGS_BENCH_PACKED24 = os.environ.get("FELUCCA_RINGS_BENCH_PACKED24") == "1"
+RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"
+RINGS_BENCH_DIAG = os.environ.get("FELUCCA_RINGS_BENCH_DIAG") == "1"
+RINGS_BENCH_PACKED24 = os.environ.get("FELUCCA_RINGS_BENCH_PACKED24") == "1"
 
 
 def toolchain():
@@ -217,7 +219,7 @@ def build_app():
     flags = [*(code_opt if f == "-Os" else f for f in CFLAGS), *HAL_INC, "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG"):
+                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG", "FELUCCA_RINGS_BENCH_PACKED24"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")

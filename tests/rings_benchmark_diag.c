@@ -2,7 +2,7 @@
 // Standalone Rings benchmark screen. Included only by the diagnostic firmware.
 #include <stdint.h>
 #include <stdio.h>
-#include "tools/rings_delay_test/rings_benchmark_runner.h"
+#include "../tools/rings_delay_test/rings_benchmark_runner.h"
 
 static uint32_t rings_bench_read_ticks(void)
 {
