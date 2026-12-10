@@ -4,7 +4,7 @@
 import os, re, subprocess, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolchain")).expanduser()
 BIN = TOOLCHAIN / "pi32v2" / "bin"
 COMMON = TOOLCHAIN / "common/bin/objdump"
