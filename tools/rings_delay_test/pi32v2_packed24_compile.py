@@ -130,7 +130,7 @@ def main():
         "-ffunction-sections", "-fdata-sections", "-Wall", "-Wno-unused-function",
         "-Wno-unused-variable", "-Wno-unused-local-typedef", "-Wframe-larger-than=1024",
         "-Ibuild/pi32v2-packed24/source-patches", "-Ifirmware/cxx", "-Ifirmware/sys",
-        "-Ithird_party", "-Ithird_party/eurorack", "-isystem", str(TOOLCHAIN / "pi32v2/include"),
+        "-Ithird_party/eurorack", "-isystem", str(TOOLCHAIN / "pi32v2/include"),
     ]
     sources = sorted(set(list((EUR / "rings/dsp").glob("*.cc")) + [EUR / "rings/resources.cc"] +
                             list((STM / "dsp").glob("*.cc")) + list((STM / "utils").glob("*.cc"))))
@@ -156,6 +156,61 @@ def main():
     if wanted - sizes.keys(): raise SystemExit("Missing target size symbols: " + ", ".join(sorted(wanted - sizes.keys())))
     for name, value in sorted(sizes.items()): print(f"TARGET SIZE {name}: {value} bytes")
 
+    # Compile the same five-model Part and isolated API probes with upstream float delays.
+    float_patch = BUILD / "float-source-patches"
+    (float_patch / "rings/dsp").mkdir(parents=True, exist_ok=True)
+    (float_patch / "rings/dsp/part.h").write_text((PATCH / "rings/dsp/part.h").read_text())
+    (float_patch / "rings/dsp/part.cc").write_text((PATCH / "rings/dsp/part.cc").read_text())
+    float_flags = list(flags)
+    float_flags[float_flags.index("-Ibuild/pi32v2-packed24/source-patches")] = (
+        "-Ibuild/pi32v2-packed24/float-source-patches")
+    float_size_obj = BUILD / "float_size_probe.o"
+    compile_source(ROOT / "tools/rings_delay_test/pi32v2_float_size_probe.cc",
+                   float_size_obj, float_flags)
+    float_dump = subprocess.run([str(COMMON), "-t", str(float_size_obj.relative_to(ROOT))],
+                                cwd=ROOT, text=True, capture_output=True)
+    if float_dump.returncode: raise SystemExit(float_dump.stderr or "float objdump size probe failed")
+    float_wanted = {"ric_float_rings_part_size", "ric_float_rings_string_size",
+                    "ric_float_rings_strummer_size"}
+    float_sizes = {}
+    for line in float_dump.stdout.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and fields[-1] in float_wanted:
+            float_sizes[fields[-1]] = int(fields[-2], 16)
+    if float_wanted - float_sizes.keys():
+        raise SystemExit("Missing float target size symbols: " + ", ".join(sorted(float_wanted - float_sizes.keys())))
+    for name, value in sorted(float_sizes.items()):
+        print(f"TARGET FLOAT SIZE {name}: {value} bytes")
+
+    float_asm = BUILD / "float_probe_pi32v2.s"
+    compile_source(ROOT / "tools/rings_delay_test/pi32v2_float_profile.cc",
+                   float_asm, float_flags, assembly=True)
+
+    def profile_metrics(path, prefix):
+        text = path.read_text()
+        result = {}
+        current = None
+        for raw in text.splitlines():
+            label = raw.strip()
+            if label.endswith(":") and label.startswith(prefix):
+                current = label[:-1]
+                result[current] = []
+            elif current and raw[:1].isspace() and label and not label.startswith((".", "#", ";")):
+                result[current].append(label)
+        return {
+            name: {
+                "instructions": len(ins),
+                "memory_loads": sum(" = [" in x or " = b[" in x for x in ins),
+                "byte_loads": sum(" = b[" in x for x in ins),
+                "memory_stores": sum("] =" in x for x in ins),
+                "byte_stores": sum("b[" in x and "] =" in x for x in ins),
+            }
+            for name, ins in result.items()
+        }
+    packed_metrics = profile_metrics(asm, "ric_packed24_")
+    float_metrics = profile_metrics(float_asm, "ric_float_")
+    print("PI32V2 PACKED24 API METRICS " + repr(packed_metrics))
+    print("PI32V2 FLOAT API METRICS " + repr(float_metrics))
     asm = BUILD / "packed24_probe_pi32v2.s"
     compile_source(ROOT / "tools/rings_delay_test/pi32v2_packed24_profile.cc", asm, flags, assembly=True)
     asm_text = asm.read_text()
