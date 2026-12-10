@@ -104,6 +104,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
     }
   }
   int HostPreviousActiveVoice(int32_t voice) const;
+  int HostPreConfigureActiveVoice(int32_t voice) const;
   int HostVoiceStrumFlag(int32_t voice) const;
   int HostVoiceRenderActiveVoice(int32_t voice) const;
   int HostModalRendererIsActive(int32_t voice) const;
@@ -226,7 +227,17 @@ implementation = once(implementation, """    float* aux,
   // Copy inputs to outputs when bypass mode is enabled.""", "internal process signature")
 implementation = once(implementation, """  // Copy inputs to outputs when bypass mode is enabled.""", """  // Copy inputs to outputs when bypass mode is enabled.""", "allocator entry capture");
 
-implementation = once(implementation, """  ConfigureResonators();""", """  ConfigureResonators();""", "allocator before/after ConfigureResonators capture");
+implementation = once(implementation, """#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_pre_configure_active_voice[trace_voice] = active_voice_;
+  }
+#endif
+  ConfigureResonators();""", """#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_pre_configure_active_voice[trace_voice] = active_voice_;
+  }
+#endif
+  ConfigureResonators();""", "allocator before/after ConfigureResonators capture");
 
 implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
@@ -430,6 +441,7 @@ static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
+static int host_pre_configure_active_voice[kMaxPolyphony] = {};
 static int host_voice_strum_flag[kMaxPolyphony] = {};
 static int host_voice_render_active[kMaxPolyphony] = {};
 static int host_modal_renderer_active_voice[kMaxPolyphony] = {};
@@ -442,6 +454,10 @@ implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]"
 
 int Part::HostPreviousActiveVoice(int32_t voice) const {
   return host_previous_active_voice[voice];
+}
+
+int Part::HostPreConfigureActiveVoice(int32_t voice) const {
+  return host_pre_configure_active_voice[voice];
 }
 
 int Part::HostVoiceStrumFlag(int32_t voice) const {

@@ -920,6 +920,14 @@ void TestLongAlternatingModalEventSequence() {
         Require(part->ProcessWithStrumEvents(
             state, patch, input, out, aux, kSamples, &event, 1),
             "long alternating Modal event sequence was rejected");
+        if (polyphony == 2 && exciter && event_index < 2) {
+          size_t po = 0, ro = 0; int ev = -1, av = -1;
+          part->HostVoiceEventTrace(0, &po, &ro, &ev, &av);
+          std::fprintf(stderr, "LONG-STEP event=%d pre_configure=%d previous=%d post_allocator=%d render_pre=%d strum0=%d\\n",
+              event_index, part->HostPreConfigureActiveVoice(0),
+              part->HostPreviousActiveVoice(0), av,
+              part->HostVoiceRenderActiveVoice(0), part->HostVoiceStrumFlag(0));
+        }
 
         size_t process_offset = 0, render_offset = 0;
         int event_voice = -1, active_voice = -1;
@@ -949,17 +957,18 @@ void TestLongAlternatingModalEventSequence() {
                 part->HostVoiceEventTrace(voice, &voice_process_offset,
                     &voice_render_offset, &voice_event_flag, &voice_active);
                 const int previous_active = part->HostPreviousActiveVoice(voice);
+                const int pre_configure_active = part->HostPreConfigureActiveVoice(voice);
                 const int strum_flag = part->HostVoiceStrumFlag(voice);
                 const int render_active = part->HostVoiceRenderActiveVoice(voice);
                 const int renderer_is_active = part->HostModalRendererIsActive(voice);
                 std::fprintf(stderr,
                     "LONG-DIAG poly=%d exciter=%d event=%d offset=%zu "
                     "allocated=%d impulse_voice=%d impulse=%.9g "
-                    "previous=%d process_offset=%zu render_offset=%zu "
+                    "pre_configure=%d previous=%d process_offset=%zu render_offset=%zu "
                     "event_voice=%d strum=%d render_active=%d "
                     "renderer_is_active=%d active=%d\\n",
                     polyphony, exciter, event_index, offset, active_voice,
-                    voice, voice_input[offset], previous_active,
+                    voice, voice_input[offset], pre_configure_active, previous_active,
                     voice_process_offset, voice_render_offset,
                     voice_event_flag, strum_flag, render_active,
                     renderer_is_active, voice_active);
