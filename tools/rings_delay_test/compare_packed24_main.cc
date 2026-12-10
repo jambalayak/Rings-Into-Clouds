@@ -47,7 +47,8 @@ struct Metrics {
   max_error=std::max(max_error,std::fabs(e));
   reference_peak=std::max(reference_peak,std::fabs(ref));
   compact_peak=std::max(compact_peak,std::fabs(value));
-  if(std::fabs(value)>1.0f) { ++over_1; }\n  ++samples;
+  if(std::fabs(value)>1.0f) { ++over_1; }
+  ++samples;
  }
  double Snr()const{return 10.0*std::log10(reference_energy/(error_energy+1e-30));}
  double Ratio()const{return std::sqrt(compact_energy/(reference_energy+1e-30));}
