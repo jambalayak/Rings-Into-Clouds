@@ -6,6 +6,7 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "firmware/src/core.h"
+      - "firmware/src/fx.c"
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
@@ -28,6 +29,12 @@ jobs:
         run: |
           grep -q '#define FELUCCA_RIC_RUNTIME 0' firmware/src/felucca.c
           grep -q '"FELUCCA_RIC_RUNTIME"' tools/build.py
+      - name: Verify opt-in mixer uses only the two mapped live tracks
+        run: |
+          grep -Fq 'for (i = 0; i < NPART_LIVE; i++)' firmware/src/fx.c
+          grep -Fq 'mix_part(&trk[live_project_track(i)], n)' firmware/src/fx.c
+          grep -Fq 'mix_part(&trk[live_project_track(i)], n, sm)' firmware/src/fx.c
+          grep -Fq 'track_lfo_end(&trk[live_project_track(i)])' firmware/src/fx.c
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
