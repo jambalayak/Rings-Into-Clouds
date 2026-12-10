@@ -920,28 +920,22 @@ void TestLongAlternatingModalEventSequence() {
         Require(part->ProcessWithStrumEvents(
             state, patch, input, out, aux, kSamples, &event, 1),
             "long alternating Modal event sequence was rejected");
-        if (polyphony == 2 && exciter && event_index < 2) {
-          size_t po = 0, ro = 0; int ev = -1, av = -1;
-          part->HostVoiceEventTrace(0, &po, &ro, &ev, &av);
-          std::fprintf(stderr, "LONG-STEP event=%d pre_configure=%d previous=%d after_note=%d after_schedule=%d after_schedule_diag=%d before_out_clear=%d after_out_clear=%d after_aux_clear=%d loop_start=%d post_allocator=%d render_pre=%d strum0=%d\\n",
-              event_index, part->HostPreConfigureActiveVoice(0),
-              part->HostPreviousActiveVoice(0),
-              part->HostAfterNoteActiveVoice(0),
-              part->HostAfterScheduleActiveVoice(0),
-              part->HostAfterScheduleDiagnosticsActiveVoice(0),
-              part->HostBeforeOutputClearActiveVoice(0),
-              part->HostAfterOutputClearActiveVoice(0),
-              part->HostAfterAuxClearActiveVoice(0),
-              part->HostLoopStartActiveVoice(0), av,
-              part->HostVoiceRenderActiveVoice(0), part->HostVoiceStrumFlag(0));
-        }
-
         size_t process_offset = 0, render_offset = 0;
         int event_voice = -1, active_voice = -1;
         part->HostVoiceEventTrace(0, &process_offset, &render_offset,
                                   &event_voice, &active_voice);
+        const int expected_previous_voice =
+            polyphony == 1 ? 0 : event_index % polyphony;
+        const int expected_active_voice =
+            polyphony == 1 ? 0 : (event_index + 1) % polyphony;
+        Require(part->HostPreviousActiveVoice(0) == expected_previous_voice,
+                "long sequence entered event with an unexpected previous voice");
+        Require(active_voice == expected_active_voice,
+                "long sequence did not follow Rings allocator rotation order");
         Require(active_voice >= 0 && active_voice < polyphony,
                 "long sequence allocator selected an invalid voice");
+        Require(event_voice != 0 || render_offset == offset,
+                "long sequence event trace lost the sample-accurate offset");
 
         for (int voice = 0; voice < polyphony; ++voice) {
           float voice_input[kSamples], filtered[kSamples];
