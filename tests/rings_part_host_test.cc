@@ -934,8 +934,16 @@ void TestLongAlternatingModalEventSequence() {
                 "long sequence did not follow Rings allocator rotation order");
         Require(active_voice >= 0 && active_voice < polyphony,
                 "long sequence allocator selected an invalid voice");
-        Require(event_voice != 0 || render_offset == offset,
-                "long sequence event trace lost the sample-accurate offset");
+        size_t allocated_process_offset = 0, allocated_render_offset = 0;
+        int allocated_event_voice = 0, allocated_active_voice = -1;
+        part->HostVoiceEventTrace(expected_active_voice,
+            &allocated_process_offset, &allocated_render_offset,
+            &allocated_event_voice, &allocated_active_voice);
+        Require(allocated_event_voice == 1 &&
+                    allocated_render_offset == offset &&
+                    allocated_process_offset == offset &&
+                    allocated_active_voice == expected_active_voice,
+                "long sequence event was not rendered on the allocated voice at its exact sample offset");
 
         for (int voice = 0; voice < polyphony; ++voice) {
           float voice_input[kSamples], filtered[kSamples];
