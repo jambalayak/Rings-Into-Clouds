@@ -967,6 +967,85 @@ void TestResonatorFrequencyEventContinuity() {
   }
 }
 
+
+void TestBypassWithValidEventsDoesNotAdvanceRingsState() {
+  const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_MODAL,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+      rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_FM_VOICE,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+  };
+  const int polyphonies[] = {1, 2, 4};
+  rings::StrumEvent at_zero = {0, 1};
+  rings::StrumEvent delayed = {17, 2};
+  rings::StrumEvent two_events[2] = {{0, 1}, {kSamples - 1, 2}};
+
+  for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
+    for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+      PartFixture bypassed, control;
+      uint16_t bypassed_reverb[kReverbWords] = {};
+      uint16_t control_reverb[kReverbWords] = {};
+      Configure(bypassed.get(), bypassed_reverb, models[m], polyphonies[p]);
+      Configure(control.get(), control_reverb, models[m], polyphonies[p]);
+      bypassed->set_bypass(true);
+
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      rings::PerformanceState state = {};
+      state.internal_exciter = true;
+      state.note = 60.0f;
+      state.chord = 4;
+      float input[kSamples], bypass_out[kSamples], bypass_aux[kSamples];
+      float actual_out[kSamples], actual_aux[kSamples];
+      float expected_out[kSamples], expected_aux[kSamples];
+      FillInput(input, kSamples, 149u + static_cast<unsigned>(m * 3 + p));
+
+      Require(bypassed->ProcessWithStrumEvents(
+          state, patch, input, bypass_out, bypass_aux, kSamples, &at_zero, 1),
+          "bypass rejected a valid offset-zero event");
+      Compare(input, bypass_out, kSamples,
+              "bypass event did not copy input to main output exactly");
+      Compare(input, bypass_aux, kSamples,
+              "bypass event did not copy input to aux output exactly");
+
+      if (models[m] == rings::RESONATOR_MODEL_MODAL) {
+        Require(bypassed->ProcessWithStrumEvents(
+            state, patch, input, bypass_out, bypass_aux, kSamples,
+            &delayed, 1), "bypass rejected a valid delayed Modal event");
+        Compare(input, bypass_out, kSamples,
+                "delayed Modal bypass changed main output");
+        Compare(input, bypass_aux, kSamples,
+                "delayed Modal bypass changed aux output");
+      }
+      if (models[m] == rings::RESONATOR_MODEL_MODAL && polyphonies[p] == 1) {
+        Require(bypassed->ProcessWithStrumEvents(
+            state, patch, input, bypass_out, bypass_aux, kSamples,
+            two_events, 2), "bypass rejected valid two-event Modal request");
+        Compare(input, bypass_out, kSamples,
+                "two-event Modal bypass changed main output");
+        Compare(input, bypass_aux, bypass_aux, kSamples,
+                "two-event Modal bypass changed aux output");
+      }
+
+      // Leaving bypass and rendering the same event must match a fresh Part:
+      // bypass must not advance NoteFilter, voice allocation, resonators or RNG.
+      bypassed->set_bypass(false);
+      stmlib::Random::Seed(kSeed + 2401u);
+      Require(bypassed->ProcessWithStrumEvents(
+          state, patch, input, actual_out, actual_aux, kSamples, &at_zero, 1),
+          "event after bypass was rejected");
+      stmlib::Random::Seed(kSeed + 2401u);
+      Require(control->ProcessWithStrumEvents(
+          state, patch, input, expected_out, expected_aux, kSamples, &at_zero, 1),
+          "fresh control event was rejected");
+      Compare(actual_out, expected_out, kSamples,
+              "bypass event advanced subsequent main DSP state");
+      Compare(actual_aux, expected_aux, kSamples,
+              "bypass event advanced subsequent aux DSP state");
+    }
+  }
+}
+
 void TestLegacyBypass() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -1019,6 +1098,7 @@ int main() {
   TestInvalidTwoEventOffsetsAreRejected();
   TestCoincidentT1T2IsOneExcitation();
   TestLegacyBypass();
+  TestBypassWithValidEventsDoesNotAdvanceRingsState();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
   return 0;
 }
