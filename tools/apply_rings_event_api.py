@@ -403,17 +403,9 @@ implementation = once(implementation, """  note_filter_.Process(
       performance_state.note,
       performance_state.strum);
 
-  if (performance_state.strum) {
-    note_[active_voice_] = note_filter_.stable_note();
-    if (polyphony_ > 1 && polyphony_ & 1) {
-      active_voice_ = kPingPattern[step_counter_ % 8];
-      step_counter_ = (step_counter_ + 1) % 8;
-    } else {
-      active_voice_ = (active_voice_ + 1) % polyphony_;
-    }
-  }
+#endif""", "capture and schedule Modal event voices")
 
-  note_[active_voice_] = note_filter_.note();
+implementation = once(implementation, """  note_[active_voice_] = note_filter_.note();""", """  note_[active_voice_] = note_filter_.note();
 #ifdef TEST
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
     host_after_note_active_voice[trace_voice] = active_voice_;
@@ -436,7 +428,7 @@ implementation = once(implementation, """  note_filter_.Process(
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
     host_after_schedule_diagnostics_active_voice[trace_voice] = active_voice_;
   }
-#endif""", "capture and schedule Modal event voices")
+#endif""", "capture allocator after original Rings rotation")
 
 implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
   fill(&aux[0], &aux[size], 0.0f);""", """#ifdef TEST
