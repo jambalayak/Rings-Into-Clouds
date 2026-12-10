@@ -498,50 +498,53 @@ void TestRejectedOffsetsDoNotProcess() {
 
 
 void TestDistinctEventsAreRejectedWithoutMutation() {
-  PartFixture candidate, control;
-  uint16_t candidate_reverb[kReverbWords] = {};
-  uint16_t control_reverb[kReverbWords] = {};
-  Configure(candidate.get(), candidate_reverb, rings::RESONATOR_MODEL_MODAL, 2);
-  Configure(control.get(), control_reverb, rings::RESONATOR_MODEL_MODAL, 2);
-  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
-  rings::PerformanceState state = {};
-  state.internal_exciter = true;
-  state.note = 60.0f;
-  state.chord = 4;
-  rings::StrumEvent distinct[2] = {
-      {7, 1}, {17, 2}
-  };
-  float input[kSamples], candidate_out[kSamples], candidate_aux[kSamples];
-  float control_out[kSamples], control_aux[kSamples];
-  FillInput(input, kSamples, 113);
-  for (size_t i = 0; i < kSamples; ++i) {
-    candidate_out[i] = 123.0f;
-    candidate_aux[i] = -123.0f;
-  }
-  Require(!candidate->ProcessWithStrumEvents(
-      state, patch, input, candidate_out, candidate_aux, kSamples,
-      distinct, 2),
-      "two distinct events must remain rejected for polyphonic Modal");
-  for (size_t i = 0; i < kSamples; ++i) {
-    Require(candidate_out[i] == 123.0f && candidate_aux[i] == -123.0f,
-            "rejected multi-event request modified output buffers");
-  }
+  const int polyphonies[] = {2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    PartFixture candidate, control;
+    uint16_t candidate_reverb[kReverbWords] = {};
+    uint16_t control_reverb[kReverbWords] = {};
+    Configure(candidate.get(), candidate_reverb,
+              rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+    Configure(control.get(), control_reverb,
+              rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+    rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    rings::PerformanceState state = {};
+    state.internal_exciter = true;
+    state.note = 60.0f;
+    state.chord = 4;
+    rings::StrumEvent distinct[2] = {{7, 1}, {17, 2}};
+    float input[kSamples], candidate_out[kSamples], candidate_aux[kSamples];
+    float control_out[kSamples], control_aux[kSamples];
+    FillInput(input, kSamples, 113u + static_cast<unsigned>(p));
+    for (size_t i = 0; i < kSamples; ++i) {
+      candidate_out[i] = 123.0f;
+      candidate_aux[i] = -123.0f;
+    }
+    Require(!candidate->ProcessWithStrumEvents(
+        state, patch, input, candidate_out, candidate_aux, kSamples,
+        distinct, 2),
+        "two distinct events must remain rejected for polyphonic Modal");
+    for (size_t i = 0; i < kSamples; ++i) {
+      Require(candidate_out[i] == 123.0f && candidate_aux[i] == -123.0f,
+              "rejected multi-event request modified output buffers");
+    }
 
-  // A rejected request must not advance any DSP state. Compare the next valid
-  // event against a fresh, identically configured Part.
-  rings::StrumEvent single = {17, 2};
-  stmlib::Random::Seed(kSeed + 2201u);
-  Require(candidate->ProcessWithStrumEvents(
-      state, patch, input, candidate_out, candidate_aux, kSamples, &single, 1),
-      "single event after rejected multi-event request was rejected");
-  stmlib::Random::Seed(kSeed + 2201u);
-  Require(control->ProcessWithStrumEvents(
-      state, patch, input, control_out, control_aux, kSamples, &single, 1),
-      "control single event was rejected");
-  Compare(candidate_out, control_out, kSamples,
-          "rejected multi-event request changed subsequent main DSP state");
-  Compare(candidate_aux, control_aux, kSamples,
-          "rejected multi-event request changed subsequent aux DSP state");
+    // A rejected request must not advance any DSP state. Compare the next
+    // valid single event against a fresh, identically configured Part.
+    rings::StrumEvent single = {17, 2};
+    stmlib::Random::Seed(kSeed + 2201u + static_cast<unsigned>(p));
+    Require(candidate->ProcessWithStrumEvents(
+        state, patch, input, candidate_out, candidate_aux, kSamples, &single, 1),
+        "single event after rejected multi-event request was rejected");
+    stmlib::Random::Seed(kSeed + 2201u + static_cast<unsigned>(p));
+    Require(control->ProcessWithStrumEvents(
+        state, patch, input, control_out, control_aux, kSamples, &single, 1),
+        "control single event was rejected");
+    Compare(candidate_out, control_out, kSamples,
+            "rejected multi-event request changed subsequent main DSP state");
+    Compare(candidate_aux, control_aux, kSamples,
+            "rejected multi-event request changed subsequent aux DSP state");
+  }
 }
 
 void TestTwoDistinctModalEventsAtExactOffsets() {
