@@ -104,6 +104,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }\n", """ 
     }
   }
   int HostPreviousActiveVoice(int32_t voice) const;
+  int HostAfterNoteActiveVoice(int32_t voice) const;
+  int HostAfterScheduleActiveVoice(int32_t voice) const;
   int HostPreConfigureActiveVoice(int32_t voice) const;
   int HostLoopStartActiveVoice(int32_t voice) const;
   int HostVoiceStrumFlag(int32_t voice) const;
@@ -408,6 +410,11 @@ implementation = once(implementation, """  note_filter_.Process(
   }
 
   note_[active_voice_] = note_filter_.note();
+#ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_after_note_active_voice[trace_voice] = active_voice_;
+  }
+#endif
 
   if (modal_delayed_event && performance_state.strum) {
     modal_event_new_voice = active_voice_;
@@ -415,6 +422,9 @@ implementation = once(implementation, """  note_filter_.Process(
     modal_event_voice[modal_event_new_voice] = true;
   }
 #ifdef TEST
+  for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
+    host_after_schedule_active_voice[trace_voice] = active_voice_;
+  }
   for (int32_t trace_voice = 0; trace_voice < polyphony_; ++trace_voice) {
     host_event_voice_flag[trace_voice] = modal_event_voice[trace_voice] ? 1 : 0;
     host_active_voice[trace_voice] = active_voice_;
@@ -440,6 +450,8 @@ static size_t host_render_offset[kMaxPolyphony] = {};
 static int host_event_voice_flag[kMaxPolyphony] = {};
 static int host_active_voice[kMaxPolyphony] = {};
 static int host_previous_active_voice[kMaxPolyphony] = {};
+static int host_after_note_active_voice[kMaxPolyphony] = {};
+static int host_after_schedule_active_voice[kMaxPolyphony] = {};
 static int host_pre_configure_active_voice[kMaxPolyphony] = {};
 static int host_loop_start_active_voice[kMaxPolyphony] = {};
 static int host_voice_strum_flag[kMaxPolyphony] = {};
@@ -454,6 +466,14 @@ implementation = once(implementation, "/* static */\nfloat Part::model_gains_[]"
 
 int Part::HostPreviousActiveVoice(int32_t voice) const {
   return host_previous_active_voice[voice];
+}
+
+int Part::HostAfterNoteActiveVoice(int32_t voice) const {
+  return host_after_note_active_voice[voice];
+}
+
+int Part::HostAfterScheduleActiveVoice(int32_t voice) const {
+  return host_after_schedule_active_voice[voice];
 }
 
 int Part::HostPreConfigureActiveVoice(int32_t voice) const {
