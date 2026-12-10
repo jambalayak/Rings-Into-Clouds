@@ -442,10 +442,6 @@ implementation = once(implementation, """  fill(&out[0], &out[size], 0.0f);
 #ifdef TEST
   host_after_aux_clear_voice = active_voice_;
   host_loop_entry_active_voice = active_voice_;
-#endif
-  for (int32_t voice = 0; voice < polyphony_; ++voice) {
-#ifdef TEST
-    host_loop_entry_voice[voice] = active_voice_;
 #endif""", "exact ProcessInternal buffer-clear and loop-entry checkpoints");
 
 implementation = once(implementation, """void Part::RenderModalVoice(""", """#ifdef TEST
