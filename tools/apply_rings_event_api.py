@@ -282,6 +282,7 @@ implementation = implementation.replace(
             performance_state.strum && voice == active_voice_;
 #ifdef TEST
         host_voice_strum_flag[voice] = voice_performance_state.strum ? 1 : 0;
+        host_voice_render_active[voice] = active_voice_;
 #endif
         RenderModalVoice(
             voice, voice_performance_state, patch, frequency, filter_cutoff,
