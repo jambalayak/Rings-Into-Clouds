@@ -39,15 +39,16 @@ jobs:
 
       - name: Generate compile-time headers only
         env:
-          JIELI_TOOLCHAIN: ${{ github.workspace }}/.jieli/toolchain
+          JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
         run: |
           .venv/bin/python -c 'import tools.build as b; b.generate()'
+          mkdir -p build
 
       - name: Compile legacy four-slot engine translation unit
         env:
-          JIELI_TOOLCHAIN: ${{ github.workspace }}/.jieli/toolchain
+          JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
         run: |
-          .jieli/toolchain/pi32v2/bin/clang \
+          /home/runner/.jieli/toolchain/pi32v2/bin/clang \
             -target pi32v2 -mcpu=r3 -mfprev1 -Os \
             -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
             -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 \
@@ -58,9 +59,9 @@ jobs:
 
       - name: Compile two-slot Rings Into Clouds engine translation unit
         env:
-          JIELI_TOOLCHAIN: ${{ github.workspace }}/.jieli/toolchain
+          JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
         run: |
-          .jieli/toolchain/pi32v2/bin/clang \
+          /home/runner/.jieli/toolchain/pi32v2/bin/clang \
             -target pi32v2 -mcpu=r3 -mfprev1 -Os \
             -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
             -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 \
