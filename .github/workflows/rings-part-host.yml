@@ -17,6 +17,9 @@ on:
       - "third_party/eurorack/rings/dsp/resonator.h"
       - "third_party/eurorack/rings/dsp/resonator.cc"
       - "tests/rings_voice_event_scheduler_test.cc"
+      - "tests/rings_rate_adapter_test.cc"
+      - "firmware/src/rings_rate_adapter.h"
+      - "firmware/src/rings_rate_fir.h"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
       - ".github/workflows/rings-part-host.yml"
@@ -112,3 +115,8 @@ jobs:
 # Re-run after moving buffer-clear checkpoints into ProcessInternal.
 
 # Trigger allocator-derived destination regression test
+
+      - name: Compile and run standalone Rings sample-rate/event adapter tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. tests/rings_rate_adapter_test.cc -o /tmp/rings_rate_adapter_test
+          /tmp/rings_rate_adapter_test
