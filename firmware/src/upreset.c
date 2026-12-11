@@ -376,7 +376,7 @@ static void up_auto_name(char *b, uint32_t e, uint32_t k)
 {
     char l[4];
     e %= NENGINES;
-    str_cpy(b, ENGINES[eng_ok(e) ? e : ENGI_FM6]->name, 9);   /* (a DIGITAL record plays as FM6) */
+    str_cpy(b, ENGINES[eng_ok(e) ? e : (FELUCCA_RIC_RUNTIME ? 0u : ENGI_FM6)]->name, 9);
     up_slot_label(l, k);
     str_cpy(b + str_len(b), " ", 2);
     str_cpy(b + str_len(b), l + 1, 3);
@@ -469,8 +469,8 @@ static int up_load(uint32_t k)
     up_values(r, v);
     load_begin(t, UNDO_SOUND);                          /* (ui.c: the copy for SAVE held = undo) */
     panic_req |= (uint8_t)(1u << song.sel);
-#if !FELUCCA_FM4
-    if (r->engine == ENGI_DIGITAL) {                    /* a DIGITAL sound (kept as it was stored): FM6 */
+#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
+    if (r->engine == ENGI_DIGITAL) {                    /* legacy DIGITAL sound: FM6 */
         int16_t p[P_COUNT];
         for (i = 0; i < P_COUNT; i++)
             p[i] = param_kept(i) ? t->p[i] : v[i];
@@ -543,13 +543,22 @@ static void up_pat_load(track_t *t, uint32_t k)
 }
 
 /* the engine a used slot's sound plays on (a DIGITAL record: FM6, without FELUCCA_FM4) */
-static uint32_t up_engine(uint32_t k) { return eng_ok(up_rec(k)->engine) ? up_rec(k)->engine : ENGI_FM6; }
+static uint32_t up_engine(uint32_t k)
+{
+    if (eng_ok(up_rec(k)->engine))
+        return up_rec(k)->engine;
+#if FELUCCA_RIC_RUNTIME
+    return NENGINES;
+#else
+    return ENGI_FM6;
+#endif
+}
 
-static uint32_t up_count(void)                 /* used slots */
+static uint32_t up_count(void)                 /* visible used slots; retired IDs remain stored, not browsed */
 {
     uint32_t k, n = 0;
     for (k = 0; k < UP_SLOTS; k++)
-        n += (uint32_t)up_used(k);
+        n += (uint32_t)(up_used(k) && up_engine(k) < NENGINES);
     return n;
 }
 
@@ -557,7 +566,7 @@ static uint32_t up_nth(uint32_t n)             /* slot of the n-th used one (n <
 {
     uint32_t k;
     for (k = 0; k < UP_SLOTS; k++)
-        if (up_used(k) && !n--)
+        if (up_used(k) && up_engine(k) < NENGINES && !n--)
             return k;
     return 0;
 }
@@ -566,7 +575,7 @@ static uint32_t up_rank(uint32_t slot)         /* used slots before it */
 {
     uint32_t k, n = 0;
     for (k = 0; k < slot && k < UP_SLOTS; k++)
-        n += (uint32_t)up_used(k);
+        n += (uint32_t)(up_used(k) && up_engine(k) < NENGINES);
     return n;
 }
 

@@ -97,7 +97,7 @@ static void eng_mem_claim(const track_t *t)
 {
     uint32_t p = eng_mem_index(t), e, k, n;
     uint32_t *w;
-    if (p >= ENG_MEM_SLOTS)
+    if (p >= ENG_MEM_SLOTS || project_engine_is_retired(t->engine))
         return;
     e = eng_idx(t->engine);
     n = ENGINES[e]->mem;
@@ -135,8 +135,10 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     0,                           /* ANALOG */
+#if !FELUCCA_RIC_RUNTIME
     12,                          /* FM6 */
-#if FELUCCA_FM4
+#endif
+#if FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
     1,                           /* DIGITAL */
 #endif
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS */
@@ -152,7 +154,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL); }
+static int eng_ok(uint32_t e) { return e < NENGINES && !project_engine_is_retired(e) && (FELUCCA_FM4 || e != ENGI_DIGITAL); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {

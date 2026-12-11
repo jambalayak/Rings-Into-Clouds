@@ -321,8 +321,7 @@ static void proj_phys(project_t *q)
  * over to FM6's macros. Idempotent */
 static void proj_fm4(project_t *q)
 {
-#if !FELUCCA_FM4
-    uint32_t k, i, n, hit = 0;
+#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
     for (k = 0; k < NTRK; k++) {
         proj_trk_t *d = &q->t[k];
         uint8_t v[FP_SIZE + 1u];
@@ -503,8 +502,8 @@ static int proj_engines_ok(const project_t *q)
             return 0;
     return 1;
 }
-/* n bytes of a stored project (any format) -> q as today's, DIGITAL and SAMPLE PERC tracks converted; 0 = not a
- * project */
+/* n bytes of a stored project (any format) -> q as today's; legacy DIGITAL conversion is profile-gated,
+ * SAMPLE PERC migration is retained; 0 = not a project */
 static int proj_import(project_t *q, const void *b, int n)
 {
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
