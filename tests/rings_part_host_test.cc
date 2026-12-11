@@ -14,6 +14,8 @@
 #include "rings/dsp/patch.h"
 #include "rings/dsp/dsp.h"
 #include "rings/dsp/resonator.h"
+#include "rings/dsp/strummer.h"
+#include "../firmware/src/rings_block_scheduler.h"
 #include "stmlib/utils/random.h"
 
 namespace {
@@ -1311,6 +1313,84 @@ void TestModalPatchParameterContinuityAcrossDelayedEvent() {
   }
 }
 
+void TestActualStrummerPartBlockOrchestration() {
+  PartFixture part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Strummer strummer;
+  strummer.Init(0.02f, rings::kSampleRate);
+  rings::PerformanceState state = {};
+  state.internal_strum = true;
+  state.internal_note = false;
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  state.strum = false;
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float converted_input[RIC_RINGS_BLOCK_MAX_FRAMES] = {};
+  float output[RIC_RINGS_BLOCK_MAX_FRAMES] = {};
+  float aux[RIC_RINGS_BLOCK_MAX_FRAMES] = {};
+
+  // Strummer is invoked once for the complete converted block, never per Part chunk.
+  strummer.Process(converted_input, RIC_RINGS_BLOCK_MAX_FRAMES, &state);
+  Require(state.strum, "actual Strummer did not report the external note edge");
+
+  ric_rings_event_scheduler_t events;
+  ric_rings_block_scheduler_t block = {};
+  ric_rings_event_scheduler_init(&events, 1000u);
+  Require(ric_rings_event_schedule(&events, 1007u, MARBLES_TRIGGER_MASK_T1),
+          "actual Part orchestration rejected T1 event");
+  Require(ric_rings_event_schedule(&events, 1031u, MARBLES_TRIGGER_MASK_T2),
+          "actual Part orchestration rejected T2 event");
+  Require(ric_rings_block_begin(&block, &events, RIC_RINGS_BLOCK_MAX_FRAMES,
+                                state.strum ? 1u : 0u),
+          "actual Part orchestration rejected converted block");
+  state.strum = false;
+
+  uint32_t offset = 0u, chunk_count = 0u, chunk_frames;
+  uint32_t strum_offsets[4] = {};
+  uint8_t strum_sources[4] = {};
+  uint8_t do_strum, sources;
+  while (ric_rings_block_next(&block, &chunk_frames, &do_strum, &sources) == 1) {
+    Require(chunk_frames > 0u && chunk_frames <= rings::kMaxBlockSize,
+            "planner exceeded the actual Rings Part block limit");
+    if (do_strum) {
+      Require(chunk_count < 4u, "unexpected extra Strummer/Marbles trigger");
+      strum_offsets[chunk_count] = offset;
+      strum_sources[chunk_count] = sources;
+    }
+    state.strum = do_strum != 0u;
+    stmlib::Random::Seed(kSeed + 5000u + chunk_count);
+    part->Process(state, patch, converted_input + offset,
+                  output + offset, aux + offset, chunk_frames);
+    state.strum = false;
+    Require(ric_rings_block_commit(&block, chunk_frames),
+            "actual Part chunk failed scheduler commit");
+    offset += chunk_frames;
+    ++chunk_count;
+  }
+  Require(offset == RIC_RINGS_BLOCK_MAX_FRAMES,
+          "actual Part orchestration did not render the complete converted block");
+  Require(chunk_count == 7u, "unexpected actual Part chunk count");
+  Require(strum_offsets[0] == 0u && strum_sources[0] == 0u,
+          "external Strummer edge was not applied at block start");
+  Require(strum_offsets[1] == 7u &&
+              strum_sources[1] == MARBLES_TRIGGER_MASK_T1,
+          "T1 was not applied at its exact converted sample");
+  Require(strum_offsets[2] == 31u &&
+              strum_sources[2] == MARBLES_TRIGGER_MASK_T2,
+          "T2 was not applied at its exact converted sample");
+  Require(events.count == 0u && events.cursor == 1141u,
+          "actual Part orchestration left an event or wrong frame cursor");
+  CheckFinite(output, RIC_RINGS_BLOCK_MAX_FRAMES,
+              "actual Strummer/Part orchestration produced non-finite main output");
+  CheckFinite(aux, RIC_RINGS_BLOCK_MAX_FRAMES,
+              "actual Strummer/Part orchestration produced non-finite aux output");
+
+  strummer.Process(converted_input, 24u, &state);
+  Require(!state.strum, "Strummer repeated a held note during its inhibit interval");
+}
+
 void TestLegacyBypass() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -1364,6 +1444,7 @@ int main() {
   TestLongAlternatingModalEventSequence();
   TestInvalidTwoEventOffsetsAreRejected();
   TestCoincidentT1T2IsOneExcitation();
+  TestActualStrummerPartBlockOrchestration();
   TestLegacyBypass();
   TestBypassWithValidEventsDoesNotAdvanceRingsState();
   TestModalPatchParameterContinuityAcrossDelayedEvent();
