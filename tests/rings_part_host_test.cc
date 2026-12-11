@@ -81,7 +81,8 @@ void CompareNear(const float* a, const float* b, size_t size,
 
 void Configure(rings::Part* part, uint16_t* reverb,
                rings::ResonatorModel model, int polyphony) {
-  part->Init(reverb);
+  (void)reverb;  // Product source overlay intentionally has no Reverb allocation.
+  part->Init();
   part->set_model(model);
   part->set_polyphony(polyphony);
 }
