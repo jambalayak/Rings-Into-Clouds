@@ -1,6 +1,14 @@
 name: RIC engine arena target compile-only
 
 on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - '.github/workflows/ric-engine-compile-only.yml'
+      - 'firmware/src/**'
+      - 'firmware/engines/**'
+      - 'tools/**'
   workflow_dispatch:
 
 permissions:
