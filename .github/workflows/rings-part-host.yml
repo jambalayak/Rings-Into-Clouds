@@ -7,6 +7,12 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "tests/rings_part_host_test.cc"
+      - "tests/rings_product_init_test.cc"
+      - "firmware/cxx/rings_clouds_abi.cc"
+      - "firmware/src/rings_clouds_abi.h"
+      - "firmware/cxx/rings_product_config.h"
+      - "tools/apply_rings_product_init.py"
+      - "tools/build.py"
       - "third_party/eurorack/rings/dsp/resonator.h"
       - "third_party/eurorack/rings/dsp/resonator.cc"
       - "tests/rings_voice_event_scheduler_test.cc"
@@ -34,6 +40,26 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Apply product-only no-reverb Rings initialisation overlay
+        run: python3 tools/apply_rings_product_init.py
+      - name: Compile the actual Rings/Clouds C ABI translation unit
+        run: >-
+          c++ -std=c++11 -Wall -Wextra -fsyntax-only
+          -Ithird_party/eurorack -Ithird_party/eurorack/stmlib -Ifirmware/src
+          firmware/cxx/rings_clouds_abi.cc
+      - name: Compile product Rings initialisation tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_product_init_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_product_init_test
+          /tmp/rings_product_init_test
       - name: Print generated ProcessInternal source and allocator writes
         run: |
           python3 - <<'PY'

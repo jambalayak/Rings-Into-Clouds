@@ -9,6 +9,11 @@
 #include <new>
 
 #include "rings_clouds_abi.h"
+#include "rings_product_config.h"
+
+static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) + 1u ==
+              RIC_RINGS_PRODUCT_MODEL_COUNT,
+              "product model validation must match the pinned Rings enum");
 #include "rings/dsp/part.h"
 #include "rings/dsp/strummer.h"
 #include "rings/dsp/performance_state.h"
@@ -38,6 +43,7 @@ unsigned char ric_clouds_small_buffer[32768];
 }
 
 static uint8_t ric_dsp_constructed;
+static uint8_t ric_dsp_initialised;
 
 static clouds::GranularProcessor *clouds_processor();
 
@@ -118,11 +124,28 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
 {
     if (ric_dsp_construct() != 0 || !sample_rate_hz)
         return -1;
-    rings_part()->Init(); /* five-model FM-1 source overlay; no Rings reverb allocation */
+    rings_part()->InitWithoutReverb(); /* product models never enter the legacy reverb model */
     rings_strummer()->Init(static_cast<float>(inter_onset_us) * 0.000001f,
                            static_cast<float>(sample_rate_hz));
     clouds_processor()->Init(ric_clouds_large_buffer, sizeof ric_clouds_large_buffer,
                              ric_clouds_small_buffer, sizeof ric_clouds_small_buffer);
+    ric_dsp_initialised = 1;
+    return 0;
+}
+
+extern "C" int32_t ric_rings_set_model(uint32_t model)
+{
+    if (!ric_dsp_initialised || !ric_rings_product_model_supported(model))
+        return -1;
+    rings_part()->set_model(static_cast<rings::ResonatorModel>(model));
+    return 0;
+}
+
+extern "C" int32_t ric_rings_set_polyphony(uint32_t polyphony)
+{
+    if (!ric_dsp_initialised || !ric_rings_product_polyphony_supported(polyphony))
+        return -1;
+    rings_part()->set_polyphony(static_cast<int32_t>(polyphony));
     return 0;
 }
 
@@ -223,6 +246,8 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
     __attribute__((used, section(".rodata.ric_dsp_roots"))) = {
         reinterpret_cast<ric_root_fn>(&ric_dsp_construct),
         reinterpret_cast<ric_root_fn>(&ric_dsp_init),
+        reinterpret_cast<ric_root_fn>(&ric_rings_set_model),
+        reinterpret_cast<ric_root_fn>(&ric_rings_set_polyphony),
         reinterpret_cast<ric_root_fn>(&ric_rings_strummer_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process),
         reinterpret_cast<ric_root_fn>(&ric_clouds_prepare),

@@ -36,6 +36,10 @@ void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes);
  * These are deliberately not called by the current firmware audio path. */
 int32_t ric_dsp_construct(void);
 int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us);
+/* Product selectors: five Rings models (0..4) and polyphony 1, 2 or 4 only.
+ * Return 0 on acceptance, -1 before changing DSP state on invalid input. */
+int32_t ric_rings_set_model(uint32_t model);
+int32_t ric_rings_set_polyphony(uint32_t polyphony);
 void ric_rings_strummer_process(const float *exciter, uint32_t frames, void *performance_state);
 void ric_rings_process(const void *performance_state, const void *patch,
                        const float *input, float *out, float *aux, uint32_t frames);
