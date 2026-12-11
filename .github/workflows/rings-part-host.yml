@@ -24,6 +24,7 @@ on:
       - "tests/rings_block_scheduler_test.c"
       - "firmware/src/rings_rate_adapter.h"
       - "firmware/src/rings_rate_fir.h"
+      - "firmware/src/rings_rate_fir_q15.h"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_onset_block.py"
@@ -154,3 +155,7 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_block_scheduler_test.c -o /tmp/rings_block_scheduler_test
           /tmp/rings_block_scheduler_test
+      - name: Compile and run experimental Q15 downsampler comparison
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. tests/rings_rate_q15_test.cc -o /tmp/rings_rate_q15_test
+          /tmp/rings_rate_q15_test

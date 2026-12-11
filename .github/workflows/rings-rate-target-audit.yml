@@ -7,6 +7,7 @@ on:
     paths:
       - "firmware/src/rings_rate_adapter.h"
       - "firmware/src/rings_rate_fir.h"
+      - "firmware/src/rings_rate_fir_q15.h"
       - "tests/rings_rate_target_profile.c"
       - ".github/workflows/rings-rate-target-audit.yml"
   workflow_dispatch:
@@ -46,7 +47,7 @@ jobs:
           nm -S --size-sort "$RUNNER_TEMP/rings_rate_pi32v2.o" | tail -40
           echo "=== Assembly for rate-conversion entry points ==="
           "$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Ifirmware/src -S tests/rings_rate_target_profile.c -o "$RUNNER_TEMP/rings_rate_pi32v2.asm"
-          grep -n -E '^ric_rate_probe_(up_block|down_block|push_up|push_down|event):' "$RUNNER_TEMP/rings_rate_pi32v2.asm"
+          grep -n -E '^ric_rate_probe_(up_block|down_block|push_up|push_down|push_down_q15|event):' "$RUNNER_TEMP/rings_rate_pi32v2.asm"
       - name: Preserve compile-only evidence
         uses: actions/upload-artifact@v4
         with:
