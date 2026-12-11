@@ -65,7 +65,7 @@ static uint32_t adp_eclips;             /* DSP samples the echo's input clipped 
 static adp_part_t *adp_part(const track_t *t)
 {
     uint32_t p = eng_mem_index(t);
-    return p < NPART ? (adp_part_t *)ENG_MEM(p) : 0;
+    return p < ENG_MEM_SLOTS ? (adp_part_t *)ENG_MEM(p) : 0;
 }
 
 

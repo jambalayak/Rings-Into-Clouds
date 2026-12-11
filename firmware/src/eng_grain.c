@@ -105,7 +105,7 @@ static uint32_t gr_part(const track_t *t) { return (uint32_t)(t - trk) % NPART; 
 static gr_part_t *gr_of(const track_t *t)
 {
     uint32_t p = eng_mem_index(t);
-    return p < NPART ? (gr_part_t *)ENG_MEM(p) : 0;
+    return p < ENG_MEM_SLOTS ? (gr_part_t *)ENG_MEM(p) : 0;
 }
 static uint32_t gr_nz(uint32_t src) { return src < SMP_NSETS ? SMP_SETS[src].nz : usr_nz[(src - SMP_NSETS) % SMP_USER_SLOTS]; }
 static const smp_zone_t *gr_zone(uint32_t src, uint32_t zl)

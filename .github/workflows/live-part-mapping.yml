@@ -19,6 +19,7 @@ on:
       - "firmware/src/eng_fm6.c"
       - "firmware/src/eng_slice.c"
       - "firmware/src/eng_adpcm.c"
+      - "firmware/src/engines.c"
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
@@ -81,17 +82,19 @@ jobs:
           voice = Path("firmware/src/voice.c").read_text()
           main = Path("firmware/src/main.c").read_text()
 
-          # Keep both allocation arrays at four entries until a separately approved sizing gate.
-          assert "eng_mem[NPART]" in engines
-          assert "eng_mem_owner[NPART]" in engines
+          # The opt-in Rings Into Clouds profile owns exactly two arena slots; legacy remains four.
+          assert "#define ENG_MEM_SLOTS NPART_LIVE" in engines
+          assert "#define ENG_MEM_SLOTS NPART" in engines
+          assert "eng_mem[ENG_MEM_SLOTS]" in engines
+          assert "eng_mem_owner[ENG_MEM_SLOTS]" in engines
           assert "#define NPART 4" in core
           assert "#define NTRK NPART" in core
           assert "#define NPART_LIVE 2u" in core
 
-          # The memory claim must reject the NPART sentinel before indexing ENG_MEM or its owner.
+          # The memory claim must reject all retired/invalid indices before indexing the arena.
           claim = engines.split("static void eng_mem_claim(const track_t *t)", 1)[1]
           claim = claim.split("\n}", 1)[0]
-          assert claim.index("if (p >= NPART)") < claim.index("ENG_MEM(p)")
+          assert claim.index("if (p >= ENG_MEM_SLOTS)") < claim.index("ENG_MEM(p)")
           assert claim.index("if (p >= NPART)") < claim.index("eng_mem_owner[p]")
 
           # Product runtime entry points must reject retired tracks before engine-state access.
@@ -105,7 +108,11 @@ jobs:
           # Historical project initialisation stays four-wide; claim rejects retired slots safely.
           assert "for (i = 0; i < NTRK; i++)" in main
           assert "eng_mem_claim(t)" in main
-          print("PASS: four-region layout, sentinel rejection, and runtime guards")
+          for path in ("eng_phys.c", "eng_grain.c", "eng_drum.c", "eng_fm6.c", "eng_slice.c", "eng_adpcm.c"):
+              source = Path("firmware/src", path).read_text()
+              assert "ENG_MEM_SLOTS" in source, path
+              assert "p < NPART" not in source and "p >= NPART" not in source, path
+          print("PASS: conditional two/four-slot arena, bounds guards, and runtime entry guards")
           PY
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_phys.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_grain.c

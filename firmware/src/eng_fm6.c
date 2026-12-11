@@ -347,7 +347,7 @@ static fm6_note_t *fm6_note_of(track_t *t, voice_t *v)
     if (t < &trk[0] || t >= &trk[NPART])
         return 0;
     p = eng_mem_index(t);
-    if (p >= NPART)
+    if (p >= ENG_MEM_SLOTS)
         return 0;
     i = (uint32_t)(v - t->v);
     return i < FM6_POLY ? (fm6_note_t *)ENG_MEM(p) + i : 0;

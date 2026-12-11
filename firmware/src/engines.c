@@ -10,19 +10,25 @@
  * last claimed it (eng_mem_owner); a switch to another such engine zeroes its engine_t.mem bytes, which is
  * the state each had at power-on, so a switch sounds as it did with the arrays (tests/union_test.c). State
  * that runs on across notes and switches stays outside (WHEEL's wheels, GRAIN's random numbers).
- * Sized by the largest, ADPCM when it is built (else PHYS, 3 x SYMP's slot); an engine that needs more than ENG_MEM_PART grows it for
- * every part (x NPART of the pool). Zero-initialised pool section: main.c fm1_cstart clears it. */
+ * Sized by the largest, ADPCM when it is built (else PHYS, 3 x SYMP's slot); one region per live part in Rings Into Clouds,
+ * four in the legacy build. Zero-initialised pool section: main.c fm1_cstart clears it. */
 #if FELUCCA_ADPCM
 #define ENG_MEM_PART 13344u    /* ADPCM: its 192 ms echo line, 8 voices and the DSP (13288 B; the host's pointers 13320) */
 #else
 #define ENG_MEM_PART 12888u
 #endif
+#if FELUCCA_RIC_RUNTIME
+#define ENG_MEM_SLOTS NPART_LIVE
+#else
+#define ENG_MEM_SLOTS NPART
+#endif
+_Static_assert(ENG_MEM_SLOTS == (FELUCCA_RIC_RUNTIME ? NPART_LIVE : NPART), "engine-memory slots follow runtime profile");
 static union {
     uint64_t align;
     uint8_t b[ENG_MEM_PART];
-} eng_mem[NPART] __attribute__((section(".pool")));
-static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in the region, 0 = none (zeros) */
-#define ENG_MEM(p) ((void *)eng_mem[p].b)  /* memory slot p (p < NPART) */
+} eng_mem[ENG_MEM_SLOTS] __attribute__((section(".pool")));
+static uint8_t eng_mem_owner[ENG_MEM_SLOTS];       /* engine index + 1 whose state is in the region, 0 = none (zeros) */
+#define ENG_MEM(p) ((void *)eng_mem[p].b)  /* memory slot p (p < ENG_MEM_SLOTS) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
 /* Resolve a track's engine-memory slot without changing the four-region allocation. */
 static inline uint32_t eng_mem_index(const track_t *t)
@@ -91,7 +97,7 @@ static void eng_mem_claim(const track_t *t)
 {
     uint32_t p = eng_mem_index(t), e, k, n;
     uint32_t *w;
-    if (p >= NPART)
+    if (p >= ENG_MEM_SLOTS)
         return;
     e = eng_idx(t->engine);
     n = ENGINES[e]->mem;
