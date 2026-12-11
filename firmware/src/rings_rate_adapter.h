@@ -17,32 +17,36 @@
 #define RIC_RATE_MAX_OUTPUT_BLOCK 141u
 #define RIC_RATE_PART_MAX_FRAMES 24u
 typedef struct {
- float history[2][RIC_RATE_FIR_TAPS];
+ float history[2][RIC_RATE_HISTORY_TAPS];
  uint32_t write,phase,input_frames,output_frames;
  uint8_t direction;
 } ric_rate_converter_t;
+static inline uint32_t ric_rate_taps(const ric_rate_converter_t*s){return s->direction?RIC_RATE_DOWN_TAPS:RIC_RATE_UP_TAPS;}
 static inline void ric_rate_converter_init(ric_rate_converter_t*s,uint8_t direction){
  uint32_t c,i;if(!s)return;
- for(c=0;c<2u;++c)for(i=0;i<RIC_RATE_FIR_TAPS;++i)s->history[c][i]=0.0f;
+ for(c=0;c<2u;++c)for(i=0;i<RIC_RATE_HISTORY_TAPS;++i)s->history[c][i]=0.0f;
  s->write=0u;s->phase=0u;s->input_frames=0u;s->output_frames=0u;s->direction=direction?1u:0u;
 }
 static inline int32_t ric_rate_coefficient(const ric_rate_converter_t*s,uint32_t phase,uint32_t tap){
  uint32_t l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;
+ uint32_t half=s->direction?RIC_RATE_DOWN_PHASES:RIC_RATE_UP_PHASES;
+ uint32_t taps=ric_rate_taps(s);
  if(!s->direction){
-  if(phase<RIC_RATE_UP_PHASES) return ric_rate_up_fir[phase][tap];
-  return ric_rate_up_fir[l-1u-phase][RIC_RATE_FIR_TAPS-1u-tap];
+  if(phase<half)return ric_rate_up_fir[phase][tap];
+  return ric_rate_up_fir[l-1u-phase][taps-1u-tap];
  }
- if(phase<RIC_RATE_DOWN_PHASES) return ric_rate_down_fir[phase][tap];
- return ric_rate_down_fir[l-1u-phase][RIC_RATE_FIR_TAPS-1u-tap];
+ if(phase<half)return ric_rate_down_fir[phase][tap];
+ return ric_rate_down_fir[l-1u-phase][taps-1u-tap];
 }
 static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left,float right,float out_left[2],float out_right[2]){
- uint32_t l,m,count=0u,tap;if(!s||!out_left||!out_right)return 0u;
- l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;m=s->direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;
- s->history[0][s->write]=left;s->history[1][s->write]=right;s->write=(s->write+1u)%RIC_RATE_FIR_TAPS;
+ uint32_t l,m,taps,start,count=0u,tap;if(!s||!out_left||!out_right)return 0u;
+ l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;m=s->direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;taps=ric_rate_taps(s);
+ s->history[0][s->write]=left;s->history[1][s->write]=right;s->write=(s->write+1u)%RIC_RATE_HISTORY_TAPS;
+ start=(s->write+RIC_RATE_HISTORY_TAPS-taps)%RIC_RATE_HISTORY_TAPS;
  while(s->phase<l&&count<2u){
   float accum[2]={0.0f,0.0f};
-  for(tap=0;tap<RIC_RATE_FIR_TAPS;++tap){
-   uint32_t at=(s->write+tap)%RIC_RATE_FIR_TAPS;float scale=1.0f/1073741824.0f;
+  for(tap=0;tap<taps;++tap){
+   uint32_t at=(start+tap)%RIC_RATE_HISTORY_TAPS;float scale=1.0f/1073741824.0f;
    int32_t coeff=ric_rate_coefficient(s,s->phase,tap);
    accum[0]+=(float)coeff*scale*s->history[0][at];
    accum[1]+=(float)coeff*scale*s->history[1][at];
@@ -60,12 +64,12 @@ static inline int32_t ric_rate_convert_block(ric_rate_converter_t*s,const float*
  return (int32_t)n;
 }
 /* Nearest rational sample index plus rounded causal FIR group delay. Absolute
- * indices are independent of block partition. The caller queues/dispatches
- * this index; this function never invokes Strummer or Part. */
+ * indices are independent of block partition. Caller queues/dispatches it. */
 static inline uint64_t ric_rate_event_frame(uint64_t input_frame,uint8_t direction){
  uint32_t l=direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L,m=direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;
+ uint32_t taps=direction?RIC_RATE_DOWN_TAPS:RIC_RATE_UP_TAPS;
  uint64_t mapped=(input_frame*l+m/2u)/m;
- uint64_t delay=((uint64_t)(RIC_RATE_FIR_TAPS-1u)*l+m)/(2u*m);
+ uint64_t delay=((uint64_t)(taps-1u)*l+m)/(2u*m);
  return mapped+delay;
 }
 static inline uint32_t ric_rate_part_chunk(uint32_t remaining){return remaining>RIC_RATE_PART_MAX_FRAMES?RIC_RATE_PART_MAX_FRAMES:remaining;}
