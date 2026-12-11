@@ -52,6 +52,9 @@ jobs:
       - name: Install JieLi PI32v2 toolchain
         run: tools/get_toolchain.sh
 
+      - name: Apply pinned Rings onset block-size overlay
+        run: python3 tools/apply_rings_onset_block.py
+
       - name: Generate compile-time headers
         run: |
           .venv/bin/python -c 'import tools.build as b; b.generate()'
