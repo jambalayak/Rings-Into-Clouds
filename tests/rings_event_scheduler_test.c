@@ -31,6 +31,7 @@ static void due_now_and_invalid(void) {
  CHECK(ric_rings_event_schedule(&s,0,MARBLES_TRIGGER_MASK_T1));
  CHECK(ric_rings_event_next_chunk(&s,24)==0);
  CHECK(ric_rings_event_take_due(&s)==MARBLES_TRIGGER_MASK_T1);
+ CHECK(ric_rings_event_advance(&s,1));
  CHECK(!ric_rings_event_schedule(&s,0,MARBLES_TRIGGER_MASK_T2));
  CHECK(!ric_rings_event_schedule(&s,1,0)); CHECK(!ric_rings_event_schedule(&s,1,0x80));
  CHECK(ric_rings_event_next_chunk(&s,100)==24);
