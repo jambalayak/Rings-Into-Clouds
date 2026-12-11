@@ -20,6 +20,8 @@ on:
       - "tests/rings_rate_adapter_test.cc"
       - "tests/rings_event_scheduler_test.c"
       - "firmware/src/rings_event_scheduler.h"
+      - "firmware/src/rings_block_scheduler.h"
+      - "tests/rings_block_scheduler_test.c"
       - "firmware/src/rings_rate_adapter.h"
       - "firmware/src/rings_rate_fir.h"
       - "firmware/src/rings_voice_event_scheduler.h"
@@ -146,3 +148,9 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_onset_block_test
           /tmp/rings_onset_block_test
+
+      - name: Compile and run Rings block-level Strummer/Marbles planner tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_block_scheduler_test.c -o /tmp/rings_block_scheduler_test
+          /tmp/rings_block_scheduler_test
