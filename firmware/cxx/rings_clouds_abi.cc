@@ -203,7 +203,7 @@ extern "C" int32_t ric_rings_strummer_process(const float *exciter, uint32_t fra
                                                 ric_rings_performance_t *performance_state)
 {
     if (!ric_dsp_initialised || !exciter || !ric_rings_valid_performance(performance_state) ||
-        frames > rings::kMaxBlockSize)
+        frames > rings::kMaxOnsetBlockSize)
         return -1;
     rings::PerformanceState state = ric_rings_to_cpp(*performance_state);
     rings_strummer()->Process(exciter, frames, &state);

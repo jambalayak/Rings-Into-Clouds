@@ -24,6 +24,9 @@ on:
       - "firmware/src/rings_rate_fir.h"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_onset_block.py"
+      - "tests/rings_onset_block_test.cc"
+      - "third_party/eurorack/rings/dsp/onset_detector.h"
       - ".github/workflows/rings-part-host.yml"
       - ".gitmodules"
   workflow_dispatch:
@@ -46,6 +49,8 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Expand onset detector for complete converted blocks
+        run: python3 tools/apply_rings_onset_block.py
       - name: Apply product-only no-reverb Rings initialisation overlay
         run: python3 tools/apply_rings_product_init.py
       - name: Compile the stable Rings ABI header as C11
@@ -127,3 +132,17 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_event_scheduler_test.c -o /tmp/rings_event_scheduler_test
           /tmp/rings_event_scheduler_test
+
+      - name: Compile and run full-block Rings onset/Strummer tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_onset_block_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_onset_block_test
+          /tmp/rings_onset_block_test
