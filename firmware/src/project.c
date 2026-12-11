@@ -322,6 +322,7 @@ static void proj_phys(project_t *q)
 static void proj_fm4(project_t *q)
 {
 #if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
+    uint32_t k, i, n, hit = 0;
     for (k = 0; k < NTRK; k++) {
         proj_trk_t *d = &q->t[k];
         uint8_t v[FP_SIZE + 1u];
