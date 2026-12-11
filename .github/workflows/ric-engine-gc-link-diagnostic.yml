@@ -1,6 +1,18 @@
 name: RIC two-slot garbage-collection link comparison
 
 on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - '.github/workflows/ric-engine-gc-link-diagnostic.yml'
+      - 'tools/build.py'
+      - 'firmware/src/**'
+      - 'firmware/engines/**'
+      - 'firmware/app.ld'
+      - 'firmware/cxx/**'
+      - 'third_party/eurorack'
+      - 'third_party/stmlib'
   workflow_dispatch:
 
 permissions:
@@ -76,7 +88,7 @@ jobs:
               "ELF, BIN, object files, and package outputs are not uploaded.",
           ]
           out = b.OUT / "ric-two-slot-gc-link-report.txt"
-          out.write_text("\\n".join(report) + "\\n")
+          out.write_text("\n".join(report) + "\n")
 
           for name in (
               "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
