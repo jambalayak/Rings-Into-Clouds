@@ -95,7 +95,7 @@ jobs:
           claim = engines.split("static void eng_mem_claim(const track_t *t)", 1)[1]
           claim = claim.split("\n}", 1)[0]
           assert claim.index("if (p >= ENG_MEM_SLOTS)") < claim.index("ENG_MEM(p)")
-          assert claim.index("if (p >= NPART)") < claim.index("eng_mem_owner[p]")
+          assert claim.index("if (p >= ENG_MEM_SLOTS)") < claim.index("eng_mem_owner[p]")
 
           # Product runtime entry points must reject retired tracks before engine-state access.
           note_on = voice.split("static void trk_note_on(", 1)[1]
