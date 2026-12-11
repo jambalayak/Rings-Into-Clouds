@@ -18,6 +18,7 @@ on:
       - "third_party/eurorack/rings/dsp/resonator.cc"
       - "tests/rings_voice_event_scheduler_test.cc"
       - "tests/rings_rate_adapter_test.cc"
+      - "tests/rings_rate_q15_test.cc"
       - "tests/rings_event_scheduler_test.c"
       - "firmware/src/rings_event_scheduler.h"
       - "firmware/src/rings_block_scheduler.h"
