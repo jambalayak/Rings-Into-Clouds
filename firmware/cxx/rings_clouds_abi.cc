@@ -11,13 +11,14 @@
 #include "rings_clouds_abi.h"
 #include "rings_product_config.h"
 
-static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) + 1u ==
-              RIC_RINGS_PRODUCT_MODEL_COUNT,
-              "product model validation must match the pinned Rings enum");
 #include "rings/dsp/part.h"
 #include "rings/dsp/strummer.h"
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
+
+static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) + 1u ==
+              RIC_RINGS_PRODUCT_MODEL_COUNT,
+              "product model validation must match the pinned Rings enum");
 #include "clouds/dsp/granular_processor.h"
 #include "clouds/dsp/frame.h"
 
