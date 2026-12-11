@@ -1426,6 +1426,139 @@ void TestActualStrummerPartBlockOrchestration() {
   Require(!state.strum, "Strummer repeated a held note during its inhibit interval");
 }
 
+
+void TestContinuousMultiBlockStreaming() {
+  PartFixture part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::Strummer strummer;
+  strummer.Init(0.02f, rings::kSampleRate);
+  rings::PerformanceState state = {};
+  state.internal_strum = true;
+  state.internal_note = false;
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  state.strum = false;
+  const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+
+  ric_rate_converter_t up, down;
+  ric_rate_converter_init(&up, 0u);
+  ric_rate_converter_init(&down, 1u);
+  ric_rings_event_scheduler_t events;
+  ric_rings_event_scheduler_init(&events, 0u);
+  ric_rings_block_scheduler_t block = {};
+  const uint64_t event_frames[] = {7u, 167u, 277u, 543u};
+  const uint8_t event_masks[] = {
+      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T2,
+      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T2};
+  uint64_t observed_event_frames[4] = {};
+  uint8_t observed_event_masks[4] = {};
+  uint32_t observed_events = 0u;
+  uint32_t total_fm_output = 0u;
+  uint32_t strummer_calls = 0u;
+  float fm_input[125], fm_silence[125] = {};
+  float rings_input[RIC_RATE_MAX_OUTPUT_BLOCK];
+  float rings_unused[RIC_RATE_MAX_OUTPUT_BLOCK];
+  float rings_left[RIC_RATE_MAX_OUTPUT_BLOCK];
+  float rings_right[RIC_RATE_MAX_OUTPUT_BLOCK];
+  float fm_output_left[125], fm_output_right[125];
+
+  stmlib::Random::Seed(kSeed + 9000u);
+  for (uint32_t audio_block = 0u; audio_block < 4u; ++audio_block) {
+    for (uint32_t i = 0u; i < 125u; ++i) {
+      const uint32_t absolute = audio_block * 125u + i;
+      fm_input[i] = 0.12f * std::sin(
+          2.0f * 3.14159265358979323846f * 997.0f *
+          absolute / 44117.6470588f);
+    }
+    const int32_t converted = ric_rate_convert_block(
+        &up, fm_input, fm_silence, 125u, rings_input, rings_unused,
+        RIC_RATE_MAX_OUTPUT_BLOCK);
+    Require(converted == 136,
+            "continuous FM-1 to Rings conversion lost block phase or frame count");
+    CheckFinite(rings_input, 136u,
+                "continuous rate conversion produced non-finite input");
+
+    const uint64_t block_start = static_cast<uint64_t>(audio_block) * 136u;
+    for (uint32_t i = 0u; i < 4u; ++i) {
+      if (event_frames[i] >= block_start && event_frames[i] < block_start + 136u) {
+        Require(ric_rings_event_schedule(&events, event_frames[i], event_masks[i]),
+                "continuous scheduler rejected an absolute-frame Marbles event");
+      }
+    }
+
+    state.strum = false;
+    strummer.Process(rings_input, static_cast<size_t>(converted), &state);
+    ++strummer_calls;
+    const uint8_t external_strum = state.strum ? 1u : 0u;
+    Require(ric_rings_block_begin(&block, &events, 136u, external_strum),
+            "continuous block planner rejected converted audio block");
+    state.strum = false;
+
+    uint32_t offset = 0u, chunk_frames = 0u;
+    uint8_t do_strum = 0u, sources = 0u;
+    int32_t plan;
+    while ((plan = ric_rings_block_next(
+                &block, &chunk_frames, &do_strum, &sources)) == 1) {
+      Require(chunk_frames > 0u && chunk_frames <= rings::kMaxBlockSize,
+              "continuous planner exceeded Rings Part block size");
+      if (sources) {
+        Require(observed_events < 4u,
+                "continuous scheduler produced an unexpected extra event");
+        observed_event_frames[observed_events] = events.cursor;
+        observed_event_masks[observed_events] = sources;
+        ++observed_events;
+      }
+      state.strum = do_strum != 0u;
+      part->Process(state, patch, rings_input + offset,
+                    rings_left + offset, rings_right + offset, chunk_frames);
+      state.strum = false;
+      Require(ric_rings_block_commit(&block, chunk_frames),
+              "continuous Part chunk failed transactional scheduler commit");
+      offset += chunk_frames;
+    }
+    Require(plan == 0 && offset == 136u,
+            "continuous planner did not finish exactly one converted block");
+    Require(events.cursor == block_start + 136u,
+            "absolute event cursor did not continue across audio blocks");
+
+    const int32_t first = ric_rate_convert_block(
+        &down, rings_left, rings_right, 128u, fm_output_left,
+        fm_output_right, 125u);
+    Require(first == 118,
+            "continuous Rings-to-FM conversion first partition had wrong count");
+    const int32_t second = ric_rate_convert_block(
+        &down, rings_left + 128u, rings_right + 128u, 8u,
+        fm_output_left + first, fm_output_right + first, 125u - (uint32_t)first);
+    Require(second == 7,
+            "continuous Rings-to-FM conversion second partition had wrong count");
+    total_fm_output += static_cast<uint32_t>(first + second);
+    CheckFinite(fm_output_left, 125u,
+                "continuous FM-1 main output contains non-finite samples");
+    CheckFinite(fm_output_right, 125u,
+                "continuous FM-1 aux output contains non-finite samples");
+  }
+
+  Require(strummer_calls == 4u,
+          "Strummer was not called exactly once for each complete converted block");
+  Require(observed_events == 4u,
+          "not all cross-block Marbles events reached Rings Part");
+  for (uint32_t i = 0u; i < 4u; ++i) {
+    Require(observed_event_frames[i] == event_frames[i] &&
+                observed_event_masks[i] == event_masks[i],
+            "Marbles event moved or changed source across a block boundary");
+  }
+  Require(events.count == 0u && events.cursor == 544u,
+          "continuous scheduler did not drain at the final absolute frame");
+  Require(total_fm_output == 500u,
+          "continuous audio round trip did not return the exact FM-1 frame count");
+  Require(up.input_frames == 500u && up.output_frames == 544u,
+          "up-converter stream counters lost continuity");
+  Require(down.input_frames == 544u && down.output_frames == 500u,
+          "down-converter stream counters lost continuity");
+}
+
 void TestLegacyBypass() {
   PartFixture part;
   uint16_t reverb[kReverbWords] = {};
@@ -1480,6 +1613,7 @@ int main() {
   TestInvalidTwoEventOffsetsAreRejected();
   TestCoincidentT1T2IsOneExcitation();
   TestActualStrummerPartBlockOrchestration();
+  TestContinuousMultiBlockStreaming();
   TestLegacyBypass();
   TestBypassWithValidEventsDoesNotAdvanceRingsState();
   TestModalPatchParameterContinuityAcrossDelayedEvent();
