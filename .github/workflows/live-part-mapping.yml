@@ -15,6 +15,7 @@ on:
       - "firmware/src/main.c"
       - "firmware/src/eng_phys.c"
       - "firmware/src/eng_grain.c"
+      - "tests/grain_memory_guard_test.py"
       - "firmware/src/eng_drum.c"
       - "firmware/src/eng_fm6.c"
       - "firmware/src/eng_slice.c"
@@ -121,6 +122,8 @@ jobs:
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_slice.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_adpcm.c
           ! grep -Fq 'ENG_MEM(t - trk)' firmware/src/eng_phys.c firmware/src/eng_grain.c firmware/src/eng_drum.c firmware/src/eng_fm6.c firmware/src/eng_slice.c firmware/src/eng_adpcm.c
+      - name: Test Grain callbacks reject invalid engine-memory slots
+        run: python3 tests/grain_memory_guard_test.py
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c

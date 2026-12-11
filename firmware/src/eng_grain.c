@@ -359,7 +359,10 @@ static int gr_run(gr_part_t *P, gr_grain_t *g, int32_t *acc, uint32_t n)
 static void grain_note_on(track_t *t, voice_t *v)
 {
     gr_part_t *P = gr_of(t);
-    uint32_t vi = (uint32_t)(v - t->v) % NVOICE, i;
+    uint32_t vi, i;
+    if (!P)
+        return;                                     /* invalid/retired live slot: no grain state */
+    vi = (uint32_t)(v - t->v) % NVOICE;
     v->s[0] = gr_find((uint32_t)t->p[P_E0] % SMP_NALL, v->note);
     v->s[1] = 0;                                    /* the first grain at once */
     v->ph[0] = 0;                                   /* (the sine's phase: no data) */
@@ -376,7 +379,11 @@ static void grain_note_on(track_t *t, voice_t *v)
 static void grain_block(track_t *t)
 {
     gr_part_t *P = gr_of(t);
-    uint32_t src = (uint32_t)t->p[P_E0] % SMP_NALL, st = gr_stamp(src), i;
+    uint32_t src, st, i;
+    if (!P)
+        return;                                     /* invalid/retired live slot: no part state */
+    src = (uint32_t)t->p[P_E0] % SMP_NALL;
+    st = gr_stamp(src);
     if (!gr_rng[gr_part(t)])
         gr_rng[gr_part(t)] = 0x2545F491;
     if (P->src != src + 1u || P->stamp != st) {
@@ -399,6 +406,11 @@ static void grain_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     int32_t zl = v->s[0], acc[CTL], lp, y = v->s[2];
     if (n > CTL)
         n = CTL;
+    if (!P) {
+        for (i = 0; i < n; i++)
+            out[i] = 0;
+        return;                                     /* invalid/retired live slot: silence */
+    }
     if (zl == GR_SINE) {                            /* no data: a plain sine at the note's pitch + PTCH, TONE */
         lp = 4000 + ((clamp((p[P_E7] << 8) + m->cutoff, 0, 127 << 8) * 28767) >> 15);
         smp_sine(out, n, m, p[P_E4] * 16, lp, &v->ph[0], &v->s[2]);
