@@ -16,7 +16,7 @@ int main(){
  std::vector<float>sine(12000u);for(size_t i=0;i<sine.size();++i)sine[i]=0.5f*std::sin(2.0*3.141592653589793*1000.0*i/(24000000.0/544.0));
  auto whole=convert(0,sine,{128u});auto fragmented=convert(0,sine,{1u,2u,31u,7u,24u,3u,19u});assert(whole.size()==fragmented.size());
  for(size_t i=0;i<whole.size();++i)assert(std::fabs(whole[i]-fragmented[i])<1e-7f);
- assert(rms(whole,100u)>0.24&&rms(whole,100u)<0.26);
+ assert(rms(whole,100u)>0.34&&rms(whole,100u)<0.37);
  std::vector<float>pass(48000u),stop(48000u);
  for(size_t i=0;i<pass.size();++i){pass[i]=0.5f*std::sin(2.0*3.141592653589793*1000.0*i/48000.0);stop[i]=0.5f*std::sin(2.0*3.141592653589793*23000.0*i/48000.0);}
  auto passout=convert(1,pass,{17u,128u,3u,41u});auto stopout=convert(1,stop,{17u,128u,3u,41u});
