@@ -429,6 +429,10 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
+#if FELUCCA_RIC_RUNTIME
+    if (project_engine_is_retired(TSEL->eng_req))
+        return 0;
+#endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].id[0] == P_FTYPE)                    /* FILTER (1.5, #104): ANALOG's */
@@ -1529,7 +1533,7 @@ static uint32_t preset_all_pos(uint32_t *total)          /* list index of the se
             cur = n + preset_rank(en, preset_orig(en, TSEL->preset % (en->npresets ? en->npresets : 1u)));
         n += preset_shown(e);
     }
-    if (user_of(TSEL) < UP_SLOTS)
+    if (user_of(TSEL) < UP_SLOTS && up_engine(user_of(TSEL)) < NENGINES)
         cur = n + up_rank(user_of(TSEL));
     *total = n + up_count();
     return cur;
@@ -1607,6 +1611,8 @@ static uint32_t preset_at(uint32_t n, uint32_t *k)
 static int preset_favorite(void)
 {
     uint32_t k = user_of(TSEL);
+    if (project_engine_is_retired(TSEL->eng_req))
+        return 0;
     return favorite_has(k < UP_SLOTS ? NENGINES : TSEL->eng_req,
                                         k < UP_SLOTS ? k : TSEL->preset);
 }
@@ -1635,6 +1641,8 @@ static void settings_later_poll(void)                  /* ui_input, every pass *
 static void preset_mark(int on)
 {
     uint32_t k = user_of(TSEL);
+    if (project_engine_is_retired(TSEL->eng_req))
+        return;
     if (favorite_set(k < UP_SLOTS ? NENGINES : TSEL->eng_req, k < UP_SLOTS ? k : TSEL->preset, on)) {
         ui.force = 1;
         settings_later();
@@ -1681,8 +1689,13 @@ static void preset_go(uint32_t n)                    /* load list index n into t
 static uint32_t eng_list_pos(uint32_t *total)
 {
     const engine_t *en = ENGINES[TSEL->eng_req % NENGINES];
-    uint32_t e = TSEL->eng_req % NENGINES, np = preset_shown(e), u = user_of(TSEL), k, n = 0;
-    uint32_t cur = np ? preset_rank(en, preset_orig(en, TSEL->preset % en->npresets)) : 0u;   /* (#124: the aliases
+    uint32_t e = TSEL->eng_req % NENGINES, np, u = user_of(TSEL), k, n = 0, cur;
+    if (project_engine_is_retired(e)) {
+        *total = 0;
+        return 0;
+    }
+    np = preset_shown(e);
+    cur = np ? preset_rank(en, preset_orig(en, TSEL->preset % en->npresets)) : 0u;   /* (#124: the aliases
                                         * skipped, as on PRESETS: SAMPLE 1 loads as 0, so counting it stuck KNOB 2) */
     for (k = 0; k < UP_SLOTS; k++)
         if (up_used(k) && up_engine(k) == e) {

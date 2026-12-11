@@ -12,6 +12,10 @@ on:
       - "firmware/src/seq.c"
       - "firmware/src/midi_control.c"
       - "firmware/src/engines.c"
+      - "firmware/src/project.c"
+      - "firmware/src/upreset.c"
+      - "firmware/src/ui.c"
+      - "firmware/src/settings_persist.c"
       - "firmware/src/main.c"
       - "firmware/src/eng_phys.c"
       - "firmware/src/eng_grain.c"
@@ -24,6 +28,7 @@ on:
       - "firmware/src/felucca.c"
       - "tools/build.py"
       - "tests/live_part_mapping_test.c"
+      - "tests/retired_engine_runtime_test.py"
       - ".github/workflows/live-part-mapping.yml"
   workflow_dispatch:
 
@@ -122,6 +127,8 @@ jobs:
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_slice.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_adpcm.c
           ! grep -Fq 'ENG_MEM(t - trk)' firmware/src/eng_phys.c firmware/src/eng_grain.c firmware/src/eng_drum.c firmware/src/eng_fm6.c firmware/src/eng_slice.c firmware/src/eng_adpcm.c
+      - name: Verify retired engine IDs stay silent and serialized under RIC runtime
+        run: python3 tests/retired_engine_runtime_test.py
       - name: Test Grain callbacks reject invalid engine-memory slots
         run: python3 tests/grain_memory_guard_test.py
       - name: Compile and run legacy four-track mapping contract

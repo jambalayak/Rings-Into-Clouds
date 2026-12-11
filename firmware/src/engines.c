@@ -66,7 +66,7 @@ static const engine_t *const ENGINES[NENGINES] = {
 #if FELUCCA_FM4
     &ENG_DIGITAL,                /* 1 (ENGI_DIGITAL) */
 #else
-    &ENG_FM4_GONE,               /* 1: reserved (DIGITAL, retired: its sounds convert to FM6, fm4_convert.c) */
+    &ENG_FM4_GONE,               /* 1: reserved; legacy imports may convert it to FM6 */
 #endif
     &ENG_PHASE,                  /* 2 */
     &ENG_LOFI,                   /* 3 */

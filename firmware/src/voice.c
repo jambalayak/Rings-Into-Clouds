@@ -155,6 +155,8 @@ static uint32_t voices_busy(void)                       /* sounding voices of al
 #if FELUCCA_RIC_RUNTIME
     for (p = 0; p < NPART_LIVE; p++) {
         const track_t *t = &trk[live_project_track(p)];
+        if (project_engine_is_retired(t->engine))
+            continue;
         for (i = 0; i < NVOICE; i++)
             n += t->v[i].active && t->v[i].stage != 4u;
     }
@@ -188,8 +190,11 @@ static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
     for (p = 0; p < NPART; p++) {
         track_t *t = &trk[p];
 #endif
-        uint32_t mode = trk_vmode(t);
-        uint32_t low = mode == V_POLY ? lowest_held(t) : NVOICE;
+        uint32_t mode, low;
+        if (project_engine_is_retired(t->engine))
+            continue;
+        mode = trk_vmode(t);
+        low = mode == V_POLY ? lowest_held(t) : NVOICE;
         if (soft && t == self)
             continue;
         for (i = 0; i < NVOICE; i++) {
@@ -436,7 +441,7 @@ static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
     uint32_t any = 0, i, mode = trk_vmode(t);
 #if FELUCCA_RIC_RUNTIME
-    if (!project_track_is_live((uint32_t)(t - trk)))
+    if (!project_track_is_live((uint32_t)(t - trk)) || project_engine_is_retired(t->engine))
         return;
 #endif
     if (t->p[P_MUTE])
@@ -569,7 +574,7 @@ static void engine_block(track_t *t)
         }
     }
     eng_mem_claim(t);                                   /* (an engine set directly: power-on, a test) */
-    if (t->engine != ENGI_FM6)                          /* the audio-owned effective patch expires outside FM6 */
+    if (t->engine != ENGI_FM6 || project_engine_is_retired(t->engine))
         fm6_eff_drop(t);
     for (i = 0; i < 8u; i++)                            /* the engine's own values, for a later fade */
         t->pe_old[i] = t->p[P_E0 + i];
@@ -708,10 +713,17 @@ static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
 #if FELUCCA_RIC_RUNTIME
-    if (!project_track_is_live((uint32_t)(t - trk))) {
+    if (!project_track_is_live((uint32_t)(t - trk)) || project_engine_is_retired(t->engine)) {
         uint32_t i;
         for (i = 0; i < n; i++)
             out[i] = 0;
+        for (i = 0; i < NVOICE; i++) {
+            t->v[i].active = 0;
+            t->v[i].gate = 0;
+            t->v[i].stage = 0;
+            t->v[i].env = 0;
+            t->v[i].env_out = 0;
+        }
         return 0;
     }
 #endif

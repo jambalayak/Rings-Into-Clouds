@@ -83,9 +83,8 @@
  * and no format or size changed. Firmware before RATCH refuses a project that holds a ratchet (those bytes out
  * of their range), as it would a newer format. FUN6..FUN1 have none (x1).
  *
- * DIGITAL (engine 1) was retired in 1.0 (fm4_convert.c): a track of it, in any format, loads as FM6 with the
- * patch converted from its values as the track's own (proj_fm4, on every import; the stored record keeps what it
- * holds until saved again). Its motion events on the EDIT or OP ENV values are dropped.
+ * DIGITAL (engine 1) was retired in 1.0. Legacy profiles convert it to FM6; the Rings Into Clouds runtime preserves
+ * its engine ID and data as a reserved, silent track. Its legacy conversion drops motion on DIGITAL-only values.
  *
  * SAMPLE's SET 4, PERC (the GM drum kit), was retired after 1.0.2: a SAMPLE track that selects it, in any
  * format, loads as the DRUM engine with its default kit (core.h drum_from_perc: the same GM key map, its steps

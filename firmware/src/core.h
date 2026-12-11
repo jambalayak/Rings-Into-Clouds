@@ -108,8 +108,22 @@ static inline uint32_t ric_state_index(uint32_t project_track)
 #define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
                                                          * numbers */
 #define ENGI_ADPCM 14u
-#define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#define ENGI_DIGITAL 1u
+#define ENGI_FM6 12u
+#if FELUCCA_RIC_RUNTIME
+#define NENG_SHOWN (NENGINES - 2u)
+#else
+#define NENG_SHOWN (NENGINES - !FELUCCA_FM4)
+#endif
+static inline int project_engine_is_retired(uint32_t engine)
+{
+#if FELUCCA_RIC_RUNTIME
+    return engine == ENGI_DIGITAL || engine == ENGI_FM6;
+#else
+    (void)engine;
+    return 0;
+#endif
+}   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 

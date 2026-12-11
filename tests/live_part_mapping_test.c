@@ -31,6 +31,18 @@ int main(void)
     assert(project_engine_mem_slot(3u) == 3u);
 #endif
 
+    /* Reserved historical sound IDs 1 (DIGITAL) and 12 (FM6) are silent only in RIC runtime. */
+#if FELUCCA_RIC_RUNTIME
+    assert(project_engine_is_retired(ENGI_DIGITAL));
+    assert(project_engine_is_retired(ENGI_FM6));
+    assert(!project_engine_is_retired(0u));
+    assert(!project_engine_is_retired(ENGI_DRUM));
+    assert(!project_engine_is_retired(2u));
+#else
+    assert(!project_engine_is_retired(ENGI_DIGITAL));
+    assert(!project_engine_is_retired(ENGI_FM6));
+#endif
+
     /* The opt-in runtime state index follows the non-contiguous project mapping. */
 #if FELUCCA_RIC_RUNTIME
     assert(C1_NP == (FELUCCA_CPU2 ? NPART_LIVE : 1u));

@@ -688,9 +688,8 @@ int main(void)
                      c.t[0].step[3].hit == 0x05u && c.t[0].step[3].acc == 0x05u);
     }
 
-#if !FELUCCA_FM4
-    {   /* DIGITAL tracks (engine 1, retired: src/fm4_convert.c) in FUN8 / FUN7 / FUN4 / FUN1 projects load as FM6 with
-         * the converted patch as the track's own; their motion on the EDIT or OP ENV values goes, the rest stays */
+#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
+    {   /* Legacy DIGITAL tracks (engine 1) convert to FM6 in old firmware profiles. */
         project_t a, c, d;
         static project_store_t st;
         static uint8_t v7[PROJ_STORE_V7];
@@ -765,6 +764,40 @@ int main(void)
              c.t[1].engine == ENGI_FM6 && c.t[1].preset == PROJ_DEF_SOUND;   /* (track 2: the power-on FM6 PAD) */
         bad += check("FUN1 with DIGITAL: track 1 FM6 (BELL), track 2 the power-on sound (FM6 now)", ok);
 #undef FM4_OK
+    }
+#elif FELUCCA_RIC_RUNTIME
+    {   /* RIC preserves retired IDs 1 and 12 and their data across project save/load. */
+        project_t a, c, d;
+        static project_store_t st;
+        uint32_t i, t;
+        memset(&a, 0, sizeof a);
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        chain_defaults(&a.chain);
+        for (t = 0; t < NTRK; t++) {
+            for (i = 0; i < P_COUNT; i++)
+                a.t[t].p[i] = TP[i].def;
+            a.t[t].engine = 0u;
+            a.t[t].preset = 0u;
+            memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
+        }
+        a.t[0].engine = ENGI_DIGITAL;
+        a.t[0].p[P_E0] = 37;
+        a.t[0].p[P_E7] = 91;
+        a.t[1].engine = ENGI_FM6;
+        a.t[1].p[P_E0] = 42;
+        a.fm6[1][0] = 73u;
+        a.motion.count = 2u;
+        a.motion.event[0] = (motion_event_t){3u, P_E0, 37};
+        a.motion.event[1] = (motion_event_t){(1u << 6) | 4u, P_E7, 91};
+        a.sum = proj_sum(&a);
+        ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
+        bad += check("RIC project load preserves retired IDs 1 and 12, parameters and FM6 patch bytes",
+                     ok && c.t[0].engine == ENGI_DIGITAL && c.t[1].engine == ENGI_FM6 &&
+                     c.t[0].p[P_E0] == 37 && c.t[0].p[P_E7] == 91 && c.t[1].p[P_E0] == 42 &&
+                     c.fm6[1][0] == 73u && c.motion.count == 2u);
+        ok = proj_pack(&st, &c) && proj_import(&d, &st, sizeof st);
+        bad += check("RIC retired IDs remain unchanged on a second save/load",
+                     ok && !memcmp(&c, &d, sizeof c));
     }
 #endif
     {   /* SAMPLE tracks of SET 4 (PERC, the GM kit, retired after 1.0.2) in FUN8 / FUN4 projects load as DRUM with its
