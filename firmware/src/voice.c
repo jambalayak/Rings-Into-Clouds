@@ -441,7 +441,9 @@ static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
     uint32_t any = 0, i, mode = trk_vmode(t);
 #if FELUCCA_RIC_RUNTIME
-    if (!project_track_is_live((uint32_t)(t - trk)) || project_engine_is_retired(t->engine))
+    if (!project_track_is_live((uint32_t)(t - trk)))
+        return;
+    if (project_engine_is_retired(t->engine))
         return;
 #endif
     if (t->p[P_MUTE])
