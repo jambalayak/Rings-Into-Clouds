@@ -125,7 +125,7 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
 {
     if (ric_dsp_construct() != 0 || !sample_rate_hz)
         return -1;
-    rings_part()->InitWithoutReverb(); /* product models never enter the legacy reverb model */
+    rings_part()->Init(); /* product overlay removes the legacy reverb member and model */
     rings_strummer()->Init(static_cast<float>(inter_onset_us) * 0.000001f,
                            static_cast<float>(sample_rate_hz));
     clouds_processor()->Init(ric_clouds_large_buffer, sizeof ric_clouds_large_buffer,

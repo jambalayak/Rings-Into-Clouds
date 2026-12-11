@@ -250,8 +250,6 @@ def build_app():
     if RIC_LINK and RINGS_BENCH_DIAG:
         raise SystemExit("FELUCCA_RIC and FELUCCA_RINGS_BENCH_DIAG are mutually exclusive")
     if RIC_LINK:
-        subprocess.run([sys.executable, SRC / "tools" / "apply_rings_product_init.py"],
-                       cwd=SRC, check=True)
         subprocess.run([sys.executable, SRC / "tools" / "check_upstream_dsp_compile.py", "--link-objects"],
                        cwd=SRC, check=True)
         object_list = OUT / "rings-clouds-link" / "objects.txt"

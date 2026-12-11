@@ -60,7 +60,7 @@ void TestNoReverbInitialisation() {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
       PartFixture fixture;
       rings::Part* part = fixture.get();
-      part->InitWithoutReverb();
+      part->Init();
       part->set_model(models[m]);
       part->set_polyphony(polyphonies[p]);
       rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
