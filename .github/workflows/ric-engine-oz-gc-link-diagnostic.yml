@@ -18,19 +18,22 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ric-two-slot-oz-gc-link-diagnostic
-  cancel-in-progress: true
-
 jobs:
   target-link-diagnostic:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu2: ["0", "1"]
+    concurrency:
+      group: ric-two-slot-oz-gc-link-diagnostic-${{ matrix.cpu2 }}
+      cancel-in-progress: true
     env:
       JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
       FELUCCA_RIC: "1"
       FELUCCA_RIC_RUNTIME: "1"
-      FELUCCA_CPU2: "1"
+      FELUCCA_CPU2: ${{ matrix.cpu2 }}
       FELUCCA_SLICE: "0"
       FELUCCA_LINK_GC: "1"
       FELUCCA_CODE_OPT: "-Oz"
@@ -59,20 +62,30 @@ jobs:
           .venv/bin/python - <<'PY'
           import contextlib
           import io
+          import os
           from pathlib import Path
           import tools.build as b
 
+          cpu2 = os.environ["FELUCCA_CPU2"]
           b.OUT.mkdir(parents=True, exist_ok=True)
           log = io.StringIO()
           with contextlib.redirect_stdout(log):
               image, syms, dis, rt = b.build_app()
               errors, notes = b.check(image, syms, dis, rt)
 
+          # The C ABI Rings Part expectation in tools/build.py is an old upstream-float
+          # size (110384 B). The current linked RIC object is 61296 B; keep this
+          # known discrepancy visible, but fail on every other linker/check error.
+          expected = "Rings Part map size 61296 B differs from target class/buffer size 110384 B"
+          unexpected = [e for e in errors if e != expected]
+          if unexpected:
+              raise SystemExit("Unexpected target link/check failures: " + "; ".join(unexpected))
+
           report = [
               "RINGS INTO CLOUDS — TWO-SLOT -Oz + GC LINK COMPARISON",
-              "Profile: FELUCCA_RIC=1, FELUCCA_RIC_RUNTIME=1, FELUCCA_CPU2=1, FELUCCA_SLICE=0",
+              f"Profile: FELUCCA_RIC=1, FELUCCA_RIC_RUNTIME=1, FELUCCA_CPU2={cpu2}, FELUCCA_SLICE=0",
               "Compiler: -Oz; linker: --gc-sections; function sections: -ffunction-sections; target: JieLi PI32v2 / r3",
-              "Purpose: compare size optimisation plus dead-section elimination against -Os baselines; no live DSP route.",
+              "Purpose: compare two-slot runtime link for both CPU configurations; no live DSP route.",
               "No .fwsc package is built.",
               "",
               "BUILD OUTPUT",
@@ -81,8 +94,8 @@ jobs:
               "CHECK NOTES",
               *("OK: " + n for n in notes),
               "",
-              "CHECK FINDINGS (the Rings Part size expectation is a known stale upstream-float comparison)",
-              *("FINDING: " + e for e in errors),
+              "KNOWN BASELINE DISCREPANCY",
+              "FINDING: " + expected,
               "",
               "ARTIFACT POLICY",
               "Only report, linker map, symbol table, and section table are retained.",
@@ -112,7 +125,7 @@ jobs:
       - name: Upload link evidence only
         uses: actions/upload-artifact@v4
         with:
-          name: ric-two-slot-oz-gc-link-diagnostic
+          name: ric-two-slot-oz-gc-link-cpu2-${{ matrix.cpu2 }}
           path: |
             build/ric-two-slot-oz-gc-link-report.txt
             build/felucca.map
