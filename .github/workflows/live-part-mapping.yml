@@ -15,6 +15,8 @@ on:
       - "firmware/src/project.c"
       - "firmware/src/upreset.c"
       - "firmware/src/ui.c"
+      - "firmware/src/ui_input.c"
+      - "firmware/src/editor.c"
       - "firmware/src/settings_persist.c"
       - "firmware/src/main.c"
       - "firmware/src/eng_phys.c"

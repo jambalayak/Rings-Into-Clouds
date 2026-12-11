@@ -10,6 +10,8 @@ engines = read("firmware/src/engines.c")
 project = read("firmware/src/project.c")
 upreset = read("firmware/src/upreset.c")
 ui = read("firmware/src/ui.c")
+ui_input = read("firmware/src/ui_input.c")
+editor = read("firmware/src/editor.c")
 settings = read("firmware/src/settings_persist.c")
 voice = read("firmware/src/voice.c")
 ptest = read("tests/project_test.c")
@@ -25,6 +27,8 @@ assert "project_engine_is_retired(t->engine)" in claim
 assert "#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in project
 assert "#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in upreset
 assert "#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in ui
+assert "#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in ui_input
+assert "#if !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in editor
 assert "up_engine(k) < NENGINES" in upreset
 assert "project_engine_is_retired(TSEL->eng_req)" in ui
 assert "#if defined(FM4_NPRESETS) && !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in settings
