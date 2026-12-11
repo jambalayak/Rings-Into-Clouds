@@ -14,6 +14,7 @@ static float rings_left[RIC_RATE_MAX_OUTPUT_BLOCK];
 static float rings_right[RIC_RATE_MAX_OUTPUT_BLOCK];
 static float fm_left[RIC_RATE_MAX_INPUT_BLOCK];
 static float fm_right[RIC_RATE_MAX_INPUT_BLOCK];
+static volatile float q15_output_sink;
 
 __attribute__((noinline))
 void ric_rate_probe_reset(void) {
@@ -56,6 +57,8 @@ uint64_t ric_rate_probe_event(uint64_t frame, uint8_t direction) {
 __attribute__((noinline))
 uint32_t ric_rate_probe_push_down_q15(float left, float right) {
   float out_left[2], out_right[2];
-  return ric_rate_q15_converter_push(&down_q15_converter, left, right,
-                                     out_left, out_right);
+  uint32_t count = ric_rate_q15_converter_push(&down_q15_converter, left, right,
+                                               out_left, out_right);
+  q15_output_sink = out_left[0] + out_right[0];
+  return count;
 }
