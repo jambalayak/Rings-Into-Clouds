@@ -71,12 +71,42 @@ jobs:
           grep -Fq 'midi_silence_track(p)' firmware/src/midi_control.c
           grep -Fq 'midi_track_held(p)' firmware/src/midi_control.c
           grep -Fq 'project_track_is_live(id - 1u)' firmware/src/midi_control.c
-      - name: Verify engine-memory ownership maps to live slots without shrinking storage
+      - name: Verify engine-memory layout and retired-track access guards
         run: |
-          grep -Fq 'return project_live_part(project_track)' firmware/src/core.h
-          grep -Fq 'uint32_t p = eng_mem_index(t)' firmware/src/engines.c
-          grep -Fq 'eng_mem_owner[p]' firmware/src/engines.c
-          grep -Fq 'eng_mem[NPART]' firmware/src/engines.c
+          python3 - <<'PY'
+          from pathlib import Path
+
+          core = Path("firmware/src/core.h").read_text()
+          engines = Path("firmware/src/engines.c").read_text()
+          voice = Path("firmware/src/voice.c").read_text()
+          main = Path("firmware/src/main.c").read_text()
+
+          # Keep both allocation arrays at four entries until a separately approved sizing gate.
+          assert "eng_mem[NPART]" in engines
+          assert "eng_mem_owner[NPART]" in engines
+          assert "#define NPART 4" in core
+          assert "#define NTRK NPART" in core
+          assert "#define NPART_LIVE 2u" in core
+
+          # The memory claim must reject the NPART sentinel before indexing ENG_MEM or its owner.
+          claim = engines.split("static void eng_mem_claim(const track_t *t)", 1)[1]
+          claim = claim.split("\n}", 1)[0]
+          assert claim.index("if (p >= NPART)") < claim.index("ENG_MEM(p)")
+          assert claim.index("if (p >= NPART)") < claim.index("eng_mem_owner[p]")
+
+          # Product runtime entry points must reject retired tracks before engine-state access.
+          note_on = voice.split("static void trk_note_on(", 1)[1]
+          note_on = note_on.split("\n}", 1)[0]
+          assert note_on.index("project_track_is_live") < note_on.index("t->p[P_MUTE]")
+          render = voice.split("static uint32_t track_render(", 1)[1]
+          render = render.split("\n}", 1)[0]
+          assert render.index("project_track_is_live") < render.index("ENGINES[t->engine]")
+
+          # Historical project initialisation stays four-wide; claim rejects retired slots safely.
+          assert "for (i = 0; i < NTRK; i++)" in main
+          assert "eng_mem_claim(t)" in main
+          print("PASS: four-region layout, sentinel rejection, and runtime guards")
+          PY
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_phys.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_grain.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_drum.c
@@ -84,16 +114,15 @@ jobs:
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_slice.c
           grep -Fq 'eng_mem_index(t)' firmware/src/eng_adpcm.c
           ! grep -Fq 'ENG_MEM(t - trk)' firmware/src/eng_phys.c firmware/src/eng_grain.c firmware/src/eng_drum.c firmware/src/eng_fm6.c firmware/src/eng_slice.c firmware/src/eng_adpcm.c
-          grep -Fq 'uint32_t p = eng_mem_index(t)' firmware/src/engines.c
-          grep -Fq 'if (p >= NPART)' firmware/src/engines.c
-          grep -Fq 'eng_mem_claim(t)' firmware/src/main.c
-          grep -Fq 'for (i = 0; i < NTRK; i++)' firmware/src/main.c
-          test "$(grep -Fc 'if (!project_track_is_live((uint32_t)(t - trk)))' firmware/src/voice.c)" -ge 2
       - name: Compile and run legacy four-track mapping contract
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
           /tmp/live_part_mapping_legacy
-      - name: Compile and run opt-in Rings Into Clouds state mapping contract
+      - name: Compile and run Rings Into Clouds state mapping with CPU2 enabled
         run: |
-          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -DFELUCCA_RIC_RUNTIME=1 -o /tmp/live_part_mapping_ric tests/live_part_mapping_test.c
-          /tmp/live_part_mapping_ric
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_CPU2=1 -o /tmp/live_part_mapping_ric_cpu2 tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_ric_cpu2
+      - name: Compile and run Rings Into Clouds state mapping with CPU2 disabled
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_CPU2=0 -o /tmp/live_part_mapping_ric_single_core tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_ric_single_core
