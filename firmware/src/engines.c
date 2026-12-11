@@ -97,7 +97,9 @@ static void eng_mem_claim(const track_t *t)
 {
     uint32_t p = eng_mem_index(t), e, k, n;
     uint32_t *w;
-    if (p >= ENG_MEM_SLOTS || project_engine_is_retired(t->engine))
+    if (p >= ENG_MEM_SLOTS)
+        return;
+    if (project_engine_is_retired(t->engine))
         return;
     e = eng_idx(t->engine);
     n = ENGINES[e]->mem;
