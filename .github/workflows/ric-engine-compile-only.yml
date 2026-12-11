@@ -1,0 +1,68 @@
+name: RIC engine arena target compile-only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ric-engine-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  target-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out feature branch and pinned engine submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+
+      - name: Install JieLi PI32v2 toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Generate compile-time headers only
+        env:
+          JIELI_TOOLCHAIN: ${{ github.workspace }}/.jieli/toolchain
+        run: |
+          .venv/bin/python -c 'import tools.build as b; b.generate()'
+
+      - name: Compile legacy four-slot engine translation unit
+        env:
+          JIELI_TOOLCHAIN: ${{ github.workspace }}/.jieli/toolchain
+        run: |
+          .jieli/toolchain/pi32v2/bin/clang \
+            -target pi32v2 -mcpu=r3 -mfprev1 -Os \
+            -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
+            -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 \
+            -Ifirmware/src -Ibuild/gen \
+            -DFELUCCA_RIC_RUNTIME=0 -DFELUCCA_SLICE=0 \
+            -DFELUCCA_ID=\"FM-1_900\" \
+            -c firmware/src/felucca.c -o build/ric-engine-legacy.o
+
+      - name: Compile two-slot Rings Into Clouds engine translation unit
+        env:
+          JIELI_TOOLCHAIN: ${{ github.workspace }}/.jieli/toolchain
+        run: |
+          .jieli/toolchain/pi32v2/bin/clang \
+            -target pi32v2 -mcpu=r3 -mfprev1 -Os \
+            -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
+            -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 \
+            -Ifirmware/src -Ibuild/gen \
+            -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_SLICE=0 \
+            -DFELUCCA_ID=\"FM-1_900\" \
+            -c firmware/src/felucca.c -o build/ric-engine-two-slot.o
+
+      - name: Confirm compile-only outputs
+        run: |
+          test -s build/ric-engine-legacy.o
+          test -s build/ric-engine-two-slot.o
+          echo "Both target translation units compiled. No linker, firmware image, or Harbor package was produced."
