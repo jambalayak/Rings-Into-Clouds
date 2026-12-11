@@ -1,0 +1,109 @@
+name: RIC two-slot garbage-collection link comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ric-two-slot-gc-link-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  target-link-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
+      FELUCCA_RIC: "1"
+      FELUCCA_RIC_RUNTIME: "1"
+      FELUCCA_CPU2: "1"
+      FELUCCA_SLICE: "0"
+      FELUCCA_LINK_GC: "1"
+    steps:
+      - name: Check out feature branch and pinned engine submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+
+      - name: Install JieLi PI32v2 toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Generate compile-time headers
+        run: |
+          .venv/bin/python -c 'import tools.build as b; b.generate()'
+          mkdir -p build
+
+      - name: Link two-slot GC diagnostic and measure memory
+        run: |
+          .venv/bin/python - <<'PY'
+          import contextlib
+          import io
+          from pathlib import Path
+          import tools.build as b
+
+          b.OUT.mkdir(parents=True, exist_ok=True)
+          log = io.StringIO()
+          with contextlib.redirect_stdout(log):
+              image, syms, dis, rt = b.build_app()
+              errors, notes = b.check(image, syms, dis, rt)
+
+          report = [
+              "RINGS INTO CLOUDS — TWO-SLOT GC LINK COMPARISON",
+              "Profile: FELUCCA_RIC=1, FELUCCA_RIC_RUNTIME=1, FELUCCA_CPU2=1, FELUCCA_SLICE=0",
+              "Linker: --gc-sections enabled; compiler: -ffunction-sections; target: JieLi PI32v2 / r3 / -Os",
+              "Purpose: compare dead-section elimination against baseline link; no live DSP route.",
+              "No .fwsc package is built.",
+              "",
+              "BUILD OUTPUT",
+              log.getvalue(),
+              "",
+              "CHECK NOTES",
+              *("OK: " + n for n in notes),
+              "",
+              "CHECK FINDINGS (the Rings Part size expectation is a known stale upstream-float comparison)",
+              *("FINDING: " + e for e in errors),
+              "",
+              "ARTIFACT POLICY",
+              "Only report, linker map, symbol table, and section table are retained.",
+              "ELF, BIN, object files, and package outputs are not uploaded.",
+          ]
+          out = b.OUT / "ric-two-slot-gc-link-report.txt"
+          out.write_text("\\n".join(report) + "\\n")
+
+          for name in (
+              "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+              "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+              "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+              "c1text.bin", "felucca.dis",
+          ):
+              (b.OUT / name).unlink(missing_ok=True)
+
+          required = ("felucca.map", "felucca.symbols.txt", "felucca.sections.txt",
+                      "ric-two-slot-gc-link-report.txt")
+          missing = [name for name in required if not (b.OUT / name).is_file()]
+          if missing:
+              raise SystemExit("Missing GC link diagnostic outputs: " + ", ".join(missing))
+          if list(b.OUT.glob("*.fwsc")) or (b.OUT / "felucca.bin").exists():
+              raise SystemExit("Unexpected firmware/package output remains in build/")
+          print(out.read_text())
+          PY
+
+      - name: Upload link evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: ric-two-slot-gc-link-diagnostic
+          path: |
+            build/ric-two-slot-gc-link-report.txt
+            build/felucca.map
+            build/felucca.symbols.txt
+            build/felucca.sections.txt
+          if-no-files-found: error
+          retention-days: 14

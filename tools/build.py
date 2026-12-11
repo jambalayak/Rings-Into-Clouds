@@ -280,6 +280,9 @@ def build_app():
     if RIC_LINK:
         # Keep an ELF and map even when the deliberately full stock buffers exceed SRAM.
         link_args.insert(0, "--noinhibit-exec")
+    if os.environ.get("FELUCCA_LINK_GC") == "1":
+        # Diagnostic-only comparison: discard unreferenced function/data sections.
+        link_args.insert(0, "--gc-sections")
     tc("pi32v2/bin/ld", *link_args, allow_memory_overflow=RIC_LINK)
     if RIC_LINK and (OUT / "felucca.map").is_file():
         shutil.copy2(OUT / "felucca.map", OUT / "rings-clouds.felucca.map")
