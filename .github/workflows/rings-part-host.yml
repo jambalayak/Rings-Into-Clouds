@@ -141,7 +141,7 @@ jobs:
                  third_party/eurorack/stmlib/utils \
                  -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -Wall -Wextra -Ithird_party/eurorack \
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
             tests/rings_onset_block_test.cc \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_onset_block_test
