@@ -9,7 +9,7 @@
 #include "rings/dsp/part.h"
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
-#include "rings_product_config.h"
+#include "../firmware/cxx/rings_product_config.h"
 
 namespace {
 const size_t kSamples = rings::kMaxBlockSize;

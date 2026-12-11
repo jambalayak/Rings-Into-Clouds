@@ -55,7 +55,7 @@ jobs:
                  third_party/eurorack/stmlib/utils \
                  -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack -Ifirmware/cxx \
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
             tests/rings_product_init_test.cc \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_product_init_test
