@@ -150,24 +150,86 @@ extern "C" int32_t ric_rings_set_polyphony(uint32_t polyphony)
     return 0;
 }
 
-extern "C" void ric_rings_strummer_process(const float *exciter, uint32_t frames,
-                                             void *performance_state)
+static bool ric_rings_valid_performance(const ric_rings_performance_t *state)
 {
-    if (!ric_dsp_constructed || !performance_state || frames > rings::kMaxBlockSize)
-        return;
-    rings_strummer()->Process(exciter, frames,
-        static_cast<rings::PerformanceState *>(performance_state));
+    if (!state || state->strum > 1u || state->internal_exciter > 1u ||
+        state->internal_strum > 1u || state->internal_note > 1u ||
+        state->chord < 0 || state->chord >= rings::kNumChords)
+        return false;
+    const float values[] = {state->tonic, state->note, state->fm};
+    for (uint32_t i = 0; i < 3u; ++i)
+        if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
+            return false;
+    return true;
 }
 
-extern "C" void ric_rings_process(const void *performance_state, const void *patch,
-                                  const float *input, float *out, float *aux, uint32_t frames)
+static bool ric_rings_valid_patch(const ric_rings_patch_t *patch)
 {
-    if (!ric_dsp_constructed || !performance_state || !patch ||
-        !out || !aux || frames > rings::kMaxBlockSize)
-        return;
-    rings_part()->Process(*static_cast<const rings::PerformanceState *>(performance_state),
-                          *static_cast<const rings::Patch *>(patch),
-                          input, out, aux, frames);
+    if (!patch)
+        return false;
+    const float values[] = {patch->structure, patch->brightness,
+                            patch->damping, patch->position};
+    for (uint32_t i = 0; i < 4u; ++i)
+        if (!(values[i] == values[i]) || values[i] < 0.0f || values[i] > 1.0f)
+            return false;
+    return true;
+}
+
+static rings::PerformanceState ric_rings_to_cpp(const ric_rings_performance_t& state)
+{
+    rings::PerformanceState result = {};
+    result.strum = state.strum != 0u;
+    result.internal_exciter = state.internal_exciter != 0u;
+    result.internal_strum = state.internal_strum != 0u;
+    result.internal_note = state.internal_note != 0u;
+    result.tonic = state.tonic;
+    result.note = state.note;
+    result.fm = state.fm;
+    result.chord = state.chord;
+    return result;
+}
+
+static rings::Patch ric_rings_to_cpp(const ric_rings_patch_t& patch)
+{
+    rings::Patch result = {};
+    result.structure = patch.structure;
+    result.brightness = patch.brightness;
+    result.damping = patch.damping;
+    result.position = patch.position;
+    return result;
+}
+
+extern "C" int32_t ric_rings_strummer_process(const float *exciter, uint32_t frames,
+                                                ric_rings_performance_t *performance_state)
+{
+    if (!ric_dsp_initialised || !exciter || !ric_rings_valid_performance(performance_state) ||
+        frames > rings::kMaxBlockSize)
+        return -1;
+    rings::PerformanceState state = ric_rings_to_cpp(*performance_state);
+    rings_strummer()->Process(exciter, frames, &state);
+    performance_state->strum = state.strum ? 1u : 0u;
+    performance_state->internal_exciter = state.internal_exciter ? 1u : 0u;
+    performance_state->internal_strum = state.internal_strum ? 1u : 0u;
+    performance_state->internal_note = state.internal_note ? 1u : 0u;
+    performance_state->tonic = state.tonic;
+    performance_state->note = state.note;
+    performance_state->fm = state.fm;
+    performance_state->chord = state.chord;
+    return 0;
+}
+
+extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
+                                      const ric_rings_patch_t *patch,
+                                      const float *input, float *out, float *aux, uint32_t frames)
+{
+    if (!ric_dsp_initialised || !ric_rings_valid_performance(performance_state) ||
+        !ric_rings_valid_patch(patch) || !input || !out || !aux ||
+        frames > rings::kMaxBlockSize)
+        return -1;
+    const rings::PerformanceState state = ric_rings_to_cpp(*performance_state);
+    const rings::Patch product_patch = ric_rings_to_cpp(*patch);
+    rings_part()->Process(state, product_patch, input, out, aux, frames);
+    return 0;
 }
 
 extern "C" void ric_clouds_prepare(void)

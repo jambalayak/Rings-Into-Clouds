@@ -1,0 +1,9 @@
+/* C compilation check for the stable Rings part-level ABI. */
+#include "rings_clouds_abi.h"
+
+int main(void)
+{
+    ric_rings_performance_t performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
+    ric_rings_patch_t patch = {0.5f, 0.5f, 0.5f, 0.5f};
+    return (int)(performance.chord + (int)patch.position) == 4 ? 0 : 1;
+}

@@ -7,6 +7,7 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "tests/rings_part_host_test.cc"
+      - "tests/rings_abi_c_header_test.c"
       - "tests/rings_product_init_test.cc"
       - "firmware/cxx/rings_clouds_abi.cc"
       - "firmware/src/rings_clouds_abi.h"
@@ -42,6 +43,8 @@ jobs:
         run: python3 tools/apply_rings_event_api.py
       - name: Apply product-only no-reverb Rings initialisation overlay
         run: python3 tools/apply_rings_product_init.py
+      - name: Compile the stable Rings ABI header as C11
+        run: cc -std=c11 -Wall -Wextra -Werror -Ifirmware/src -fsyntax-only tests/rings_abi_c_header_test.c
       - name: Compile the actual Rings/Clouds C ABI translation unit
         run: >-
           c++ -std=c++11 -Wall -Wextra -fsyntax-only

@@ -12,6 +12,26 @@ extern "C" {
 
 /* Raw upstream Clouds granular parameters. Values use the pinned Clouds DSP's
  * native float units; UI conversion/ranges are defined by the page layer. */
+/* Stable C representation of Rings part-level performance and patch state.
+ * Flags are uint32_t (0 or 1); chord is 0..10. Float fields use Rings native units. */
+typedef struct {
+    uint32_t strum;
+    uint32_t internal_exciter;
+    uint32_t internal_strum;
+    uint32_t internal_note;
+    float tonic;
+    float note;
+    float fm;
+    int32_t chord;
+} ric_rings_performance_t;
+
+typedef struct {
+    float structure;
+    float brightness;
+    float damping;
+    float position;
+} ric_rings_patch_t;
+
 typedef struct {
     float position, size, pitch, density, texture, dry_wet;
     float stereo_spread, feedback, reverb;
@@ -40,9 +60,14 @@ int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us);
  * Return 0 on acceptance, -1 before changing DSP state on invalid input. */
 int32_t ric_rings_set_model(uint32_t model);
 int32_t ric_rings_set_polyphony(uint32_t polyphony);
-void ric_rings_strummer_process(const float *exciter, uint32_t frames, void *performance_state);
-void ric_rings_process(const void *performance_state, const void *patch,
-                       const float *input, float *out, float *aux, uint32_t frames);
+/* Strummer updates the caller-owned performance state. Rings Process consumes
+ * that state and a caller-owned patch snapshot. Both return 0 or reject invalid
+ * pointers, flags, chord indices, patch ranges, or block sizes with -1. */
+int32_t ric_rings_strummer_process(const float *exciter, uint32_t frames,
+                                    ric_rings_performance_t *performance_state);
+int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
+                          const ric_rings_patch_t *patch,
+                          const float *input, float *out, float *aux, uint32_t frames);
 void ric_clouds_prepare(void);
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
 /* Single UI/main-loop writer; audio-block reader applies a coherent snapshot.
