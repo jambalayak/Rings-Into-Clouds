@@ -28,8 +28,12 @@ static inline void ric_rate_converter_init(ric_rate_converter_t*s,uint8_t direct
 }
 static inline int32_t ric_rate_coefficient(const ric_rate_converter_t*s,uint32_t phase,uint32_t tap){
  uint32_t l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;
- if(!s->direction){if(phase<RIC_RATE_UP_PHASES)return ric_rate_up_fir[phase][tap];return ric_rate_up_fir[l-1u-phase][RIC_RATE_FIR_TAPS-1u-tap];}
- if(phase<RIC_RATE_DOWN_PHASES)return ric_rate_down_fir[phase][tap];return ric_rate_down_fir[l-1u-phase][RIC_RATE_FIR_TAPS-1u-tap];
+ if(!s->direction){
+  if(phase<RIC_RATE_UP_PHASES) return ric_rate_up_fir[phase][tap];
+  return ric_rate_up_fir[l-1u-phase][RIC_RATE_FIR_TAPS-1u-tap];
+ }
+ if(phase<RIC_RATE_DOWN_PHASES) return ric_rate_down_fir[phase][tap];
+ return ric_rate_down_fir[l-1u-phase][RIC_RATE_FIR_TAPS-1u-tap];
 }
 static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left,float right,float out_left[2],float out_right[2]){
  uint32_t l,m,count=0u,tap;if(!s||!out_left||!out_right)return 0u;
