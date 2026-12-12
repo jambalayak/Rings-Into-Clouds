@@ -217,6 +217,59 @@ void TestMaterialisedVoiceSpans() {
           "capacity failure modified output");
 }
 
+ 
+void TestPerVoiceNoteTimeline() {
+  const uint8_t polyphonies[] = {1, 2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies); ++p) {
+    State state;
+    Require(Init(&state, polyphonies[p]), "init note timeline");
+    Event events[2] = {
+      {3, 1, 50.0f, 51.0f},
+      {11, 2, 52.0f, 53.0f}
+    };
+    Transition transitions[2] = {};
+    Require(ProcessBlock(&state, 49.0f, events, 2, 24, transitions),
+            "note timeline events rejected");
+    VoiceTimeline timeline = {};
+    Require(BuildVoiceTimeline(polyphonies[p], 0, transitions, 2, 24,
+                               &timeline),
+            "valid per-voice timeline rejected");
+    Require(timeline.span_count == 3,
+            "per-voice timeline lost ownership spans");
+    for (size_t i = 0; i < 2; ++i) {
+      Require(timeline.note_changes[transitions[i].previous_voice]
+                  [timeline.note_change_counts[transitions[i].previous_voice] - 1].sample_offset <= 11,
+              "outgoing note change missing");
+    }
+    if (polyphonies[p] == 1) {
+      Require(timeline.note_change_counts[0] == 4 &&
+              timeline.note_changes[0][0].sample_offset == 3 &&
+              timeline.note_changes[0][0].note == 50.0f &&
+              timeline.note_changes[0][1].note == 51.0f &&
+              timeline.note_changes[0][2].sample_offset == 11 &&
+              timeline.note_changes[0][2].note == 52.0f &&
+              timeline.note_changes[0][3].note == 53.0f,
+              "single-voice stable/current note ordering changed");
+    } else {
+      Require(timeline.note_change_counts[0] == 1 &&
+              timeline.note_changes[0][0].note == 50.0f,
+              "initial voice stable-note transition missing");
+      Require(timeline.note_change_counts[1] == 2 &&
+              timeline.note_changes[1][0].note == 51.0f &&
+              timeline.note_changes[1][1].note == 52.0f,
+              "middle voice note transitions missing");
+    }
+  }
+
+  VoiceTimeline untouched = {};
+  untouched.span_count = 77;
+  Transition invalid = {3, 1, 0, 1, 1.0f / 0.0f, 60.0f};
+  Require(!BuildVoiceTimeline(2, 0, &invalid, 1, 24, &untouched),
+          "non-finite note transition accepted");
+  Require(untouched.span_count == 77,
+          "invalid note timeline modified caller output");
+}
+
 void TestThreeVoicePingPatternCompatibility() {
   State state;
   Require(Init(&state, 3), "init three voices");
@@ -272,6 +325,7 @@ int main() {
   TestOrderedEventsAndPolyphony();
   TestInputOwnershipChangesOnEventSample();
   TestMaterialisedVoiceSpans();
+  TestPerVoiceNoteTimeline();
   TestThreeVoicePingPatternCompatibility();
   TestCoincidentSourcesAndValidationAtomicity();
   std::puts("Rings voice-event scheduler tests: PASS");

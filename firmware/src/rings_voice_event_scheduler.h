@@ -32,6 +32,8 @@ struct Transition {
   uint8_t source_mask;
   uint8_t previous_voice;
   uint8_t active_voice;
+  float stable_note;
+  float current_note;
 };
 
 inline bool IsFinite(float value) {
@@ -87,6 +89,8 @@ inline void ApplyOne(State* state, const Event& event,
     transition->source_mask = event.source_mask;
     transition->previous_voice = previous;
     transition->active_voice = state->active_voice;
+    transition->stable_note = event.stable_note;
+    transition->current_note = event.current_note;
   }
 }
 
@@ -181,6 +185,57 @@ inline bool BuildVoiceSpans(uint8_t polyphony, uint8_t initial_owner,
 
   for (size_t i = 0; i < pending_count; ++i) spans[i] = pending[i];
   *span_count = pending_count;
+  return true;
+}
+
+// Per-voice note changes accompany ownership spans. A transition writes the
+// stable note to the outgoing voice, then the current note to the incoming
+// voice. For one-voice retriggers both writes target the same voice and order
+// is significant: current_note is the final value at that sample.
+static const size_t kMaxNoteChangesPerVoice = 2u * kMaxEventsPerBlock;
+struct VoiceNoteChange {
+  size_t sample_offset;
+  float note;
+};
+struct VoiceTimeline {
+  VoiceSpan spans[kMaxEventsPerBlock + 1u];
+  size_t span_count;
+  VoiceNoteChange note_changes[kMaxVoices][kMaxNoteChangesPerVoice];
+  size_t note_change_counts[kMaxVoices];
+};
+
+inline bool BuildVoiceTimeline(uint8_t polyphony, uint8_t initial_owner,
+                               const Transition* transitions,
+                               size_t transition_count, size_t block_samples,
+                               VoiceTimeline* timeline) {
+  if (!timeline || polyphony == 0 || polyphony > kMaxVoices ||
+      initial_owner >= polyphony ||
+      (transition_count && !transitions) ||
+      transition_count > kMaxEventsPerBlock) return false;
+  VoiceTimeline pending = {};
+  if (!BuildVoiceSpans(polyphony, initial_owner, transitions,
+                       transition_count, block_samples, pending.spans,
+                       kMaxEventsPerBlock + 1u, &pending.span_count)) {
+    return false;
+  }
+  for (size_t i = 0; i < transition_count; ++i) {
+    const Transition& event = transitions[i];
+    if (!IsFinite(event.stable_note) || !IsFinite(event.current_note) ||
+        event.previous_voice >= polyphony || event.active_voice >= polyphony) {
+      return false;
+    }
+    const uint8_t targets[2] = {event.previous_voice, event.active_voice};
+    const float notes[2] = {event.stable_note, event.current_note};
+    for (size_t write = 0; write < 2; ++write) {
+      const uint8_t voice = targets[write];
+      const size_t count = pending.note_change_counts[voice];
+      if (count >= kMaxNoteChangesPerVoice) return false;
+      pending.note_changes[voice][count] =
+          VoiceNoteChange{event.sample_offset, notes[write]};
+      pending.note_change_counts[voice] = count + 1u;
+    }
+  }
+  *timeline = pending;
   return true;
 }
 
