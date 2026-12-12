@@ -165,6 +165,7 @@ jobs:
 # Keep the diagnostic Modal endpoint regression covered by this host workflow.
 # Re-run allocator checkpoint diagnostics after overlay-anchor correction.
 # Re-run after moving buffer-clear checkpoints into ProcessInternal.
+# Re-run Modal timeline overlay after regex anchor correction.
 
 # Trigger allocator-derived destination regression test
 

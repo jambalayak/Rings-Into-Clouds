@@ -7,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PART_CC = ROOT / "third_party/eurorack/rings/dsp/part.cc"
 source = PART_CC.read_text()
 
-include = '#include "../../../../firmware/src/rings_voice_event_scheduler.h"\n'
+include = '#include "../../../../firmware/src/rings_voice_event_scheduler.h"\\n'
 if include not in source:
-    anchor = '#include "rings/resources.h"\n'
+    anchor = '#include "rings/resources.h"\\n'
     if source.count(anchor) != 1:
         raise SystemExit("unexpected Rings resources include anchor")
     source = source.replace(anchor, anchor + include, 1)
@@ -17,11 +17,10 @@ elif "BuildVoiceTimeline" in source:
     raise SystemExit("Modal voice timeline overlay already applied")
 
 pattern = re.compile(
-    r"  note_filter_\\.Process\\(\\s*"
+    r"note_filter_\\.Process\\(\\s*"
     r"performance_state\\.note,\\s*"
     r"performance_state\\.strum\\);\\s*"
-    r"if \\(performance_state\\.strum\\) \\{.*?\\}\\s*"
-    r"note_\\[active_voice_\\] = note_filter_\\.note\\(\\);",
+    r".*?note_\\[active_voice_\\] = note_filter_\\.note\\(\\);",
     re.S)
 replacement = """  // Keep NoteFilter block-based and call it exactly once. Modal event
   // transitions update allocator/note state through the shared timeline.
@@ -58,8 +57,6 @@ replacement = """  // Keep NoteFilter block-based and call it exactly once. Moda
             timeline_state.polyphony, initial_voice, transitions,
             trigger_event_count, size, &voice_timeline);
     if (!timeline_valid) {
-      // The public event API validates offsets and source masks first. This
-      // fallback keeps legacy behaviour if internal state is inconsistent.
       if (performance_state.strum) {
         note_[active_voice_] = note_filter_.stable_note();
         if (polyphony_ > 1 && polyphony_ & 1) {
