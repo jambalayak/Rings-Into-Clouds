@@ -152,6 +152,11 @@ source = once_text(
     "Modal timeline build")
 source = once_text(
     source,
+    "            timeline_state.polyphony, initial_voice, transitions,",
+    "            timeline_state.polyphony, initial_voice, modal_transitions,",
+    "Modal transition timeline build")
+source = once_text(
+    source,
     "    if (!timeline_valid) {",
     "    if (!modal_timeline_valid) {",
     "Modal timeline validity branch")
