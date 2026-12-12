@@ -237,18 +237,15 @@ void TestPerVoiceNoteTimeline() {
             "valid per-voice timeline rejected");
     Require(timeline.span_count == 3,
             "per-voice timeline lost ownership spans");
-    for (size_t i = 0; i < 2; ++i) {
-      Require(timeline.note_changes[transitions[i].previous_voice]
-                  [timeline.note_change_counts[transitions[i].previous_voice] - 1].sample_offset <= 11,
-              "outgoing note change missing");
-    }
     if (polyphonies[p] == 1) {
       Require(timeline.note_change_counts[0] == 4 &&
               timeline.note_changes[0][0].sample_offset == 3 &&
               timeline.note_changes[0][0].note == 50.0f &&
+              timeline.note_changes[0][1].sample_offset == 3 &&
               timeline.note_changes[0][1].note == 51.0f &&
               timeline.note_changes[0][2].sample_offset == 11 &&
               timeline.note_changes[0][2].note == 52.0f &&
+              timeline.note_changes[0][3].sample_offset == 11 &&
               timeline.note_changes[0][3].note == 53.0f,
               "single-voice stable/current note ordering changed");
     } else if (polyphonies[p] == 2) {
@@ -273,8 +270,13 @@ void TestPerVoiceNoteTimeline() {
               timeline.note_changes[1][0].sample_offset == 3 &&
               timeline.note_changes[1][0].note == 51.0f &&
               timeline.note_changes[1][1].sample_offset == 11 &&
+              timeline.note_changes[1][1].sample_offset == 11 &&
               timeline.note_changes[1][1].note == 52.0f,
               "four-voice middle voice note transitions missing");
+      Require(timeline.note_change_counts[2] == 1 &&
+              timeline.note_changes[2][0].sample_offset == 11 &&
+              timeline.note_changes[2][0].note == 53.0f,
+              "four-voice final voice current-note transition missing");
     }
   }
 
