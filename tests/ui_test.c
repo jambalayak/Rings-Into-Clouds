@@ -8877,7 +8877,7 @@ static int test_song_lanes(void)
     while (n < 8000u && chain.running && chain.row == 1u) {
         events_block(32);
         n++;
-        ok &= chain.row != 1u || !trk[PROJ_TRACK_DRUMS].seq_n;
+        ok &= chain.row != 1u || (!trk[1].seq_n && !trk[2].seq_n);
     }
     bad += check("SONG lanes: Drums A x 2 counts the section; retired lanes stay silent",
                  ok && chain.row == 2u && lanes_near(n, 8u * div_samples(2)));
@@ -9007,7 +9007,7 @@ static int test_song_pictures(void)
     lv[5] = 3; lv[6] = 1; lv[8] = 2; lv[12] = 2;
     for (want = 0, i = 0; i < 16u; i++) want |= lv[i] << (2u * i);
     ok = graph_pcell[1][PROJ_TRACK_DRUMS] == 16u && graph_pden[1][PROJ_TRACK_DRUMS] == want && graph_pden[1][0] == 2u && !graph_pden[1][1] &&
-         !graph_pden[1][3];
+         !graph_pden[1][2];
     bad += check("SONG pictures: a slot's picture is that track's steps (rest 0, tie 1, note / hit 2, accent 3), "
                  "the others their own", ok);
     song_layout(&L);
@@ -9031,7 +9031,7 @@ static int test_song_pictures(void)
     ui.song_trk = 0; frames(100);
     song_layout(&L);
     sx = SG_X0 + L.x[0]; wt = L.x[1] - L.x[0] - SG_GAP;
-    ok = sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 2) == SG_PH &&
+    ok = sg_bar(sx + wt / 2 + (int32_t)(5u * (uint32_t)wt / 32u + (uint32_t)wt / 64u), 1) == SG_PH &&
          sg_px(sx + wt / 2, SG_LY(1) + SG_PAD + 1) == T_SURF && sg_px(sx + wt / 2, SG_LY(1) + 1) == T_RAISE;
     bad += check("SONG pictures: REPS 2 draws the pattern twice, notched between (the block whole)", ok);
     trk[PROJ_TRACK_DRUMS].p[P_SLEN] = 32;                           /* LEN 32: two steps a cell, the mean rounded up */
