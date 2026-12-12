@@ -558,6 +558,189 @@ header = once(header, "  DISALLOW_COPY_AND_ASSIGN(Part);\n", """#ifdef TEST
   DISALLOW_COPY_AND_ASSIGN(Part);
 """, "host diagnostic storage")
 
+
+
+# Route single-voice FMVoice and Plucker triggers through the sample cursors.
+header = once(header, """  void RenderFMVoice(
+      int32_t voice,
+      const PerformanceState& performance_state,
+      const Patch& patch,
+      float frequency,
+      float filter_cutoff,
+      size_t size);""", """  void RenderFMVoice(
+      int32_t voice,
+      const PerformanceState& performance_state,
+      const Patch& patch,
+      float frequency,
+      float filter_cutoff,
+      size_t size,
+      const StrumEvent* trigger_events,
+      size_t trigger_event_count);""", "FMVoice declaration")
+
+header = once(header, """  void RenderStringVoice(
+      int32_t voice,
+      const PerformanceState& performance_state,
+      const Patch& patch,
+      float frequency,
+      float filter_cutoff,
+      size_t size);""", """  void RenderStringVoice(
+      int32_t voice,
+      const PerformanceState& performance_state,
+      const Patch& patch,
+      float frequency,
+      float filter_cutoff,
+      size_t size,
+      const StrumEvent* trigger_events,
+      size_t trigger_event_count);""", "String declaration")
+
+header = once(header, """      size_t modal_strum_offset, size_t modal_second_strum_offset);""", """      size_t modal_strum_offset, size_t modal_second_strum_offset,
+      const StrumEvent* trigger_events, size_t trigger_event_count);""",
+      "ProcessInternal declaration")
+
+implementation = once(implementation, """    size_t size) {
+  FMVoice& v = fm_voice_[voice];
+  if (performance_state.internal_exciter &&
+      voice == active_voice_ &&
+      performance_state.strum) {
+    v.TriggerInternalEnvelope();
+  }
+
+  v.set_frequency(frequency);
+  v.set_ratio(patch.structure);
+  v.set_brightness(patch.brightness);
+  v.set_feedback_amount(patch.position);
+  v.set_position(/*patch.position*/ 0.0f);
+  v.set_damping(patch.damping);
+  v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+}""", """    size_t size,
+    const StrumEvent* trigger_events,
+    size_t trigger_event_count) {
+  FMVoice& v = fm_voice_[voice];
+  if (performance_state.internal_exciter &&
+      voice == active_voice_ && performance_state.strum &&
+      trigger_event_count == 0) {
+    v.TriggerInternalEnvelope();
+  }
+
+  v.set_frequency(frequency);
+  v.set_ratio(patch.structure);
+  v.set_brightness(patch.brightness);
+  v.set_feedback_amount(patch.position);
+  v.set_position(/*patch.position*/ 0.0f);
+  v.set_damping(patch.damping);
+  if (performance_state.internal_exciter &&
+      voice == active_voice_ && trigger_event_count) {
+    FMVoiceTriggerEvent events[2];
+    for (size_t i = 0; i < trigger_event_count; ++i) {
+      events[i].sample_offset = trigger_events[i].sample_offset;
+    }
+    v.ProcessWithTriggerEvents(
+        resonator_input_, out_buffer_, aux_buffer_, size,
+        events, trigger_event_count);
+  } else {
+    v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+  }
+}""", "FMVoice event renderer")
+
+implementation = once(implementation, """    size_t size) {
+  // Compute number of strings and frequency.""", """    size_t size,
+    const StrumEvent* trigger_events,
+    size_t trigger_event_count) {
+  // Compute number of strings and frequency.""", "String event renderer signature")
+
+implementation = once(implementation, """  if (performance_state.internal_exciter) {
+    if (voice == active_voice_ && performance_state.strum) {
+      plucker_[voice].Trigger(frequency, filter_cutoff * 8.0f, patch.position);
+    }
+    plucker_[voice].Process(noise_burst_buffer_, size);
+    for (size_t i = 0; i < size; ++i) {
+      resonator_input_[i] += noise_burst_buffer_[i];
+    }
+  }""", """  if (performance_state.internal_exciter) {
+    if (voice == active_voice_ && performance_state.strum &&
+        trigger_event_count == 0) {
+      plucker_[voice].Trigger(frequency, filter_cutoff * 8.0f, patch.position);
+    }
+    if (voice == active_voice_ && trigger_event_count) {
+      PluckerTriggerEvent events[2];
+      for (size_t i = 0; i < trigger_event_count; ++i) {
+        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].frequency = frequency;
+        events[i].cutoff = filter_cutoff * 8.0f;
+        events[i].position = patch.position;
+      }
+      plucker_[voice].ProcessWithTriggerEvents(
+          noise_burst_buffer_, size, events, trigger_event_count);
+    } else {
+      plucker_[voice].Process(noise_burst_buffer_, size);
+    }
+    for (size_t i = 0; i < size; ++i) {
+      resonator_input_[i] += noise_burst_buffer_[i];
+    }
+  }""", "Plucker event renderer")
+
+implementation = once(implementation, """    size_t modal_strum_offset,
+    size_t modal_second_strum_offset) {""", """    size_t modal_strum_offset,
+    size_t modal_second_strum_offset,
+    const StrumEvent* trigger_events,
+    size_t trigger_event_count) {""", "ProcessInternal event arguments")
+
+implementation = once(implementation, """  if (event_count == 2 &&
+      (model_ != RESONATOR_MODEL_MODAL || polyphony_ != 1)) return false;
+  if (events[0].sample_offset != 0 &&
+      (model_ != RESONATOR_MODEL_MODAL ||
+       (polyphony_ != 1 && polyphony_ != 2 && polyphony_ != 4))) return false;""", """  const bool single_voice_cursor_model = polyphony_ == 1 &&
+      (model_ == RESONATOR_MODEL_FM_VOICE ||
+       model_ == RESONATOR_MODEL_STRING ||
+       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED);
+  if (event_count == 2 &&
+      !(model_ == RESONATOR_MODEL_MODAL && polyphony_ == 1) &&
+      !single_voice_cursor_model) return false;
+  if (events[0].sample_offset != 0 &&
+      !(model_ == RESONATOR_MODEL_MODAL &&
+        (polyphony_ == 1 || polyphony_ == 2 || polyphony_ == 4)) &&
+      !single_voice_cursor_model) return false;""", "single-voice cursor model validation")
+
+implementation = once(implementation, """  ProcessInternal(event_state, patch, in, out, aux, size,
+                  events[0].sample_offset, second_offset);""", """  ProcessInternal(event_state, patch, in, out, aux, size,
+                  events[0].sample_offset, second_offset,
+                  events, event_count);""", "event API ProcessInternal call")
+
+implementation = once(implementation, """void Part::Process(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size) {
+  ProcessInternal(performance_state, patch, in, out, aux, size, 0, size);
+}""", """void Part::Process(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size) {
+  ProcessInternal(performance_state, patch, in, out, aux, size, 0, size,
+                  NULL, 0);
+}""", "legacy Process wrapper")
+
+implementation = once(implementation, """      RenderFMVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size);""", """      RenderFMVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size,
+          voice == active_voice_ ? trigger_events : NULL,
+          voice == active_voice_ ? trigger_event_count : 0);""",
+          "Part FMVoice event dispatch")
+
+implementation = once(implementation, """      RenderStringVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size);""", """      RenderStringVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size,
+          voice == active_voice_ ? trigger_events : NULL,
+          voice == active_voice_ ? trigger_event_count : 0);""",
+          "Part Plucker event dispatch")
+
+
 PART_H.write_text(header)
 PART_CC.write_text(implementation)
 RESONATOR_H.write_text(resonator_header)
