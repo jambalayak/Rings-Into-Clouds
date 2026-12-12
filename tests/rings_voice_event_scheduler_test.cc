@@ -289,6 +289,80 @@ void TestPerVoiceNoteTimeline() {
           "invalid note timeline modified caller output");
 }
 
+
+void TestFrequencyEventNormalization() {
+  const uint8_t polyphonies[] = {1, 2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies); ++p) {
+    State state;
+    Require(Init(&state, polyphonies[p]), "init frequency-event timeline");
+    Event events[2] = {
+      {3, 1, 50.0f, 51.0f},
+      {11, 2, 52.0f, 53.0f}
+    };
+    Transition transitions[2] = {};
+    Require(ProcessBlock(&state, 54.0f, events, 2, 24, transitions),
+            "frequency-event source timeline rejected");
+    VoiceTimeline timeline = {};
+    Require(BuildVoiceTimeline(polyphonies[p], 0, transitions, 2, 24,
+                               &timeline),
+            "frequency-event voice timeline rejected");
+    for (uint8_t voice = 0; voice < polyphonies[p]; ++voice) {
+      VoiceFrequencyEvent output[kMaxNoteChangesPerVoice] = {};
+      size_t count = 99;
+      Require(BuildVoiceFrequencyEvents(timeline, voice, output,
+                                        kMaxNoteChangesPerVoice, &count),
+              "valid frequency-event normalization rejected");
+      if (polyphonies[p] == 1) {
+        Require(count == 2 && output[0].sample_offset == 3 &&
+                output[0].note == 51.0f &&
+                output[1].sample_offset == 11 && output[1].note == 53.0f,
+                "single-voice same-sample note writes were not collapsed to final values");
+      } else if (polyphonies[p] == 2 && voice == 0) {
+        Require(count == 2 && output[0].sample_offset == 3 &&
+                output[0].note == 50.0f &&
+                output[1].sample_offset == 11 && output[1].note == 53.0f,
+                "voice zero frequency events changed");
+      } else if (polyphonies[p] == 2) {
+        Require(count == 2 && output[0].sample_offset == 3 &&
+                output[0].note == 51.0f &&
+                output[1].sample_offset == 11 && output[1].note == 52.0f,
+                "voice one frequency events changed");
+      } else if (voice == 0) {
+        Require(count == 1 && output[0].sample_offset == 3 &&
+                output[0].note == 50.0f,
+                "four-voice outgoing note event changed");
+      } else if (voice == 1) {
+        Require(count == 1 && output[0].sample_offset == 3 &&
+                output[0].note == 51.0f,
+                "four-voice first incoming note event changed");
+      } else if (voice == 2) {
+        Require(count == 1 && output[0].sample_offset == 11 &&
+                output[0].note == 53.0f,
+                "four-voice second incoming note event changed");
+      } else {
+        Require(count == 0, "unused voice unexpectedly received note events");
+      }
+    }
+  }
+
+  VoiceTimeline timeline = {};
+  timeline.note_change_counts[0] = 2;
+  timeline.note_changes[0][0] = VoiceNoteChange{7, 60.0f};
+  timeline.note_changes[0][1] = VoiceNoteChange{6, 61.0f};
+  VoiceFrequencyEvent output[2] = {{91, 92.0f}, {93, 94.0f}};
+  size_t count = 88;
+  Require(!BuildVoiceFrequencyEvents(timeline, 0, output, 2, &count),
+          "unordered note changes accepted");
+  Require(count == 88 && output[0].sample_offset == 91 &&
+          output[1].sample_offset == 93,
+          "invalid note changes modified output");
+  timeline.note_changes[0][1] = VoiceNoteChange{7, 61.0f};
+  Require(!BuildVoiceFrequencyEvents(timeline, 0, output, 1, &count),
+          "insufficient frequency-event capacity accepted");
+  Require(count == 88 && output[0].sample_offset == 91,
+          "capacity failure modified output");
+}
+
 void TestThreeVoicePingPatternCompatibility() {
   State state;
   Require(Init(&state, 3), "init three voices");
@@ -345,6 +419,7 @@ int main() {
   TestInputOwnershipChangesOnEventSample();
   TestMaterialisedVoiceSpans();
   TestPerVoiceNoteTimeline();
+  TestFrequencyEventNormalization();
   TestThreeVoicePingPatternCompatibility();
   TestCoincidentSourcesAndValidationAtomicity();
   std::puts("Rings voice-event scheduler tests: PASS");

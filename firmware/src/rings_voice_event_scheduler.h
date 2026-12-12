@@ -239,6 +239,44 @@ inline bool BuildVoiceTimeline(uint8_t polyphony, uint8_t initial_owner,
   return true;
 }
 
+
+struct VoiceFrequencyEvent {
+  size_t sample_offset;
+  float note;
+};
+
+// Resonator frequency-event processing requires strictly increasing offsets.
+// A one-voice retrigger writes stable_note and current_note to the same voice
+// at one sample; retain only the final write at that boundary.
+inline bool BuildVoiceFrequencyEvents(
+    const VoiceTimeline& timeline, uint8_t voice,
+    VoiceFrequencyEvent* events, size_t event_capacity,
+    size_t* event_count) {
+  if (!event_count || !events || voice >= kMaxVoices ||
+      timeline.note_change_counts[voice] > kMaxNoteChangesPerVoice) {
+    return false;
+  }
+  VoiceFrequencyEvent pending[kMaxNoteChangesPerVoice];
+  size_t count = 0;
+  const size_t source_count = timeline.note_change_counts[voice];
+  for (size_t i = 0; i < source_count; ++i) {
+    const VoiceNoteChange& change = timeline.note_changes[voice][i];
+    if (!IsFinite(change.note) ||
+        (i && change.sample_offset < timeline.note_changes[voice][i - 1].sample_offset)) {
+      return false;
+    }
+    if (count && pending[count - 1].sample_offset == change.sample_offset) {
+      pending[count - 1].note = change.note;
+    } else {
+      pending[count++] = VoiceFrequencyEvent{change.sample_offset, change.note};
+    }
+  }
+  if (count > event_capacity) return false;
+  for (size_t i = 0; i < count; ++i) events[i] = pending[i];
+  *event_count = count;
+  return true;
+}
+
 inline bool ProcessBlock(State* state, float block_current_note,
                          const Event* events, size_t event_count,
                          size_t block_samples,
