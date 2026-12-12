@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import os
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / "third_party/eurorack/rings/dsp/fm_voice.h"
-SOURCE = ROOT / "third_party/eurorack/rings/dsp/fm_voice.cc"
+RINGS_DSP = Path(os.environ.get("RINGS_DSP_ROOT", ROOT / "third_party/eurorack/rings/dsp"))
+HEADER = RINGS_DSP / "fm_voice.h"
+SOURCE = RINGS_DSP / "fm_voice.cc"
 def once(text, old, new, label):
     if text.count(old) != 1:
         raise SystemExit("unexpected " + label + " anchor count")

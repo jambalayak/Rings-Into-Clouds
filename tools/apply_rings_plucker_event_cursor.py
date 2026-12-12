@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Apply the project-owned sample-positioned Plucker trigger overlay."""
 from pathlib import Path
+import os
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / "third_party/eurorack/rings/dsp/plucker.h"
+RINGS_DSP = Path(os.environ.get("RINGS_DSP_ROOT", ROOT / "third_party/eurorack/rings/dsp"))
+HEADER = RINGS_DSP / "plucker.h"
 source = HEADER.read_text()
 if "ProcessWithTriggerEvents(" in source:
     raise SystemExit("Plucker event cursor overlay already applied")

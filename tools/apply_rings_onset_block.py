@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Expand pinned Rings onset scratch buffers to the rate adapter's full block bound."""
 from pathlib import Path
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / "third_party/eurorack/rings/dsp/onset_detector.h"
+RINGS_DSP = Path(os.environ.get("RINGS_DSP_ROOT", ROOT / "third_party/eurorack/rings/dsp"))
+HEADER = RINGS_DSP / "onset_detector.h"
 source = HEADER.read_text()
 
 if "kMaxOnsetBlockSize" in source:

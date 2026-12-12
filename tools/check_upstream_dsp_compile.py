@@ -238,14 +238,29 @@ def main():
     resonator_h_patched.write_text(resonator_h_original.read_text())
     resonator_cc_patched.write_text(resonator_cc_original.read_text())
 
-    # Apply the same event API and Modal timeline overlays used by the host
-    # harness, but only to the generated target source-patch tree.
+    # Copy the remaining Rings headers/translation unit modified by the host
+    # overlays. All overlay scripts operate only inside this generated tree.
+    onset_header_patched = patch_root / "rings/dsp/onset_detector.h"
+    onset_header_patched.write_text(
+        (eur / "rings/dsp/onset_detector.h").read_text())
+    fm_header_patched = patch_root / "rings/dsp/fm_voice.h"
+    fm_source_patched = patch_root / "rings/dsp/fm_voice.cc"
+    fm_header_patched.write_text((eur / "rings/dsp/fm_voice.h").read_text())
+    fm_source_patched.write_text((eur / "rings/dsp/fm_voice.cc").read_text())
+    plucker_header_patched = patch_root / "rings/dsp/plucker.h"
+    plucker_header_patched.write_text((eur / "rings/dsp/plucker.h").read_text())
+
+    # Apply the same Rings overlays and in the same order as the host harness,
+    # but only to the generated target source-patch tree.
     overlay_env = os.environ.copy()
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
     for overlay in (
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
+        ROOT / "tools" / "apply_rings_onset_block.py",
+        ROOT / "tools" / "apply_rings_fm_event_cursor.py",
+        ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
     ):
         result = subprocess.run(
             [sys.executable, str(overlay)], cwd=ROOT, env=overlay_env,
