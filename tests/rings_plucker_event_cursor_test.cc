@@ -19,16 +19,16 @@ void run() {
   const size_t n=64;
   float aout[n]={}, bout[n]={};
   rings::Plucker a,b; a.Init(); b.Init();
-  stmlib::Random::Seed(0x12345678u); a.Trigger(220.0f,0.12f,0.35f);
+  stmlib::Random::Seed(0x12345678u); a.Trigger(0.02f,0.12f,0.35f);
   a.Process(aout,n);
-  stmlib::Random::Seed(0x12345678u); b.Trigger(220.0f,0.12f,0.35f);
+  stmlib::Random::Seed(0x12345678u); b.Trigger(0.02f,0.12f,0.35f);
   require(b.ProcessWithTriggerEvents(bout,n,NULL,0),"empty list rejected");
   same(aout,bout,0,n,"no-event output changed");
 
   rings::Plucker delayed, control; delayed.Init(); control.Init();
-  rings::PluckerTriggerEvent e={17,330.0f,0.28f,0.62f};
-  stmlib::Random::Seed(0x87654321u); delayed.Trigger(220.0f,0.12f,0.35f);
-  stmlib::Random::Seed(0x87654321u); control.Trigger(220.0f,0.12f,0.35f);
+  rings::PluckerTriggerEvent e={17,0.01f,0.28f,0.62f};
+  stmlib::Random::Seed(0x87654321u); delayed.Trigger(0.02f,0.12f,0.35f);
+  stmlib::Random::Seed(0x87654321u); control.Trigger(0.02f,0.12f,0.35f);
   stmlib::Random::Seed(0x87654321u);
   require(delayed.ProcessWithTriggerEvents(bout,n,&e,1),"valid event rejected");
   stmlib::Random::Seed(0x87654321u); control.Process(aout,n);
