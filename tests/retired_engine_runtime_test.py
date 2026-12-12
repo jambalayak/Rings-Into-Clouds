@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def read(path):
     return (ROOT / path).read_text()
 core = read("firmware/src/core.h")
+generator = read("tools/gen_samples.py")
 engines = read("firmware/src/engines.c")
 project = read("firmware/src/project.c")
 upreset = read("firmware/src/upreset.c")
@@ -19,6 +20,8 @@ assert "#define ENGI_DIGITAL 1u" in core and "#define ENGI_FM6 12u" in core
 assert "return engine == ENGI_DIGITAL || engine == ENGI_SAMPLE ||" in core
 assert "engine == ENGI_GRAIN || engine == ENGI_FM6;" in core
 assert "#define NENG_SHOWN (NENGINES - 4u)" in core
+assert 'L.append("#if !FELUCCA_RIC_RUNTIME")' in generator
+assert 'L.append("#endif /* !FELUCCA_RIC_RUNTIME */")' in generator
 order = engines.split("static const uint8_t ENGINE_ORDER", 1)[1].split("};", 1)[0]
 assert "#if !FELUCCA_RIC_RUNTIME" in order
 assert "2, 3, 5, 6, 7, 9" in order

@@ -15,12 +15,12 @@ typedef struct {
     int16_t pred;                /* ADPCM state at the loop start */
     uint8_t idx, lo, hi, looped;
 } smp_zone_t;
-#if !FELUCCA_RIC_RUNTIME
 typedef struct {
     const char *name;
     uint16_t z0, nz;
 } smp_set_t;
 #include "felucca_samples.h"
+#if !FELUCCA_RIC_RUNTIME
 #if defined(SMP_PERC_SLOT) && SMP_PERC_SLOT != SMP_SET_PERC
 #error "tools/gen_samples.py PERC_SLOT != core.h SMP_SET_PERC"
 #endif
@@ -61,10 +61,8 @@ typedef struct {
 } smp_user_hdr_t;                                   /* 32 + 16 x 28 = 480 B, data at +512 */
 static smp_zone_t usr_zone[SMP_USER_SLOTS][16];     /* RAM copy; RIC keeps slot-relative offsets */
 static uint8_t usr_nz[SMP_USER_SLOTS];
-#if !FELUCCA_RIC_RUNTIME
 #define SMP_NALL (SMP_NSETS + SMP_USER_SLOTS)
 static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT, "USR1", "USR2", "USR3"};
-#endif
 
 #ifndef SMP_USER_XIP                                /* host tests: a RAM image of the slots */
 #define SMP_USER_XIP(k) fm1_xip_ptr(SMP_USER_BASE + (k) * SMP_USER_SIZE)
