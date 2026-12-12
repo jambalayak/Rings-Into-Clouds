@@ -533,6 +533,7 @@ static uint32_t str_hash(uint32_t h, const char *s)
 /* One shared, reduced sample display. Decode only in the UI/main loop with a
  * private IMA state, 512 samples per frame; no audio voice state is touched.
  * Cache follows the sample zone, selected note and user-slot generation. */
+#if !FELUCCA_RIC_RUNTIME
 #define SAMPLE_WAVE_COLS 96u
 static struct {
     int16_t lo[SAMPLE_WAVE_COLS], hi[SAMPLE_WAVE_COLS];
@@ -606,6 +607,7 @@ static void graph_sample(uint16_t c)
     }
 }
 
+#endif /* !FELUCCA_RIC_RUNTIME */
 #if FELUCCA_SLICE
 /* SLICES (ui_slice.c): the waveform from the marker before the selected one to the one after it (the selected
  * slice tinted, its marker the accent, outside the slices DIM), under it the whole material with every marker and
@@ -1213,7 +1215,9 @@ static uint32_t graph_signature(void)
     if ((pg->scope == SC_ENGINE || fop_page(pg->graph)) && t->eng_req % NENGINES == ENGI_FM6)   /* the patch (PAT's algorithm,
                                                      * levels, FB; the operator pages: the operator, the stage) */
         h ^= (fm6_pgen[(t - trk) % NTRK] + 1u) * 2246822519u + (fop_op + 1u) * 40503u + (fop_stg + 1u) * 7919u;
+#if !FELUCCA_RIC_RUNTIME
     if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) h ^= sample_wave.pos * 13u + sample_wave.key;
+#endif
     if (pg->graph == GR_MARBLES) {
         marbles_ui_init();
         h ^= (uint32_t)marbles_ui.bank * 40503u + (uint32_t)marbles_ui.enabled * 7919u +
@@ -2300,7 +2304,9 @@ static void draw_graph(void)
         draw_home_tracks();
         return;
     }
+#if !FELUCCA_RIC_RUNTIME
     if (!ui.home && pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) sample_wave_tick(t);
+#endif
     sig = graph_signature();
     if (!ui.force && sig == ui.graph_sig)
         return;
@@ -2403,7 +2409,9 @@ static void draw_graph(void)
             break;
         default:
             if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_WHEEL) graph_wheel(t, c);
+#if !FELUCCA_RIC_RUNTIME
             else if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE && sample_wave.ready) graph_sample(c);
+#endif
             else if (pg->scope == SC_ENGINE && t->eng_req % NENGINES == ENGI_FM6) graph_fm6(t, c, 6u);   /* EDIT 1 and 2 */
 #if FELUCCA_FM4
             else if ((pg->scope == SC_ENGINE || pg->id[0] == P_FM1_LEVEL) && t->eng_req % NENGINES == ENGI_DIGITAL)
