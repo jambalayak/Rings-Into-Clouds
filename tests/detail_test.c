@@ -98,6 +98,7 @@ static uint32_t play(track_t *t, uint32_t blocks, uint8_t *vel, uint32_t nvel)
 static int page_cycle(void)
 {
     int bad = 0, ok;
+    char ti[20];
     pattern(4);
     ok = str_eq(cur_page()->title, "STEP");
     press(B_SEQ); frames(320);
@@ -111,13 +112,10 @@ static int page_cycle(void)
     ok &= str_eq(cur_page()->title, "STEP") && !detail_on();
     bad += check("SEQ: STEP -> DETAIL -> AUTOMATION -> MARBLES -> STEP", ok);
     go_detail();
-    {
-        char ti[20];
-        page_title(ti);
-        ok = str_eq(ti, "DETAIL 2/3");
-    }
+    page_title(ti);
+    ok = str_eq(ti, "DETAIL 2/4");
     if (!ok) printf("  footer actual: title='%s' hint='%s'\n", ti, help_page() ? help_page() : "(none)");
-    ok = str_eq(ti, "DETAIL 2/4") && help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
+    ok &= help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
     bad += check("  its footer title and HELP hint", ok);
     return bad;
 }
