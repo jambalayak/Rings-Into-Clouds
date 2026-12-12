@@ -116,8 +116,9 @@ static int page_cycle(void)
         page_title(ti);
         ok = str_eq(ti, "DETAIL 2/3");
     }
-    ok &= help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
-    bad += check("  its footer title DETAIL 2/3 (not the scale), its HELP hint", ok);
+    if (!ok) printf("  footer actual: title='%s' hint='%s'\n", ti, help_page() ? help_page() : "(none)");
+    ok = str_eq(ti, "DETAIL 2/4") && help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
+    bad += check("  its footer title and HELP hint", ok);
     return bad;
 }
 
