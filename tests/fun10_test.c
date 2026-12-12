@@ -429,6 +429,7 @@ static int nudge(void)
         t->p[P_SLEN] = 16;
         t->p[P_SQNT] = 0;
         go_home();
+        open_family(FAM_SEQ);                         /* Marbles is first; press again for STEP */
         open_family(FAM_SEQ);
         frame();
         grid_hit(t, 4, 0, 1);
