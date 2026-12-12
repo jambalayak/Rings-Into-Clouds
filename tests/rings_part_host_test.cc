@@ -1148,6 +1148,62 @@ void TestResonatorFrequencyEventContinuity() {
   Require(changed_after_event,
           "frequency event did not alter resonator response after its offset");
 
+  // A second frequency change must occur in the same full-block pass. The
+  // two-event result must remain identical to the first-event result before
+  // the second boundary, then diverge after that exact sample.
+  rings::Resonator one_change, two_changes;
+  one_change.Init();
+  two_changes.Init();
+  rings::Resonator* frequency_parts[] = {&one_change, &two_changes};
+  for (size_t i = 0; i < 2; ++i) {
+    frequency_parts[i]->set_frequency(old_frequency);
+    frequency_parts[i]->set_structure(0.37f);
+    frequency_parts[i]->set_brightness(0.64f);
+    frequency_parts[i]->set_position(0.82f);
+    frequency_parts[i]->set_damping(0.55f);
+  }
+  const rings::Resonator::FrequencyEvent frequency_events[2] = {
+      {offset, new_frequency},
+      {offset + 9u, 0.157f}
+  };
+  Require(one_change.ProcessWithFrequencyEvent(
+      input, old_out, old_aux, kSamples, offset, new_frequency),
+      "single-change reference render rejected");
+  Require(two_changes.ProcessWithFrequencyEvents(
+      input, mid_out, mid_aux, kSamples, frequency_events, 2),
+      "two-change resonator timeline rejected");
+  bool second_change_seen = false;
+  for (size_t i = 0; i < kSamples; ++i) {
+    if (i < frequency_events[1].sample_offset) {
+      Require(mid_out[i] == old_out[i] && mid_aux[i] == old_aux[i],
+              "second frequency change altered output before its boundary");
+    } else {
+      second_change_seen = second_change_seen ||
+          std::fabs(mid_out[i] - old_out[i]) > 1.0e-8f ||
+          std::fabs(mid_aux[i] - old_aux[i]) > 1.0e-8f;
+    }
+  }
+  Require(second_change_seen,
+          "second frequency change did not alter the resonator response");
+
+  rings::Resonator invalid_timeline;
+  invalid_timeline.Init();
+  invalid_timeline.set_frequency(old_frequency);
+  const rings::Resonator::FrequencyEvent unordered[2] = {
+      {17u, new_frequency}, {16u, 0.157f}
+  };
+  for (size_t i = 0; i < kSamples; ++i) {
+    sentinel_out[i] = 17.0f;
+    sentinel_aux[i] = -17.0f;
+  }
+  Require(!invalid_timeline.ProcessWithFrequencyEvents(
+      input, sentinel_out, sentinel_aux, kSamples, unordered, 2),
+      "unordered resonator frequency events should be rejected");
+  for (size_t i = 0; i < kSamples; ++i) {
+    Require(sentinel_out[i] == 17.0f && sentinel_aux[i] == -17.0f,
+            "rejected frequency timeline modified output buffers");
+  }
+
   Require(event_at_zero.ProcessWithFrequencyEvent(
       input, zero_out, zero_aux, kSamples, 0, new_frequency),
       "offset-zero resonator frequency event rejected");

@@ -30,30 +30,46 @@ resonator_header = once(resonator_header, """  void Process(
       float* out,
       float* aux,
       size_t size);
-  // Change resonant frequency at one sample without restarting the block's
-  // position interpolation or resonator filter state.
+  // Ordered frequency changes within one uninterrupted render. The
+  // position interpolator and resonator filter state remain continuous.
+  struct FrequencyEvent {
+    size_t sample_offset;
+    float frequency;
+  };
+  bool ProcessWithFrequencyEvents(
+      const float* in, float* out, float* aux, size_t size,
+      const FrequencyEvent* events, size_t event_count);
   bool ProcessWithFrequencyEvent(
       const float* in, float* out, float* aux, size_t size,
       size_t event_offset, float event_frequency);
   """, "resonator event declaration")
 
-resonator_event = """bool Resonator::ProcessWithFrequencyEvent(
+resonator_event = """bool Resonator::ProcessWithFrequencyEvents(
     const float* in, float* out, float* aux, size_t size,
-    size_t event_offset, float event_frequency) {
-  // Reject invalid requests before advancing filter or interpolation state.
-  if (size == 0 || event_offset >= size ||
-      !(event_frequency > 0.0f && event_frequency < 0.49f)) {
-    return false;
+    const FrequencyEvent* events, size_t event_count) {
+  // Validate the entire timeline before touching resonator or output state.
+  if (size == 0 || !events || event_count == 0) return false;
+  size_t previous_offset = 0;
+  for (size_t i = 0; i < event_count; ++i) {
+    if (events[i].sample_offset >= size ||
+        (i && events[i].sample_offset <= previous_offset) ||
+        !(events[i].frequency > 0.0f && events[i].frequency < 0.49f)) {
+      return false;
+    }
+    previous_offset = events[i].sample_offset;
   }
 
   int32_t num_modes = ComputeFilters();
+  size_t next_event = 0;
   ParameterInterpolator position(&previous_position_, position_, size);
   for (size_t sample = 0; sample < size; ++sample) {
-    if (sample == event_offset) {
-      frequency_ = event_frequency;
+    if (next_event < event_count &&
+        sample == events[next_event].sample_offset) {
+      frequency_ = events[next_event].frequency;
       // Recompute modal coefficients at the event boundary. Filter delay
       // elements and the full-block position interpolator remain continuous.
       num_modes = ComputeFilters();
+      ++next_event;
     }
 
     CosineOscillator amplitudes;
@@ -70,6 +86,13 @@ resonator_event = """bool Resonator::ProcessWithFrequencyEvent(
     aux[sample] = even;
   }
   return true;
+}
+
+bool Resonator::ProcessWithFrequencyEvent(
+    const float* in, float* out, float* aux, size_t size,
+    size_t event_offset, float event_frequency) {
+  const FrequencyEvent event = {event_offset, event_frequency};
+  return ProcessWithFrequencyEvents(in, out, aux, size, &event, 1);
 }
 
 """
