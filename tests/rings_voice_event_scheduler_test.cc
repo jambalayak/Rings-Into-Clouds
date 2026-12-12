@@ -2,6 +2,7 @@
 // Host-only tests for the isolated scheduler; no audio-path integration.
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include "firmware/src/rings_voice_event_scheduler.h"
 
 namespace {
@@ -263,7 +264,7 @@ void TestPerVoiceNoteTimeline() {
 
   VoiceTimeline untouched = {};
   untouched.span_count = 77;
-  Transition invalid = {3, 1, 0, 1, 1.0f / 0.0f, 60.0f};
+  Transition invalid = {3, 1, 0, 1, std::numeric_limits<float>::infinity(), 60.0f};
   Require(!BuildVoiceTimeline(2, 0, &invalid, 1, 24, &untouched),
           "non-finite note transition accepted");
   Require(untouched.span_count == 77,
