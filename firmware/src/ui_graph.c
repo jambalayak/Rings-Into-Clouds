@@ -1880,16 +1880,22 @@ static void home_track_row(uint32_t row, uint32_t c)
 static void draw_home_tracks(void)
 {
     uint32_t row, c;
-    if (ui.force) {                                  /* #181: clear the whole panel before drawing its two rows */
-        lcd_fill(0, Y_GRAPH, 240, H_GRAPH, T_BG);
+    if (ui.force) {                                  /* #181: clear only the space not covered by the row canvases */
+        const uint32_t row0 = Y_GRAPH;
+        const uint32_t row1 = Y_GRAPH + TR_PITCH * 2;
+        const uint32_t row_end = row1 + TR_H;
+        lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
+        lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
+        lcd_fill(3, row0 + TR_H, TR_W, row1 - row0 - TR_H, T_BG);
+        if (row_end < Y_GRAPH + H_GRAPH)
+            lcd_fill(3, row_end, TR_W, Y_GRAPH + H_GRAPH - row_end, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
-        if (ux.style)                                  /* LINE: the rule in the gap between Rings and Drums */
-            for (row = 1; row < NPART_LIVE; row++) {
-                uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)row * TR_PITCH * 2 - 2);
-                lcd_fill(3, y, TR_W, 1, T_RULE);
-                GFX_HOOK_RULE(3, y, TR_W, 1);
-            }
+        if (ux.style) {                                /* LINE: rule in the gap between Rings and Drums */
+            uint32_t y = row1 - 2u;
+            lcd_fill(3, y, TR_W, 1, T_RULE);
+            GFX_HOOK_RULE(3, y, TR_W, 1);
+        }
     }
     for (row = 0; row < NPART_LIVE; row++)
         home_track_row(row, live_project_track(row));
