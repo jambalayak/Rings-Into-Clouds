@@ -985,12 +985,19 @@ static void draw_columns(void)
     if (ui.home) {
         for (c = 0; c < 4u; c++) {
             int16_t *vp;
-            const param_desc_t *d = home_param(c, &vp);
+            const param_desc_t *d;
+            if (home_levels() && c >= NPART_LIVE) {
+                draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
+                continue;
+            }
+            d = home_param(c, &vp);
             param_format(d, *vp, val, &unit);
             card_mot_of(vp);
             card_span_of(d);
-            if (home_levels())                         /* 1.5: T1..T4 LEVEL, the track's cushion, muted: DIM */
-                draw_column(c, "LEVEL", val, unit, trk[c].p[P_MUTE] ? T_DIM : VAL(c), RATIO(d, *vp), trk_icon(c, 1));
+            if (home_levels())                         /* 1.5: live Rings / Drums LEVEL; retired columns stay blank */
+                draw_column(c, "LEVEL", val, unit,
+                            trk[live_project_track(c)].p[P_MUTE] ? T_DIM : VAL(c),
+                            RATIO(d, *vp), trk_icon(live_project_track(c), 1));
             else
                 draw_column(c, d->label, val, unit, VAL(c), RATIO(d, enum_rank(d, *vp)), param_icon(d, *vp));
         }
