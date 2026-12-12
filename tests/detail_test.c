@@ -113,7 +113,7 @@ static int page_cycle(void)
     bad += check("SEQ: STEP -> DETAIL -> AUTOMATION -> MARBLES -> STEP", ok);
     go_detail();
     page_title(ti);
-    ok = str_eq(ti, "DETAIL 2/4");
+    ok = str_eq(ti, "DETAIL 3/4");
     if (!ok) printf("  footer actual: title='%s' hint='%s'\n", ti, help_page() ? help_page() : "(none)");
     ok &= help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
     bad += check("  its footer title and HELP hint", ok);
