@@ -9535,19 +9535,14 @@ static int test_home_tracks(void)
     ui_power_on();
     menu_put(MI_HOME, HV_LEVELS);
     song.sel = 0;
-    fprintf(stderr, "HOME_TRACKS checkpoint D1\n");
     go_home();
-    fprintf(stderr, "HOME_TRACKS checkpoint D2\n");
     frame();
-    fprintf(stderr, "HOME_TRACKS checkpoint D3\n");
     {
         int16_t lv[NTRK], e0[NTRK][P_COUNT];
         uint32_t k;
         const param_desc_t *d;
         int16_t *vp;
-        fprintf(stderr, "HOME_TRACKS checkpoint E\n");
         for (k = 0; k < NTRK; k++) { lv[k] = trk[k].p[P_LEVEL]; memcpy(e0[k], trk[k].p, sizeof e0[k]); }
-        fprintf(stderr, "HOME_TRACKS checkpoint F\n");
         turn(EN_K1, -5);
         turn(EN_K2, 3);
         turn(EN_K3, 3);
@@ -9558,14 +9553,10 @@ static int test_home_tracks(void)
         for (k = 0; k < P_COUNT; k++)                   /* (nothing else of any track) */
             ok &= (k == P_LEVEL || (trk[0].p[k] == e0[0][k] && trk[1].p[k] == e0[1][k] && trk[2].p[k] == e0[2][k] &&
                                     trk[3].p[k] == e0[3][k]));
-        fprintf(stderr, "HOME_TRACKS checkpoint G\n");
         d = home_param(LIVE_PART_DRUMS, &vp);
-        fprintf(stderr, "HOME_TRACKS checkpoint H\n");
         ok &= vp == &trk[PROJ_TRACK_DRUMS].p[P_LEVEL] && d == &TP[P_LEVEL] &&
               home_trk(LIVE_PART_DRUMS) == &trk[PROJ_TRACK_DRUMS];
-        fprintf(stderr, "HOME_TRACKS checkpoint I\n");
         d = home_param(2, &vp);
-        fprintf(stderr, "HOME_TRACKS checkpoint J\n");
         ok &= !d && !vp && !home_trk(2);
         bad += check("1.5 HOME LEVELS: KNOB 1 / 2 Rings / Drums LEVEL; retired knobs 3 / 4 inactive", ok);
         k = (uint32_t)trk[PROJ_TRACK_DRUMS].p[P_LEVEL];
