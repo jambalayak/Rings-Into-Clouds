@@ -1215,7 +1215,7 @@ void TestResonatorFrequencyEventContinuity() {
   CompareNear(zero_aux, old_aux, kSamples,
               "offset-zero frequency event aux differs from legacy render", 1.0e-6f);
 
-  float sentinel_out[kSamples], sentinel_aux[kSamples];
+
   for (size_t i = 0; i < kSamples; ++i) {
     sentinel_out[i] = 17.0f;
     sentinel_aux[i] = -17.0f;
