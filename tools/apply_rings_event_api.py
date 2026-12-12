@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Apply the staged Rings strum-event API to the pinned host-test checkout."""
 from pathlib import Path
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
-PART_H = ROOT / "third_party/eurorack/rings/dsp/part.h"
-PART_CC = ROOT / "third_party/eurorack/rings/dsp/part.cc"
-RESONATOR_H = ROOT / "third_party/eurorack/rings/dsp/resonator.h"
-RESONATOR_CC = ROOT / "third_party/eurorack/rings/dsp/resonator.cc"
+RINGS_DSP = Path(os.environ.get(
+    "RINGS_DSP_ROOT", ROOT / "third_party/eurorack/rings/dsp"))
+PART_H = RINGS_DSP / "part.h"
+PART_CC = RINGS_DSP / "part.cc"
+RESONATOR_H = RINGS_DSP / "resonator.h"
+RESONATOR_CC = RINGS_DSP / "resonator.cc"
 header = PART_H.read_text()
 implementation = PART_CC.read_text()
 resonator_header = RESONATOR_H.read_text()

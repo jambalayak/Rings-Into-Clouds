@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Connect the Modal Part allocator to the shared sample-positioned voice timeline."""
 from pathlib import Path
+import os
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-PART_CC = ROOT / "third_party/eurorack/rings/dsp/part.cc"
+RINGS_DSP = Path(os.environ.get(
+    "RINGS_DSP_ROOT", ROOT / "third_party/eurorack/rings/dsp"))
+PART_CC = RINGS_DSP / "part.cc"
 source = PART_CC.read_text()
 
-include = '#include "../../../../firmware/src/rings_voice_event_scheduler.h"\n'
+include = '#include "' + os.environ.get(
+    "RINGS_SCHEDULER_HEADER", "../../../../firmware/src/rings_voice_event_scheduler.h") + '"\n'
 if include not in source:
     anchor = '#include "rings/resources.h"\n'
     if source.count(anchor) != 1:
@@ -95,7 +99,7 @@ print("Connected Modal allocator/note state to BuildVoiceTimeline; NoteFilter re
 
 # Carry normalized per-voice note changes through to the actual Modal Resonators.
 # This runs after the allocator overlay, when the generated renderer is present.
-PART_H = ROOT / "third_party/eurorack/rings/dsp/part.h"
+PART_H = RINGS_DSP / "part.h"
 header = PART_H.read_text()
 source = PART_CC.read_text()
 

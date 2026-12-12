@@ -228,16 +228,46 @@ def main():
         raise SystemExit("Rings Reverb references remain in five-model source overlay")
     part_cc_patched.write_text(part_cc)
 
+    # Copy the Resonator translation unit/header so the additive event API
+    # is compiled from the same generated five-model source tree as Part.
+    resonator_h_original = eur / "rings/dsp/resonator.h"
+    resonator_cc_original = eur / "rings/dsp/resonator.cc"
+    resonator_h_patched = patch_root / "rings/dsp/resonator.h"
+    resonator_cc_patched = patch_root / "rings/dsp/resonator.cc"
+    resonator_h_patched.parent.mkdir(parents=True, exist_ok=True)
+    resonator_h_patched.write_text(resonator_h_original.read_text())
+    resonator_cc_patched.write_text(resonator_cc_original.read_text())
+
+    # Apply the same event API and Modal timeline overlays used by the host
+    # harness, but only to the generated target source-patch tree.
+    overlay_env = os.environ.copy()
+    overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
+    overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
+    for overlay in (
+        ROOT / "tools" / "apply_rings_event_api.py",
+        ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
+    ):
+        result = subprocess.run(
+            [sys.executable, str(overlay)], cwd=ROOT, env=overlay_env,
+            text=True, capture_output=True)
+        if result.stdout:
+            print(result.stdout, end="")
+        if result.stderr:
+            print(result.stderr, end="", file=sys.stderr)
+        if result.returncode:
+            raise SystemExit("Rings target overlay failed: " + overlay.name)
+
     sources = [clouds_patched if p == clouds_original else
                part_cc_patched if p == part_cc_original else
-               string_patched if p == string_original else p for p in sources]
+               string_patched if p == string_original else
+               resonator_cc_patched if p == resonator_cc_original else p for p in sources]
     BUILD.mkdir(parents=True, exist_ok=True)
     common = [
         "-target", "pi32v2", "-mcpu=r3", "-mfprev1", os.environ.get("FELUCCA_CODE_OPT", "-Os"), "-std=gnu++11", "-DTEST",
         "-fno-math-errno", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics",
         "-fno-use-cxa-atexit", "-nostdinc++", "-ffunction-sections", "-fdata-sections",
         "-Wall", "-Wno-unused-function", "-Wno-unused-variable", "-Wno-unused-local-typedef",
-        "-Wframe-larger-than=1024", "-Ibuild/upstream-dsp-compile/source-patches", "-Ifirmware/cxx", "-Ifirmware/sys",
+        "-Wframe-larger-than=1024", "-Ibuild/upstream-dsp-compile/source-patches", "-Ifirmware/cxx", "-Ifirmware/src", "-Ifirmware/sys",
         "-Ithird_party", "-Ithird_party/eurorack",
         "-isystem", "/opt/jieli/pi32v2/include" if os.environ.get("JIELI_DOCKER", "0") == "1" else str(TOOLCHAIN / "pi32v2/include"),
     ]
