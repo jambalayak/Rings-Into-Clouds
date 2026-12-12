@@ -766,7 +766,7 @@ int main(void)
 #undef FM4_OK
     }
 #elif FELUCCA_RIC_RUNTIME
-    {   /* RIC preserves retired IDs 1 and 12 and their data across project save/load. */
+    {   /* RIC preserves retired IDs 1, 4, 8 and 12 and their data across project save/load. */
         project_t a, c, d;
         static project_store_t st;
         uint32_t i, t;
@@ -786,17 +786,26 @@ int main(void)
         a.t[1].engine = ENGI_FM6;
         a.t[1].p[P_E0] = 42;
         a.fm6[1][0] = 73u;
+        a.t[2].engine = ENGI_SAMPLE;
+        a.t[2].p[P_E0] = 1;
+        a.t[2].p[P_E1] = 23;
+        a.t[3].engine = ENGI_GRAIN;
+        a.t[3].p[P_E0] = 2;
+        a.t[3].p[P_E1] = 45;
         a.motion.count = 2u;
         a.motion.event[0] = (motion_event_t){3u, P_E0, 37};
         a.motion.event[1] = (motion_event_t){(1u << 6) | 4u, P_E7, 91};
         a.sum = proj_sum(&a);
         ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
-        bad += check("RIC project load preserves retired IDs 1 and 12, parameters and FM6 patch bytes",
+        bad += check("RIC project load preserves retired IDs 1, 4, 8 and 12, parameters and FM6 patch bytes",
                      ok && c.t[0].engine == ENGI_DIGITAL && c.t[1].engine == ENGI_FM6 &&
+                     c.t[2].engine == ENGI_SAMPLE && c.t[3].engine == ENGI_GRAIN &&
                      c.t[0].p[P_E0] == 37 && c.t[0].p[P_E7] == 91 && c.t[1].p[P_E0] == 42 &&
+                     c.t[2].p[P_E0] == 1 && c.t[2].p[P_E1] == 23 &&
+                     c.t[3].p[P_E0] == 2 && c.t[3].p[P_E1] == 45 &&
                      c.fm6[1][0] == 73u && c.motion.count == 2u);
         ok = proj_pack(&st, &c) && proj_import(&d, &st, sizeof st);
-        bad += check("RIC retired IDs remain unchanged on a second save/load",
+        bad += check("RIC retired IDs 1, 4, 8 and 12 remain unchanged on a second save/load",
                      ok && !memcmp(&c, &d, sizeof c));
     }
 #endif
