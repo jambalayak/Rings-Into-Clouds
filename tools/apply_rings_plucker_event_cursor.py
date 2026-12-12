@@ -35,9 +35,9 @@ method = """
     for (size_t i = 0; i < event_count; ++i) {
       const PluckerTriggerEvent& e = events[i];
       if (e.sample_offset >= size || (i && e.sample_offset < previous) ||
-          !std::isfinite(e.frequency) || e.frequency <= 0.0f ||
-          !std::isfinite(e.cutoff) || e.cutoff < 0.0f ||
-          !std::isfinite(e.position) || e.position < 0.0f ||
+          !isfinite(e.frequency) || e.frequency <= 0.0f ||
+          !isfinite(e.cutoff) || e.cutoff < 0.0f ||
+          !isfinite(e.position) || e.position < 0.0f ||
           e.position > 1.0f) return false;
       previous = e.sample_offset;
     }
