@@ -29,6 +29,7 @@ on:
       - "firmware/src/rings_rate_fir_q15.h"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_modal_voice_timeline.py"
       - "tools/apply_rings_onset_block.py"
       - "tools/apply_rings_fm_event_cursor.py"
       - "tests/rings_fm_event_cursor_test.cc"
@@ -58,6 +59,8 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Connect Modal allocator to shared voice timeline
+        run: python3 tools/apply_rings_modal_voice_timeline.py
       - name: Expand onset detector for complete converted blocks
         run: python3 tools/apply_rings_onset_block.py
       - name: Apply sample-positioned FMVoice trigger cursor
