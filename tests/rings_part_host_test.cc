@@ -333,6 +333,72 @@ void TestPolyphonicModalImpulseVoiceIsolation() {
   }
 }
 
+void TestModalTimelineInputOwnership() {
+  const int polyphonies[] = {1, 2, 4};
+  const size_t offsets[] = {0u, 17u, kSamples - 1u};
+  for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    for (size_t o = 0; o < sizeof(offsets) / sizeof(offsets[0]); ++o) {
+      PartFixture part;
+      uint16_t reverb[kReverbWords] = {};
+      Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, polyphonies[p]);
+      rings::PerformanceState state = {};
+      state.note = 60.0f;
+      state.chord = 4;
+      state.internal_exciter = false;
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      float input[kSamples], out[kSamples], aux[kSamples];
+      FillInput(input, kSamples, 410u + static_cast<unsigned>(p * 10u + o));
+      rings::StrumEvent event = {static_cast<uint16_t>(offsets[o]), 1u};
+      Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                           kSamples, &event, 1u),
+              "Modal span-ownership event was rejected");
+      const int previous = part->HostPreviousActiveVoice(0);
+      const int incoming = part->HostAfterScheduleActiveVoice(0);
+      Require(previous >= 0 && previous < polyphonies[p] &&
+                  incoming >= 0 && incoming < polyphonies[p],
+              "Modal span-ownership voice IDs are invalid");
+      for (int voice = 0; voice < polyphonies[p]; ++voice) {
+        float actual[kSamples], filtered[kSamples], voice_out[kSamples], voice_aux[kSamples];
+        part->HostCopyVoiceDiagnostics(voice, actual, filtered, voice_out,
+                                        voice_aux, kSamples);
+        for (size_t sample = 0; sample < kSamples; ++sample) {
+          const int owner = sample < offsets[o] ? previous : incoming;
+          const float expected = voice == owner ? input[sample] : 0.0f;
+          if (actual[sample] != expected) {
+            std::fprintf(stderr,
+                "FAIL: Modal input span mismatch poly=%d offset=%zu voice=%d sample=%zu expected=%.9g actual=%.9g\\n",
+                polyphonies[p], offsets[o], voice, sample, expected, actual[sample]);
+            std::exit(1);
+          }
+        }
+      }
+    }
+  }
+
+  // Two legal single-voice retriggers create three adjacent spans, but the
+  // same voice owns the entire input block with no gaps or duplicated data.
+  PartFixture part;
+  uint16_t reverb[kReverbWords] = {};
+  Configure(part.get(), reverb, rings::RESONATOR_MODEL_MODAL, 1);
+  rings::PerformanceState state = {};
+  state.note = 60.0f;
+  state.chord = 4;
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float input[kSamples], out[kSamples], aux[kSamples];
+  FillInput(input, kSamples, 499u);
+  rings::StrumEvent events[2] = {
+      {7u, 1u}, {17u, 2u}};
+  Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                       kSamples, events, 2u),
+          "two-event single-voice Modal span ownership was rejected");
+  float actual[kSamples], filtered[kSamples], voice_out[kSamples], voice_aux[kSamples];
+  part->HostCopyVoiceDiagnostics(0, actual, filtered, voice_out, voice_aux, kSamples);
+  for (size_t sample = 0; sample < kSamples; ++sample) {
+    Require(actual[sample] == input[sample],
+            "single-voice Modal span ownership lost or duplicated input");
+  }
+}
+
 void TestModalPolyphonicOffsetTiming() {
   const int polyphonies[] = {2, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
@@ -1666,6 +1732,7 @@ int main() {
   TestModalOffsetImpulsePlacement();
   // The historical delayed-event overlay has a separate impulse ownership path;
   // keep its baseline isolation diagnostic out of this reproduction run.
+  TestModalTimelineInputOwnership();
   TestModalPolyphonicOffsetTiming();
   TestPolyphonicModalLastSampleEventTiming();
   TestPolyphonicModalDelayedVoiceRotation();

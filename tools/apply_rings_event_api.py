@@ -268,8 +268,22 @@ implementation = once(implementation, """    if (voice == active_voice_) {
       copy(&in[0], &in[size], &resonator_input_[0]);
     } else {
       fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
-    }""", """if (modal_delayed_event && polyphony_ > 1 &&
-        voice == modal_previous_voice) {
+    }""", """if (modal_timeline_valid) {
+      // The shared timeline is the single source of truth for input
+      // ownership. Spans are half-open and disjoint, including same-voice
+      // retriggers, so every input sample is copied at most once per voice.
+      fill(&resonator_input_[0], &resonator_input_[size], 0.0f);
+      for (size_t span_index = 0;
+           span_index < voice_timeline.span_count; ++span_index) {
+        const ric::rings_event::VoiceSpan& span =
+            voice_timeline.spans[span_index];
+        if (span.voice == voice) {
+          copy(&in[span.begin_sample], &in[span.end_sample],
+               &resonator_input_[span.begin_sample]);
+        }
+      }
+    } else if (modal_delayed_event && polyphony_ > 1 &&
+               voice == modal_previous_voice) {
       copy(&in[0], &in[modal_strum_offset], &resonator_input_[0]);
       fill(&resonator_input_[modal_strum_offset],
            &resonator_input_[size], 0.0f);
