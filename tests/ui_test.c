@@ -670,13 +670,15 @@ static int test_rec(void)
     for (k = 0; k < 3u; k++) {
         ui_power_on();
         track_select(PROJ_TRACK_DRUMS);
+        if (k == 1u) track_select(PROJ_TRACK_RINGS); /* STEP's note-entry test is the Rings piano roll, not the Drums grid */
         open_family(FAMS[k]);
         if (k == 1u) open_family(FAMS[k]);   /* SEQ enters MARBLES; the REC test is for STEP */
         press(B_REC);
         bad += check(k == 0 ? "REC on TRACKS: arms the selected track, PLAY starts" :
                      k == 1 ? "#133 REC on SEQ > STEP: arms the selected track for step recording, PLAY does not start" :
                      "REC on ARP: arms the selected track, PLAY starts",
-                     song.rec == (1u << PROJ_TRACK_DRUMS) && (k == 1u ? transport_req == 0u && msg_is("KEYS WRITE STEPS") : transport_req == 1u));
+                     song.rec == (1u << (k == 1u ? PROJ_TRACK_RINGS : PROJ_TRACK_DRUMS)) &&
+                     (k == 1u ? transport_req == 0u && msg_is("KEYS WRITE STEPS") : transport_req == 1u));
         song.playing = 1;
         transport_req = 0;
         frames(400);                                   /* (not a double tap: that locks the REC layer) */
