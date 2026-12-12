@@ -39,7 +39,7 @@ assert "up_engine(k) < NENGINES" in upreset
 assert "project_engine_is_retired(TSEL->eng_req)" in ui
 assert "#if defined(FM4_NPRESETS) && !FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME" in settings
 assert "#elif FELUCCA_RIC_RUNTIME" in ptest
-assert "RIC project load preserves retired IDs 1 and 12" in ptest
+assert "RIC project load preserves retired IDs 1, 4, 8 and 12" in ptest
 note_on = voice.split("static void trk_note_on(", 1)[1].split("\n}", 1)[0]
 assert "project_engine_is_retired(t->engine)" in note_on
 render = voice.split("static uint32_t track_render(", 1)[1].split("\n}", 1)[0]
