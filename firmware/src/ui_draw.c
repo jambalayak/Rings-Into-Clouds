@@ -289,10 +289,10 @@ static void head_msg(int32_t x, int32_t maxw)
  * b: the letter (b[1] '*' or 0); 0 = none */
 static int head_slot(char *b)
 {
-    uint32_t k = song.sel % NTRK, s;
+    uint32_t k = song.sel % NTRK, live = project_live_part(k), s;
     b[1] = b[2] = 0;
     if (chain.running) {
-        s = chain.lane[k];
+        s = live < NPART_LIVE ? chain.lane[live] : CHAIN_SILENT;
         b[0] = s < 4u ? (char)('A' + s) : '-';
         return 1;
     }
