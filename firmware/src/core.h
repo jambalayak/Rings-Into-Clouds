@@ -109,6 +109,7 @@ static inline uint32_t ric_state_index(uint32_t project_track)
                                                          * numbers */
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u
+#define ENGI_SAMPLE 4u
 #define ENGI_GRAIN 8u
 #define ENGI_FM6 12u
 #if FELUCCA_RIC_RUNTIME
