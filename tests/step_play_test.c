@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Real UI gestures and sequencer: cursor recording independent of playback. */
 #define UI_TEST_NO_MAIN 1
-#define main ui_test_main
 #include "ui_test.c"
-#undef main
 
 static void mode_gesture(void)
 {
