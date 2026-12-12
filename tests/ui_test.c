@@ -8946,9 +8946,9 @@ static int test_song_lanes_drawn(void)
          sg_px(SG_X0 + L.x[0] + 2, y0) == T_RAISE;
     bad += check("SONG lanes drawn: selected Rings cell THEME, the rest of its block RAISE", ok);
     ui.song_trk = PROJ_TRACK_DRUMS; ui.song_row = 2; frames(100);
-    ok = sg_px(SG_X0 + L.x[0] + 4, SG_LY(1)) == T_THEME &&
-         sg_px(SG_X0 + L.x[0], SG_LY(1) + 4) == T_THEME &&
-         sg_px(SG_X0 + L.x[0] + 4, SG_LY(1) + 4) != T_THEME;
+    ok = sg_px(SG_X0 + L.x[2] + 4, SG_LY(1)) == T_THEME &&
+         sg_px(SG_X0 + L.x[2], SG_LY(1) + 4) == T_THEME &&
+         sg_px(SG_X0 + L.x[2] + 4, SG_LY(1) + 4) != T_THEME;
     bad += check("SONG lanes drawn: Drums cursor on a silent cell is outline only", ok);
     chain_prepare(); events_block(32);
     for (k = 0; k < 600u; k++) events_block(32);
