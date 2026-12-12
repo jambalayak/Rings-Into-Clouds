@@ -280,7 +280,9 @@ def main():
     sources = [clouds_patched if p == clouds_original else
                part_cc_patched if p == part_cc_original else
                string_patched if p == string_original else
-               resonator_cc_patched if p == resonator_cc_original else p for p in sources]
+               resonator_cc_patched if p == resonator_cc_original else
+               fm_source_patched if p == eur / "rings/dsp/fm_voice.cc" else p
+               for p in sources]
     BUILD.mkdir(parents=True, exist_ok=True)
     common = [
         "-target", "pi32v2", "-mcpu=r3", "-mfprev1", os.environ.get("FELUCCA_CODE_OPT", "-Os"), "-std=gnu++11", "-DTEST",
