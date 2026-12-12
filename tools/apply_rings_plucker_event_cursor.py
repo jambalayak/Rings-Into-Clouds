@@ -22,22 +22,7 @@ source = once(source, "class Plucker {\n",
 
 class Plucker {
 """, "event type")
-anchor = """  void Process(float* out, size_t size) {
-    const float comb_gain = comb_filter_gain_;
-    const float comb_delay = comb_filter_period_;
-    for (size_t i = 0; i < size; ++i) {
-      float in = 0.0f;
-      if (remaining_samples_) {
-        in = 2.0f * stmlib::Random::GetFloat() - 1.0f;
-        --remaining_samples_;
-      }
-      out[i] = in + comb_gain * comb_filter_.Read(comb_delay);
-      comb_filter_.Write(out[i]);
-    }
-    svf_.Process<FILTER_MODE_LOW_PASS>(out, out, size);
-  }
-"""
-addition = anchor + """
+method = """
   bool ProcessWithTriggerEvents(float* out, size_t size,
       const PluckerTriggerEvent* events, size_t event_count) {
     if (event_count && (!events || !size)) return false;
@@ -64,7 +49,7 @@ addition = anchor + """
       }
       float noise = 0.0f;
       if (remaining_samples_) {
-        noise = 2.0f * Random::GetFloat() - 1.0f;
+        noise = 2.0f * stmlib::Random::GetFloat() - 1.0f;
         --remaining_samples_;
       }
       float excitation = noise + gain * comb_filter_.Read(delay);
@@ -74,5 +59,7 @@ addition = anchor + """
     return true;
   }
 """
-source = once(source, anchor, addition, "Process")
+source = once(source, "\\n private:\\n  stmlib::Svf svf_;",
+               "\\n" + method + "\\n private:\\n  stmlib::Svf svf_;",
+               "private section")
 HEADER.write_text(source)
