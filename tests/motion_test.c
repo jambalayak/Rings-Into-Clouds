@@ -625,6 +625,7 @@ static int lock_ui(void)
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
     go_home();
+    open_family(FAM_SEQ);                         /* Marbles is first; press again for STEP */
     open_family(FAM_SEQ);
     frame();
     k0 = key_at(0, 0); k4 = key_at(0, 4);
@@ -670,6 +671,7 @@ static int lock_ui(void)
     t = &trk[0];
     track_defaults_steps(t);
     go_home();
+    open_family(FAM_SEQ);                         /* Marbles is first; press again for STEP */
     open_family(FAM_SEQ);
     frame();
     for (kn = 0; kn < 27u && kb_map(t, kn) > 127u; kn++)
@@ -711,6 +713,7 @@ static int lock_undo(void)
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
     go_home();
+    open_family(FAM_SEQ);                         /* Marbles is first; press again for STEP */
     open_family(FAM_SEQ);
     frame();
     k4 = key_at(0, 4);
