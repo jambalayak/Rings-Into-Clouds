@@ -59,7 +59,7 @@ method = """
     return true;
   }
 """
-source = once(source, "\\n private:\\n  stmlib::Svf svf_;",
-               "\\n" + method + "\\n private:\\n  stmlib::Svf svf_;",
+source = once(source, "\n private:\n  stmlib::Svf svf_;",
+               "\n" + method + "\n private:\n  stmlib::Svf svf_;",
                "private section")
 HEADER.write_text(source)
