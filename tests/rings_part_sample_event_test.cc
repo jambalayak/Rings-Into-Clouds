@@ -27,7 +27,7 @@ class Fixture {
 };
 void RunModel(rings::ResonatorModel model, const char* label) {
   Fixture part;
-  part.get()->Init();
+  uint16_t reverb[kReverbWords] = {};\n  part.get()->Init(reverb);
   part.get()->set_model(model);
   part.get()->set_polyphony(1);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
