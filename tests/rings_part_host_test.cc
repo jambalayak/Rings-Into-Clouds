@@ -1186,6 +1186,8 @@ void TestResonatorFrequencyEventContinuity() {
   Require(second_change_seen,
           "second frequency change did not alter the resonator response");
 
+  float sentinel_out[kSamples], sentinel_aux[kSamples];
+
   rings::Resonator invalid_timeline;
   invalid_timeline.Init();
   invalid_timeline.set_frequency(old_frequency);
