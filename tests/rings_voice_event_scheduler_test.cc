@@ -107,6 +107,116 @@ void TestInputOwnershipChangesOnEventSample() {
           "initial owner outside selected polyphony accepted");
 }
 
+void TestMaterialisedVoiceSpans() {
+  const uint8_t polyphonies[] = {1, 2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies); ++p) {
+    const uint8_t polyphony = polyphonies[p];
+    State state;
+    Require(Init(&state, polyphony), "init materialised timeline");
+    Event events[2] = {
+      {3, 1, 50.0f, 51.0f},
+      {11, 2, 52.0f, 53.0f}
+    };
+    Transition transitions[2] = {};
+    Require(ProcessBlock(&state, 49.0f, events, 2, 24, transitions),
+            "materialised timeline events rejected");
+
+    VoiceSpan spans[kMaxEventsPerBlock + 1u] = {};
+    size_t span_count = 99;
+    Require(BuildVoiceSpans(polyphony, 0, transitions, 2, 24,
+                            spans, kMaxEventsPerBlock + 1u, &span_count),
+            "valid voice spans rejected");
+    Require(span_count == 3, "event boundaries were coalesced or lost");
+    const uint8_t expected[] = {
+      0, static_cast<uint8_t>(polyphony == 1 ? 0 : 1),
+      static_cast<uint8_t>(polyphony == 1 ? 0 : (polyphony == 2 ? 0 : 2))
+    };
+    const size_t starts[] = {0, 3, 11};
+    const size_t ends[] = {3, 11, 24};
+    for (size_t i = 0; i < span_count; ++i) {
+      Require(spans[i].begin_sample == starts[i] &&
+              spans[i].end_sample == ends[i] &&
+              spans[i].voice == expected[i],
+              "voice span boundary or owner incorrect");
+    }
+
+    // Exhaustively compare every sample against the independent cursor query.
+    for (size_t sample = 0; sample < 24; ++sample) {
+      uint8_t expected_owner = 99;
+      uint8_t span_owner = 99;
+      Require(InputOwnerAtSample(polyphony, 0, transitions, 2, 24,
+                                 sample, &expected_owner),
+              "reference owner query rejected valid sample");
+      bool found = false;
+      for (size_t i = 0; i < span_count; ++i) {
+        if (sample >= spans[i].begin_sample &&
+            sample < spans[i].end_sample) {
+          span_owner = spans[i].voice;
+          found = true;
+          break;
+        }
+      }
+      Require(found && span_owner == expected_owner,
+              "materialised span owner differs at a sample");
+    }
+  }
+
+  // Offset-zero and final-sample transitions must not create empty spans.
+  State state;
+  Require(Init(&state, 2), "init boundary timeline");
+  Event events[2] = {
+    {0, 1, 60.0f, 61.0f},
+    {23, 2, 62.0f, 63.0f}
+  };
+  Transition transitions[2] = {};
+  Require(ProcessBlock(&state, 64.0f, events, 2, 24, transitions),
+          "boundary timeline events rejected");
+  VoiceSpan spans[kMaxEventsPerBlock + 1u] = {};
+  size_t span_count = 0;
+  Require(BuildVoiceSpans(2, 0, transitions, 2, 24, spans,
+                          kMaxEventsPerBlock + 1u, &span_count),
+          "boundary voice spans rejected");
+  Require(span_count == 2 && spans[0].begin_sample == 0 &&
+          spans[0].end_sample == 23 && spans[0].voice == 1 &&
+          spans[1].begin_sample == 23 && spans[1].end_sample == 24 &&
+          spans[1].voice == 0,
+          "boundary events produced incorrect non-empty spans");
+
+  // A one-voice retrigger retains its event boundary despite unchanged owner.
+  Require(Init(&state, 1), "init single-voice timeline");
+  Event retriggers[2] = {
+    {4, 1, 60.0f, 61.0f},
+    {9, 2, 61.0f, 62.0f}
+  };
+  Require(ProcessBlock(&state, 62.0f, retriggers, 2, 12, transitions),
+          "single-voice retriggers rejected");
+  Require(BuildVoiceSpans(1, 0, transitions, 2, 12, spans,
+                          kMaxEventsPerBlock + 1u, &span_count) &&
+          span_count == 3 && spans[0].end_sample == 4 &&
+          spans[1].begin_sample == 4 && spans[1].end_sample == 9 &&
+          spans[2].begin_sample == 9 && spans[2].end_sample == 12,
+          "single-voice retrigger boundaries were merged");
+
+  // Invalid transition chains and insufficient output capacity are atomic.
+  VoiceSpan untouched[3] = {{71, 72, 3}, {73, 74, 2}, {75, 76, 1}};
+  size_t untouched_count = 88;
+  Transition broken[2] = {
+    {3, 1, 0, 1},
+    {11, 2, 0, 0}
+  };
+  Require(!BuildVoiceSpans(2, 0, broken, 2, 24, untouched, 3,
+                           &untouched_count),
+          "disconnected transition chain accepted");
+  Require(untouched_count == 88 && untouched[0].begin_sample == 71 &&
+          untouched[1].begin_sample == 73,
+          "invalid transition chain modified output");
+  Require(!BuildVoiceSpans(2, 0, transitions, 2, 12, untouched, 2,
+                           &untouched_count),
+          "insufficient span capacity accepted");
+  Require(untouched_count == 88 && untouched[0].begin_sample == 71,
+          "capacity failure modified output");
+}
+
 void TestThreeVoicePingPatternCompatibility() {
   State state;
   Require(Init(&state, 3), "init three voices");
@@ -161,6 +271,7 @@ int main() {
   TestNoEventAndSingleEvent();
   TestOrderedEventsAndPolyphony();
   TestInputOwnershipChangesOnEventSample();
+  TestMaterialisedVoiceSpans();
   TestThreeVoicePingPatternCompatibility();
   TestCoincidentSourcesAndValidationAtomicity();
   std::puts("Rings voice-event scheduler tests: PASS");

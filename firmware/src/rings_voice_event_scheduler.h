@@ -125,6 +125,65 @@ inline bool InputOwnerAtSample(uint8_t polyphony,
   return true;
 }
 
+// A non-empty half-open interval during which one voice owns the external
+// excitation input. Adjacent spans are intentionally retained even when the
+// owner is unchanged: a single-voice retrigger is still an event boundary.
+struct VoiceSpan {
+  size_t begin_sample;
+  size_t end_sample;
+  uint8_t voice;
+};
+
+// Materialise the ownership timeline once so each voice renderer can consume
+// contiguous spans without rescanning events per sample. The transition chain
+// is checked against its previous owner, not merely range-checked. Outputs
+// remain untouched on failure.
+inline bool BuildVoiceSpans(uint8_t polyphony, uint8_t initial_owner,
+                            const Transition* transitions,
+                            size_t transition_count, size_t block_samples,
+                            VoiceSpan* spans, size_t span_capacity,
+                            size_t* span_count) {
+  if (!span_count || !spans || polyphony == 0 ||
+      polyphony > kMaxVoices || initial_owner >= polyphony ||
+      block_samples == 0 || transition_count > kMaxEventsPerBlock ||
+      (transition_count && !transitions) ||
+      span_capacity < transition_count + 1u) {
+    return false;
+  }
+
+  VoiceSpan pending[kMaxEventsPerBlock + 1u];
+  size_t pending_count = 0;
+  size_t begin = 0;
+  uint8_t owner = initial_owner;
+  uint16_t previous_offset = 0;
+  for (size_t i = 0; i < transition_count; ++i) {
+    const Transition& transition = transitions[i];
+    if (transition.sample_offset >= block_samples ||
+        (i && transition.sample_offset <= previous_offset) ||
+        transition.source_mask == 0 ||
+        (transition.source_mask & ~0x03u) != 0 ||
+        transition.previous_voice != owner ||
+        transition.previous_voice >= polyphony ||
+        transition.active_voice >= polyphony) {
+      return false;
+    }
+    previous_offset = transition.sample_offset;
+    const size_t event_sample = transition.sample_offset;
+    if (event_sample > begin) {
+      pending[pending_count++] = VoiceSpan{begin, event_sample, owner};
+    }
+    owner = transition.active_voice;
+    begin = event_sample;
+  }
+  if (begin < block_samples) {
+    pending[pending_count++] = VoiceSpan{begin, block_samples, owner};
+  }
+
+  for (size_t i = 0; i < pending_count; ++i) spans[i] = pending[i];
+  *span_count = pending_count;
+  return true;
+}
+
 inline bool ProcessBlock(State* state, float block_current_note,
                          const Event* events, size_t event_count,
                          size_t block_samples,
