@@ -44,7 +44,7 @@ if end < 0: raise SystemExit("unterminated FMVoice::Process")
 method = source[begin:end]
 if method.count("  while (size--) {") != 1:
     raise SystemExit("unexpected FMVoice sample loop")
-method = method.replace(start, "bool FMVoice::ProcessWithTriggerEvents(const float* in, float* out, float* aux, size_t size, const FMVoiceTriggerEvent* events, size_t event_count)", 1)
+method = method.replace("void FMVoice::Process(const float* in, float* out, float* aux, size_t size)", "bool FMVoice::ProcessWithTriggerEvents(const float* in, float* out, float* aux, size_t size, const FMVoiceTriggerEvent* events, size_t event_count)", 1)
 method = method.replace("{", """{
   if (event_count && !events) return false;
   uint16_t previous_offset = 0;
