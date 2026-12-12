@@ -10,11 +10,14 @@ int main(void)
     uint16_t before[MARBLES_PARAM_COUNT];
     unsigned i;
     marbles_control_init(&m);
-    CHECK(m.bank == MARBLES_BANK_CLOCK && m.enabled == 1u);
+    CHECK(m.bank == MARBLES_BANK_RUN && m.enabled == 1u);
     CHECK(marbles_control_steps(&m) == 8u);
     CHECK(marbles_control_t_probability(&m) == 0u);
-    for (i = 0; i < 8u; ++i) CHECK(marbles_control_param((uint8_t)(i / 4u), (uint8_t)(i % 4u)) == i);
-    CHECK(marbles_control_param(2u, 0u) == MARBLES_PARAM_COUNT);
+    for (i = 0; i < 4u; ++i) {
+        CHECK(marbles_control_param(MARBLES_BANK_CLOCK, (uint8_t)i) == i);
+        CHECK(marbles_control_param(MARBLES_BANK_RANDOM, (uint8_t)i) == i + 4u);
+    }
+    CHECK(marbles_control_param(MARBLES_BANK_ROUTE_DEST, 0u) == MARBLES_PARAM_COUNT);
     CHECK(marbles_control_param(0u, 4u) == MARBLES_PARAM_COUNT);
     for (i = 0; i < MARBLES_PARAM_COUNT; ++i) before[i] = m.value[i];
     marbles_control_select_bank(&m, MARBLES_BANK_RANDOM);
