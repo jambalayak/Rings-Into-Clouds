@@ -109,7 +109,6 @@ static inline uint32_t ric_state_index(uint32_t project_track)
                                                          * numbers */
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u
-#define ENGI_SAMPLE 4u
 #define ENGI_GRAIN 8u
 #define ENGI_FM6 12u
 #if FELUCCA_RIC_RUNTIME
@@ -224,7 +223,6 @@ static int drum_from_phys(uint32_t engine, int16_t *e)
  * values become the kit's, the rest of the sound (mix, sends, matrix, ..) stays. 1 = it was one (its engine is
  * ENGI_DRUM now); projects (project.c proj_perc), user presets (upreset.c up_migrate), factory preset 4 and
  * favourites (ui.c, settings_persist.c). Idempotent */
-#define ENGI_SAMPLE 4u
 #define SMP_SET_PERC 4u
 #define DRUM_KIT_E {0, 64, 70, 64, 64, 100, 0, 0}   /* {KIT STD, TUNE, TONE, DECY, SNAP, ACC, KICK PUNCH, DRV} */
 static int drum_from_perc(uint32_t engine, int16_t *e)
