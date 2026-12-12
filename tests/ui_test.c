@@ -9539,7 +9539,11 @@ static int test_home_tracks(void)
     menu_put(MI_HOME, HV_LEVELS);
     fprintf(stderr, "HOME_TRACKS checkpoint D\n");
     song.sel = 0;
-    go_home(); frame();
+    fprintf(stderr, "HOME_TRACKS checkpoint D1\n");
+    go_home();
+    fprintf(stderr, "HOME_TRACKS checkpoint D2\n");
+    frame();
+    fprintf(stderr, "HOME_TRACKS checkpoint D3\n");
     {
         int16_t lv[NTRK], e0[NTRK][P_COUNT];
         uint32_t k;
