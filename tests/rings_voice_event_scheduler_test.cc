@@ -332,9 +332,10 @@ void TestFrequencyEventNormalization() {
                 output[0].note == 50.0f,
                 "four-voice outgoing note event changed");
       } else if (voice == 1) {
-        Require(count == 1 && output[0].sample_offset == 3 &&
-                output[0].note == 51.0f,
-                "four-voice first incoming note event changed");
+        Require(count == 2 && output[0].sample_offset == 3 &&
+                output[0].note == 51.0f &&
+                output[1].sample_offset == 11 && output[1].note == 52.0f,
+                "four-voice middle voice note events changed");
       } else if (voice == 2) {
         Require(count == 1 && output[0].sample_offset == 11 &&
                 output[0].note == 53.0f,
