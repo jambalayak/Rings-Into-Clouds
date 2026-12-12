@@ -40,25 +40,40 @@ method = """
       previous = e.sample_offset;
     }
     if (!event_count) { Process(out, size); return true; }
+
+    // Render each uninterrupted parameter span through the original block
+    // SVF path. This preserves its exact state update and floating-point order.
+    size_t position = 0;
     size_t cursor = 0;
-    float gain = comb_filter_gain_;
-    float delay = comb_filter_period_;
-    for (size_t sample = 0; sample < size; ++sample) {
-      while (cursor < event_count && events[cursor].sample_offset == sample) {
+    const auto render_span = [&](size_t begin, size_t end) {
+      const float gain = comb_filter_gain_;
+      const float delay = comb_filter_period_;
+      for (size_t sample = begin; sample < end; ++sample) {
+        float noise = 0.0f;
+        if (remaining_samples_) {
+          noise = 2.0f * stmlib::Random::GetFloat() - 1.0f;
+          --remaining_samples_;
+        }
+        out[sample] = noise + gain * comb_filter_.Read(delay);
+        comb_filter_.Write(out[sample]);
+      }
+      if (end > begin) {
+        svf_.Process<stmlib::FILTER_MODE_LOW_PASS>(
+            out + begin, out + begin, end - begin);
+      }
+    };
+
+    while (cursor < event_count) {
+      const size_t offset = events[cursor].sample_offset;
+      render_span(position, offset);
+      while (cursor < event_count &&
+             events[cursor].sample_offset == offset) {
         const PluckerTriggerEvent& e = events[cursor++];
         Trigger(e.frequency, e.cutoff, e.position);
-        gain = comb_filter_gain_;
-        delay = comb_filter_period_;
       }
-      float noise = 0.0f;
-      if (remaining_samples_) {
-        noise = 2.0f * stmlib::Random::GetFloat() - 1.0f;
-        --remaining_samples_;
-      }
-      float excitation = noise + gain * comb_filter_.Read(delay);
-      comb_filter_.Write(excitation);
-      out[sample] = svf_.Process<stmlib::FILTER_MODE_LOW_PASS>(excitation);
+      position = offset;
     }
+    render_span(position, size);
     return true;
   }
 """
