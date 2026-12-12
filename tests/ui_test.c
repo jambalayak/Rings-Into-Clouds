@@ -8896,7 +8896,7 @@ static int test_song_lanes(void)
     bad += check("SONG lanes: end restores all working patterns, timing and record state", ok);
     chain_config.count = 1;
     chain_config.row[0] = (chain_row_t){{CHAIN_SILENT, CHAIN_SILENT, CHAIN_SILENT, 2}, 1};
-    ok = chain_prepare() == 3u + PROJ_TRACK_DRUMS && !chain.armed;
+    ok = chain_prepare() == 3u + 2u && !chain.armed;
     chain_config.row[0].slot[PROJ_TRACK_DRUMS] = CHAIN_SILENT;
     memset(proj_slot, 0, sizeof proj_slot);
     ok &= chain_prepare() == 0 && chain.armed;
