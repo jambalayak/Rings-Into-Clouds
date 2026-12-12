@@ -1163,11 +1163,12 @@ void TestResonatorFrequencyEventContinuity() {
     frequency_parts[i]->set_damping(0.55f);
   }
   const rings::Resonator::FrequencyEvent frequency_events[2] = {
-      {offset, new_frequency},
-      {offset + 5u, 0.157f}
+      {offset - 8u, new_frequency},
+      {offset - 3u, 0.157f}
   };
   Require(one_change.ProcessWithFrequencyEvent(
-      input, old_out, old_aux, kSamples, offset, new_frequency),
+      input, old_out, old_aux, kSamples,
+      frequency_events[0].sample_offset, new_frequency),
       "single-change reference render rejected");
   Require(two_changes.ProcessWithFrequencyEvents(
       input, mid_out, mid_aux, kSamples, frequency_events, 2),
