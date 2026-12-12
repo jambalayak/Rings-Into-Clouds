@@ -251,14 +251,30 @@ void TestPerVoiceNoteTimeline() {
               timeline.note_changes[0][2].note == 52.0f &&
               timeline.note_changes[0][3].note == 53.0f,
               "single-voice stable/current note ordering changed");
+    } else if (polyphonies[p] == 2) {
+      Require(timeline.note_change_counts[0] == 2 &&
+              timeline.note_changes[0][0].sample_offset == 3 &&
+              timeline.note_changes[0][0].note == 50.0f &&
+              timeline.note_changes[0][1].sample_offset == 11 &&
+              timeline.note_changes[0][1].note == 53.0f,
+              "two-voice initial/final note transitions missing");
+      Require(timeline.note_change_counts[1] == 2 &&
+              timeline.note_changes[1][0].sample_offset == 3 &&
+              timeline.note_changes[1][0].note == 51.0f &&
+              timeline.note_changes[1][1].sample_offset == 11 &&
+              timeline.note_changes[1][1].note == 52.0f,
+              "two-voice middle note transitions missing");
     } else {
       Require(timeline.note_change_counts[0] == 1 &&
+              timeline.note_changes[0][0].sample_offset == 3 &&
               timeline.note_changes[0][0].note == 50.0f,
-              "initial voice stable-note transition missing");
+              "four-voice initial voice stable-note transition missing");
       Require(timeline.note_change_counts[1] == 2 &&
+              timeline.note_changes[1][0].sample_offset == 3 &&
               timeline.note_changes[1][0].note == 51.0f &&
+              timeline.note_changes[1][1].sample_offset == 11 &&
               timeline.note_changes[1][1].note == 52.0f,
-              "middle voice note transitions missing");
+              "four-voice middle voice note transitions missing");
     }
   }
 
