@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Apply the project-owned sample-positioned Plucker trigger overlay."""
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = ROOT / "third_party/eurorack/rings/dsp/plucker.h"
+source = HEADER.read_text()
+if "ProcessWithTriggerEvents(" in source:
+    raise SystemExit("Plucker event cursor overlay already applied")
+def once(text, old, new, label):
+    if text.count(old) != 1:
+        raise SystemExit("unexpected " + label + " anchor count")
+    return text.replace(old, new, 1)
+source = once(source, "#include <algorithm>\n",
+               "#include <algorithm>\n#include <cmath>\n", "cmath")
+source = once(source, "class Plucker {\n",
+"""struct PluckerTriggerEvent {
+  uint16_t sample_offset;
+  float frequency;
+  float cutoff;
+  float position;
+};
+
+class Plucker {
+""", "event type")
+anchor = """  void Process(float* out, size_t size) {
+    const float comb_gain = comb_filter_gain_;
+    const float comb_delay = comb_filter_period_;
+    for (size_t i = 0; i < size; ++i) {
+      float in = 0.0f;
+      if (remaining_samples_) {
+        in = 2.0f * Random::GetFloat() - 1.0f;
+        --remaining_samples_;
+      }
+      out[i] = in + comb_gain * comb_filter_.Read(comb_delay);
+      comb_filter_.Write(out[i]);
+    }
+    svf_.Process<FILTER_MODE_LOW_PASS>(out, out, size);
+  }
+"""
+addition = anchor + """
+  bool ProcessWithTriggerEvents(float* out, size_t size,
+      const PluckerTriggerEvent* events, size_t event_count) {
+    if (event_count && (!events || !size)) return false;
+    uint16_t previous = 0;
+    for (size_t i = 0; i < event_count; ++i) {
+      const PluckerTriggerEvent& e = events[i];
+      if (e.sample_offset >= size || (i && e.sample_offset < previous) ||
+          !std::isfinite(e.frequency) || e.frequency <= 0.0f ||
+          !std::isfinite(e.cutoff) || e.cutoff < 0.0f ||
+          !std::isfinite(e.position) || e.position < 0.0f ||
+          e.position > 1.0f) return false;
+      previous = e.sample_offset;
+    }
+    if (!event_count) { Process(out, size); return true; }
+    size_t cursor = 0;
+    float gain = comb_filter_gain_;
+    float delay = comb_filter_period_;
+    for (size_t sample = 0; sample < size; ++sample) {
+      while (cursor < event_count && events[cursor].sample_offset == sample) {
+        const PluckerTriggerEvent& e = events[cursor++];
+        Trigger(e.frequency, e.cutoff, e.position);
+        gain = comb_filter_gain_;
+        delay = comb_filter_period_;
+      }
+      float noise = 0.0f;
+      if (remaining_samples_) {
+        noise = 2.0f * Random::GetFloat() - 1.0f;
+        --remaining_samples_;
+      }
+      float excitation = noise + gain * comb_filter_.Read(delay);
+      comb_filter_.Write(excitation);
+      out[sample] = svf_.Process<FILTER_MODE_LOW_PASS>(excitation);
+    }
+    return true;
+  }
+"""
+source = once(source, anchor, addition, "Process")
+HEADER.write_text(source)

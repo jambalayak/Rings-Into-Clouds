@@ -31,6 +31,8 @@ on:
       - "tools/apply_rings_onset_block.py"
       - "tools/apply_rings_fm_event_cursor.py"
       - "tests/rings_fm_event_cursor_test.cc"
+      - "tools/apply_rings_plucker_event_cursor.py"
+      - "tests/rings_plucker_event_cursor_test.cc"
       - "tests/rings_onset_block_test.cc"
       - "third_party/eurorack/rings/dsp/onset_detector.h"
       - ".github/workflows/rings-part-host.yml"
@@ -59,6 +61,15 @@ jobs:
         run: python3 tools/apply_rings_onset_block.py
       - name: Apply sample-positioned FMVoice trigger cursor
         run: python3 tools/apply_rings_fm_event_cursor.py
+      - name: Apply sample-positioned Plucker trigger cursor
+        run: python3 tools/apply_rings_plucker_event_cursor.py
+      - name: Compile and run Plucker sample-event cursor tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack tests/rings_plucker_event_cursor_test.cc "${sources[@]}" third_party/eurorack/rings/resources.cc -o /tmp/rings_plucker_event_cursor_test
+          /tmp/rings_plucker_event_cursor_test
       - name: Compile and run FMVoice sample-event cursor tests
         run: |
           mapfile -t sources < <(
