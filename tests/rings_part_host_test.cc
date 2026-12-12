@@ -1164,7 +1164,7 @@ void TestResonatorFrequencyEventContinuity() {
   }
   const rings::Resonator::FrequencyEvent frequency_events[2] = {
       {offset, new_frequency},
-      {offset + 9u, 0.157f}
+      {offset + 5u, 0.157f}
   };
   Require(one_change.ProcessWithFrequencyEvent(
       input, old_out, old_aux, kSamples, offset, new_frequency),
