@@ -623,6 +623,7 @@ static int follow_test(void)
         track_defaults_steps(t4);
         t4->p[P_SLEN] = 16;
         go_home();
+        open_family(FAM_SEQ);                         /* Marbles is first; press again for STEP */
         open_family(FAM_SEQ);
         frames(300);
         k4 = key_at(0, 4);
