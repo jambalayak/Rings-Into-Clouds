@@ -77,6 +77,14 @@ jobs:
       - name: Build FM-1 firmware for regression tests
         run: ./build.sh
 
+      - name: Upload Harbor firmware package
+        uses: actions/upload-artifact@v7
+        with:
+          name: fm1-harbor-fwsc-${{ github.sha }}
+          path: build/felucca.fwsc
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run host regression suite
         run: tests/run_tests.sh
 
