@@ -581,18 +581,19 @@ void TestRejectedOffsetsDoNotProcess() {
   float input[kSamples] = {}, out[kSamples] = {}, aux[kSamples] = {};
   rings::StrumEvent bad_offset = {1, 1};
   rings::StrumEvent bad_mask = {0, 4};
-  Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
-                                      kSamples, &bad_offset, 1),
-          "non-zero offset should be rejected in staged API");
+  Require(part->ProcessWithStrumEvents(state, patch, input, out, aux,
+                                     kSamples, &bad_offset, 1),
+          "single-voice String delayed event should be accepted");
   Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, &bad_mask, 1),
           "unknown source mask should be rejected");
   Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
                                       kSamples, NULL, 1),
           "null event list should be rejected");
+  rings::StrumEvent too_many[] = {{0, 1}, {1, 1}, {2, 1}};
   Require(!part->ProcessWithStrumEvents(state, patch, input, out, aux,
-                                      kSamples, &bad_offset, 2),
-          "multiple events should be rejected in staged API");
+                                      kSamples, too_many, 3),
+          "more than two events should be rejected");
 }
 
 
