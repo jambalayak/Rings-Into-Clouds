@@ -7,6 +7,7 @@ on:
       - feature/marbles-complete-generator
     paths:
       - "tests/rings_part_host_test.cc"
+      - "tests/rings_part_sample_event_test.cc"
       - "tests/rings_abi_c_header_test.c"
       - "tests/rings_product_init_test.cc"
       - "firmware/cxx/rings_clouds_abi.cc"
