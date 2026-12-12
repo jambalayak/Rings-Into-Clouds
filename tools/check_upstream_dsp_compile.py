@@ -255,13 +255,18 @@ def main():
     overlay_env = os.environ.copy()
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
-    for overlay in (
+    overlays = [
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
-        ROOT / "tools" / "apply_rings_onset_block.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
-    ):
+    ]
+    # build.py and the target-link workflow may already have expanded this
+    # header in the pinned source tree before it was copied. Apply it here
+    # only when the generated copy is still pristine.
+    if "kMaxOnsetBlockSize" not in onset_header_patched.read_text():
+        overlays.insert(0, ROOT / "tools" / "apply_rings_onset_block.py")
+    for overlay in overlays:
         result = subprocess.run(
             [sys.executable, str(overlay)], cwd=ROOT, env=overlay_env,
             text=True, capture_output=True)
