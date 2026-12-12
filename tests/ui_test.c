@@ -9529,11 +9529,15 @@ static int test_home_tracks(void)
     ok &= !ui.menu && ui.home;
     bad += check("1.3 MENU: HOME's row (any knob, OCT+ / OCT-: SCOPE TRACKS LEVELS), the menu closed: HOME", ok);
 
+    fprintf(stderr, "HOME_TRACKS checkpoint A\n");
     /* 1.5 (#134): HOME LEVELS: the rows of TRACKS, KNOB 1..4 the LEVEL of T1..T4 (the selected track's engine untouched),
      * MOMENTARY on any of them. And ANIM no longer sets
      * HOME (up to 1.4.1 its MENU row fell through into HOME's) */
+    fprintf(stderr, "HOME_TRACKS checkpoint B\n");
     ui_power_on();
+    fprintf(stderr, "HOME_TRACKS checkpoint C\n");
     menu_put(MI_HOME, HV_LEVELS);
+    fprintf(stderr, "HOME_TRACKS checkpoint D\n");
     song.sel = 0;
     go_home(); frame();
     {
@@ -9541,7 +9545,9 @@ static int test_home_tracks(void)
         uint32_t k;
         const param_desc_t *d;
         int16_t *vp;
+        fprintf(stderr, "HOME_TRACKS checkpoint E\n");
         for (k = 0; k < NTRK; k++) { lv[k] = trk[k].p[P_LEVEL]; memcpy(e0[k], trk[k].p, sizeof e0[k]); }
+        fprintf(stderr, "HOME_TRACKS checkpoint F\n");
         turn(EN_K1, -5);
         turn(EN_K2, 3);
         turn(EN_K3, 3);
@@ -9552,10 +9558,14 @@ static int test_home_tracks(void)
         for (k = 0; k < P_COUNT; k++)                   /* (nothing else of any track) */
             ok &= (k == P_LEVEL || (trk[0].p[k] == e0[0][k] && trk[1].p[k] == e0[1][k] && trk[2].p[k] == e0[2][k] &&
                                     trk[3].p[k] == e0[3][k]));
+        fprintf(stderr, "HOME_TRACKS checkpoint G\n");
         d = home_param(LIVE_PART_DRUMS, &vp);
+        fprintf(stderr, "HOME_TRACKS checkpoint H\n");
         ok &= vp == &trk[PROJ_TRACK_DRUMS].p[P_LEVEL] && d == &TP[P_LEVEL] &&
               home_trk(LIVE_PART_DRUMS) == &trk[PROJ_TRACK_DRUMS];
+        fprintf(stderr, "HOME_TRACKS checkpoint I\n");
         d = home_param(2, &vp);
+        fprintf(stderr, "HOME_TRACKS checkpoint J\n");
         ok &= !d && !vp && !home_trk(2);
         bad += check("1.5 HOME LEVELS: KNOB 1 / 2 Rings / Drums LEVEL; retired knobs 3 / 4 inactive", ok);
         k = (uint32_t)trk[PROJ_TRACK_DRUMS].p[P_LEVEL];
