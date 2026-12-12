@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include "rings/dsp/plucker.h"
 #include "stmlib/utils/random.h"
 namespace {
@@ -37,13 +38,50 @@ void run() {
   for(size_t i=17;i<n;++i) changed |= std::fabs(aout[i]-bout[i])>1.0e-7f;
   require(changed,"delayed event had no effect");
 
+  // An event at offset zero must behave exactly like a trigger before the block.
+  rings::Plucker at_zero, pretriggered; at_zero.Init(); pretriggered.Init();
+  rings::PluckerTriggerEvent zero={0,0.015f,0.22f,0.48f};
+  stmlib::Random::Seed(0x10203040u);
+  require(at_zero.ProcessWithTriggerEvents(aout,n,&zero,1),
+          "offset-zero event rejected");
+  stmlib::Random::Seed(0x10203040u);
+  pretriggered.Trigger(zero.frequency,zero.cutoff,zero.position);
+  pretriggered.Process(bout,n);
+  same(aout,bout,0,n,"offset-zero event differs from pre-block trigger");
+
+  // Equal-offset events are applied in input order; the last trigger wins.
+  rings::Plucker same_offset, last_only;
+  same_offset.Init(); last_only.Init();
+  rings::PluckerTriggerEvent simultaneous[] = {
+    {0,0.025f,0.10f,0.20f}, {0,0.0125f,0.31f,0.70f}
+  };
+  rings::PluckerTriggerEvent last={0,0.0125f,0.31f,0.70f};
+  stmlib::Random::Seed(0x55667788u);
+  require(same_offset.ProcessWithTriggerEvents(aout,n,simultaneous,2),
+          "same-offset events rejected");
+  stmlib::Random::Seed(0x55667788u);
+  require(last_only.ProcessWithTriggerEvents(bout,n,&last,1),
+          "last same-offset event rejected");
+  same(aout,bout,0,n,"same-offset event order is not deterministic");
+
   rings::Plucker invalid; invalid.Init();
-  rings::PluckerTriggerEvent bad={64,220.0f,0.1f,0.5f};
+  rings::PluckerTriggerEvent bad={64,0.02f,0.1f,0.5f};
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"bad offset accepted");
   bad.sample_offset=2; bad.frequency=-1.0f;
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"bad frequency accepted");
-  rings::PluckerTriggerEvent unordered[]={{20,220.0f,0.1f,0.5f},{19,330.0f,0.2f,0.6f}};
-  require(!invalid.ProcessWithTriggerEvents(bout,n,unordered,2),"unordered events accepted");
+  bad.frequency=0.02f; bad.cutoff=std::numeric_limits<float>::quiet_NaN();
+  require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"NaN cutoff accepted");
+  bad.cutoff=0.1f; bad.position=1.1f;
+  require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"bad position accepted");
+  bad.position=0.5f; bad.cutoff=-0.1f;
+  require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"negative cutoff accepted");
+  require(!invalid.ProcessWithTriggerEvents(bout,n,NULL,1),
+          "null event array accepted");
+  rings::PluckerTriggerEvent unordered[] = {
+    {20,0.02f,0.1f,0.5f}, {19,0.03f,0.2f,0.6f}
+  };
+  require(!invalid.ProcessWithTriggerEvents(bout,n,unordered,2),
+          "unordered events accepted");
 }
 }
 int main(){run();std::puts("Rings Plucker sample-event cursor tests: PASS");return 0;}
