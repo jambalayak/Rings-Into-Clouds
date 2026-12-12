@@ -1880,19 +1880,16 @@ static void home_track_row(uint32_t row, uint32_t c)
 static void draw_home_tracks(void)
 {
     uint32_t row, c;
-    if (ui.force) {                                  /* the BG round the rows only, they cover the rest (#181) */
-        lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
-        lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
+    if (ui.force) {                                  /* #181: clear the whole panel before drawing its two rows */
+        lcd_fill(0, Y_GRAPH, 240, H_GRAPH, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
-        for (row = 1; row < NPART_LIVE; row++) {  /* the gap between Rings and Drums; LINE: a rule */
-            uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)row * TR_PITCH * 2 - 2);
-            if (ux.style) {
+        if (ux.style)                                  /* LINE: the rule in the gap between Rings and Drums */
+            for (row = 1; row < NPART_LIVE; row++) {
+                uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)row * TR_PITCH * 2 - 2);
                 lcd_fill(3, y, TR_W, 1, T_RULE);
                 GFX_HOOK_RULE(3, y, TR_W, 1);
             }
-            lcd_fill(3, ux.style ? y + 1u : y, TR_W, ux.style ? 1u : 2u, T_BG);
-        }
     }
     for (row = 0; row < NPART_LIVE; row++)
         home_track_row(row, live_project_track(row));
