@@ -439,6 +439,32 @@ static const preset_t FM6_PRESETS[] = {
     {"PLUCK", {0, 0, 0, 0, 0, 0, 0, 7}, {0, 0, 127, 0}, 0, 0, FX(0, 20, 35, 30), PAT(13)},
 };
 
+#if FELUCCA_RIC_RUNTIME
+/* Historical engine ID 12 remains a valid project/editor value, but it must never
+ * instantiate the retired FM6 synthesizer in Rings Into Clouds. Keep the patch
+ * serialization helpers above (project and user-preset compatibility); the
+ * linker can now discard the unreferenced FM6 audio callbacks and core. */
+static void fm6_silent_note_on(track_t *t, voice_t *v)
+{
+    (void)t;
+    (void)v;
+}
+static void fm6_silent_render(track_t *t, voice_t *v, int32_t *out, uint32_t len, const vmod_t *m)
+{
+    (void)t;
+    (void)v;
+    (void)out;
+    (void)len;
+    (void)m;
+}
+static const engine_t ENG_FM6 = {
+    .name = "RESERVED",
+    .note_on = fm6_silent_note_on,
+    .render = fm6_silent_render,
+    .poly = 0,
+    .mem = 0,
+};
+#else
 static const engine_t ENG_FM6 = {
     .name = "FM6",
     .page_title = {"OPS", "PATCH"},
@@ -463,3 +489,4 @@ static const engine_t ENG_FM6 = {
     .done = fm6_done,
     .mem = sizeof(fm6_note_t) * FM6_POLY,
 };
+#endif
