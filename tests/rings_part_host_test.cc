@@ -708,11 +708,17 @@ void TestUnsupportedModelPolyphonyRejectionMatrix() {
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
       const bool modal = models[m] == rings::RESONATOR_MODEL_MODAL;
-      const bool two_event_supported = modal && polyphonies[p] == 1;
-      if (!modal) {
+      const bool single_voice_cursor_model = polyphonies[p] == 1 &&
+          (models[m] == rings::RESONATOR_MODEL_STRING ||
+           models[m] == rings::RESONATOR_MODEL_SYMPATHETIC_STRING ||
+           models[m] == rings::RESONATOR_MODEL_FM_VOICE ||
+           models[m] == rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED);
+      const bool two_event_supported =
+          (modal && polyphonies[p] == 1) || single_voice_cursor_model;
+      if (!modal && !single_voice_cursor_model) {
         CheckRejectedRequestPreservesState(
             models[m], polyphonies[p], &delayed, 1,
-            "non-Modal delayed event should be rejected");
+            "non-Modal multi-voice delayed event should be rejected");
       }
       if (!two_event_supported) {
         CheckRejectedRequestPreservesState(
