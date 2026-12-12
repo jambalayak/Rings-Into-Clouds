@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* SAMPLE: IMA ADPCM sample sets. */
+#if !FELUCCA_RIC_RUNTIME
 static const char *const N_ONOFF_E[] = {"OFF", "ON"};
+#endif
 /* IMA ADPCM sample sets (tools/gen_samples.py), native rates, zones across
  * the keyboard, loops with the ADPCM state stored at the loop start.
  * SET is P_E0 (EDIT 1, KNOB 1). SET 4 was PERC, the GM drum kit: retired, an alias of PIANO; its sounds
@@ -13,6 +15,7 @@ typedef struct {
     int16_t pred;                /* ADPCM state at the loop start */
     uint8_t idx, lo, hi, looped;
 } smp_zone_t;
+#if !FELUCCA_RIC_RUNTIME
 typedef struct {
     const char *name;
     uint16_t z0, nz;
@@ -36,6 +39,7 @@ static uint32_t pow2_q16(int32_t d16)
     uint32_t r = pitch_inc(1600 + u % 192u) / (pitch_inc(1600) >> 16);   /* 2^(d/192) via the pitch table */
     return oct >= 16u ? r << (oct - 16u) : r >> (16u - oct);
 }
+#endif /* !FELUCCA_RIC_RUNTIME */
 
 /* ---- user sample slots (loaded from the web editor into flash, see web/EDITOR_PROTOCOL.md)
  * 3 slots of 80 KiB at flash 0xA0000.. (Felucca data region), read through the plain XIP
@@ -47,7 +51,6 @@ static uint32_t pow2_q16(int32_t d16)
 #define SMP_USER_SIZE 0x14000u
 #define SMP_USER_DATA 512u
 #define SMP_USER_MAGIC 0x504D5346u                  /* "FSMP" */
-#define SMP_NALL (SMP_NSETS + SMP_USER_SLOTS)
 typedef struct {
     uint32_t magic;
     uint16_t version;
@@ -56,9 +59,12 @@ typedef struct {
     uint32_t data_len, crc, rsv2[2];
     smp_zone_t zone[16];
 } smp_user_hdr_t;                                   /* 32 + 16 x 28 = 480 B, data at +512 */
-static smp_zone_t usr_zone[SMP_USER_SLOTS][16];     /* RAM copy, off rebased onto SMP_DATA */
+static smp_zone_t usr_zone[SMP_USER_SLOTS][16];     /* RAM copy; RIC keeps slot-relative offsets */
 static uint8_t usr_nz[SMP_USER_SLOTS];
+#if !FELUCCA_RIC_RUNTIME
+#define SMP_NALL (SMP_NSETS + SMP_USER_SLOTS)
 static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT, "USR1", "USR2", "USR3"};
+#endif
 
 #ifndef SMP_USER_XIP                                /* host tests: a RAM image of the slots */
 #define SMP_USER_XIP(k) fm1_xip_ptr(SMP_USER_BASE + (k) * SMP_USER_SIZE)
@@ -69,7 +75,9 @@ static void slc_user_scan(uint32_t k, int valid);   /* eng_slice.c: SLICE's slic
 #else
 #define slc_user_scan(k, valid) ((void)0)
 #endif
+#if !FELUCCA_RIC_RUNTIME
 static uint32_t smp_user_gen;                       /* + 1 per slot scan (GRAIN: its seek index follows uploads) */
+#endif
 
 /* (re)read slot k from flash: valid header -> zones usable; call after boot and after an upload
  * (main loop: SLICE scans the slot's audio here). The zones are checked in a copy: an unusable slot leaves
@@ -78,13 +86,18 @@ static void smp_user_scan(uint32_t k)
 {
     const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(k);
     smp_zone_t zt[16];
-    uint32_t i, base, nz = 0;
+    uint32_t i, nz = 0;
+#if !FELUCCA_RIC_RUNTIME
+    uint32_t base;
     smp_user_gen++;
+#endif
     usr_nz[k] = 0;
     slc_user_scan(k, 0);
     if (h->magic == SMP_USER_MAGIC && h->version == 1 && h->nz && h->nz <= 16u &&
         h->data_len <= SMP_USER_SIZE - SMP_USER_DATA) {
+        #if !FELUCCA_RIC_RUNTIME
         base = (uint32_t)(uintptr_t)(smp_user_xip(k) + SMP_USER_DATA) - (uint32_t)(uintptr_t)SMP_DATA;
+#endif
         for (nz = h->nz, i = 0; i < nz; i++) {
             smp_zone_t *z = &zt[i];
             *z = h->zone[i];
@@ -93,7 +106,9 @@ static void smp_user_scan(uint32_t k)
                 nz = 0;                             /* zone outside the data or malformed: slot unusable */
                 break;
             }
+#if !FELUCCA_RIC_RUNTIME
             z->off += base;
+#endif
         }
     }
     for (i = 0; i < 16u; i++)
@@ -104,6 +119,7 @@ static void smp_user_scan(uint32_t k)
     slc_user_scan(k, 1);
 }
 
+#if !FELUCCA_RIC_RUNTIME
 /* A missing sample (SAMPLE, GRAIN, SLICE: an empty or invalid user slot, a set this build has no data for) plays
  * this instead, like a hardware sampler with its sample gone: a plain sine at the note's pitch (+ d16, 1/16
  * semitones), at half the peak of a full sample, through the engine's one-pole low-pass (lp Q15, state *y) and the
@@ -261,3 +277,9 @@ static const engine_t ENG_SAMPLE = {
     .knob = {P_E0, P_E4, P_ATK, P_REL},
     .sampled = 1,
 };
+
+#else
+static void sample_silent_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
+static void sample_silent_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m) { (void)t; (void)v; (void)out; (void)n; (void)m; }
+static const engine_t ENG_SAMPLE = { .name = "RESERVED", .note_on = sample_silent_note_on, .render = sample_silent_render, .poly = 0, .mem = 0 };
+#endif

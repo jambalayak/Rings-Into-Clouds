@@ -44,7 +44,13 @@ static inline uint32_t eng_mem_index(const track_t *t)
 #include "eng_formant.c"
 #include "../engines/src/eng_trio.c"
 #include "../engines/src/eng_wheel.c"
+#if FELUCCA_RIC_RUNTIME
+static void grain_silent_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
+static void grain_silent_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m) { (void)t; (void)v; (void)out; (void)n; (void)m; }
+static const engine_t ENG_GRAIN = { .name = "RESERVED", .note_on = grain_silent_note_on, .render = grain_silent_render, .poly = 0, .mem = 0 };
+#else
 #include "eng_grain.c"
+#endif
 #include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
 #include "eng_drum.c"           /* DRUM: the 8-lane kit (drum_voice.c) */
 #include "../engines/src/eng_noise.c"
@@ -115,6 +121,9 @@ static void eng_mem_claim(const track_t *t)
  * invalid user slot, a set or PIANO this build lacks): its name (it plays a sine: eng_sample.c smp_sine), 0 = none;
  * *code a small number for it (1.., per engine and source) so the UI says it once (ui_input.c sample_notice) */
 static uint8_t snd_said[NTRK];   /* per track: the code last said, 0 = none (a project load clears them: said again) */
+#if FELUCCA_RIC_RUNTIME
+static const char *snd_missing(const track_t *t, uint32_t *code) { (void)t; (void)code; return 0; }
+#else
 static const char *snd_missing(const track_t *t, uint32_t *code)
 {
     const engine_t *e = ENGINES[eng_idx(t->eng_req)];
@@ -131,6 +140,7 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
     *code = (e == &ENG_GRAIN ? 32u : 1u) + si % 32u;
     return smp_set_missing(si) ? SMP_ALL_NAMES[si] : 0;
 }
+#endif
 
 /* the order the engines are shown in (PRESETS browsing and its ENG knob, the EDIT layer's keys, the editor's list):
  * engine indices, never DIGITAL's reserved 1 (with FELUCCA_FM4 it follows FM6). The indices stay as they are (the
@@ -143,7 +153,11 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
     1,                           /* DIGITAL */
 #endif
+#if FELUCCA_RIC_RUNTIME
+    2, 3, 5, 6, 7, 9,            /* PHASE LOFI VOICE TRIO WHEEL PHYS */
+#else
     2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS */
+#endif
     11,                          /* NOISE */
 #if FELUCCA_SLICE
     13,                          /* SLICE */

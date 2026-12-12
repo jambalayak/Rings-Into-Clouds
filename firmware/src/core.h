@@ -109,16 +109,19 @@ static inline uint32_t ric_state_index(uint32_t project_track)
                                                          * numbers */
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u
+#define ENGI_SAMPLE 4u
+#define ENGI_GRAIN 8u
 #define ENGI_FM6 12u
 #if FELUCCA_RIC_RUNTIME
-#define NENG_SHOWN (NENGINES - 2u)
+#define NENG_SHOWN (NENGINES - 4u)
 #else
 #define NENG_SHOWN (NENGINES - !FELUCCA_FM4)
 #endif
 static inline int project_engine_is_retired(uint32_t engine)
 {
 #if FELUCCA_RIC_RUNTIME
-    return engine == ENGI_DIGITAL || engine == ENGI_FM6;
+    return engine == ENGI_DIGITAL || engine == ENGI_SAMPLE ||
+           engine == ENGI_GRAIN || engine == ENGI_FM6;
 #else
     (void)engine;
     return 0;
