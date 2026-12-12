@@ -671,6 +671,7 @@ static int test_rec(void)
         ui_power_on();
         track_select(PROJ_TRACK_DRUMS);
         open_family(FAMS[k]);
+        if (k == 1u) open_family(FAMS[k]);   /* SEQ enters MARBLES; the REC test is for STEP */
         press(B_REC);
         bad += check(k == 0 ? "REC on TRACKS: arms the selected track, PLAY starts" :
                      k == 1 ? "#133 REC on SEQ > STEP: arms the selected track for step recording, PLAY does not start" :
@@ -693,6 +694,7 @@ static int test_rec(void)
     /* STEP page: armed + playing -> the keys record live only */
     ui_power_on();
     open_family(FAM_SEQ);
+    open_family(FAM_SEQ);                       /* MARBLES -> STEP */
     bad += check("SEQ opens STEP", cur_page()->scope == SC_STEP);
     press(B_REC);
     song.playing = 1;
@@ -1165,6 +1167,7 @@ static int test_grid(void)
     set_engine_of(t, ENGI_DRUM);
     t->engine = t->eng_req;
     open_family(FAM_SEQ);
+    open_family(FAM_SEQ);                       /* MARBLES -> STEP */
     frame();
     bad += check("SEQ > STEP on a DRUM track is the grid (keys to the UI), GRID in the footer", grid_on() && song.grid == 1u &&
                  cur_page()->scope == SC_STEP);
@@ -1305,6 +1308,7 @@ static int test_grid(void)
         ok &= t->step[i].n == 0u && !(t->step[i].flags & SF_ACCENT);
     bad += check("PATTERNS 12 BEAT into a DRUM track: the grid (hits, the accents on 1 5 9 13)", ok);
     open_family(FAM_SEQ);
+    open_family(FAM_SEQ);                       /* enter STEP after MARBLES */
     ui.lane = DV_KICK;
     cursor_set(0);
     leds = grid_leds();
