@@ -357,7 +357,7 @@ void TestFrequencyEventNormalization() {
   Require(count == 88 && output[0].sample_offset == 91 &&
           output[1].sample_offset == 93,
           "invalid note changes modified output");
-  timeline.note_changes[0][1] = VoiceNoteChange{7, 61.0f};
+  timeline.note_changes[0][1] = VoiceNoteChange{8, 61.0f};
   Require(!BuildVoiceFrequencyEvents(timeline, 0, output, 1, &count),
           "insufficient frequency-event capacity accepted");
   Require(count == 88 && output[0].sample_offset == 91,
