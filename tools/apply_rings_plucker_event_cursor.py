@@ -12,6 +12,7 @@ def once(text, old, new, label):
     return text.replace(old, new, 1)
 source = once(source, "#include <algorithm>\n",
                "#include <algorithm>\n#include <cmath>\n", "cmath")
+source = source.replace("Process<FILTER_MODE_LOW_PASS>", "Process<stmlib::FILTER_MODE_LOW_PASS>")
 source = once(source, "class Plucker {\n",
 """struct PluckerTriggerEvent {
   uint16_t sample_offset;
