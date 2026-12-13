@@ -69,8 +69,11 @@ once per converted block, and calls Part in event-bounded chunks of at most
 24 frames. OUT and AUX are downsampled independently. Its host test covers
 long runs of 32-frame blocks, exact round-trip frame counts, one-shot Strummer
 consumption, event coalescing, channel independence, and preflight rejection.
-The new bridge test has been added to the host workflow; its post-fix CI result
-is still pending, so this bridge is not yet considered verified.
+The bridge host test passed in GitHub Actions run 49179976942, including
+102 consecutive 32-sample input blocks with exactly 32 output frames each,
+complementary converter-phase invariants, a simultaneous T1/T2 event at its
+mapped absolute frame, and a second trigger carried across the first block's
+boundary. The full Rings host job completed successfully.
 
 After that host test passes, the next integration stage can connect one Rings
 instance to the part render and mix path. It must preserve the existing
