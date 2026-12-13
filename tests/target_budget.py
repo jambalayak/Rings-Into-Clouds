@@ -7,7 +7,7 @@ inside loops (every address range closed by a backward branch: the per-sample lo
 contain), and the hardware divides and calls in them. cost = the loop instructions, each weighted 4 per
 level of nesting (an inner loop runs several times per sample) and 1 + 8 for a divide (many cycles). A static count, not a cycle count: it changes only when the compiled code changes,
 so it is exact run to run, and it catches a render loop that grew (more work per sample, a new divide,
-something not inlined any more). Compared with tests/target_budget.txt at +10 %. The host
+something not inlined any more). Compared with the selected budget file at +10 %. The host
 CPU check (regress.c) is the primary one; this one sees the target compiler's code.
   tests/target_budget.py [DIS [BUDGET]]      BUDGET_UPDATE=1 rewrites BUDGET"""
 import os
