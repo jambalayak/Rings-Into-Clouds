@@ -417,8 +417,10 @@ def check(img, syms, dis, rt):
                 "Clouds small buffer": symbol_size("ric_clouds_small_buffer"),
             }
             notes.append("Rings/Clouds C ABI retained symbols: " + ", ".join(f"{k} {v} B" for k, v in measured.items()))
+            # Five-model product overlay, measured with the same non-TEST
+            # target flags as rings_clouds_abi.cc (not upstream six-model sizes).
             expected = {
-                "Rings Part": 110384, "Rings Strummer": 524, "Clouds processor": 8684,
+                "Rings Part": 61296, "Rings Strummer": 1832, "Clouds processor": 8684,
                 "Clouds large buffer": 86144, "Clouds small buffer": 32768,
             }
             for name, size in expected.items():
