@@ -22,6 +22,13 @@ jobs:
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v7
+      - name: Run host signal and timing tests for the streaming adapter
+        run: |
+          set -eu
+          c++ -std=c++14 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_rate_adapter_test.cc \
+            -o "$RUNNER_TEMP/rings-rate-adapter-test"
+          "$RUNNER_TEMP/rings-rate-adapter-test"
       - name: Install pinned JieLi toolchain
         run: sh tools/get_toolchain.sh "$RUNNER_TEMP/jieli"
       - name: Compile standalone rate adapter probe for PI32v2
