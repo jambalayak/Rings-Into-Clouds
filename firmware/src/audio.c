@@ -148,7 +148,6 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
 #if FELUCCA_UAC
         uac_render_start();
 #endif
-        midi_route_block();                 /* routing is stable throughout this half-buffer */
         for (b = 0; b < HALF_FRAMES; b += CTL) {
 #ifdef FM1_INPUT_LAT
             kb_out_tick = t0 + (HALF_FRAMES + b) * DAC_TICKS;   /* when this block plays (seq.c kb_lat) */
