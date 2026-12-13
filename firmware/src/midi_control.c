@@ -455,9 +455,8 @@ static volatile uint8_t *const mpc_io;
  * channel aftertouch, Program Change, so they stay free for other instruments. */
 static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
-    /* SEL follows the selected legacy track only when it is an active live part. */
-    if ((song.g[G_ROUTE] == ROUTE_SEL && !project_track_is_live(song.sel)) ||
-        (song.g[G_ROUTE] != ROUTE_SEL && !midi_in_block(ch)))
+    /* SEL routes to the selected live part; a retired selection falls back to Rings. */
+    if (song.g[G_ROUTE] != ROUTE_SEL && !midi_in_block(ch))
         return;
     if (st == 0x90u || st == 0x80u)
         midi_note_event(ch, d1, st == 0x90u ? d2 : 0);
