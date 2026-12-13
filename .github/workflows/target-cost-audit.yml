@@ -10,6 +10,7 @@ on:
       - "firmware/src/seq.c"
       - "firmware/src/marbles_transport.h"
       - "firmware/src/midi_control.c"
+      - "firmware/src/voice.c"
       - "tests/target_budget.py"
       - "tests/target_budget.txt"
       - ".github/workflows/target-cost-audit.yml"
