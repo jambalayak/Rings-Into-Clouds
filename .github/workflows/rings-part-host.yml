@@ -9,6 +9,7 @@ on:
       - "tests/rings_part_host_test.cc"
       - "tests/rings_part_sample_event_test.cc"
       - "tests/rings_abi_c_header_test.c"
+      - "tests/rings_abi_event_test.cc"
       - "tests/rings_product_init_test.cc"
       - "firmware/cxx/rings_clouds_abi.cc"
       - "firmware/src/rings_clouds_abi.h"
@@ -118,6 +119,23 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_product_init_test
           /tmp/rings_product_init_test
+      - name: Compile and run the Rings C ABI event bridge
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/clouds/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -Wall -Wextra \
+            -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
+            -Ifirmware/src -Ifirmware/cxx \
+            tests/rings_abi_event_test.cc firmware/cxx/rings_clouds_abi.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/clouds/resources.cc \
+            -o /tmp/rings_abi_event_test
+          /tmp/rings_abi_event_test
       - name: Print generated ProcessInternal source and allocator writes
         run: |
           python3 - <<'PY'
