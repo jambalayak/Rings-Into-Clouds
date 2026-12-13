@@ -65,6 +65,20 @@ int32_t ric_rings_set_polyphony(uint32_t polyphony);
  * 24 frames. Both reject invalid pointers/state/ranges/block sizes with -1. */
 int32_t ric_rings_strummer_process(const float *exciter, uint32_t frames,
                                     ric_rings_performance_t *performance_state);
+typedef struct {
+    uint16_t sample_offset;
+    uint8_t source_mask; /* bit 0 = T1, bit 1 = T2 */
+    uint8_t reserved;
+} ric_rings_strum_event_t;
+/* Event-aware form of the Part renderer. Accepts at most two ordered events
+ * within one Rings chunk (maximum 24 frames). Invalid requests are rejected
+ * before DSP state or output buffers are changed. */
+int32_t ric_rings_process_events(const ric_rings_performance_t *performance_state,
+                                 const ric_rings_patch_t *patch,
+                                 const float *input, float *out, float *aux,
+                                 uint32_t frames,
+                                 const ric_rings_strum_event_t *events,
+                                 uint32_t event_count);
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
