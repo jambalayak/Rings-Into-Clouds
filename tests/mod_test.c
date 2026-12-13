@@ -9,7 +9,7 @@
  *    per-voice sources on per-block destinations (the latest note-on), RAND without the shared rng.
  * 3. MIDI: CC1 / CC11 / CC121 and channel aftertouch over USB (packets) and TRS (bytes, running status) reach
  *    live Rings (project track 1) and Drums (project track 4); retired tracks 2/3 are ignored, and ROUT SEL sends
- *    every channel to the selected live track (a retired selection falls back to Rings).
+ *    every channel to the selected live track (a retired selection falls back to Rings, including route ownership).
  * 4. cost: instructions per sample (kernel-counted) of the heaviest PHYS preset and of a 4-part mix with every
  *    slot of every part active, against the same with the matrix off; fails above MOD_COST_MAX.
  * 5. demos: LFO -> CUT, VEL -> AMP, MODW -> VIB, LFO -> TRIO PW, AT -> WHEEL DRV as WAVs in DEMO_DIR. */
