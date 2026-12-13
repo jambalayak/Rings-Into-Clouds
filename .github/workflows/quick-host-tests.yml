@@ -8,6 +8,7 @@ on:
       - 'tests/mod_test.c'
       - 'firmware/src/midi_control.c'
       - 'tests/marbles_*.c'
+      - 'firmware/src/marbles_transport.h'
   workflow_dispatch:
 
 permissions:
