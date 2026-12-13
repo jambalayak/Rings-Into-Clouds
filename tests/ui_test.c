@@ -5335,11 +5335,8 @@ static int test_midi_leds(void)
                  key_leds(0) == 1u << 7 && play_leds() == 1u << 7);
     song.octave = 2;                                  /* G4 is key 15 on the DRUM map at octave +2 */
     usb_note(3, 67, 100);                              /* channel 4 -> Drums: not the selected part */
-    ok = key_leds(0) == 1u << 7;
+    ok = key_leds(0) == 0u;                    /* C4 is below the keyboard at octave +2 */
     song.sel = PROJ_TRACK_DRUMS;
-    printf("DBG DRUM MIDI: slot=%d owner=%u held=%u map15=%u keyled=%08x selon=%u\\n",
-           midi_slot(3), midi_owners[PROJ_TRACK_DRUMS], midi_note_held(&trk[PROJ_TRACK_DRUMS], 67),
-           kb_map(&trk[PROJ_TRACK_DRUMS], 14), key_leds(0), midi_sel_on[3][67]);
     ok &= key_leds(0) == 1u << 14;
     song.octave = 0;
     song.sel = 0;
