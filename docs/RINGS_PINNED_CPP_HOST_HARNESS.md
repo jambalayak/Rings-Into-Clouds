@@ -69,11 +69,14 @@ once per converted block, and calls Part in event-bounded chunks of at most
 24 frames. OUT and AUX are downsampled independently. Its host test covers
 long runs of 32-frame blocks, exact round-trip frame counts, one-shot Strummer
 consumption, event coalescing, channel independence, and preflight rejection.
-The bridge host test passed in GitHub Actions run 49179976942, including
-102 consecutive 32-sample input blocks with exactly 32 output frames each,
-complementary converter-phase invariants, a simultaneous T1/T2 event at its
-mapped absolute frame, and a second trigger carried across the first block's
-boundary. The full Rings host job completed successfully.
+The mock-operations bridge test passed in run 49179976942, including 102
+consecutive 32-sample input blocks with exactly 32 output frames each,
+complementary converter-phase invariants, simultaneous T1/T2 coalescing, and a
+second trigger carried across a block boundary. An additional end-to-end test
+then bound the bridge directly to the real C ABI and pinned Rings DSP: all five
+models rendered eight continuous blocks with exact 32-frame returns, and a
+sample-positioned T1 event produced a response only after its mapped position.
+Both tests passed in the complete host job, run 49180529472.
 
 After that host test passes, the next integration stage can connect one Rings
 instance to the part render and mix path. It must preserve the existing
