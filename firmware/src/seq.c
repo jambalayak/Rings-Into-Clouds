@@ -823,18 +823,21 @@ static void keyboard_block(void)
     if (!ch)
         return;
     if (kb_boot_hold) {                           /* #137: under the splash; their release is silent too */
-        for (k = 0; k < 27u; k++)
-            if ((ch & cur) >> k & 1u)
-                kb_note[k] = KB_SILENT;
+        uint32_t down = ch & cur;
+        while (down) {
+            k = (uint32_t)__builtin_ctz(down);
+            down &= down - 1u;
+            kb_note[k] = KB_SILENT;
+        }
         kb_prev = cur;
         return;
     }
     lay = (fm1_in.buttons & kb_mask) || kb_lock;  /* (#83: kb_lock, a layer locked open with no button held) */
     fx = (fm1_in.buttons & perf_mask) || (kb_lock & 2u);
     mute = song.grid == 2u ? ~0u : song.grid == 3u ? SONG_KEYS : 0u;   /* the keys that never sound here */
-    for (k = 0; k < 27u; k++) {
-        if (!((ch >> k) & 1u))
-            continue;
+    while (ch) {                                /* visit only keys whose state changed */
+        k = (uint32_t)__builtin_ctz(ch);
+        ch &= ch - 1u;
         if ((cur >> k) & 1u) {                    /* the selected track; the key-up goes to the same one */
             kb_trk[k] = song.sel;
             if (kb_asleep) {                      /* (SCREEN OFF: the wake press is swallowed) */
