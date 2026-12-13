@@ -71,7 +71,7 @@ static inline int32_t ric_rings_stream_process(
     ric_rings_event_scheduler_t pending;
     uint32_t i, j, converted = 0u, returned = 0u, n, block_offset = 0u;
     int32_t plan;
-    uint8_t planned_strum;
+    uint8_t planned_strum, source_mask;
     float a[2], b[2];
     if (!s || !ops || !ops->strummer || !ops->process || !performance ||
         !patch || !input || !out || !aux || !input_frames ||
@@ -103,19 +103,25 @@ static inline int32_t ric_rings_stream_process(
         }
     }
     if (!converted || converted > RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
-    {\n        uint32_t needed = (converted * RIC_RATE_DOWN_L - s->to_fm.phase +\n                           RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;\n        if (needed > output_capacity || needed > RIC_RINGS_STREAM_MAX_OUTPUT) return -1;\n    }\n    if (ops->strummer(s->exciter, converted, performance) != 0) return -1;\n    s->events = pending;
+    {
+        uint32_t needed = (converted * RIC_RATE_DOWN_L - s->to_fm.phase +
+                           RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
+        if (needed > output_capacity || needed > RIC_RINGS_STREAM_MAX_OUTPUT) return -1;
+    }
+    if (ops->strummer(s->exciter, converted, performance) != 0) return -1;
+    s->events = pending;
     if (!ric_rings_block_begin(&s->block, &s->events, converted,
                                performance->strum ? 1u : 0u))
         return -1;
     while ((plan = ric_rings_block_next(&s->block, &n,
-                                         &planned_strum, (uint8_t *)&j)) > 0) {
+                                         &planned_strum, &source_mask)) > 0) {
         ric_rings_strum_event_t event;
         uint32_t event_count_for_call = 0u;
         if (!n || n > RIC_RATE_PART_MAX_FRAMES || block_offset + n > converted)
             return -1;
-        if (j) {
+        if (source_mask) {
             event.sample_offset = 0u;
-            event.source_mask = (uint8_t)j;
+            event.source_mask = source_mask;
             event.reserved = 0u;
             event_count_for_call = 1u;
         }
