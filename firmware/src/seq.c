@@ -1489,34 +1489,6 @@ static void events_block(uint32_t n)
         marbles_transport_reset_external_phase(&marbles_transport);
         marbles_timed_event_queue_init(&marbles_due_queue);
     }
-#if FELUCCA_RIC_RUNTIME
-    /* Keep legacy panic/MIDI cleanup for all four serialized tracks, but only
-     * advance engine state for the two parts that can actually render. */
-    for (i = 0; i < NTRK; i++) {
-        track_t *t = &trk[i];
-        if ((pr >> i) & 1u) {
-            midi_forget_track(i);
-            trk_all_off(t);
-            t->nheld = 0;
-            t->arp_phys = 0;
-            arp_forget(t);
-        }
-    }
-    for (i = 0; i < NPART_LIVE; i++) {
-        track_t *t = &trk[live_project_track(i)];
-        engine_block(t);                              /* engine switch: fade, then switch (voice.c) */
-        /* ARP turned off, or HOLD released with no key down: drop the latched chord */
-        if ((t->armp && !t->p[P_AMODE]) || (t->aholdp && !t->p[P_AHOLD] && !t->arp_phys)) {
-            t->nheld = 0;
-            if (!t->p[P_AMODE])
-                t->arp_phys = 0;
-            if (t->arp_note)
-                arp_silence(t);
-        }
-        t->armp = t->p[P_AMODE];
-        t->aholdp = t->p[P_AHOLD];
-    }
-#else
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         if ((pr >> i) & 1u) {
@@ -1538,7 +1510,6 @@ static void events_block(uint32_t n)
         t->armp = t->p[P_AMODE];
         t->aholdp = t->p[P_AHOLD];
     }
-#endif
     keyboard_block();
     if (kt_seq != kt_done)
         kt_block();
