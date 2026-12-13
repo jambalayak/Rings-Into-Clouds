@@ -1179,11 +1179,17 @@ static int learn_protocol(void)
         bad += check("LEARN_SET op 0: learns (DRUM's TONE on CC74); CC20 again replaces its parameter", ok);
     }
     {
-        const uint8_t bad1[] = {0, 64, 0, 1}, bad2[] = {0, 21, 4, 1}, bad3[] = {0, 21, 0, P_COUNT}, bad4[] = {0, 120, 0, 1};
-        ok = request(ED_LEARN_SET, bad1, 4) && host_wire[5] == 1u;
+        static const uint8_t reserved[] = {0, 1, 6, 11, 32, 38, 64, 96, 97, 98, 99, 100, 101,
+                                             120, 121, 122, 123, 124, 125, 126, 127};
+        const uint8_t bad2[] = {0, 21, 4, 1}, bad3[] = {0, 21, 0, P_COUNT};
+        uint32_t j;
+        ok = 1;
+        for (j = 0; j < sizeof reserved; j++) {
+            const uint8_t f[] = {0, reserved[j], 0, 1};
+            ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 1u;
+        }
         ok &= request(ED_LEARN_SET, bad2, 4) && host_wire[5] == 1u;
         ok &= request(ED_LEARN_SET, bad3, 4) && host_wire[5] == 1u;
-        ok &= request(ED_LEARN_SET, bad4, 4) && host_wire[5] == 1u;
         n = request(ED_LEARN_GET, 0, 0);
         ok &= learn_entry(0, 1, 74, 3, P_E0 + 2) && learn_entry(1, 1, 20, 0, P_PAN);
         for (i = 0; i < ML_N - 2u; i++) {
@@ -1191,7 +1197,7 @@ static int learn_protocol(void)
             request(ED_LEARN_SET, f, 4);
         }
         { const uint8_t f[] = {0, 90, 3, 40}; ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 5u; }
-        bad += check("LEARN_SET refuses CC64 / CC120, track 4, a parameter past P_COUNT (rc 1); a 17th: rc 5 (full)", ok);
+        bad += check("LEARN_SET refuses every reserved CC, track 4, a parameter past P_COUNT (rc 1); a 17th: rc 5 (full)", ok);
     }
     {
         const uint8_t one[] = {1, 74}, all[] = {2}, odd[] = {3};
