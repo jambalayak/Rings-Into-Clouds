@@ -2241,7 +2241,7 @@ static void graph_marbles(void)
     else if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) heading = "MARBLES / ROUTE DST";
     else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) heading = "MARBLES / ROUTE AMT";
     else if (marbles_ui.bank == MARBLES_BANK_ROUTE_POLARITY) heading = "MARBLES / ROUTE POL";
-    cv_text_on(14, 9, &AF_M, heading, T_TEXT, T_SURF);
+    cv_text_on(14, 7, &AF_M, heading, T_TEXT, T_SURF);
     cv_text_on(178, 10, &AF_S, song.playing && marbles_ui.enabled ? "RUN" : "STOP",
                song.playing && marbles_ui.enabled ? T_ACCENT : T_DIM, T_SURF);
     for (k = 0; k < MARBLES_LANE_COUNT; ++k) {
