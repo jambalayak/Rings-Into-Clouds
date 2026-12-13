@@ -83,47 +83,48 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
 static void shed_voice(void)
 {
     uint32_t p, i;
-    voice_t *best_released = 0, *best_held = 0;
+    voice_t *best = 0;
 #if FELUCCA_RIC_RUNTIME
     for (p = 0; p < NPART_LIVE; p++) {
         track_t *t = &trk[live_project_track(p)];
-#else
-    for (p = 0; p < NPART; p++) {
-        track_t *t = &trk[p];
-#endif
-        uint32_t mode = trk_vmode(t);
-        voice_t *low = 0, *first = 0, *second = 0;
         for (i = 0; i < NVOICE; i++) {
             voice_t *v = &t->v[i];
-            if (mode == V_POLY && v->active && v->gate &&
-                (!low || v->note < low->note))
-                low = v;
-            if (!v->active || v->stage == 4u)
-                continue;
-            if (!v->gate) {
-                if (!best_released || v->env < best_released->env)
-                    best_released = v;
-            } else if (mode == V_POLY) {
-                if (!first || v->age < first->age) {
-                    second = first;
-                    first = v;
-                } else if (!second || v->age < second->age) {
-                    second = v;
-                }
-            } else if (i > 0u && (!best_held || v->age < best_held->age)) {
-                best_held = v;
-            }
-        }
-        if (mode == V_POLY) {
-            voice_t *candidate = first == low ? second : first;
-            if (candidate && (!best_held || candidate->age < best_held->age))
-                best_held = candidate;
+            if (v->active && !v->gate && v->stage != 4u && (!best || v->env < best->env))
+                best = v;
         }
     }
-    if (best_released)
-        best_held = best_released;
-    if (best_held) {
-        voice_kill(best_held);
+#else
+    for (p = 0; p < NPART; p++)
+        for (i = 0; i < NVOICE; i++) {
+            voice_t *v = &trk[p].v[i];
+            if (v->active && !v->gate && v->stage != 4u && (!best || v->env < best->env))
+                best = v;
+        }
+#endif
+    if (best) {
+        voice_kill(best);
+        shed_count++;
+        return;
+    }
+#if FELUCCA_RIC_RUNTIME
+    for (p = 0; p < NPART_LIVE; p++) {
+        const track_t *t = &trk[live_project_track(p)];
+#else
+    for (p = 0; p < NPART; p++) {
+        const track_t *t = &trk[p];
+#endif
+        uint32_t mode = trk_vmode(t), low = mode == V_POLY ? lowest_held(t) : 0u;
+        for (i = 0; i < NVOICE; i++) {
+            voice_t *v = &trk[(uint32_t)(t - trk)].v[i];
+            if (v->active && v->gate && v->stage != 4u &&
+                ((mode == V_POLY && i != low) || (mode != V_POLY && i > 0u))) {
+                if (!best || v->age < best->age)
+                    best = v;
+            }
+        }
+    }
+    if (best) {
+        voice_kill(best);
         shed_count++;
     }
 }
