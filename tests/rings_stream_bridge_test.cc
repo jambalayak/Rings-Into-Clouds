@@ -44,7 +44,7 @@ static int32_t mock_part(const ric_rings_performance_t *performance,
         assert(events && event_count == 1u && events[0].sample_offset == 0u);
         assert(probe.mask_count < 32u);
         probe.masks[probe.mask_count] = events[0].source_mask;
-        probe.event_positions[probe.mask_count] = probe.part_frames;
+        probe.event_positions[probe.mask_count] = probe.part_frames - frames;
         ++probe.mask_count;
         ++probe.event_calls;
     }
