@@ -578,15 +578,8 @@ static void engine_block(track_t *t)
     eng_mem_claim(t);                                   /* (an engine set directly: power-on, a test) */
     if (t->engine != ENGI_FM6 || project_engine_is_retired(t->engine))
         fm6_eff_drop(t);
-    /* Keep the previous-engine values current without a loop in the audio-block/track loop. */
-    t->pe_old[0] = t->p[P_E0 + 0];
-    t->pe_old[1] = t->p[P_E0 + 1];
-    t->pe_old[2] = t->p[P_E0 + 2];
-    t->pe_old[3] = t->p[P_E0 + 3];
-    t->pe_old[4] = t->p[P_E0 + 4];
-    t->pe_old[5] = t->p[P_E0 + 5];
-    t->pe_old[6] = t->p[P_E0 + 6];
-    t->pe_old[7] = t->p[P_E0 + 7];
+    for (i = 0; i < 8u; i++)                            /* the engine's own values, for a later fade */
+        t->pe_old[i] = t->p[P_E0 + i];
 }
 
 /* ENV SYNC (1.5, #175; P_ESYNC, params.c ESYNC_NAMES): ATK DEC REL as note values of the tempo (BPM, or the external
