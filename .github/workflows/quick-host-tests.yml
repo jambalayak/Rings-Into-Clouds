@@ -1,0 +1,51 @@
+name: Quick host tests
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - 'tests/mod_test.c'
+      - 'tests/marbles_*.c'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-host-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out firmware and submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m pip install --user Pillow fonttools
+
+      - name: Generate host headers
+        run: |
+          python3 -c "import tools.build as b; b.generate()"
+
+      - name: Run Marbles host tests
+        run: |
+          mkdir -p build/host
+          HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"
+          for t in marbles_control marbles_engine marbles_transport marbles_gate; do
+            cc -O1 -Wall -Wno-unused-function $HALI -o "build/host/${t}_test" "tests/${t}_test.c"
+            "build/host/${t}_test"
+          done
+
+      - name: Run modulation matrix host test
+        run: |
+          mkdir -p build/host build/mod_demo
+          cc -O2 -w -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src \
+            -Ibuild/gen -o build/host/mod_test tests/mod_test.c -lm
+          build/host/mod_test build/mod_demo
