@@ -9,6 +9,7 @@
 #define FM1_AUDIO_HALF 0x80u
 #define FM1_TICKS_PER_US 1u
 static uint32_t host_clock, host_us, host_half_reads, host_dma_advanced, host_acks, host_nest;
+static uint32_t ric_audio_block_start_ticks;        /* audio.c's RIC timing hook; host-only stub */
 static uint8_t host_pending;
 static volatile uint32_t t5_nested_ticks;              /* audio.c's: TIMER5 nested in the render (main.c) */
 static uint32_t fm1_ticks(void) { t5_nested_ticks = host_nest; host_clock += host_us; return host_clock; }
