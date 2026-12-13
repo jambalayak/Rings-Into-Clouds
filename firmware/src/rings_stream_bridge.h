@@ -121,16 +121,20 @@ static inline int32_t ric_rings_stream_process(
     while ((plan = ric_rings_block_next(&s->block, &n,
                                          &planned_strum, &source_mask)) > 0) {
         ric_rings_strum_event_t event;
+        ric_rings_performance_t chunk_performance = *performance;
         uint32_t event_count_for_call = 0u;
         if (!n || n > RIC_RATE_PART_MAX_FRAMES || block_offset + n > converted)
             return -1;
+        /* The Strummer's block-level strum is consumed once. T1/T2 are
+         * delivered separately as sample-positioned events. */
+        chunk_performance.strum = s->block.planned_external ? 1u : 0u;
         if (source_mask) {
             event.sample_offset = 0u;
             event.source_mask = source_mask;
             event.reserved = 0u;
             event_count_for_call = 1u;
         }
-        if (ops->process(performance, patch, s->exciter + block_offset,
+        if (ops->process(&chunk_performance, patch, s->exciter + block_offset,
                          s->rings_out + block_offset, s->rings_aux + block_offset, n,
                          event_count_for_call ? &event : 0, event_count_for_call) != 0)
             return -1;
