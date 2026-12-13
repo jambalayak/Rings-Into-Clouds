@@ -2,49 +2,72 @@
 
 The workflow compiles the actual upstream Rings source at
 `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4` and its nested stmlib revision
-`e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`. It applies the project-owned
-host overlay in `tools/apply_rings_event_api.py` to the temporary CI checkout.
-The upstream submodule itself and its gitlink are not modified.
+`e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`. Project-owned overlays are
+applied to a temporary CI checkout. The pinned submodule sources and gitlinks
+are not modified.
 
-## Implemented API stage
+## Sample-positioned Part API
 
-`rings::Part::ProcessWithStrumEvents()` is additive and leaves the legacy
-`Part::Process()` implementation untouched. This first safe stage accepts:
+`rings::Part::ProcessWithStrumEvents()` is additive; the original
+`Part::Process()` remains the no-event reference path.
 
-- zero events: delegates directly to legacy `Process()`;
-- one event at sample offset zero: sets the legacy strum boolean and delegates
-  to `Process()`, preserving its note-filter cadence, voice rotation and
-  model-specific excitation behaviour;
-- source masks T1, T2 or coincident T1|T2.
+- An empty event list delegates to the original renderer.
+- Events retain their sample offsets and T1/T2 source masks.
+- Modal uses the shared voice timeline to apply pitch/voice ownership and
+  excitation changes at the requested sample positions. One event is tested
+  at polyphony 1, 2 and 4; the two-event path is restricted to one voice.
+- FM Voice and the three Plucker-backed models use sample-positioned trigger
+  cursors at one voice. Unsupported model/polyphony/event combinations are
+  rejected before DSP state is changed.
+- Plucker event rendering is compared sample-for-sample with the original
+  renderer split at the event boundary, including offsets at the first,
+  middle and final sample of a block.
 
-It rejects non-zero offsets, more than one event, null event arrays with a
-non-zero count, empty source masks and unknown source bits **before touching
-DSP state**. It does not pretend that sub-block calls provide accurate
-intra-block timing. The continuous block renderer needed for non-zero offsets
-is not implemented yet.
+The C boundary now exposes the same capability through
+`ric_rings_process_events()`. It accepts at most two ordered events within a
+single Rings chunk of no more than 24 samples. The existing
+`ric_rings_process()` remains the no-event compatibility entry point and
+delegates to the event-aware function with an empty event list. Invalid event
+count, source masks, reserved bits, ordering and offsets are rejected before
+calling the DSP or writing the output buffers.
 
-## Tests
+## Test coverage
 
-The C++ harness runs all five approved Rings models at polyphony 1, 2 and 4.
-It checks:
+The pinned host workflow checks:
 
-- finite output from the legacy path;
-- no-event equivalence within 1e-6 absolute sample tolerance between independently initialised legacy and new-API instances;
-- offset-zero equivalence within 1e-6 absolute sample tolerance for T1 and coincident T1|T2;
-- rejection of unsupported event requests;
-- bypass copy behaviour.
+- all five product models at polyphony 1, 2 and 4 for finite output,
+  no-event equivalence and offset-zero T1/T2 compatibility;
+- Modal sample-positioned pitch, excitation and voice-allocation timing,
+  including polyphonic cases and two events at distinct offsets;
+- complete Part-level delayed-event dispatch for Sympathetic String, String,
+  FM Voice and Quantized Sympathetic String at one voice;
+- FMVoice and Plucker cursor validation, including exact event timing;
+- Plucker equivalence against the original split-span renderer;
+- C ABI event forwarding for all five models, with no output change before
+  the requested event and a post-event response;
+- invalid C ABI events leave output buffers untouched;
+- sample-rate conversion, absolute-frame event scheduling, onset/Strummer
+  planning, and continuous multi-block frame-count continuity.
 
-Each pair of independently initialised Parts receives the same stmlib RNG
-seed before its corresponding block, so the Plucker's shared random stream
-does not make the comparison spuriously differ.
+Each comparison uses deterministic stmlib random seeds where applicable so
+the Plucker's shared random stream does not create false differences.
 
-## Limits
+## Integration boundary and remaining work
 
-- The new API does not yet support non-zero sample offsets or two distinct
-  events in a block.
-- No model DSP implementation was rewritten; legacy DSP remains the
-  authoritative renderer.
-- The overlay is applied by this isolated host workflow only. It is not wired
-  into the firmware build.
-- No Marbles/audio-path connection, target firmware build, Harbor package,
-  merge, release, or target CPU/RAM claim was made.
+The C ABI event bridge is now available to the firmware, but it is **not yet
+called by the live FM-1 audio path**. The standard firmware build still does
+not compile and link the Rings C++ DSP objects as an active instrument.
+The target C++ compile/link and memory workflows remain diagnostics; a
+successful link does not establish audible runtime integration or deadline
+safety.
+
+The next integration stage must connect one Rings instance to the part render
+and mix path, with persistent 44.1176 kHz/48 kHz conversion state, one
+Strummer update per converted block, exact event offsets through the bounded
+24-sample chunks, and separate OUT/AUX handling. It must preserve the existing
+MIDI/track behavior and the optional four-mode Clouds processor. Target memory
+headroom, target instruction cost, audio deadline behavior, and Harbour audio
+behaviour must be measured before calling the instrument complete.
+
+No second Rings instance, firmware release, merge, flash, or hardware test is
+authorised by this host API work.
