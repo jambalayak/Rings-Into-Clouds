@@ -5377,10 +5377,12 @@ static int test_midi_leds(void)
     usb_note(0, 60, 100);                              /* channel 1 -> T1 (ROUT CH1-4) */
     bad += check("#81 USB MIDI C4 into the selected track lights key 8 (C4)", midi_sel_on[0][60] == 1u &&
                  key_leds(0) == 1u << 7 && play_leds() == 1u << 7);
+    song.octave = 2;                                  /* G4 is key 15 on the DRUM map at octave +2 */
     usb_note(3, 67, 100);                              /* channel 4 -> Drums: not the selected part */
     ok = key_leds(0) == 1u << 7;
     song.sel = PROJ_TRACK_DRUMS;
     ok &= key_leds(0) == 1u << 14;
+    song.octave = 0;
     song.sel = 0;
     bad += check("  Drums MIDI notes light nothing until Drums is selected; then G4 lights key 15", ok);
     usb_note(3, 67, 0);
