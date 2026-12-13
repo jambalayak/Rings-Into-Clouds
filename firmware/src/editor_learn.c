@@ -24,6 +24,8 @@ static int ed_learn_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     uint32_t rc = 1, ch = 0;
     if (cmd == ED_LEARN_GET) {
+        if (n != 0u)
+            return 0;
         ed_learn_list();
         return 1;
     }
