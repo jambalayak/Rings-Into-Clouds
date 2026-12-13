@@ -95,16 +95,24 @@ static inline int32_t ric_rings_stream_process(
 {
     ric_rings_event_scheduler_t pending;
     uint32_t i, j, converted = 0u, returned = 0u, n, block_offset = 0u;
+    uint32_t expected_rings, expected_fm;
     int32_t plan;
     uint8_t planned_strum, source_mask;
     float a[2], b[2];
     if (!s || !ops || !ops->strummer || !ops->process || !performance ||
-        !patch || !input || !out || !aux || !input_frames ||
+        !patch || !input || !out || !aux || out == aux || !input_frames ||
         input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
         event_count > RIC_RINGS_STREAM_MAX_EVENTS ||
         (event_count && !new_events) || output_capacity > RIC_RINGS_STREAM_MAX_OUTPUT)
         return -1;
     if (UINT64_MAX - s->input_frames < input_frames) return -1;
+    expected_rings = (input_frames * RIC_RATE_UP_L - s->to_rings.phase +
+                      RIC_RATE_UP_M - 1u) / RIC_RATE_UP_M;
+    if (!expected_rings || expected_rings > RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
+    expected_fm = (expected_rings * RIC_RATE_DOWN_L - s->to_fm.phase +
+                   RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
+    if (expected_fm > output_capacity || expected_fm > RIC_RINGS_STREAM_MAX_OUTPUT)
+        return -1;
     pending = s->events;
     for (i = 0u; i < event_count; ++i) {
         uint64_t absolute_input, mapped;
@@ -127,12 +135,7 @@ static inline int32_t ric_rings_stream_process(
             s->exciter[converted++] = a[j];
         }
     }
-    if (!converted || converted > RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
-    {
-        uint32_t needed = (converted * RIC_RATE_DOWN_L - s->to_fm.phase +
-                           RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
-        if (needed > output_capacity || needed > RIC_RINGS_STREAM_MAX_OUTPUT) return -1;
-    }
+    if (converted != expected_rings) return -1;
     if (ops->strummer(s->exciter, converted, performance) != 0) return -1;
     s->events = pending;
     if (!ric_rings_block_begin(&s->block, &s->events, converted,
@@ -179,6 +182,7 @@ static inline int32_t ric_rings_stream_process(
     }
     for (i = 0u; i < returned; ++i) { out[i] = s->fm_out[i]; aux[i] = s->fm_aux[i]; }
     s->input_frames += input_frames;
+    if (returned != expected_fm) return -1;
     return (int32_t)returned;
 }
 
