@@ -208,7 +208,7 @@ static inline uint8_t marbles_transport_advance_external_timed(
     uint8_t pulse_count, uint32_t block_samples,
     uint32_t *event_offsets, uint8_t capacity)
 {
-    uint8_t i, written = 0u;
+    uint8_t i, written = 0u, original_phase;
     uint32_t total, due, previous = 0u;
     if (!t || !t->running || !t->external || !pulse_offsets ||
         !event_offsets || !capacity || !block_samples) return 0u;
@@ -288,7 +288,14 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
         return 0u;
     }
     for (i = 0u; i < event_count; ++i) {
-        uint8_t tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
+        uint8_t tail;
+        if (offsets[i] >= block_samples) {
+            q->overflow = 1u;
+            q->head = 0u;
+            q->count = 0u;
+            return 0u;
+        }
+        tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
         q->age_samples[tail] = block_samples - 1u - offsets[i];
         q->count++;
     }
