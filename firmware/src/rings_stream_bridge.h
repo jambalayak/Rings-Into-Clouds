@@ -20,6 +20,26 @@ typedef struct {
                        const ric_rings_strum_event_t *, uint32_t);
 } ric_rings_stream_ops_t;
 
+static inline int32_t ric_rings_stream_abi_strummer(
+    const float *exciter, uint32_t frames, ric_rings_performance_t *performance)
+{
+    return ric_rings_strummer_process(exciter, frames, performance);
+}
+static inline int32_t ric_rings_stream_abi_process(
+    const ric_rings_performance_t *performance, const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_strum_event_t *events, uint32_t event_count)
+{
+    return ric_rings_process_events(performance, patch, input, out, aux,
+                                    frames, events, event_count);
+}
+static inline void ric_rings_stream_bind_abi(ric_rings_stream_ops_t *ops)
+{
+    if (!ops) return;
+    ops->strummer = ric_rings_stream_abi_strummer;
+    ops->process = ric_rings_stream_abi_process;
+}
+
 typedef struct {
     ric_rate_converter_t to_rings;
     ric_rate_converter_t to_fm;
