@@ -1015,7 +1015,12 @@ static void draw_columns(void)
         static const char *const RANDOM_N[4] = {"DEJA VU", "SPREAD", "BIAS", "T PROB"};
         uint32_t k;
         marbles_ui_init();
-        if (marbles_ui.bank <= MARBLES_BANK_RANDOM) {
+        if (marbles_ui.bank == MARBLES_BANK_RUN) {
+            draw_column(0, "MARBLES", marbles_ui.enabled ? "ON" : "OFF", "",
+                        VAL(0u), -1, ICON_AUTO);
+            for (k = 1u; k < 4u; k++)
+                draw_column(k, "", "", "", T_THEME, -1, ICON_NONE);
+        } else if (marbles_ui.bank == MARBLES_BANK_CLOCK || marbles_ui.bank == MARBLES_BANK_RANDOM) {
             for (k = 0; k < 4u; k++) {
                 uint16_t v = marbles_ui.value[marbles_control_param(marbles_ui.bank, (uint8_t)k)];
                 if (marbles_ui.bank == MARBLES_BANK_CLOCK && k == 3u) {
