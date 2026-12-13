@@ -237,6 +237,7 @@ typedef struct {
     uint32_t age_samples[MARBLES_TIMED_QUEUE_CAPACITY];
     uint8_t head;
     uint8_t count;
+    uint8_t old_count; /* FIFO prefix already overdue; advanced in O(1) per block */
     uint8_t overflow;
 } marbles_timed_event_queue_t;
 
@@ -245,6 +246,7 @@ static inline void marbles_timed_event_queue_init(marbles_timed_event_queue_t *q
     if (!q) return;
     q->head = 0u;
     q->count = 0u;
+    q->old_count = 0u;
     q->overflow = 0u;
 }
 
@@ -279,6 +281,7 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
         q->overflow = 1u;
         q->head = 0u;
         q->count = 0u;
+        q->old_count = 0u;
         return 0u;
     }
     for (i = 0u; i < event_count; ++i) {
@@ -296,17 +299,13 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
     return 1u;
 }
 
-/* Age queued events as audio advances. Saturation keeps old backlog bounded. */
+/* Every item already queued before a non-empty block is overdue at its
+ * end. Track that FIFO prefix instead of touching up to 64 timestamps. */
 static inline void marbles_timed_event_queue_advance(
     marbles_timed_event_queue_t *q, uint32_t elapsed_samples)
 {
-    uint8_t i;
-    if (!q) return;
-    for (i = 0u; i < q->count; ++i) {
-        uint8_t at = (uint8_t)((q->head + i) % MARBLES_TIMED_QUEUE_CAPACITY);
-        uint64_t age = (uint64_t)q->age_samples[at] + elapsed_samples;
-        q->age_samples[at] = age > UINT32_MAX ? UINT32_MAX : (uint32_t)age;
-    }
+    if (!q || !elapsed_samples) return;
+    q->old_count = q->count;
 }
 
 /* Take the oldest event for this block. Overdue backlog is delivered at
@@ -316,8 +315,13 @@ static inline uint8_t marbles_timed_event_queue_take(
 {
     uint32_t age;
     if (!q || !q->count || !block_samples || !offset) return 0u;
-    age = q->age_samples[q->head];
-    *offset = age >= block_samples ? 0u : block_samples - 1u - age;
+    if (q->old_count) {
+        *offset = 0u;
+        q->old_count--;
+    } else {
+        age = q->age_samples[q->head];
+        *offset = age >= block_samples ? 0u : block_samples - 1u - age;
+    }
     q->head = (uint8_t)((q->head + 1u) % MARBLES_TIMED_QUEUE_CAPACITY);
     q->count--;
     return 1u;
