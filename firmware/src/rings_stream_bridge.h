@@ -44,6 +44,11 @@ static inline void ric_rings_stream_init(ric_rings_stream_t *s)
     if (!s) return;
     ric_rate_converter_init(&s->to_rings, 0u);
     ric_rate_converter_init(&s->to_fm, 1u);
+    /* Complement the 136:125 interpolator phase. This makes the cascaded
+     * converter emit exactly one FM-rate frame per FM input frame, including
+     * across arbitrary block boundaries (rather than accumulating a startup
+     * rounding sample). */
+    s->to_fm.phase = RIC_RATE_DOWN_L - 1u;
     ric_rings_event_scheduler_init(&s->events, 0u);
     s->block.events = 0;
     s->block.remaining = s->block.planned_frames = 0u;
