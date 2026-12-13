@@ -32,6 +32,7 @@ static void uac_tap(const int32_t *out, uint32_t n)     /* (24-bit, as bsp/chip/
     host_tap_n = n;
 }
 static void uac_render_start(void) {}
+#define RIC_AUDIO_BLOCK_START_TICKS() host_clock
 #include "../firmware/src/audio.c"
 enum { FM1_ADC_BATT = 3, FM1_ADC_MASTER = 4 };
 static int32_t host_pot = 1023;                        /* the MASTER pot as the ADC reads it (-1: timeout) */
