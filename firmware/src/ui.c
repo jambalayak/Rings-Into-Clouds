@@ -454,7 +454,8 @@ static uint32_t page_first(uint32_t fam)
 {
     uint32_t i;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == fam && page_visible(i))
+        if (PAGES[i].fam == fam && page_visible(i) &&
+            !(fam == FAM_SEQ && PAGES[i].graph == GR_MARBLES))
             return i;
     return 0;
 }
