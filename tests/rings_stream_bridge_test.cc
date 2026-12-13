@@ -7,6 +7,7 @@
 struct Probe {
     uint32_t strummer_calls = 0;
     uint32_t part_calls = 0;
+    uint32_t part_calls_at_strummer = 0;
     uint32_t part_frames = 0;
     uint32_t event_calls = 0;
     uint8_t masks[32] = {};
@@ -21,6 +22,7 @@ static int32_t mock_strummer(const float *exciter, uint32_t frames,
 {
     assert(exciter && frames && frames <= RIC_RATE_MAX_OUTPUT_BLOCK);
     ++probe.strummer_calls;
+    probe.part_calls_at_strummer = probe.part_calls;
     performance->strum = 1u; /* one block-level external Strummer result */
     return 0;
 }
@@ -32,6 +34,8 @@ static int32_t mock_part(const ric_rings_performance_t *,
 {
     assert(input && out && aux && frames && frames <= 24u);
     ++probe.part_calls;
+    assert(performance->strum ==
+           (probe.part_calls == probe.part_calls_at_strummer + 1u ? 1u : 0u));
     probe.part_frames += frames;
     if (!probe.part_calls) probe.first_input = input[0];
     probe.last_input = input[frames - 1u];
