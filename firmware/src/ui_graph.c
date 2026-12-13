@@ -1784,9 +1784,9 @@ static int32_t tr_bx(uint32_t i) { return 24 + (int32_t)i * 11 + (int32_t)(i / 4
 static void tr_meter(int32_t x, int32_t y, uint32_t c, uint16_t slot, uint16_t fill, uint16_t under)
 {
     int32_t m = ts.meter[c] * TR_MH / (TS_MH - 2);
-    cv_rrect(x, y, 4, TR_MH, 2, slot, under);
+    cv_rrect(x, y, 4, TR_MH, 1, slot, under);
     if (m)
-        cv_rrect(x, y + TR_MH - m, 4, m, m >= 4 ? 2 : 0, fill, slot);
+        cv_rrect(x, y + TR_MH - m, 4, m, m >= 4 ? 1 : 0, fill, slot);
 }
 static void home_track_row(uint32_t row, uint32_t c)
 {
