@@ -1016,7 +1016,7 @@ static void draw_columns(void)
         uint32_t k;
         marbles_ui_init();
         if (marbles_ui.bank == MARBLES_BANK_RUN) {
-            draw_column(0, "MARBLES", marbles_ui.enabled ? "ON" : "OFF", "",
+            draw_column(0, "MARBLE", marbles_ui.enabled ? "ON" : "OFF", "",
                         VAL(0u), -1, ICON_AUTO);
             for (k = 1u; k < 4u; k++)
                 draw_column(k, "", "", "", T_THEME, -1, ICON_NONE);
