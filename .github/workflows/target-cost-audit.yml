@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - fix/target-cost-cpu2-budget
     paths:
       - "firmware/src/audio.c"
       - "firmware/src/fx.c"
