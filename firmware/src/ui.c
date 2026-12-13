@@ -1784,6 +1784,12 @@ static void track_select(uint32_t i)
     if (!project_track_is_live(i) || i == song.sel)
         return;
     song.sel = (uint8_t)i;
+    if (!ui.home && !page_visible(ui.page)) {
+        uint32_t fam = cur_page()->fam;
+        ui.page = (uint8_t)page_fallback(fam);
+        ui.fam_last[fam] = ui.page;
+        page_entered();
+    }
     ui.entry_open = 0;
     ui.hot_t = 0;
     ui.ev_keep = 0;                              /* (AUTOMATION: a row kept at its default was the other track's) */
