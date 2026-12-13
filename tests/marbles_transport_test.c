@@ -160,7 +160,7 @@ int main(void)
         CHECK(tq.count == 0u && tq.overflow == 0u);
     }
 
-    /* Batch insertion is atomic and overflow drops stale backlog. */
+    /* Batch insertion is atomic and overflow drops stale backlog; invalid offsets reject the partial batch. */
     {
         marbles_timed_event_queue_t tq;
         uint32_t batch[3] = {2u, 7u, 11u};
