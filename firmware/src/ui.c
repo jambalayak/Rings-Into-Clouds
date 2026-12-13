@@ -454,10 +454,20 @@ static uint32_t page_first(uint32_t fam)
 {
     uint32_t i;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == fam && page_visible(i) &&
-            !(fam == FAM_SEQ && PAGES[i].graph == GR_MARBLES))
+        if (PAGES[i].fam == fam && page_visible(i))
             return i;
     return 0;
+}
+
+/* A stale remembered SEQ page falls back to STEP; a fresh entry still opens MARBLES first. */
+static uint32_t page_fallback(uint32_t fam)
+{
+    uint32_t i;
+    if (fam == FAM_SEQ)
+        for (i = 0; i < NPAGES; i++)
+            if (PAGES[i].fam == fam && PAGES[i].graph == GR_ROLL && page_visible(i))
+                return i;
+    return page_first(fam);
 }
 
 /* transient message in the top bar, right of the transport and the BPM: a + b */
@@ -786,7 +796,8 @@ static void open_family(uint32_t fam)
         ui.page = (uint8_t)i;                         /* SAVE enters the sound save screen directly */
     } else {
         uint32_t i = ui.fam_last[fam];
-        ui.page = (uint8_t)(i && i < NPAGES && PAGES[i].fam == fam && page_visible(i) ? i : page_first(fam));
+        ui.page = (uint8_t)!i ? page_first(fam) :
+                  (i < NPAGES && PAGES[i].fam == fam && page_visible(i) ? i : page_fallback(fam));
     }
     ui.fam_last[fam] = ui.page;
     ui.home = 0;
