@@ -1816,7 +1816,7 @@ static void home_track_row(uint32_t row, uint32_t c)
         if (m != ts.meter[c]) {                      /* the meter alone: its slot */
             ts.meter[c] = (uint8_t)m;
             cv_begin(4, TR_MH, bg);
-            tr_meter(0, 0, c, cs, sel ? T_INK : T_MID, bg);
+            tr_meter(0, 0, c, cs, T_MID, bg);
             cv_blit(3 + TR_MX, (uint32_t)(y + TR_MY));
         }
         return;
@@ -1862,7 +1862,7 @@ static void home_track_row(uint32_t row, uint32_t c)
             carry = 1;
             continue;
         } else if (st->time == ST_NOTE && st->hit) { /* DRUM hits: a pad, two for two hits or more */
-            uint16_t pc = i == ph ? cpl : mute ? T_DIM : (st->acc & st->hit) ? T_ACCENT : T_THEME;
+            uint16_t pc = i == ph ? cpl : mute ? T_DIM : (st->acc & st->hit) ? (sel ? T_INK : T_ACCENT) : T_THEME;
             cv_rrect(bx, TR_SB - 4, TR_BW, 4, 1, pc, under);
             if (st->hit & (st->hit - 1u))
                 cv_rrect(bx, TR_SB - 9, TR_BW, 4, 1, pc, under);
