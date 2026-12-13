@@ -119,6 +119,19 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_product_init_test
           /tmp/rings_product_init_test
+      - name: Prepare pinned Clouds source for the host-only C ABI test
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("third_party/eurorack/clouds/dsp/granular_processor.cc")
+          source = path.read_text()
+          include = '#include "clouds/drivers/debug_pin.h"'
+          if source.count(include) != 1:
+              raise SystemExit("expected unused STM32 debug-pin include was not found exactly once")
+          path.write_text("\\n".join(
+              line for line in source.splitlines() if line.strip() != include
+          ) + "\\n")
+          PY
       - name: Compile and run the Rings C ABI event bridge
         run: |
           mapfile -t sources < <(
@@ -128,7 +141,7 @@ jobs:
                  third_party/eurorack/stmlib/utils \
                  -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -Wall -Wextra \
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
             -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
             -Ifirmware/src \
             tests/rings_abi_event_test.cc firmware/cxx/rings_clouds_abi.cc \
