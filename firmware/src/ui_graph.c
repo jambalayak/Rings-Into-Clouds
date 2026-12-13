@@ -1890,6 +1890,7 @@ static void draw_home_tracks(void)
             uint32_t y = row1 - 2u;
             lcd_fill(3, row0 + TR_H, TR_W, y - row0 - TR_H, T_BG);
             lcd_fill(3, y + 1u, TR_W, row1 - y - 1u, T_BG);
+            lcd_fill(3, y, TR_W, 1, T_RULE);
             GFX_HOOK_RULE(3, y, TR_W, 1);
         } else {
             lcd_fill(3, row0 + TR_H, TR_W, row1 - row0 - TR_H, T_BG);
