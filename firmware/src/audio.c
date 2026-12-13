@@ -9,6 +9,9 @@
 #define DAC_TICKS 544u            /* TIMER4 ticks per I2S frame (24 MHz / 44,117.6 Hz) */
 #define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~93 ms whatever the half */
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
+#ifndef RIC_AUDIO_BLOCK_START_TICKS
+#define RIC_AUDIO_BLOCK_START_TICKS() fm1_ticks()
+#endif
 
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 
@@ -41,7 +44,7 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
 {
     uint32_t i;
-    ric_audio_block_start_ticks = fm1_ticks();
+    ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();
     mix_block(out, n);
 #if FELUCCA_UAC
     if (uac.feed)                                       /* the USB audio input: the same master output */
