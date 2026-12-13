@@ -1555,10 +1555,14 @@ static void events_block(uint32_t n)
     marbles_runtime_init();
     marbles_transport_set_external(&marbles_transport, (uint8_t)(clock_mode != 0u));
     if (!song.playing || !marbles_ui.enabled) {
-        if (marbles_runtime_playing)
+        /* Clear transport state only on the running -> stopped transition.
+         * Reinitialising the queue on every silent block needlessly adds work
+         * to the audio interrupt while Marbles is idle. */
+        if (marbles_runtime_playing) {
             marbles_transport_stop(&marbles_transport);
-        marbles_timed_event_queue_init(&marbles_due_queue);
-        marbles_runtime_playing = 0u;
+            marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_playing = 0u;
+        }
     } else {
         if (!marbles_runtime_playing || marbles_restart) {
             marbles_transport_start(&marbles_transport);
