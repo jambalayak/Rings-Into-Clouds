@@ -5,6 +5,7 @@ on:
     paths-ignore:
       - 'tests/mod_test.c'
       - 'tests/marbles_*.c'
+      - 'firmware/src/marbles_transport.h'
       - '.github/workflows/fm1-build.yml'
       - '.github/workflows/quick-host-tests.yml'
     branches:
