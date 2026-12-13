@@ -174,6 +174,60 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
 }
 
 
+// Exercise the complete Part event dispatch—not just the isolated FMVoice and
+// Plucker cursors—for every retained non-Modal model. A delayed strum must not
+// excite the model before its requested sample and must produce a finite response
+// afterwards. These models currently support this cursor API at one voice.
+void TestSingleVoiceSampleOffsetCursorModels() {
+  const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+      rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_FM_VOICE,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+  };
+  const size_t offset = 17u;
+  const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
+    PartFixture no_event, delayed;
+    uint16_t no_event_reverb[kReverbWords] = {};
+    uint16_t delayed_reverb[kReverbWords] = {};
+    Configure(no_event.get(), no_event_reverb, models[m], 1);
+    Configure(delayed.get(), delayed_reverb, models[m], 1);
+    rings::PerformanceState state = {};
+    state.internal_exciter = true;
+    state.note = 60.0f;
+    state.chord = 4;
+    float input[kSamples] = {};
+    float quiet_out[kSamples], quiet_aux[kSamples];
+    float event_out[kSamples], event_aux[kSamples];
+    rings::StrumEvent event = {static_cast<uint16_t>(offset), 1u};
+    stmlib::Random::Seed(kSeed + 8100u + static_cast<uint32_t>(m));
+    Require(no_event->ProcessWithStrumEvents(
+        state, patch, input, quiet_out, quiet_aux, kSamples, NULL, 0u),
+        "single-voice cursor no-event request rejected");
+    stmlib::Random::Seed(kSeed + 8100u + static_cast<uint32_t>(m));
+    Require(delayed->ProcessWithStrumEvents(
+        state, patch, input, event_out, event_aux, kSamples, &event, 1u),
+        "single-voice delayed model event rejected");
+    bool response_seen = false;
+    for (size_t sample = 0; sample < kSamples; ++sample) {
+      Require(std::isfinite(event_out[sample]) && std::isfinite(event_aux[sample]),
+              "single-voice delayed model event produced non-finite output");
+      if (sample < offset) {
+        Require(event_out[sample] == quiet_out[sample] &&
+                    event_aux[sample] == quiet_aux[sample],
+                "single-voice model was excited before its event sample");
+      } else {
+        response_seen = response_seen ||
+            std::fabs(event_out[sample] - quiet_out[sample]) > 1.0e-9f ||
+            std::fabs(event_aux[sample] - quiet_aux[sample]) > 1.0e-9f;
+      }
+    }
+    Require(response_seen,
+            "single-voice delayed model event produced no post-event response");
+  }
+}
+
 void TestModalOffsetPitchAndFilterTiming() {
   PartFixture reference, event_part;
   uint16_t reference_reverb[kReverbWords] = {};
@@ -1728,6 +1782,7 @@ int main() {
     }
   }
   TestResonatorFrequencyEventContinuity();
+  TestSingleVoiceSampleOffsetCursorModels();
   TestModalOffsetPitchAndFilterTiming();
   TestModalOffsetImpulsePlacement();
   // The historical delayed-event overlay has a separate impulse ownership path;
