@@ -408,7 +408,7 @@ static uint8_t midi_route_valid;
 static int32_t midi_route_target(uint32_t ch)
 {
     if (song.g[G_ROUTE] == ROUTE_SEL)
-        return project_track_is_live(song.sel) ? (int32_t)song.sel : -1;
+        return (int32_t)project_selected_live_track(song.sel);
     return midi_slot(ch);
 }
 static void __attribute__((noinline)) midi_route_block(void)
