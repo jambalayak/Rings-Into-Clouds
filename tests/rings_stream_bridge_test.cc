@@ -80,6 +80,17 @@ int main()
     assert(stream.rings_frames == stream.events.cursor);
     assert(probe.part_frames == stream.rings_frames);
 
+    /* The complementary converter phase must preserve exact frame counts
+     * over a long run of ordinary 32-sample FM-1 blocks. */
+    uint32_t total_returned = (uint32_t)count + 32u;
+    for (uint32_t block = 0; block < 100u; ++block) {
+        count = ric_rings_stream_process(&stream, &ops, &performance, &patch,
+            input, 32u, nullptr, 0u, out, aux, RIC_RINGS_STREAM_MAX_OUTPUT);
+        assert(count == 32);
+        total_returned += (uint32_t)count;
+    }
+    assert(total_returned == 102u * 32u);
+
     /* Invalid event batches are rejected before the Strummer or DSP is called. */
     ric_rings_stream_event_t invalid = {32u, MARBLES_TRIGGER_MASK_T1};
     const uint32_t before = probe.strummer_calls;
