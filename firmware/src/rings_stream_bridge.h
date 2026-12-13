@@ -28,8 +28,8 @@ typedef struct {
     float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
     float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
     float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
-    float fm_out[RIC_RATE_MAX_OUTPUT];
-    float fm_aux[RIC_RATE_MAX_OUTPUT];
+    float fm_out[RIC_RINGS_STREAM_MAX_OUTPUT];
+    float fm_aux[RIC_RINGS_STREAM_MAX_OUTPUT];
     uint64_t input_frames;
     uint64_t rings_frames;
 } ric_rings_stream_t;
