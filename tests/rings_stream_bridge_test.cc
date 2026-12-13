@@ -26,7 +26,7 @@ static int32_t mock_strummer(const float *exciter, uint32_t frames,
     performance->strum = 1u; /* one block-level external Strummer result */
     return 0;
 }
-static int32_t mock_part(const ric_rings_performance_t *,
+static int32_t mock_part(const ric_rings_performance_t *performance,
                          const ric_rings_patch_t *, const float *input,
                          float *out, float *aux, uint32_t frames,
                          const ric_rings_strum_event_t *events,
