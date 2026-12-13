@@ -9657,7 +9657,7 @@ static int test_home_tracks(void)
     {
         int32_t y = tr_y(1);
         printf("    TRACKS pads: %04x %04x %04x %04x %04x %04x\n", tr_px(tr_x(0), y + TR_SB - 2), tr_px(tr_x(0), y + TR_SB - 7), tr_px(tr_x(2), y + TR_SB - 2), tr_px(tr_x(2), y + TR_SB - 7), tr_px(tr_x(4), y + TR_SB - 2), tr_px(tr_x(1), y + TR_SB - 1));
-        ok &= tr_px(tr_x(0), y + TR_SB - 2) == T_THEME && tr_px(tr_x(0), y + TR_SB - 7) == T_SURF &&
+        ok &= tr_px(tr_x(0), y + TR_SB - 2) == T_THEME && tr_px(tr_x(0), y + TR_SB - 7) == T_THEME &&
               tr_px(tr_x(2), y + TR_SB - 2) == T_THEME && tr_px(tr_x(2), y + TR_SB - 7) == T_THEME &&
               tr_px(tr_x(4), y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1), y + TR_SB - 1) == T_RAISE;
     }
