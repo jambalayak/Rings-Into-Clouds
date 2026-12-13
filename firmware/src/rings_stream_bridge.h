@@ -68,7 +68,7 @@ static inline void ric_rings_stream_init(ric_rings_stream_t *s)
      * converter emit exactly one FM-rate frame per FM input frame, including
      * across arbitrary block boundaries (rather than accumulating a startup
      * rounding sample). */
-    s->to_fm.phase = RIC_RATE_DOWN_L - 1u;
+    s->to_fm.phase = RIC_RATE_DOWN_M - 1u;
     ric_rings_event_scheduler_init(&s->events, 0u);
     s->block.events = 0;
     s->block.remaining = s->block.planned_frames = 0u;
