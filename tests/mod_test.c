@@ -8,8 +8,8 @@
  *    sends, RATE, VIB, an engine parameter), bipolar sources and amounts, sums, clamping to the ranges,
  *    per-voice sources on per-block destinations (the latest note-on), RAND without the shared rng.
  * 3. MIDI: CC1 / CC11 / CC121 and channel aftertouch over USB (packets) and TRS (bytes, running status) reach
- *    the matrix of the channel's track (ch 1..4 the parts, others ignored with ROUT CH1-4; with ROUT SEL every
- *    channel the selected track).
+ *    live Rings (project track 1) and Drums (project track 4); retired tracks 2/3 are ignored, and ROUT SEL sends
+ *    every channel to the selected live track (a retired selection falls back to Rings).
  * 4. cost: instructions per sample (kernel-counted) of the heaviest PHYS preset and of a 4-part mix with every
  *    slot of every part active, against the same with the matrix off; fails above MOD_COST_MAX.
  * 5. demos: LFO -> CUT, VEL -> AMP, MODW -> VIB, LFO -> TRIO PW, AT -> WHEEL DRV as WAVs in DEMO_DIR. */
