@@ -5394,9 +5394,11 @@ static int test_midi_leds(void)
     bad += check("  TRS MIDI IN: E4 lights key 12 while held", ok && key_leds(0) == 0u);
     song.g[G_ROUTE] = ROUTE_SEL;                      /* ROUT SEL: every channel to the selected live part */
     song.sel = PROJ_TRACK_DRUMS;
+    song.octave = 2;                                  /* D4 is key 10 on the DRUM map at octave +2 */
     usb_note(9, 62, 100);
     ok = midi_sel_on[9][62] == 4u && key_leds(0) == 1u << 9;
     usb_note(9, 62, 0);
+    song.octave = 0;
     song.g[G_ROUTE] = 0;
     song.sel = 0;
     bad += check("  ROUT SEL: channel 10 into the selected track lights its key", ok && key_leds(0) == 0u);
