@@ -28,6 +28,8 @@ on:
       - "firmware/src/rings_rate_adapter.h"
       - "firmware/src/rings_rate_fir.h"
       - "firmware/src/rings_rate_fir_q15.h"
+      - "firmware/src/rings_stream_bridge.h"
+      - "tests/rings_stream_bridge_test.cc"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_modal_voice_timeline.py"
@@ -233,3 +235,10 @@ jobs:
         run: |
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. tests/rings_rate_q15_test.cc -o /tmp/rings_rate_q15_test
           /tmp/rings_rate_q15_test
+
+
+      - name: Compile and run the stateful Rings streaming bridge tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_stream_bridge_test.cc -o /tmp/rings_stream_bridge_test
+          /tmp/rings_stream_bridge_test
