@@ -308,7 +308,10 @@ def main():
 
     five_size_src = ROOT / "tools" / "cpp_smoke" / "size_probe_five_model.cc"
     five_size_obj = BUILD / "size_probe_five_model.o"
-    invoke([*common, "-c", str(five_size_src.relative_to(ROOT)),
+    # Match the real firmware link: TEST changes the target class layout, so
+    # the diagnostic storage size must be measured without the host-test define.
+    five_size_common = [x for x in common if x != "-DTEST"]
+    invoke([*five_size_common, "-c", str(five_size_src.relative_to(ROOT)),
             "-o", str(five_size_obj.relative_to(ROOT))])
 
     docker = os.environ.get("JIELI_DOCKER", "0" if platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64") else "1") == "1"
