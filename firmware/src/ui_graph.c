@@ -2232,7 +2232,7 @@ static void graph_marbles(void)
     static const char *const polarity_name[MARBLES_POLARITY_COUNT] = {"POS", "NEG", "BI"};
     static const char *const clock_name[4] = {"RATE", "JITTER", "LENGTH", "STEPS"};
     static const char *const random_name[4] = {"DEJA VU", "SPREAD", "BIAS", "t"};
-    const char *heading = "MARBLES / RUN";
+    const char *heading = "MARBLES";
     uint32_t k;
     char value[12];
     int route_page = marbles_ui.bank >= MARBLES_BANK_ROUTE_DEST;
