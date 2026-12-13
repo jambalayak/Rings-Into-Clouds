@@ -9656,6 +9656,7 @@ static int test_home_tracks(void)
     frame();
     {
         int32_t y = tr_y(1);
+        printf("    TRACKS pads: %04x %04x %04x %04x %04x %04x\n", tr_px(tr_x(0), y + TR_SB - 2), tr_px(tr_x(0), y + TR_SB - 7), tr_px(tr_x(2), y + TR_SB - 2), tr_px(tr_x(2), y + TR_SB - 7), tr_px(tr_x(4), y + TR_SB - 2), tr_px(tr_x(1), y + TR_SB - 1));
         ok &= tr_px(tr_x(0), y + TR_SB - 2) == T_THEME && tr_px(tr_x(0), y + TR_SB - 7) == T_SURF &&
               tr_px(tr_x(2), y + TR_SB - 2) == T_THEME && tr_px(tr_x(2), y + TR_SB - 7) == T_THEME &&
               tr_px(tr_x(4), y + TR_SB - 2) == T_ACCENT && tr_px(tr_x(1), y + TR_SB - 1) == T_RAISE;
@@ -9669,6 +9670,7 @@ static int test_home_tracks(void)
     t->p[P_MUTE] = 1;
     trk[PROJ_TRACK_DRUMS].peak = 20000;
     frame();
+    printf("    TRACKS mute/meter: %04x %04x %04x %04x %04x\n", tr_px(tr_x(0), tr_y(0) + TR_SB - 3), tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4), tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(1) + TR_NY(0) + 4), tr_px(3 + TR_MX + 1, tr_y(1) + TR_MY + TR_MH - 2), tr_px(3 + TR_MX + 1, tr_y(0) + TR_MY + TR_MH - 2));
     ok = tr_px(tr_x(0), tr_y(0) + TR_SB - 3) == T_DIM && tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(0) + TR_NY(0) + 4) == T_KEY &&
          tr_px(3 + 222 - kc_w(KC_MUTE) + 2, tr_y(1) + TR_NY(0) + 4) != T_KEY &&
          tr_px(3 + TR_MX + 1, tr_y(1) + TR_MY + TR_MH - 2) == T_MID && tr_px(3 + TR_MX + 1, tr_y(0) + TR_MY + TR_MH - 2) == T_RAISE;
@@ -9705,6 +9707,7 @@ static int test_home_tracks(void)
 
     ui_prefs |= PREF_LARGE;                             /* MENU > LARGE: the cards as on a list page, the rows */
     ui.force = 1; frame();
+    printf("    TRACKS LARGE: %04x %04x cursor=%u sel=%u\n", tr_px(3 + 22, tr_y(1) + 1), tr_px(tr_x(4), tr_y(1) + TR_SB - 2), ui.cursor, song.sel);
     ok = large_kind() == LK_LABEL && card_h() == CARD_H && graph_y() == Y_GRAPH && tr_px(3 + 22, tr_y(1) + 1) == T_THEME &&
          tr_px(tr_x(4), tr_y(1) + TR_SB - 2) == T_INK;
     ui_home_view = HV_SCOPE; ui.force = 1; frame();
