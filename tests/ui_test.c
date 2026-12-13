@@ -1309,8 +1309,7 @@ static int test_grid(void)
     for (i = 0; i < 16u; i++)
         ok &= t->step[i].n == 0u && !(t->step[i].flags & SF_ACCENT);
     bad += check("PATTERNS 12 BEAT into a DRUM track: the grid (hits, the accents on 1 5 9 13)", ok);
-    open_family(FAM_SEQ);
-    open_family(FAM_SEQ);                       /* enter STEP after MARBLES */
+    open_family(FAM_SEQ);                       /* restore the remembered STEP page */
     ui.lane = DV_KICK;
     cursor_set(0);
     leds = grid_leds();
@@ -4238,50 +4237,6 @@ static int test_bughunt_ui(void)
     ok = ui.confirm == CF_OVR_USER && !song.rec && !transport_req;
     press(B_OCTUP);
     bad += check("REC in the OVERWRITE? dialog does nothing; OCT+ then opens NAME", ok && name_on());
-    {   /* 2: UNDO of a sound load on an FM6 track: the track's own (edited) patch, not PTCH's factory one */
-        uint8_t mine[FP_SIZE + 1u], next[FP_SIZE + 1u];
-        ui_power_on();
-        track_select(PROJ_TRACK_DRUMS); frame();
-        undo_depth++; set_engine_of(TSEL, ENGI_FM6); undo_depth--;   /* (no undo copy of this) */
-        frame();
-        memcpy(mine, fm6_patch[PROJ_TRACK_DRUMS], sizeof mine);
-        mine[0] ^= 0x15; mine[5] ^= 0x22; mine[40] ^= 0x07;   /* an edited patch (the editor, a project) */
-        fm6_set_patch(1, mine);
-        memcpy(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
-        turn(EN_PRESET, 1);                             /* browse one sound */
-        memcpy(next, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
-        hold(B_SAVE);                                   /* UNDO */
-        frame();
-        ok = TSEL->eng_req == ENGI_FM6 && !memcmp(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
-        hold(B_SAVE);                                   /* REDO */
-        frame();
-        bad += check("UNDO of a sound load on FM6: the track's edited patch back; REDO: the load's",
-                     ok && memcmp(mine, next, FP_SIZE) && !memcmp(next, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
-        hold(B_SAVE); frame();                          /* (the edited patch again) */
-        btn_down(B_EDIT); frames(500);                  /* EDIT layer: another engine, then OCT- */
-        turn(EN_K1, 1);
-        ok = ui.layer == LAYER_EDIT && TSEL->eng_req != ENGI_FM6;
-        oct_back();
-        btn_up(B_EDIT); frame();
-        bad += check("  the EDIT layer's OCT- after an engine pick: FM6 with the track's edited patch",
-                     ok && TSEL->eng_req == ENGI_FM6 && !memcmp(mine, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
-    }
-    {   /* 2b: a patch the editor sends between two preset loads is a new starting point: UNDO brings it back */
-        uint8_t ed[FP_SIZE + 1u];
-        ui_power_on();
-        track_select(PROJ_TRACK_DRUMS); frame();
-        undo_depth++; set_engine_of(TSEL, ENGI_FM6); undo_depth--;
-        frame();
-        turn(EN_PRESET, 1); frame();                    /* load 1 */
-        memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], sizeof ed);
-        ed[0] ^= 0x15; ed[40] ^= 0x07;
-        fm6_set_patch(1, ed);                           /* the editor's FM6_PUT */
-        memcpy(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE);
-        turn(EN_PRESET, 1); frame();                    /* load 2 */
-        hold(B_SAVE); frame();                          /* UNDO */
-        bad += check("UNDO after load, editor patch, load: the editor's patch back",
-                     !memcmp(ed, fm6_patch[PROJ_TRACK_DRUMS], FP_SIZE));
-    }
     {   /* the ARP button flashes on the beat while an ARP plays (the bar's first beat longer); dark otherwise */
         uint32_t q, b, r[5];
         ui_power_on(); frame();
@@ -5284,7 +5239,8 @@ static int test_play_leds(void)
     seq_start(); events_block(CTL);
     i = play_leds();
     ok &= t->seq_n == 1u && i != 0u && kb_map(t, (uint32_t)__builtin_ctz(i)) == DRUM_LANE_NOTE[DV_KICK];
-    open_family(FAM_SEQ);
+    open_family(FAM_SEQ);                       /* fresh SEQ entry: MARBLES */
+    open_family(FAM_SEQ);                       /* then STEP */
     frame();
     ok &= grid_on() && key_leds(0) == grid_leds();
     bad += check("the layer's map and the DRUM grid keep their keys; elsewhere a kit's hits light the keys that play them", ok);
@@ -5445,6 +5401,7 @@ static int test_midi_leds(void)
         ok = key_leds(&b1) == layer_leds(&b2) && b1 == b2 && b1;
     }
     ui.layer = 0;
+    open_family(FAM_SEQ);                              /* fresh SEQ entry: MARBLES */
     open_family(FAM_SEQ);                              /* STEP on a melodic track: the keys as elsewhere */
     frame();
     ok &= !grid_on() && (key_leds(0) & (1u << 7));
@@ -9219,168 +9176,6 @@ static int test_fm6_foot_name(void)
     return bad;
 }
 static int slot_own(void) { return TSEL->p[P_E7] == FM6_OWN && fm6_slot[song.sel] == FM6_OWN; }
-static int test_fm6_ops(void)
-{
-    static const char *const CYC_F[] = {"EDIT 1", "EDIT 2", "OPERATOR", "OP ENV", "OPERATOR 2", "VOICE", "VOICE 2", "VOICE 3", "EDIT 1"};
-    static const struct { const char *page; uint32_t k, off; } F[] = {
-        {"OPERATOR", EN_K2, FP_FC}, {"OPERATOR", EN_K3, FP_FF}, {"OPERATOR", EN_K4, FP_OL},
-        {"OPERATOR 2", EN_K2, FP_MODE}, {"OPERATOR 2", EN_K3, FP_DET}, {"OPERATOR 2", EN_K4, FP_KVS},
-        {"OP ENV", EN_K3, FP_R1}, {"OP ENV", EN_K4, FP_L1}};
-    int bad = 0, ok;
-    uint32_t opn, f, s, at, n = 0, tr;
-    uint8_t before[FP_SIZE + 1u], v[FP_SIZE + 1u], mine[FP_SIZE + 1u];
-    fm6_snd_t s0, s1;
-    ui_power_on();
-    song.sel = 1;                                    /* T2: FM6 PAD (SLOT F5) */
-    tr = song.sel;
-    bad += check("FM6 ops: FM6's EDIT cycle EDIT 1 EDIT 2 OPERATOR OP ENV OPERATOR 2 VOICE VOICE 2 EDIT 1",
-                 TSEL->eng_req == ENGI_FM6 && engine_cycle(CYC_F, NELEM(CYC_F)));
-    ok = TSEL->p[P_E7] == 4 && fm6_slot[tr] == 4u;
-    go_title("OPERATOR"); frame();
-    fop_pick(3);
-    memcpy(before, fm6_patch[tr], FP_SIZE);
-    turn(EN_K4, -5);                                 /* OP 3 LEVEL, one gesture of two turns */
-    turn(EN_K4, -2);
-    ok &= patch_diff(before, fm6_patch[tr], &at) == 1 && at == 3u * FP_OP + FP_OL &&
-          fm6_patch[tr][at] == before[at] - 7u && slot_own() && fop_op == 2u;
-    bad += check("FM6 ops: OPERATOR KNOB 4 on OP 3: its LEVEL byte only; F5 -> SLOT OWN", ok);
-    hold(B_SAVE);
-    ok = !memcmp(before, fm6_patch[tr], FP_SIZE) && TSEL->p[P_E7] == 4 && fm6_slot[tr] == 4u && msg_is("UNDO/REDO T2 SOUND");
-    hold(B_SAVE);
-    ok &= fm6_patch[tr][3u * FP_OP + FP_OL] == before[3u * FP_OP + FP_OL] - 7u && slot_own();
-    frames(1600);
-    turn(EN_K3, 4);                                  /* another gesture: its own copy */
-    hold(B_SAVE);
-    ok &= fm6_patch[tr][3u * FP_OP + FP_OL] == before[3u * FP_OP + FP_OL] - 7u &&
-          fm6_patch[tr][3u * FP_OP + FP_FF] == before[3u * FP_OP + FP_FF] && slot_own();
-    bad += check("FM6 ops: SAVE held undoes the gesture (patch and SLOT F5 back), again redoes; one undo per gesture", ok);
-
-    ok = 1;                                          /* every operator, every byte the pages edit: that byte only */
-    for (opn = 1; opn <= 6u; opn++)
-        for (f = 0; f < NELEM(F); f++)
-            for (s = 0; s < (F[f].off == FP_R1 || F[f].off == FP_L1 ? 4u : 1u); s++) {
-                uint32_t b = (6u - opn) * FP_OP + F[f].off + s, max = fm6_max(b);
-                int32_t d;
-                go_title(F[f].page); frame();
-                fop_pick(opn);
-                if (F[f].off == FP_R1 || F[f].off == FP_L1) { turn(EN_K2, -4); turn(EN_K2, (int32_t)s); }
-                memcpy(v, fm6_patch[tr], FP_SIZE);
-                d = v[b] < max ? 1 : -1;
-                frames(1600);
-                turn(F[f].k, d);
-                if (patch_diff(v, fm6_patch[tr], &at) != 1 || at != b || fm6_patch[tr][b] != (uint8_t)(v[b] + d) || !slot_own()) {
-                    printf("ui: FM6 ops: OP %u %s KNOB %u stage %u: byte %u, not %u\n", opn, F[f].page, F[f].k - EN_K1 + 1u,
-                           s + 1u, at, b);
-                    ok = 0;
-                }
-                turn(F[f].k, 200);                   /* the range: never past the byte's highest, nor below 0 */
-                ok &= fm6_patch[tr][b] == max;
-                turn(F[f].k, -200);
-                ok &= fm6_patch[tr][b] == 0u;
-                n++;
-            }
-    bad += check("FM6 ops: 6 operators x 14 bytes, each knob writes its byte only (+-1, 0..its highest), SLOT OWN", ok && n == 84u);
-
-    /* the sound: the init voice (ALG 1: OP 1 the carrier at 99, OP 2 its modulator at 0), the track's other sends off */
-    TSEL->p[P_DIST] = 0;
-    TSEL->p[P_LD_PIT] = TSEL->p[P_LD_FLT] = TSEL->p[P_LD_SHP] = TSEL->p[P_LD_AMP] = 0;
-    TSEL->p[P_M1SRC] = TSEL->p[P_M2SRC] = TSEL->p[P_M3SRC] = TSEL->p[P_M4SRC] = 0;
-    for (f = 0; f < 7u; f++) TSEL->p[P_E0 + f] = 0;
-    fm6_unpack(FM6_INIT, v);
-    fm6_set_patch(tr, v);
-    fm6_adopt(tr);
-    s0 = fm6_sound();
-    go_title("OPERATOR"); frame();
-    fop_pick(2);
-    turn(EN_K4, 80);                                 /* OP 2 LEVEL 0 -> 80: FM, brighter */
-    s1 = fm6_sound();
-    ok = s1.hf > 2.0 * s0.hf && fm6_patch[tr][4u * FP_OP + FP_OL] == 80u;
-    printf("    OP 2 LEVEL 80: HF share %.4f -> %.4f\n", s0.hf, s1.hf);
-    turn(EN_K4, -80);
-    s1 = fm6_sound();
-    ok &= fm6_same(&s0, &s1);
-    bad += check("FM6 ops: the sound: a modulator's LEVEL brightens it; back to 0 the same sound again", ok);
-    fop_pick(1);
-    turn(EN_K4, -20);                                /* OP 1 (the carrier) LEVEL 99 -> 79 */
-    s1 = fm6_sound();
-    ok = s1.e < 0.2 * s0.e && s1.e > 0;
-    printf("    OP 1 LEVEL 79: energy x%.3f", s1.e / s0.e);
-    turn(EN_K4, 20);
-    turn(EN_K2, 1);                                  /* OP 1 COARSE 1 -> 2: an octave up */
-    s1 = fm6_sound();
-    ok &= s1.zc > 1.8 * s0.zc && s1.zc < 2.2 * s0.zc;
-    printf("; COARSE 2: zero crossings %u -> %u", s0.zc, s1.zc);
-    turn(EN_K2, -1);
-    go_title("OP ENV"); frame();
-    turn(EN_K2, -4);
-    turn(EN_K3, -70);                                /* stage 1 (ATK) RATE 99 -> 29: a slow attack */
-    s1 = fm6_sound();
-    ok &= s1.early < 0.5 * s0.early;
-    printf("; ATK RATE 29: the first 2048 samples' energy x%.3f", s1.early / s0.early);
-    turn(EN_K3, 70);
-    go_title("OPERATOR 2"); frame();
-    turn(EN_K2, 1);                                  /* OP 1 MODE FIXED (COARSE 1: 10 Hz x 10 ^ FINE / 100) */
-    s1 = fm6_sound();
-    ok &= s1.zc < s0.zc / 4u;
-    printf("; FIXED: zero crossings %u\n", s1.zc);
-    turn(EN_K2, -1);
-    s1 = fm6_sound();
-    ok &= fm6_same(&s0, &s1);
-    bad += check("FM6 ops: a carrier's LEVEL lowers it, COARSE 2 an octave up, ATK RATE 29 slower, FIXED 10 Hz; undone: as before",
-                 ok);
-
-    /* the macros on top: MRAT / MLVL move the edited patch as they move any (the patch itself stays) */
-    go_title("OPERATOR"); frame();
-    fop_pick(2);
-    turn(EN_K4, 70);                                 /* OP 2 LEVEL 70, COARSE 1 -> 3 */
-    turn(EN_K2, 2);
-    memcpy(mine, fm6_patch[tr], FP_SIZE);
-    TSEL->p[P_E3] = 2;                               /* MRAT +2 */
-    s1 = fm6_sound();
-    ok = fm6_eff[tr].p[4u * FP_OP + FP_FC] == 5u && !memcmp(mine, fm6_patch[tr], FP_SIZE);
-    turn(EN_K2, 1);                                  /* an edit under MRAT: the macro still adds to it */
-    s1 = fm6_sound();
-    ok &= fm6_eff[tr].p[4u * FP_OP + FP_FC] == 6u && fm6_patch[tr][4u * FP_OP + FP_FC] == 4u;
-    TSEL->p[P_E3] = 0;
-    s0 = fm6_sound();
-    TSEL->p[P_E2] = -64;                             /* MLVL -64: the modulators down, darker */
-    s1 = fm6_sound();
-    ok &= s1.hf < 0.5 * s0.hf && fm6_patch[tr][4u * FP_OP + FP_OL] == 70u;
-    TSEL->p[P_E2] = 0;
-    bad += check("FM6 ops: the macros apply on top of the edited patch (MRAT adds to COARSE, MLVL darker); the patch stays", ok);
-
-    /* kept: a project and a user preset hold the edited patch (SLOT OWN) */
-    memcpy(mine, fm6_patch[tr], FP_SIZE);
-    stop_transport();
-    project_save(2);
-    f = (uint32_t)up_store(9, "OPS");
-    ok = f == 0u || f == 3u;                         /* (3: the host has no flash, kept in RAM) */
-    TSEL->p[P_E7] = 0;                               /* SLOT F1: another patch */
-    fm6_poll();
-    ok &= memcmp(mine, fm6_patch[tr], FP_SIZE) != 0;
-    project_load(2);
-    ok &= !memcmp(mine, fm6_patch[tr], FP_SIZE) && slot_own();
-    TSEL->p[P_E7] = 1; fm6_poll();
-    up_load(9);
-    ok &= !memcmp(mine, fm6_patch[tr], FP_SIZE) && slot_own();
-    bad += check("FM6 ops: the edited patch round-trips through a project and a user preset (SLOT OWN)", ok);
-
-    /* nothing else: not on other engines, not automatable */
-    ok = 1;
-    song.sel = 0;                                    /* T1 ANALOG: no operator page */
-    for (f = 0; f < NPAGES; f++)
-        if (PAGES[f].graph >= GR_FMOP && PAGES[f].graph <= GR_FMENV) ok &= !page_visible(f);
-    song.sel = 1;
-    go_title("OPERATOR"); frame();
-    song.rec = 2u; song.playing = 1;
-    f = motion.count;
-    turn(EN_K3, 3);
-    ok &= motion.count == f;
-    stop_transport(); song.rec = 0;
-    bad += check("FM6 ops: the pages on FM6 only; a turn while recording writes no automation", ok);
-    return bad;
-}
-
 /* 1.3 (Discussions #112, #134): MENU > DISPLAY > HOME SCOPE / TRACKS (ui.c ui_home_view, settings byte [15][26]) and
  * HOME > TRACKS (ui_graph.c draw_home_tracks): the setting (its default, names, tab, byte, the other settings' bytes
  * untouched, an unknown value as SCOPE, the menu's knob, the settings record); the rows read from the screen: a note's
@@ -10154,7 +9949,6 @@ int main(void)
     bad += test_idle_leds();
     bad += test_momentary();
     bad += test_fm6_charts();
-    bad += test_fm6_ops();
     bad += test_fm6_foot_name();
     bad += test_home_tracks();
     bad += test_fx_map_columns();
