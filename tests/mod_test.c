@@ -405,7 +405,8 @@ static void test_midi(void)
     blocks(1);
     check("USB: ROUT SEL: CC1 on ch 7 -> retired selection falls back to Rings", trk[0].mw == 55 && trk[1].mw == 0);
     song.g[G_ROUTE] = 0;
-    pkt(0xB0, 121, 0);                           /* reset all controllers */
+    pkt(0xB3, 1, 55);                            /* restore Drums' wheel after the route-owner change */
+    pkt(0xB0, 121, 0);                           /* reset all controllers on Rings only */
     blocks(1);
     check("CC121 resets MODW / AT / EXPR of the channel's track", trk[0].mw == 0 && trk[3].mw == 55);
     fresh(0, 0);
