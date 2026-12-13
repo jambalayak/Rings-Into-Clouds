@@ -95,14 +95,15 @@ static void shed_voice(void)
         voice_t *low = 0, *first = 0, *second = 0;
         for (i = 0; i < NVOICE; i++) {
             voice_t *v = &t->v[i];
+            if (mode == V_POLY && v->active && v->gate &&
+                (!low || v->note < low->note))
+                low = v;
             if (!v->active || v->stage == 4u)
                 continue;
             if (!v->gate) {
                 if (!best_released || v->env < best_released->env)
                     best_released = v;
             } else if (mode == V_POLY) {
-                if (!low || v->note < low->note)
-                    low = v;
                 if (!first || v->age < first->age) {
                     second = first;
                     first = v;
