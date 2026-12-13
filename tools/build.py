@@ -376,7 +376,10 @@ def check(img, syms, dis, rt):
             if 0xFFC00000 <= val < 0xFFD00000:
                 errors.append(f"reference to ROM address {val:#010x}")
     if len(img) > APP_SLOT:
-        errors.append(f"image {len(img)} B exceeds the app slot")
+        if RIC_LINK:                    # this deliberately full link is memory-only, never packaged or flashed
+            notes.append(f"diagnostic image {len(img)} B exceeds the app slot (expected for RIC_LINK memory audit)")
+        else:
+            errors.append(f"image {len(img)} B exceeds the app slot")
 
     def sym(name):
         mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
