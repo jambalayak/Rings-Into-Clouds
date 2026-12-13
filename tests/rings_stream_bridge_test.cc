@@ -37,7 +37,7 @@ static int32_t mock_part(const ric_rings_performance_t *performance,
     assert(performance->strum ==
            (probe.part_calls == probe.part_calls_at_strummer + 1u ? 1u : 0u));
     probe.part_frames += frames;
-    if (!probe.part_calls) probe.first_input = input[0];
+    if (probe.part_calls == 1u) probe.first_input = input[0];
     probe.last_input = input[frames - 1u];
     if (event_count) {
         assert(events && event_count == 1u && events[0].sample_offset == 0u);
@@ -73,6 +73,7 @@ int main()
     assert(probe.masks[0] == (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T2));
     for (int32_t i = 0; i < count; ++i) {
         assert(std::isfinite(out[i]) && std::isfinite(aux[i]));
+        assert(std::fabs(aux[i] - out[i] * 1.5f) < 1.0e-5f);
     }
 
     /* A second fragmented block proves converter/scheduler state carries on. */
