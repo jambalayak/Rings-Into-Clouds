@@ -128,9 +128,9 @@ jobs:
           include = '#include "clouds/drivers/debug_pin.h"'
           if source.count(include) != 1:
               raise SystemExit("expected unused STM32 debug-pin include was not found exactly once")
-          path.write_text("\\n".join(
+          path.write_text("\n".join(
               line for line in source.splitlines() if line.strip() != include
-          ) + "\\n")
+          ) + "\n")
           PY
       - name: Compile and run the Rings C ABI event bridge
         run: |
