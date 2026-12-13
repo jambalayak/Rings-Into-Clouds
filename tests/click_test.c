@@ -18,6 +18,7 @@
 #define FM1_AUDIO_HALF 0x80u
 #define FM1_TICKS_PER_US 1u
 static volatile uint32_t t5_nested_ticks;
+static uint32_t ric_audio_block_start_ticks;        /* audio.c's RIC timing hook; host-only stub */
 static uint32_t fm1_ticks(void) { return 0; }
 static uint8_t fm1_audio_pending(void) { return FM1_AUDIO_HALF; }
 static void fm1_audio_ack_aux(uint8_t p) { (void)p; }
