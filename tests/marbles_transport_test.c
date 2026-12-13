@@ -205,6 +205,24 @@ int main(void)
         CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
     }
 
+    /* Advancing marks only the pre-existing FIFO prefix overdue. New events
+     * retain their in-block offsets, and the next block ages the remainder. */
+    {
+        marbles_timed_event_queue_t tq;
+        uint32_t batch[2] = {5u, 19u}, at;
+        marbles_timed_event_queue_init(&tq);
+        CHECK(marbles_timed_event_queue_push(&tq, 31u, 32u) == 1u);
+        marbles_timed_event_queue_advance(&tq, 32u);
+        CHECK(tq.old_count == 1u);
+        CHECK(marbles_timed_event_queue_push_batch(&tq, batch, 2u, 32u) == 1u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 0u);
+        CHECK(tq.old_count == 0u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 5u);
+        marbles_timed_event_queue_advance(&tq, 32u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 0u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+    }
+
     /* MIDI input loss discards an incomplete six-pulse subdivision. */
     {
         marbles_transport_t mt;
