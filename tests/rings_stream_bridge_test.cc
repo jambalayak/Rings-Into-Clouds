@@ -91,6 +91,7 @@ int main()
     assert(probe.event_positions[1] == ric_rate_event_frame(31u, 0u));
     assert(stream.input_frames == 64u);
     assert(stream.rings_frames == stream.events.cursor);
+    assert(stream.to_fm.phase + stream.to_rings.phase == RIC_RATE_DOWN_M - 1u);
     assert(probe.part_frames == stream.rings_frames);
 
     /* The complementary converter phase must preserve exact frame counts
@@ -100,6 +101,7 @@ int main()
         count = ric_rings_stream_process(&stream, &ops, &performance, &patch,
             input, 32u, nullptr, 0u, out, aux, RIC_RINGS_STREAM_MAX_OUTPUT);
         assert(count == 32);
+        assert(stream.to_fm.phase + stream.to_rings.phase == RIC_RATE_DOWN_M - 1u);
         total_returned += (uint32_t)count;
     }
     assert(total_returned == 102u * 32u);
