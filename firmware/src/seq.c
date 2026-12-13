@@ -1467,6 +1467,7 @@ static void events_block(uint32_t n)
         }
         transport_req = 0;
     }
+    midi_route_block();                              /* reconcile ROUT / selected part / TRACK channel ownership */
     pr = panic_req;
     panic_req = 0;
     if (midi_in_overflow) {                            /* a lost note-off must never leave a held note */
