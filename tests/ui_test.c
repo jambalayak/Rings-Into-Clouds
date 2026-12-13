@@ -7258,20 +7258,20 @@ static int test_layer_lock(void)
     ui_power_on();
     go_page(GR_TRK); frame();
     press(B_SEQ); frames(400);
-    ok = str_eq(cur_page()->title, "STEP") && !ui.lock;
+    ok = str_eq(cur_page()->title, "MARBLES") && !ui.lock;
+    press(B_SEQ); frames(400);
+    ok &= str_eq(cur_page()->title, "STEP") && !ui.lock && !ui.layer;
     press(B_SEQ); frames(400);
     ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;
     press(B_SEQ); frames(400);
     ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
-    press(B_SEQ); frames(400);
-    ok &= str_eq(cur_page()->title, "MARBLES") && !ui.lock && !ui.layer;
     /* A tap advances once; a subsequent hold is only a peek and must not advance again. */
     press(B_SEQ);
-    ok &= str_eq(cur_page()->title, "STEP") && !ui.lock && !ui.layer;
+    ok &= str_eq(cur_page()->title, "MARBLES") && !ui.lock && !ui.layer;
     btn_down(B_SEQ); frames(500);
     ok &= ui.layer == LAYER_SEQ && !ui.lock;
     btn_up(B_SEQ); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
+    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "MARBLES");
     /* The final page also supports a direct peek without changing the selected page. */
     for (i = 0; i < NPAGES && PAGES[i].graph != GR_MARBLES; i++)
         ;
