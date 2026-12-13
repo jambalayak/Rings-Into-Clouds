@@ -1886,16 +1886,18 @@ static void draw_home_tracks(void)
         const uint32_t row_end = row1 + TR_H;
         lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
         lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
-        lcd_fill(3, row0 + TR_H, TR_W, row1 - row0 - TR_H, T_BG);
+        if (ux.style) {                                /* LINE: preserve the existing rule; clear only either side */
+            uint32_t y = row1 - 2u;
+            lcd_fill(3, row0 + TR_H, TR_W, y - row0 - TR_H, T_BG);
+            lcd_fill(3, y + 1u, TR_W, row1 - y - 1u, T_BG);
+            GFX_HOOK_RULE(3, y, TR_W, 1);
+        } else {
+            lcd_fill(3, row0 + TR_H, TR_W, row1 - row0 - TR_H, T_BG);
+        }
         if (row_end < Y_GRAPH + H_GRAPH)
             lcd_fill(3, row_end, TR_W, Y_GRAPH + H_GRAPH - row_end, T_BG);
         for (c = 0; c < NTRK; c++)
             ts.meter[c] = 0;
-        if (ux.style) {                                /* LINE: rule in the gap between Rings and Drums */
-            uint32_t y = row1 - 2u;
-            lcd_fill(3, y, TR_W, 1, T_RULE);
-            GFX_HOOK_RULE(3, y, TR_W, 1);
-        }
     }
     for (row = 0; row < NPART_LIVE; row++)
         home_track_row(row, live_project_track(row));
