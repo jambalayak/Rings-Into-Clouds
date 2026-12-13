@@ -61,10 +61,19 @@ The target C++ compile/link and memory workflows remain diagnostics; a
 successful link does not establish audible runtime integration or deadline
 safety.
 
-The next integration stage must connect one Rings instance to the part render
-and mix path, with persistent 44.1176 kHz/48 kHz conversion state, one
-Strummer update per converted block, exact event offsets through the bounded
-24-sample chunks, and separate OUT/AUX handling. It must preserve the existing
+A standalone `rings_stream_bridge.h` now composes those pieces behind an
+injectable operations table, with direct bindings to the Rings C ABI. It owns
+persistent up/down converter state, maps block-relative T1/T2 offsets to the
+absolute Rings timeline, coalesces simultaneous triggers, runs the Strummer
+once per converted block, and calls Part in event-bounded chunks of at most
+24 frames. OUT and AUX are downsampled independently. Its host test covers
+long runs of 32-frame blocks, exact round-trip frame counts, one-shot Strummer
+consumption, event coalescing, channel independence, and preflight rejection.
+The new bridge test has been added to the host workflow; its post-fix CI result
+is still pending, so this bridge is not yet considered verified.
+
+After that host test passes, the next integration stage can connect one Rings
+instance to the part render and mix path. It must preserve the existing
 MIDI/track behavior and the optional four-mode Clouds processor. Target memory
 headroom, target instruction cost, audio deadline behavior, and Harbour audio
 behaviour must be measured before calling the instrument complete.
