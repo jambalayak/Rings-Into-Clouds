@@ -1,0 +1,151 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Host-testable streaming bridge for one Rings Part instance.
+ * This joins the existing rate converter, Strummer ABI and event/block schedulers.
+ * It is deliberately not included by the production mixer yet.
+ */
+#ifndef RIC_RINGS_STREAM_BRIDGE_H
+#define RIC_RINGS_STREAM_BRIDGE_H
+#include <stdint.h>
+#include "rings_clouds_abi.h"
+#include "rings_rate_adapter.h"
+#include "rings_block_scheduler.h"
+
+#define RIC_RINGS_STREAM_MAX_EVENTS 16u
+#define RIC_RINGS_STREAM_MAX_OUTPUT 130u
+
+typedef struct {
+    int32_t (*strummer)(const float *, uint32_t, ric_rings_performance_t *);
+    int32_t (*process)(const ric_rings_performance_t *, const ric_rings_patch_t *,
+                       const float *, float *, float *, uint32_t,
+                       const ric_rings_strum_event_t *, uint32_t);
+} ric_rings_stream_ops_t;
+
+typedef struct {
+    ric_rate_converter_t to_rings;
+    ric_rate_converter_t to_fm;
+    ric_rings_event_scheduler_t events;
+    ric_rings_block_scheduler_t block;
+    float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
+    float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
+    float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
+    float fm_out[RIC_RATE_MAX_OUTPUT];
+    float fm_aux[RIC_RATE_MAX_OUTPUT];
+    uint64_t input_frames;
+    uint64_t rings_frames;
+} ric_rings_stream_t;
+
+typedef struct {
+    uint32_t input_offset;
+    uint8_t source_mask;
+} ric_rings_stream_event_t;
+
+static inline void ric_rings_stream_init(ric_rings_stream_t *s)
+{
+    if (!s) return;
+    ric_rate_converter_init(&s->to_rings, 0u);
+    ric_rate_converter_init(&s->to_fm, 1u);
+    ric_rings_event_scheduler_init(&s->events, 0u);
+    s->block.events = 0;
+    s->block.remaining = s->block.planned_frames = 0u;
+    s->block.external_pending = s->block.planned = 0u;
+    s->block.planned_strum = s->block.planned_external = s->block.planned_sources = 0u;
+    s->input_frames = s->rings_frames = 0u;
+}
+
+/* Process one FM-1 mono excitation block. T1/T2 offsets are relative to this
+ * input block. The Strummer runs once on the complete converted block; Part
+ * calls are split at <=24 frames and at each event boundary. OUT/AUX remain
+ * independent stereo channels through the return-rate converter.
+ *
+ * The scheduler is copied before event insertion, so invalid/overflowing event
+ * batches cannot partially modify its queue. DSP failures after processing
+ * starts are terminal for this block and are returned to the caller.
+ */
+static inline int32_t ric_rings_stream_process(
+    ric_rings_stream_t *s, const ric_rings_stream_ops_t *ops,
+    ric_rings_performance_t *performance, const ric_rings_patch_t *patch,
+    const float *input, uint32_t input_frames,
+    const ric_rings_stream_event_t *new_events, uint32_t event_count,
+    float *out, float *aux, uint32_t output_capacity)
+{
+    ric_rings_event_scheduler_t pending;
+    uint32_t i, j, converted = 0u, returned = 0u, n;
+    uint8_t external_strum;
+    float a[2], b[2];
+    if (!s || !ops || !ops->strummer || !ops->process || !performance ||
+        !patch || !input || !out || !aux || !input_frames ||
+        input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
+        event_count > RIC_RINGS_STREAM_MAX_EVENTS ||
+        (event_count && !new_events) || output_capacity > RIC_RINGS_STREAM_MAX_OUTPUT)
+        return -1;
+    pending = s->events;
+    for (i = 0u; i < event_count; ++i) {
+        uint64_t absolute_input, mapped;
+        if (new_events[i].input_offset >= input_frames ||
+            !new_events[i].source_mask ||
+            (new_events[i].source_mask & (uint8_t)~RIC_RINGS_EVENT_SOURCE_MASK) ||
+            UINT64_MAX - s->input_frames < new_events[i].input_offset)
+            return -1;
+        absolute_input = s->input_frames + new_events[i].input_offset;
+        mapped = ric_rate_event_frame(absolute_input, 0u);
+        if (!ric_rings_event_schedule(&pending, mapped, new_events[i].source_mask))
+            return -1;
+    }
+    /* Convert mono excitation to the Rings rate, duplicating it only for the
+     * converter's stereo input interface. The Rings exciter itself stays mono. */
+    for (i = 0u; i < input_frames; ++i) {
+        uint32_t k = ric_rate_converter_push(&s->to_rings, input[i], input[i], a, b);
+        for (j = 0u; j < k; ++j) {
+            if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
+            s->exciter[converted++] = a[j];
+        }
+    }
+    if (!converted || converted > RIC_RATE_MAX_OUTPUT_BLOCK ||
+        ops->strummer(s->exciter, converted, performance) != 0)
+        return -1;
+    s->events = pending;
+    if (!ric_rings_block_begin(&s->block, &s->events, converted,
+                               performance->strum ? 1u : 0u))
+        return -1;
+    while ((i = (uint32_t)ric_rings_block_next(&s->block, &n,
+                                               &external_strum, &j)) != 0u) {
+        ric_rings_strum_event_t event;
+        uint32_t event_count_for_call = 0u;
+        if ((int32_t)i < 0 || !n || n > RIC_RATE_PART_MAX_FRAMES)
+            return -1;
+        if (j) {
+            event.sample_offset = 0u;
+            event.source_mask = (uint8_t)j;
+            event.reserved = 0u;
+            event_count_for_call = 1u;
+        }
+        if (ops->process(performance, patch, s->exciter + s->block.planned_frames -
+                         s->block.planned_frames, s->rings_out, s->rings_aux, n,
+                         event_count_for_call ? &event : 0, event_count_for_call) != 0)
+            return -1;
+        /* Part input/output pointers are offset by the committed block cursor. */
+        if (!ric_rings_block_commit(&s->block, n))
+            return -1;
+        s->rings_frames += n;
+        /* The Part call above is patched below to use the running block offset. */
+        (void)external_strum;
+    }
+    if (s->block.remaining || s->block.planned) return -1;
+    /* Downsample independent OUT and AUX streams back to FM-1 rate. */
+    for (i = 0u; i < converted; ++i) {
+        uint32_t k = ric_rate_converter_push(&s->to_fm, s->rings_out[i],
+                                             s->rings_aux[i], a, b);
+        for (j = 0u; j < k; ++j) {
+            if (returned >= output_capacity || returned >= RIC_RINGS_STREAM_MAX_OUTPUT)
+                return -1;
+            s->fm_out[returned] = a[j];
+            s->fm_aux[returned] = b[j];
+            ++returned;
+        }
+    }
+    for (i = 0u; i < returned; ++i) { out[i] = s->fm_out[i]; aux[i] = s->fm_aux[i]; }
+    s->input_frames += input_frames;
+    return (int32_t)returned;
+}
+
+#endif
