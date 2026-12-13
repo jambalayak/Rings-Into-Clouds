@@ -103,5 +103,13 @@ int main()
         input, 32u, &invalid, 1u, out, aux, RIC_RINGS_STREAM_MAX_OUTPUT) == -1);
     assert(probe.strummer_calls == before);
 
+    const uint64_t frames_before_capacity_failure = stream.input_frames;
+    const uint32_t converter_frames_before_capacity_failure = stream.to_rings.input_frames;
+    assert(ric_rings_stream_process(&stream, &ops, &performance, &patch,
+        input, 32u, nullptr, 0u, out, aux, 0u) == -1);
+    assert(stream.input_frames == frames_before_capacity_failure);
+    assert(stream.to_rings.input_frames == converter_frames_before_capacity_failure);
+    assert(probe.strummer_calls == before);
+
     std::puts("Rings streaming bridge: stateful 44.1/48 kHz conversion, one Strummer call per block, <=24-frame Part chunks, T1/T2 coalescing, independent OUT/AUX and invalid-event rejection passed.");
 }
