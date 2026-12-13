@@ -392,11 +392,13 @@ static void test_midi(void)
     pkt(0xB0, 1, 100);                           /* ch 1 CC1 */
     pkt(0xB2, 11, 40);                           /* ch 3 CC11 */
     pkt(0xD3, 77, 0);                            /* ch 4 aftertouch */
+    pkt(0xB3, 1, 55);                            /* ch 4 CC1 -> Drums */
     pkt(0xB6, 1, 55);                            /* ch 7: ignored with ROUT CH1-4 (#68) */
     pkt(0xB0, 7, 10);                            /* other CCs: ignored */
     blocks(1);
     check("USB: CC1 ch 1 -> Rings, ch 3 retired, AT ch 4 -> Drums",
-          trk[0].mw == 100 && trk[2].ex_off == 0 && trk[3].at == 77 && trk[0].at == 0 && trk[0].ex_off == 0);
+          trk[0].mw == 100 && trk[2].ex_off == 0 && trk[3].at == 77 && trk[3].mw == 55 &&
+          trk[0].at == 0 && trk[0].ex_off == 0);
     check("USB: ROUT CH1-4: CC1 on ch 7 reaches no track", trk[1].mw == 0 && trk[2].mw == 0);
     song.g[G_ROUTE] = 1;
     pkt(0xB6, 1, 55);                            /* ROUT SEL: ch 7 -> the selected track (2) */
