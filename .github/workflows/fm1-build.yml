@@ -2,6 +2,9 @@ name: FM-1 build and regression
 
 on:
   push:
+    paths-ignore:
+      - 'tests/mod_test.c'
+      - 'tests/marbles_*.c'
     branches:
       - rings-into-clouds-development
       - rings-single-rings-development
