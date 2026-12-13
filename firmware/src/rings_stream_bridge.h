@@ -69,8 +69,9 @@ static inline int32_t ric_rings_stream_process(
     float *out, float *aux, uint32_t output_capacity)
 {
     ric_rings_event_scheduler_t pending;
-    uint32_t i, j, converted = 0u, returned = 0u, n;
-    uint8_t external_strum;
+    uint32_t i, j, converted = 0u, returned = 0u, n, block_offset = 0u;
+    int32_t plan;
+    uint8_t planned_strum;
     float a[2], b[2];
     if (!s || !ops || !ops->strummer || !ops->process || !performance ||
         !patch || !input || !out || !aux || !input_frames ||
@@ -78,6 +79,7 @@ static inline int32_t ric_rings_stream_process(
         event_count > RIC_RINGS_STREAM_MAX_EVENTS ||
         (event_count && !new_events) || output_capacity > RIC_RINGS_STREAM_MAX_OUTPUT)
         return -1;
+    if (UINT64_MAX - s->input_frames < input_frames) return -1;
     pending = s->events;
     for (i = 0u; i < event_count; ++i) {
         uint64_t absolute_input, mapped;
@@ -100,18 +102,16 @@ static inline int32_t ric_rings_stream_process(
             s->exciter[converted++] = a[j];
         }
     }
-    if (!converted || converted > RIC_RATE_MAX_OUTPUT_BLOCK ||
-        ops->strummer(s->exciter, converted, performance) != 0)
-        return -1;
-    s->events = pending;
+    if (!converted || converted > RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
+    {\n        uint32_t needed = (converted * RIC_RATE_DOWN_L - s->to_fm.phase +\n                           RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;\n        if (needed > output_capacity || needed > RIC_RINGS_STREAM_MAX_OUTPUT) return -1;\n    }\n    if (ops->strummer(s->exciter, converted, performance) != 0) return -1;\n    s->events = pending;
     if (!ric_rings_block_begin(&s->block, &s->events, converted,
                                performance->strum ? 1u : 0u))
         return -1;
-    while ((i = (uint32_t)ric_rings_block_next(&s->block, &n,
-                                               &external_strum, &j)) != 0u) {
+    while ((plan = ric_rings_block_next(&s->block, &n,
+                                         &planned_strum, (uint8_t *)&j)) > 0) {
         ric_rings_strum_event_t event;
         uint32_t event_count_for_call = 0u;
-        if ((int32_t)i < 0 || !n || n > RIC_RATE_PART_MAX_FRAMES)
+        if (!n || n > RIC_RATE_PART_MAX_FRAMES || block_offset + n > converted)
             return -1;
         if (j) {
             event.sample_offset = 0u;
@@ -119,18 +119,17 @@ static inline int32_t ric_rings_stream_process(
             event.reserved = 0u;
             event_count_for_call = 1u;
         }
-        if (ops->process(performance, patch, s->exciter + s->block.planned_frames -
-                         s->block.planned_frames, s->rings_out, s->rings_aux, n,
+        if (ops->process(performance, patch, s->exciter + block_offset,
+                         s->rings_out + block_offset, s->rings_aux + block_offset, n,
                          event_count_for_call ? &event : 0, event_count_for_call) != 0)
             return -1;
-        /* Part input/output pointers are offset by the committed block cursor. */
-        if (!ric_rings_block_commit(&s->block, n))
-            return -1;
-        s->rings_frames += n;
-        /* The Part call above is patched below to use the running block offset. */
-        (void)external_strum;
+        if (!ric_rings_block_commit(&s->block, n)) return -1;
+        block_offset += n;
+        (void)planned_strum;
     }
-    if (s->block.remaining || s->block.planned) return -1;
+    if (plan < 0 || block_offset != converted || s->block.remaining || s->block.planned)
+        return -1;
+    s->rings_frames += converted;
     /* Downsample independent OUT and AUX streams back to FM-1 rate. */
     for (i = 0u; i < converted; ++i) {
         uint32_t k = ric_rate_converter_push(&s->to_fm, s->rings_out[i],
