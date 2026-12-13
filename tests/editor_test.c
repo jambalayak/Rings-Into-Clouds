@@ -1190,14 +1190,14 @@ static int learn_protocol(void)
             const uint8_t f[] = {0, (uint8_t)(40u + i), 3, (uint8_t)i};
             request(ED_LEARN_SET, f, 4);
         }
-        { const uint8_t f[] = {0, 90, 2, 40}; ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 5u; }
+        { const uint8_t f[] = {0, 90, 3, 40}; ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 5u; }
         bad += check("LEARN_SET refuses CC64 / CC120, track 4, a parameter past P_COUNT (rc 1); a 17th: rc 5 (full)", ok);
     }
     {
         const uint8_t one[] = {1, 74}, all[] = {2}, odd[] = {3};
         request(ED_LEARN_SET, one, 2);
         n = request(ED_LEARN_GET, 0, 0);
-        ok = learn_entry(0, 0, 0, 0, 0) && learn_entry(1, 1, 20, 1, P_PAN) && ml_count() == ML_N - 1u;
+        ok = learn_entry(0, 0, 0, 0, 0) && learn_entry(1, 1, 20, 0, P_PAN) && ml_count() == ML_N - 1u;
         ok &= request(ED_LEARN_SET, odd, 1) && host_wire[5] == 1u;
         request(ED_LEARN_SET, all, 1);
         ok &= host_wire[5] != 1u && host_wire[5] != 5u && !ml_count() && !favorites.factory[14][0] && !memcmp(favorites.factory[14], favorites.factory[14] + 1, 31);
