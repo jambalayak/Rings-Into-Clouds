@@ -212,15 +212,17 @@ static inline uint8_t marbles_transport_advance_external_timed(
     uint32_t total, due, previous = 0u;
     if (!t || !t->running || !t->external || !pulse_offsets ||
         !event_offsets || !capacity || !block_samples) return 0u;
-    for (i = 0u; i < pulse_count; ++i) {
-        if (pulse_offsets[i] >= block_samples ||
-            (i && pulse_offsets[i] < previous)) return 0u;
-        previous = pulse_offsets[i];
-    }
     total = (uint32_t)t->external_phase + pulse_count;
     due = total / MARBLES_EXTERNAL_PULSES_PER_STEP;
     if (due > capacity) return 0u; /* retry without consuming any MIDI pulses */
+    original_phase = t->external_phase;
     for (i = 0u; i < pulse_count; ++i) {
+        if (pulse_offsets[i] >= block_samples ||
+            (i && pulse_offsets[i] < previous)) {
+            t->external_phase = original_phase;
+            return 0u;
+        }
+        previous = pulse_offsets[i];
         t->external_phase++;
         if (t->external_phase >= MARBLES_EXTERNAL_PULSES_PER_STEP) {
             t->external_phase = 0u;
@@ -273,14 +275,6 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
 {
     uint32_t i;
     if (!q || (!offsets && event_count) || !block_samples) return 0u;
-    for (i = 0u; i < event_count; ++i) {
-        if (offsets[i] >= block_samples) {
-            q->overflow = 1u;
-            q->head = 0u;
-            q->count = 0u;
-            return 0u;
-        }
-    }
     if (event_count > (uint32_t)MARBLES_TIMED_QUEUE_CAPACITY - q->count) {
         q->overflow = 1u;
         q->head = 0u;
