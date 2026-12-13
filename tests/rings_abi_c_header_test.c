@@ -5,5 +5,8 @@ int main(void)
 {
     ric_rings_performance_t performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
     ric_rings_patch_t patch = {0.5f, 0.5f, 0.5f, 0.5f};
-    return (int)(performance.chord + (int)patch.position) == 4 ? 0 : 1;
+    ric_rings_strum_event_t event = {7u, 1u, 0u};
+    return (int)(performance.chord + (int)patch.position) == 4 &&
+           event.sample_offset == 7u && event.source_mask == 1u &&
+           event.reserved == 0u ? 0 : 1;
 }
