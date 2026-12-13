@@ -30,6 +30,7 @@ on:
       - "firmware/src/rings_rate_fir_q15.h"
       - "firmware/src/rings_stream_bridge.h"
       - "tests/rings_stream_bridge_test.cc"
+      - "tests/rings_stream_bridge_abi_test.cc"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_modal_voice_timeline.py"
@@ -151,6 +152,24 @@ jobs:
             third_party/eurorack/clouds/resources.cc \
             -o /tmp/rings_abi_event_test
           /tmp/rings_abi_event_test
+      - name: Compile and run the streaming bridge against the real Rings C ABI
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/clouds/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -I. -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
+            -Ifirmware/src \
+            tests/rings_stream_bridge_abi_test.cc firmware/cxx/rings_clouds_abi.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/clouds/resources.cc \
+            -o /tmp/rings_stream_bridge_abi_test
+          /tmp/rings_stream_bridge_abi_test
+
       - name: Print generated ProcessInternal source and allocator writes
         run: |
           python3 - <<'PY'
