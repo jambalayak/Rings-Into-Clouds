@@ -1197,6 +1197,13 @@ static int learn_protocol(void)
             request(ED_LEARN_SET, f, 4);
         }
         { const uint8_t f[] = {0, 90, 3, 40}; ok &= request(ED_LEARN_SET, f, 4) && host_wire[5] == 5u; }
+        if (!ok) {
+            fprintf(stderr, "LEARN_DIAG full: count=%u rc=%u cc90=%u track3=%u\\n",
+                    (unsigned)ml_count(), (unsigned)host_wire[5], (unsigned)ml_free_cc(90),
+                    (unsigned)project_track_is_live(3));
+            for (j = 0; j < ML_N; j++)
+                fprintf(stderr, "LEARN_DIAG entry[%u]=%u\\n", (unsigned)j, (unsigned)ml_get(j));
+        }
         bad += check("LEARN_SET refuses every reserved CC, track 4, a parameter past P_COUNT (rc 1); a 17th: rc 5 (full)", ok);
     }
     {
