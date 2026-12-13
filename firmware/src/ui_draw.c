@@ -1008,7 +1008,7 @@ static void draw_columns(void)
         static const char *const AMOUNT_LANE_N[4] = {"X1 AMT", "X2 AMT", "X3 AMT", "Y AMT"};
         static const char *const POL_LANE_N[4] = {"X1 POL", "X2 POL", "X3 POL", "Y POL"};
         static const char *const DEST_N[MARBLES_ROUTE_DEST_COUNT] = {
-            "OFF", "FREQ", "P.OFF", "STRUCT", "BRITE", "DAMP", "POS"
+            "OFF", "PITCH", "STRUC", "BRITE", "DAMP", "POS"
         };
         static const char *const POL_N[MARBLES_POLARITY_COUNT] = {"POS", "NEG", "BI"};
         static const char *const CLOCK_N[4] = {"RATE", "JITTER", "LENGTH", "STEPS"};
