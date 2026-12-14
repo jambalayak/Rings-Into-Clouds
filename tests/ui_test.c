@@ -5072,7 +5072,7 @@ static int test_ric_runtime_engine_list(void)
 #endif
     };
     int bad = 0, ok = 1;
-    uint32_t i, k, e, total, seen = 0;
+    uint32_t i, k, e, total, seen = 0, last = UINT32_MAX, n = 0;
     ui_power_on();
     ok = NENG_SHOWN == NELEM(ORDER);
     for (i = 0; ok && i < NENG_SHOWN; i++) {
@@ -5084,11 +5084,14 @@ static int test_ric_runtime_engine_list(void)
     preset_all_pos(&total);
     for (i = 0, ok = 1; i < total; i++) {
         e = preset_all_at(i, &k);
-        if (e >= NENGINES || e == (i ? preset_all_at(i - 1u, &k) : UINT32_MAX))
+        if (e >= NENGINES || e == last)
             continue;
-        ok &= (seen & (1u << e)) != 0u;
+        ok &= n < NENG_SHOWN && e == eng_vis(n);
+        n++;
+        last = e;
     }
-    bad += check("RIC runtime PRESETS: only selectable engines are listed", ok);
+    ok &= n == NENG_SHOWN;
+    bad += check("RIC runtime PRESETS: every retained engine is listed once, in ENGINE_ORDER", ok);
     bad += check("RIC runtime: DIGITAL, SAMPLE, GRAIN and FM6 remain retired",
                  project_engine_is_retired(ENGI_DIGITAL) && project_engine_is_retired(4u) &&
                  project_engine_is_retired(8u) && project_engine_is_retired(ENGI_FM6) &&
