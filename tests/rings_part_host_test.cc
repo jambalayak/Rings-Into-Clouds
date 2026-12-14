@@ -1761,6 +1761,76 @@ void TestLegacyBypass() {
   Compare(input, aux, kSamples, "legacy bypass aux is not exact input copy");
 }
 
+
+void MeasureRingsOutputLevels() {
+  const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_MODAL,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+      rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_FM_VOICE,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+  };
+  const char* names[] = {"MODAL", "SYMP", "STRING", "FM", "Q-SYMP"};
+  const int polyphonies[] = {1, 2, 4};
+  const unsigned warmup_blocks = 32u;
+  const unsigned measure_blocks = 128u;
+  const double sample_rate = static_cast<double>(rings::kSampleRate);
+  std::puts("RINGS_OUT_AUX_LEVELS_V1");
+  std::puts("model,voices,out_peak,out_rms,aux_peak,aux_rms,combined_peak");
+  for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
+    for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+      PartFixture part;
+      uint16_t reverb[kReverbWords] = {};
+      Configure(part.get(), reverb, models[m], polyphonies[p]);
+      rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+      rings::PerformanceState state = {};
+      state.internal_exciter = true;
+      state.note = 60.0f;
+      state.chord = 4;
+      float input[kSamples], out[kSamples], aux[kSamples];
+      double out_energy = 0.0, aux_energy = 0.0;
+      double out_peak = 0.0, aux_peak = 0.0, combined_peak = 0.0;
+      uint64_t measured = 0u;
+      for (unsigned block = 0; block < warmup_blocks + measure_blocks; ++block) {
+        for (size_t i = 0; i < kSamples; ++i) {
+          const double phase = 2.0 * 3.14159265358979323846 *
+              997.0 * static_cast<double>(block * kSamples + i) / sample_rate;
+          input[i] = static_cast<float>(0.08 * std::sin(phase));
+        }
+        state.strum = (block == 0u || block == 16u || block == 32u ||
+                       block == 64u || block == 96u);
+        state.note = 48.0f + static_cast<float>((block / 16u) % 25u);
+        stmlib::Random::Seed(kSeed + 0x5100u +
+            static_cast<uint32_t>(m * 1000u + p * 200u + block));
+        part->Process(state, patch, input, out, aux, kSamples);
+        if (block < warmup_blocks) continue;
+        for (size_t i = 0; i < kSamples; ++i) {
+          Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+                  "level measurement encountered non-finite Rings output");
+          const double a = std::fabs(static_cast<double>(out[i]));
+          const double b = std::fabs(static_cast<double>(aux[i]));
+          const double c = std::fabs(static_cast<double>(out[i]) +
+                                     static_cast<double>(aux[i]));
+          out_peak = std::max(out_peak, a);
+          aux_peak = std::max(aux_peak, b);
+          combined_peak = std::max(combined_peak, c);
+          out_energy += static_cast<double>(out[i]) * out[i];
+          aux_energy += static_cast<double>(aux[i]) * aux[i];
+          ++measured;
+        }
+      }
+      Require(measured != 0u, "level measurement captured no samples");
+      const double out_rms = std::sqrt(out_energy / measured);
+      const double aux_rms = std::sqrt(aux_energy / measured);
+      Require(out_peak > 0.0 || aux_peak > 0.0,
+              "level measurement produced silence for a model/polyphony case");
+      std::printf("%s,%d,%.9g,%.9g,%.9g,%.9g,%.9g\n",
+          names[m], polyphonies[p], out_peak, out_rms, aux_peak,
+          aux_rms, combined_peak);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -1803,6 +1873,7 @@ int main() {
   TestActualStrummerPartBlockOrchestration();
   TestContinuousMultiBlockStreaming();
   TestLegacyBypass();
+  MeasureRingsOutputLevels();
   TestBypassWithValidEventsDoesNotAdvanceRingsState();
   TestModalPatchParameterContinuityAcrossDelayedEvent();
   std::puts("Pinned Rings C++ equivalence harness: PASS");
