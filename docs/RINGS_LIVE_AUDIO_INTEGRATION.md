@@ -70,6 +70,12 @@ benchmarks are not proof of live FM-1 audio playback or target CPU performance.
 
 ## CPU2 ownership finding (source audit)
 
+The runtime mapping is explicit in `core.h`: live index 0 is Rings (project
+Track 1), and live index 1 is Drums (project Track 4). With `NPART_LIVE == 2`,
+`mix_split()` currently considers mask `1` (Rings alone) and mask `2` (Drums
+alone) as valid CPU2 assignments. Therefore the current scheduler can hand the
+single Rings DSP state to CPU2; this is not merely a theoretical future risk.
+
 The current runtime scheduler dynamically chooses a subset of live-part indices in
 `mix_split()`, submits those indices to `c1_parts()`, and renders the remainder
 on CPU1. Both paths call the same `mix_part()` implementation. This is safe for
