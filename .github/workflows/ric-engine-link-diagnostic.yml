@@ -115,6 +115,67 @@ jobs:
           print(out.read_text())
           PY
 
+      - name: Link strict Rings-only production candidate and measure memory
+        env:
+          FELUCCA_RIC: "0"
+          FELUCCA_RIC_RINGS_ONLY: "1"
+        run: |
+          .venv/bin/python - <<'PY'
+          import contextlib
+          import io
+          import os
+          import tools.build as b
+
+          # This is a distinct strict link. Do not inherit the combined diagnostic mode.
+          b.RIC_LINK = False
+          b.RIC_RINGS_ONLY_LINK = True
+          b.OUT.mkdir(parents=True, exist_ok=True)
+          log = io.StringIO()
+          with contextlib.redirect_stdout(log):
+              image, syms, dis, rt = b.build_app()
+              errors, notes = b.check(image, syms, dis, rt)
+
+          report = [
+              "RINGS INTO CLOUDS — RINGS-ONLY PRODUCTION-LINK MEMORY GATE",
+              "Profile: FELUCCA_RIC_RINGS_ONLY=1, FELUCCA_RIC_RUNTIME=1, FELUCCA_CPU2=1, FELUCCA_SLICE=0",
+              "Target: JieLi PI32v2 / r3 / mfprev1 / -Os",
+              "Purpose: strict Rings-only link and memory measurement; no engine registration or audio route.",
+              "No .fwsc package is built.",
+              "",
+              "BUILD OUTPUT",
+              log.getvalue(),
+              "",
+              "CHECK NOTES",
+              *("OK: " + n for n in notes),
+              "",
+              "CHECK FINDINGS",
+              *("FAIL: " + e for e in errors),
+          ]
+          out = b.OUT / "ric-rings-only-link-report.txt"
+          out.write_text("\\n".join(report) + "\\n")
+
+          required = (
+              "rings-only.felucca.map",
+              "rings-only.felucca.symbols.txt",
+              "rings-only.felucca.sections.txt",
+          )
+          missing = [name for name in required if not (b.OUT / name).is_file()]
+          for name in (
+              "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+              "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+              "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+              "c1text.bin", "felucca.dis",
+          ):
+              (b.OUT / name).unlink(missing_ok=True)
+          if missing:
+              raise SystemExit("Missing Rings-only diagnostic outputs: " + ", ".join(missing))
+          if errors:
+              raise SystemExit("Rings-only strict link failed: " + "; ".join(errors))
+          if list(b.OUT.glob("*.fwsc")) or (b.OUT / "felucca.bin").exists():
+              raise SystemExit("Unexpected firmware/package output remains in build/")
+          print(out.read_text())
+          PY
+
       - name: Upload memory diagnostic evidence only
         uses: actions/upload-artifact@v4
         with:
@@ -127,5 +188,9 @@ jobs:
             build/rings-clouds.felucca.map
             build/rings-clouds.felucca.symbols.txt
             build/rings-clouds.felucca.sections.txt
+            build/ric-rings-only-link-report.txt
+            build/rings-only.felucca.map
+            build/rings-only.felucca.symbols.txt
+            build/rings-only.felucca.sections.txt
           if-no-files-found: error
           retention-days: 14
