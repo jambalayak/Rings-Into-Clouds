@@ -5058,8 +5058,53 @@ static int test_fm6_charts(void)
            check("FM6 charts: carriers on the bottom row, modulators a row up, one per cell, at most 4 rows", layout);
 }
 
-#if !FELUCCA_FM4
+#if FELUCCA_RIC_RUNTIME
+/* RIC runtime deliberately omits the retired DIGITAL, SAMPLE, GRAIN and FM6 engines. */
+static int test_ric_runtime_engine_list(void)
+{
+    static const char *const ORDER[] = {"ANALOG", "PHASE", "LOFI", "VOICE", "TRIO", "WHEEL", "PHYS", "NOISE",
+#if FELUCCA_SLICE
+                                        "SLICE",
+#endif
+                                        "DRUM",
+#if FELUCCA_ADPCM
+                                        "ADPCM",
+#endif
+    };
+    int bad = 0, ok = 1;
+    uint32_t i, k, e, total, seen = 0;
+    ui_power_on();
+    ok = NENG_SHOWN == NELEM(ORDER);
+    for (i = 0; ok && i < NENG_SHOWN; i++) {
+        e = eng_vis(i);
+        ok &= str_eq(ENGINES[e]->name, ORDER[i]) && eng_rank(e) == i && eng_ok(e);
+        seen |= 1u << e;
+    }
+    bad += check("RIC runtime: only retained engines appear, in ENGINE_ORDER", ok);
+    preset_all_pos(&total);
+    for (i = 0, ok = 1; i < total; i++) {
+        e = preset_all_at(i, &k);
+        if (e >= NENGINES || e == (i ? preset_all_at(i - 1u, &k) : UINT32_MAX))
+            continue;
+        ok &= (seen & (1u << e)) != 0u;
+    }
+    bad += check("RIC runtime PRESETS: only selectable engines are listed", ok);
+    bad += check("RIC runtime: DIGITAL, SAMPLE, GRAIN and FM6 remain retired",
+                 project_engine_is_retired(ENGI_DIGITAL) && project_engine_is_retired(4u) &&
+                 project_engine_is_retired(8u) && project_engine_is_retired(ENGI_FM6) &&
+                 !eng_ok(ENGI_DIGITAL) && !eng_ok(ENGI_FM6));
+    set_engine_of(TSEL, ENGI_DIGITAL);
+    ok = TSEL->eng_req == ENGI_DIGITAL;
+    set_engine_of(TSEL, ENGI_FM6);
+    ok &= TSEL->eng_req == ENGI_FM6;
+    bad += check("RIC runtime: retired IDs stay silent/reserved and are never remapped to ANALOG", ok);
+    return bad;
+}
+#elif !FELUCCA_FM4
 /* DIGITAL retired (src/fm4_convert.c): engine 1 is on no track and in no list; its sounds arrive as FM6 with a patch
+ * of their own: a user preset of it, its preset numbers (set_engine_of / apply_preset_to), a track that got engine 1
+ * any other way (the main loop's net); the favourites of its presets move to FM6's; the power-on pad is FM6 PAD */
+ (src/fm4_convert.c): engine 1 is on no track and in no list; its sounds arrive as FM6 with a patch
  * of their own: a user preset of it, its preset numbers (set_engine_of / apply_preset_to), a track that got engine 1
  * any other way (the main loop's net); the favourites of its presets move to FM6's; the power-on pad is FM6 PAD */
 static int test_fm4_retired(void)
@@ -9959,6 +10004,8 @@ int main(void)
     bad += test_ux18();
 #if FELUCCA_FM4
     bad += test_fm_charts();                        /* (DIGITAL's charts: built with FELUCCA_FM4=1 only) */
+#elif FELUCCA_RIC_RUNTIME
+    bad += test_ric_runtime_engine_list();
 #else
     bad += test_fm4_retired();
 #endif
