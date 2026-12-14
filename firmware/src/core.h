@@ -25,16 +25,6 @@ static inline uint32_t live_project_track(uint32_t live_part)
     static const uint8_t map[NPART_LIVE] = {PROJ_TRACK_RINGS, PROJ_TRACK_DRUMS};
     return live_part < NPART_LIVE ? map[live_part] : NTRK;
 }
-/* CPU2 may render independent legacy parts, but the single global Rings DSP state
- * is CPU1-owned. Keep this mask as the final authority at every CPU2 boundary. */
-static inline uint32_t live_cpu2_part_mask(uint32_t requested)
-{
-#if FELUCCA_RIC_RUNTIME
-    return requested & ((1u << NPART_LIVE) - 1u) & ~(1u << LIVE_PART_RINGS);
-#else
-    return requested & ((1u << NPART) - 1u);
-#endif
-}
 static inline uint32_t project_live_part(uint32_t project_track)
 {
     return project_track == PROJ_TRACK_RINGS ? LIVE_PART_RINGS :
@@ -84,6 +74,17 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 #ifndef FELUCCA_RIC_RUNTIME
 #define FELUCCA_RIC_RUNTIME 0
 #endif
+
+/* CPU2 may render independent legacy parts, but the single global Rings DSP state
+ * is CPU1-owned. Keep this mask as the final authority at every CPU2 boundary. */
+static inline uint32_t live_cpu2_part_mask(uint32_t requested)
+{
+#if FELUCCA_RIC_RUNTIME
+    return requested & ((1u << NPART_LIVE) - 1u) & ~(1u << LIVE_PART_RINGS);
+#else
+    return requested & ((1u << NPART) - 1u);
+#endif
+}
 /* Engine state is indexed by live slot in Rings Into Clouds, but the legacy build
  * keeps the historical project-track index. NPART remains four until the later
  * memory-sizing gate; NPART is also the invalid-slot sentinel. */
