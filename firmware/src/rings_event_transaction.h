@@ -280,7 +280,7 @@ static inline int ric_rings_event_transaction_next(
          (tx->lane_field.groups[cursor->cursor_field].sample_offset == best_offset && \
           (lane_id) < lane))) { \
         best_offset = tx->lane_field.groups[cursor->cursor_field].sample_offset; \
-        lane = (lane_id); index = cursor->cursor_field; \
+        lane = (lane_id); \
     }
     RIC_CANDIDATE(RIC_RINGS_LANE_KEYBOARD, keyboard, keyboard)
     RIC_CANDIDATE(RIC_RINGS_LANE_MIDI, midi, midi)
