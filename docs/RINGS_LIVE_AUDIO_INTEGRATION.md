@@ -733,3 +733,35 @@ also explicitly reset/rebase the ARP scheduler state while its stop/panic
 barrier is active. The policy and helper still need tests for internal and
 external clock, alternating swing parity, automation/locks, project restore,
 and held-note start/retrigger. No runtime behavior was changed by this audit.
+
+
+### External-clock ARP fractional-grid dependency
+
+The external-clock path has one more state item that a RATE-change fix must
+account for:
+
+- `seq_tick()` advances external ARP time with
+  `midi_grid_advance(&midi_arp_grid[track], seq_n, P_ARATE)`, then passes
+  that converted sample count to `arp_step()`.
+- `midi_grid_advance()` carries a fractional conversion remainder modulo
+  `MIDI_CLOCK_GRID`. For division indices below 6, it also quantizes the
+  quarter-sample value using that division's `DIV_DEN[]` entry.
+- Tempo changes already use `midi_clock_scale_phase()` to rescale the
+  accumulated ARP sample phase together with the associated grid remainder;
+  the tempo path also rescales the currently sounding ARP gate countdown.
+- A RATE change therefore affects both the ARP interval used by
+  `arp_step()` and the external pulse-to-sample conversion's division
+  quantization. The grid remainder is fractional conversion state, not an
+  additional queue of due ARP steps. Its treatment must be specified and
+  tested rather than accidentally cleared or left inconsistent.
+- `P_ASWING` affects the alternating due duration in `arp_step()` but not
+  the `midi_grid_advance()` conversion. A scheduler configuration snapshot
+  needs both RATE and SWING, while the external fractional remainder is a
+  separate clock-conversion state.
+
+The eventual helper tests must cover RATE changes on division indices on
+both sides of the `div < 6` quantization branch, nonzero grid remainder,
+tempo changes before/after RATE changes, and SWING changes on both
+`arp_idx` parities. The currently sounding note's gate countdown is
+separately maintained by `arp_off` / `gate_n`; whether a RATE change should
+alter that already-started gate is a separate musical policy decision.
