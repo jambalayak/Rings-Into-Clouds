@@ -236,3 +236,30 @@ host workflow and path filters. The helper is not yet called by
 only the shared staging primitive, not proof that live note-source timing is
 preserved. The next change must connect every source adapter and test the
 source-specific offset calculations before this batch is consumed by Rings.
+
+## First live-source staging adapter (14 December 2026)
+
+The block-local batch is now owned by `seq.c` as the exported CPU1 symbol
+`ric_rings_note_events` and is reset at the start of each `events_block(n)`.
+The MIDI path now carries the timer-derived `event_offset` all the way through
+`midi_event()`, `midi_note_event()`, chord expansion, note ownership release,
+pedal-up, CC120/121/123 handling, and `input_on/off()`. A repeated MIDI note
+therefore stages its old note-off before its new note-on at the same sample.
+MIDI route reconciliation releases are staged at block offset zero because
+those releases are generated at the block boundary, not by a timestamped MIDI
+packet.
+
+Keyboard key-on/off also enters the batch through the common input adapter,
+with an explicit offset of zero. This is deliberately a coarse block-boundary
+placeholder: the keyboard scan timestamp is not yet translated into a sample
+position. Do not describe keyboard events as sample-accurate until the scan-to-
+DAC timing is measured and the offset is calculated.
+
+This is still a staging-only sidecar. Existing `trk_note_on/off()` calls remain
+unchanged, so current legacy audio behavior is not replaced and Rings does not
+yet consume the batch. Sequencer and arpeggiator still call `trk_note_on/off()
+directly and are not staged. Their offsets must be calculated from exact step,
+NUDGE, ratchet, arp-grid and release boundaries before the Rings renderer is
+allowed to consume events. The batch overflow flag is available for the future
+consumer to treat a truncated block as invalid; no silent partial Rings block
+may be rendered.
