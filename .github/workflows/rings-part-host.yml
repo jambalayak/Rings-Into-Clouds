@@ -30,6 +30,8 @@ on:
       - "firmware/src/rings_rate_fir_q15.h"
       - "firmware/src/rings_stream_bridge.h"
       - "tests/rings_stream_bridge_test.cc"
+      - "firmware/src/rings_stereo_mix.h"
+      - "tests/rings_stereo_mix_test.c"
       - "tests/rings_stream_bridge_abi_test.cc"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tools/apply_rings_event_api.py"
@@ -261,3 +263,9 @@ jobs:
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_stream_bridge_test.cc -o /tmp/rings_stream_bridge_test
           /tmp/rings_stream_bridge_test
+
+      - name: Compile and run the Rings independent OUT/AUX stereo mixer test
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \\
+            tests/rings_stereo_mix_test.c -o /tmp/rings_stereo_mix_test
+          /tmp/rings_stereo_mix_test
