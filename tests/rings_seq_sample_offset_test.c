@@ -46,6 +46,20 @@ int main(void)
     assert(!ric_seq_internal_segment_offset(20u, 10u, 15u, 0u, 64u, &at));
     assert(at == 77u);
 
+    /* Gate expiry is sample-positioned; exact block-end expiry is deferred. */
+    {
+        uint32_t remaining = 99u;
+        assert(ric_seq_internal_gate_release_offset(17u, 64u, &at, &remaining));
+        assert(at == 17u && remaining == 0u);
+        assert(!ric_seq_internal_gate_release_offset(64u, 64u, &at, &remaining));
+        assert(remaining == 0u);
+        assert(ric_seq_internal_gate_release_offset(0u, 64u, &at, &remaining));
+        assert(at == 0u && remaining == 0u);
+        assert(!ric_seq_internal_gate_release_offset(100u, 64u, &at, &remaining));
+        assert(remaining == 36u);
+        assert(!ric_seq_internal_gate_release_offset(10u, 0u, &at, &remaining));
+    }
+
     /* Unsigned wrap is not silently interpreted as a valid interval. */
     assert(!ric_seq_internal_threshold_offset(UINT32_MAX - 2u, 8u, 2u, &at));
     return 0;
