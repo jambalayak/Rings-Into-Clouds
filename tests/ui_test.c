@@ -761,35 +761,35 @@ static int test_midi(void)
     ui_power_on();
     song.sel = PROJ_TRACK_DRUMS;
     midi_hint = 0;
-    midi_event(0x90, 0, 60, 100); midi_event(0x90, 9, 61, 100);
+    midi_event(0x90, 0, 60, 100, 0u); midi_event(0x90, 9, 61, 100, 0u);
     bad += check("ROUT CH1-4 (default): channel 1 -> part 1, channel 10 ignored",
                  song.g[G_ROUTE] == 0 && midi_sel_on[0][60] == 1u && !midi_sel_on[9][61] && !gated_notes(&trk[2]));
     bad += check("a note into another track tells the UI", midi_hint == 1u);
     frame(); bad += check("MIDI IN -> T1 shown", msg_is("MIDI IN -> T1"));
     song.g[G_ROUTE] = 1;
-    midi_event(0x80, 0, 60, 0); midi_event(0x90, 0, 62, 100);
+    midi_event(0x80, 0, 60, 0, 0u); midi_event(0x90, 0, 62, 100, 0u);
     bad += check("ROUT changes: note-off releases original owner, new note uses selection",
                  !gated_notes(&trk[0]) && midi_sel_on[0][62] == 4u && midi_track(4) == &trk[3]);
-    song.sel = PROJ_TRACK_RINGS; midi_event(0x80, 0, 62, 0);
+    song.sel = PROJ_TRACK_RINGS; midi_event(0x80, 0, 62, 0, 0u);
     bad += check("note-off after selection follows the note-on's track", !midi_sel_on[0][62]);
-    midi_event(0x80, 9, 61, 0);
+    midi_event(0x80, 9, 61, 0, 0u);
     ui_power_on();
     song.g[G_ROUTE] = 1;
-    midi_event(0x90, 0, 60, 100);
+    midi_event(0x90, 0, 60, 100, 0u);
     song.sel = PROJ_TRACK_DRUMS;
-    midi_event(0x90, 0, 60, 100);
+    midi_event(0x90, 0, 60, 100, 0u);
     bad += check("same MIDI channel/pitch on a new selected track releases its old owner",
                  !gated_notes(&trk[0]) && gated_notes(&trk[3]) && midi_sel_on[0][60] == 4u);
-    midi_event(0x80, 0, 60, 0);
-    midi_event(0x80, 0, 60, 0);
+    midi_event(0x80, 0, 60, 0, 0u);
+    midi_event(0x80, 0, 60, 0, 0u);
     bad += check("both note-offs after a MIDI ownership change leave neither track held",
                  !gated_notes(&trk[0]) && !gated_notes(&trk[3]) && !midi_sel_on[0][60]);
     ui_power_on();
     song.sel = PROJ_TRACK_DRUMS; song.g[G_ROUTE] = 1;
-    midi_event(0x90, 0, 61, 100);
+    midi_event(0x90, 0, 61, 100, 0u);
     song.g[G_ROUTE] = 0;
-    midi_event(0x90, 0, 61, 100);
-    midi_event(0x80, 0, 61, 0);
+    midi_event(0x90, 0, 61, 100, 0u);
+    midi_event(0x80, 0, 61, 0, 0u);
     bad += check("same channel/pitch across a ROUT change cannot leave its previous part held",
                  !gated_notes(&trk[3]) && !gated_notes(&trk[0]) && !midi_sel_on[0][61]);
     {
@@ -798,17 +798,17 @@ static int test_midi(void)
             ui_power_on();
             song.g[G_ROUTE] = 1;
             trk[0].p[P_AMODE] = 1; trk[0].p[P_AHOLD] = (int16_t)hold;
-            midi_event(0x90, 0, 60, 100);
+            midi_event(0x90, 0, 60, 100, 0u);
             song.sel = PROJ_TRACK_DRUMS;
-            midi_event(0x90, 0, 60, 100);
+            midi_event(0x90, 0, 60, 100, 0u);
             bad += check("MIDI ownership transfer releases old ARP keys and respects explicit HOLD",
                          !trk[0].arp_phys && trk[0].nheld == hold && midi_sel_on[0][60] == 4u);
         }
     }
     ui_power_on();
     trk[3].p[P_AMODE] = trk[3].p[P_AHOLD] = 1;
-    midi_event(0x90, 0, 60, 100);
-    midi_event(0x90, 1, 64, 100);
+    midi_event(0x90, 0, 60, 100, 0u);
+    midi_event(0x90, 1, 64, 100, 0u);
     song.playing = 1;
     {
         uint32_t i, held = 0;
@@ -850,16 +850,16 @@ static int test_midi(void)
         turn(EN_PRESET, 1);
         ok = (TSEL->eng_req != e3 || TSEL->preset != p3) && trk[0].eng_req == e1 && trk[0].preset == p1;
         song.g[G_ROUTE] = 1;                             /* SEL */
-        midi_event(0x90, 0, 60, 100);
+        midi_event(0x90, 0, 60, 100, 0u);
         ok &= gated_notes(&trk[3]) == 1u && !gated_notes(&trk[0]) && midi_sel_on[0][60] == 4u;
-        midi_event(0x80, 0, 60, 0);
+        midi_event(0x80, 0, 60, 0, 0u);
         song.g[G_ROUTE] = 0;                             /* CH1-4 */
-        midi_event(0x90, 0, 60, 100);
+        midi_event(0x90, 0, 60, 100, 0u);
         ok &= gated_notes(&trk[0]) == 1u && !gated_notes(&trk[3]) && midi_sel_on[0][60] == 1u;
-        midi_event(0x80, 0, 60, 0);
-        midi_event(0x90, 2, 62, 100);                    /* CH1-4: retired channel 3 is ignored */
+        midi_event(0x80, 0, 60, 0, 0u);
+        midi_event(0x90, 2, 62, 100, 0u);                    /* CH1-4: retired channel 3 is ignored */
         ok &= !gated_notes(&trk[1]) && !gated_notes(&trk[2]) && !midi_sel_on[2][62];
-        midi_event(0x80, 2, 62, 0);
+        midi_event(0x80, 2, 62, 0, 0u);
         bad += check("#192 PRESETS on Drums: SEL plays the loaded sound, CH1-4 channel 1 stays Rings and retired channel 3 is ignored", ok);
     }
     return bad;
@@ -5437,11 +5437,11 @@ static int test_midi_leds(void)
     usb_note(0, 60, 0);
     trk[0].p[P_QUANT] = trk[0].p[P_SCALE] = 0;
     bad += check("  QNT SNAP: only the lowest key giving the note lights", ok && key_leds(0) == 0u);
-    midi_event(0xB0, 0, 64, 127);                      /* the pedal down: a released note still sounds */
+    midi_event(0xB0, 0, 64, 127, 0u);                      /* the pedal down: a released note still sounds */
     usb_note(0, 65, 100);
     usb_note(0, 65, 0);
     ok = key_leds(0) == 1u << 12;
-    midi_event(0xB0, 0, 64, 0);
+    midi_event(0xB0, 0, 64, 0, 0u);
     bad += check("  a note the pedal holds stays lit until the pedal is up", ok && key_leds(0) == 0u);
     fm1_in.notes = 1u << 0;                            /* with a key held and the sequencer */
     usb_note(0, 60, 100);
