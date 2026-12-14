@@ -765,3 +765,33 @@ tempo changes before/after RATE changes, and SWING changes on both
 `arp_idx` parities. The currently sounding note's gate countdown is
 separately maintained by `arp_off` / `gate_n`; whether a RATE change should
 alter that already-started gate is a separate musical policy decision.
+
+
+### ARP timing-change policy prototype (14 December 2026)
+
+The current preferred policy is **restart the ARP interval on RATE or SWING
+change**, rather than proportionally rescaling the old phase:
+
+- At the next audio-block boundary, compare the effective RATE and SWING
+  values with the previous block's snapshot.
+- If either changed, set accumulated ARP phase to zero before consuming the
+  new block. This prevents a large phase accumulated under a slow division
+  from being interpreted as hundreds of due steps under a faster division.
+- Reset the external ARP fractional-grid remainder at the same boundary:
+  its division-dependent quantization belongs to the old RATE.
+- Preserve the first-held-note immediate-fire sentinel. Do not alter the
+  already-sounding note's gate countdown; a RATE edit changes future trigger
+  spacing, not the duration already assigned to the current note.
+- On first observation, only snapshot the current configuration; do not
+  disturb existing phase. Invalid RATE/SWING values fail closed.
+
+A pure helper and host test now encode these semantics:
+- `firmware/src/rings_arp_timing.h`
+- `tests/rings_arp_timing_test.c`
+
+The host workflow compiles this test with C11 warnings-as-errors. This is a
+policy prototype and unit-tested primitive only: it is **not yet called by
+`seq.c`**, project restore does not yet invoke it, and no live ARP behavior
+has changed. Before wiring it into the ISR, test the helper against the
+actual external-grid conversion order, first-note sentinel, tempo-change
+rescaling, held-note gate, project restore, and repeated automation changes.
