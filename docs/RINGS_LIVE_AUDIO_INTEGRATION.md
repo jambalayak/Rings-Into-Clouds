@@ -512,3 +512,32 @@ be applied to it.
 The constants and arithmetic above are source-audited. The 827-sample
 minimum is a timing bound, **not** a final event-queue capacity. No production
 sequencer routing or queue capacity has been changed.
+
+
+### Provisional internal-clock group-operation ceiling
+
+The current dispatch structure gives a conservative internal-clock estimate for
+one Rings track in one 32-sample block:
+
+- MIDI: at most 64 queued packets, with a repeated-chord note-on able to
+  produce one release group and one onset group: **128 group operations**.
+- Keyboard: at most 27 changed key slots in `keyboard_block()`: **27 group
+  operations**, each representing up to four chord notes.
+- Sequencer: `seq_nd_due()` can dispatch its latched late and early events,
+  the step loop can cross at most one ordinary boundary at the 827-sample
+  minimum interval, and `seq_ratchet()` makes at most one repeat dispatch
+  after the loop. That is at most four `seq_step()` dispatches in this
+  internal-clock model. A step can transition up to 12 notes (four pitched
+  notes plus eight lane hits); at four notes per group, a release plus an
+  onset is at most six groups per dispatch: **24 group operations**.
+- Gate expiry before the step loop can release up to 12 held notes:
+  **3 additional groups**.
+
+This gives a **provisional 182 group-operation ceiling** (128 + 27 + 24 + 3)
+for the internal-clock source paths audited so far. A 192-entry batch would
+cover that arithmetic at 10 bytes per group plus a 4-byte header (1,924
+bytes). This is a capacity candidate only, not an approved implementation:
+external-clock advancement, panic/all-notes-off and routing-change cleanup,
+Marbles T1/T2 strum staging, and the exact unified-queue semantics still need
+their own bounds. The current production path does not consume this grouped
+batch, and no queue allocation has been increased.
