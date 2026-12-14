@@ -88,7 +88,7 @@ static int midi_local_held(const track_t *t, uint32_t note)
     return 0;
 }
 
-static void midi_release(uint32_t ch, uint32_t note)
+static void midi_release(uint32_t ch, uint32_t note, uint32_t sample_offset)
 {
     uint32_t id = midi_notes[ch][note] & 0x7Fu;
     midi_notes[ch][note] = 0;
@@ -110,13 +110,13 @@ static void midi_release(uint32_t ch, uint32_t note)
         }
         for (i = 0; i < n; i++)
             if (project_track_is_live(id - 1u) && !midi_local_held(&trk[id - 1u], nn[i]))
-                input_off(&trk[id - 1u], nn[i]);  /* input_off also checks other MIDI owners */
+                input_off(&trk[id - 1u], nn[i], sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);  /* input_off also checks other MIDI owners */
     }
 }
 
 /* a MIDI note-on (ch, note) of track t: its chord (chord.c) or the note alone. A note another key or MIDI
  * note holds already sounds: not started again */
-static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
+static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel, uint32_t sample_offset)
 {
     uint8_t nn[CHORD_MAX];
     uint32_t n = chord_build(t, note, nn), i, f = 0;
@@ -129,7 +129,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
     }
     for (i = 0; i < n; i++)
         if (!midi_note_held(t, nn[i]) && !midi_local_held(t, nn[i]))
-            input_on(t, nn[i], vel);
+            input_on(t, nn[i], vel, sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);
     if (n > 1u || nn[0] != note) {
         mchord_t *m = &mchord[f];
         m->ch = (uint8_t)ch;
@@ -141,7 +141,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
     }
 }
 
-static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
+static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel, uint32_t sample_offset)
 {
     midi_channel_t *c = midi_channel(ch);
     uint32_t id = midi_notes[ch][note] & 0x7Fu;
@@ -149,13 +149,13 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
         track_t *t = midi_track(ch);
         /* Repeated notes replace the previous press, including a pedal-held one. */
         if (id)
-            midi_release(ch, note);
+            midi_release(ch, note, sample_offset);
         midi_expression(t, c);
         if (t != TSEL)
             midi_hint = (uint8_t)(trk_index(t) + 1u);
         midi_seen |= (uint8_t)(1u << trk_index(t));   /* (1.5.5: only noted; the UI does the rest) */
         c->targets |= (uint8_t)(1u << trk_index(t));
-        midi_play(t, ch, note, vel);
+        midi_play(t, ch, note, vel, sample_offset);
         midi_notes[ch][note] = (uint8_t)(trk_index(t) + 1u);
         midi_owners[trk_index(t)]++;
         c->owned[trk_index(t)]++;
@@ -163,17 +163,17 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
         if (c->pedal && !drum_track(&trk[id - 1u]))
             midi_notes[ch][note] |= MIDI_PEDAL_NOTE;
         else
-            midi_release(ch, note);
+            midi_release(ch, note, sample_offset);
     }
 }
 
-static void midi_pedal_up(uint32_t ch)
+static void midi_pedal_up(uint32_t ch, uint32_t sample_offset)
 {
     uint32_t note;
     midi_channel(ch)->pedal = 0;
     for (note = 0; note < 128u; note++)
         if (midi_notes[ch][note] & MIDI_PEDAL_NOTE)
-            midi_release(ch, note);
+            midi_release(ch, note, sample_offset);
 }
 
 /* Preset/project panic and CC120 must discard ownership so a later pedal-up
@@ -321,7 +321,7 @@ static void __attribute__((noinline)) midi_cc_map(track_t *t, uint32_t cc, uint3
     midi_cc_set(t, id, value);
 }
 
-static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
+static void midi_control(uint32_t ch, uint32_t cc, uint32_t value, uint32_t sample_offset)
 {
     midi_channel_t *c = midi_channel(ch);
     uint32_t i, mask;
@@ -347,7 +347,7 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
         mask = midi_targets(ch);
         for (i = 0; i < 128u; i++)
             if (midi_notes[ch][i])
-                midi_note_event(ch, i, 0);
+                midi_note_event(ch, i, 0, sample_offset);
 #if FELUCCA_RIC_RUNTIME
         for (i = 0; i < NPART_LIVE; i++) {
             uint32_t p = live_project_track(i);
@@ -371,7 +371,7 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
         c->wheel = 0;
         c->rpn_msb = c->rpn_lsb = 127;
         midi_expression_channel(ch);
-        midi_pedal_up(ch);
+        midi_pedal_up(ch, sample_offset);
         break;
     case 64:
         if (value >= 64u)
@@ -453,19 +453,19 @@ static volatile uint8_t *const mpc_io;
  * (realtime and clock are handled in events_block, SysEx never reaches here). With ROUT CH1-4 channels
  * 5..16 are ignored entirely (with CH5-8 .. CH13-16 every channel outside the block): notes, bend, CCs (CC1/11/64, RPN, and the CC120/121/123 panic and reset),
  * channel aftertouch, Program Change, so they stay free for other instruments. */
-static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
+static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2, uint32_t sample_offset)
 {
     /* SEL routes to the selected live part; a retired selection falls back to Rings. */
     if (song.g[G_ROUTE] != ROUTE_SEL && !midi_in_block(ch))
         return;
     if (st == 0x90u || st == 0x80u)
-        midi_note_event(ch, d1, st == 0x90u ? d2 : 0);
+        midi_note_event(ch, d1, st == 0x90u ? d2 : 0, sample_offset);
     else if (st == 0xE0u) {
         midi_channel(ch)->bend = (int16_t)((int32_t)(d1 | (d2 << 7)) - 8192);
         midi_expression_channel(ch);
     } else if (st == 0xB0u) {
         mod_midi(midi_track(ch), st, d1, d2);
-        midi_control(ch, d1, d2);
+        midi_control(ch, d1, d2, sample_offset);
     } else if (st == 0xD0u)
         mod_midi(midi_track(ch), st, d1, d2);
     else if (st == 0xC0u && mpc_io)                /* Program Change: the main loop loads it (ui.c midi_pc_poll) */
