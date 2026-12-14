@@ -656,3 +656,24 @@ without first validating target CPU/RAM cost.
 insufficient for the current external ARP implementation. No firmware
 behavior, queue allocation, or production audio routing was changed by this
 audit.
+
+
+### ARP RATE-change sources confirmed
+
+The live RATE-change condition is reachable through more than the front-panel knob:
+
+- `ui_input.c::edit_param()` writes the selected parameter directly to
+  `TSEL->p[]`; there is no ARP phase rebase when the edited value is
+  `P_ARATE`.
+- `motion.c::motion_param()` accepts the early sound-parameter range that
+  includes `P_ARATE`. `motion_step()` writes automation/parameter-lock
+  values directly to `t->p[id]`, also without rebasing `arp_pos`.
+- `midi_clock_pulse()` rescales `arp_pos` when the master tempo changes,
+  but the RATE parameter update path does not.
+
+Therefore a pattern can change ARP RATE at a step boundary while external
+clock is running and preserve the old accumulated ARP phase. The 305-fire /
+610-group calculation above must be treated as a reachable stress case for
+the current source, not merely a hypothetical direct-memory mutation.
+The fix should centralize ARP rate changes (including automation/locks) so
+they either rescale/rebase phase consistently or use a bounded catch-up policy.
