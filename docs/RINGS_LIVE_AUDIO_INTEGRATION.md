@@ -450,3 +450,29 @@ production source.
 The helper tests now cover threshold, segment, step-end-clamped NUDGE/TIME,
 cumulative block offsets, and gate expiry. They are not yet wired into
 `seq.c`; no sequencer note events have been changed or sent to Rings.
+
+
+### Block staging lifecycle clarification
+
+`events_block(n)` is the block boundary owner. It initializes
+`ric_rings_note_events` with the original audio block length before keyboard
+and MIDI dispatch, then drains the MIDI packet ring, runs Marbles timing, and
+calls the sequencer. This is the correct future lifetime boundary for a
+unified MIDI + sequencer Rings event batch; it must not be reset inside
+`seq_tick()` or once per track.
+
+The original `n` is the audio sample count. In external-clock mode,
+`events_block()` replaces `seq_n` with a MIDI-clock-derived advance, and
+`seq_tick()` then maps that through its MIDI grid. Those values are transport
+units, not sample offsets. The original block `n` must therefore be carried
+separately if an external-clock event is eventually mapped from captured MIDI
+pulse timestamps. Internal-clock mode keeps `seq_n == n`, so its sample
+timeline can be derived from the original block length.
+
+The grouped batch currently exists only as a tested type. Before wiring it,
+choose one unified block-local representation rather than adding a second
+1.3 KiB static queue alongside the existing MIDI note queue without a RAM
+measurement. A natural next design is to convert existing single-note MIDI
+operations into one-note groups and let sequencer chord transitions use
+multi-note groups in that same storage. This keeps one reset point, one
+ordering rule, and one overflow policy for all Rings note sources.
