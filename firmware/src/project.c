@@ -1077,6 +1077,7 @@ static int project_restore_runtime(const project_t *input)
     panic_req = (1u << NTRK) - 1u;
     fm1_irq_off();                                      /* the audio ISR must not see half a project */
     seq_stop();
+    seq_arp_timing_reset_all();
     transport_req = 0;
     chain_config = p->chain;
     motion = p->motion;
@@ -1185,6 +1186,9 @@ static void project_load(uint32_t slot)
 /* settings + learned panel table: one flash object. The flash copy wins at
  * boot (the .noinit copies are garbage after a power-off). */
 #include "settings_persist.c"
+
+/* seq.c: called only while project restore has the audio IRQ masked. */
+void seq_arp_timing_reset_all(void);
 #if FELUCCA_FLASH && FELUCCA_SLICE
 #include "slice_store.c"                          /* SLICE's MAN slices, kept in the user slots */
 #endif
