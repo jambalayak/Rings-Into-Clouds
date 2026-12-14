@@ -1159,3 +1159,19 @@ The MIDI-only 128-group primitive and ARP RATE/SWING rebase helper are implement
 
 
 ARP bound refinement: the source call graph has now been checked through arp_step(), arp_external_due(), arp_fire(), arp_chord(), arp_off() and arp_chord_off(). The 5,512-sample external advance is tested against both alternating swing parities. Six fires remains the conservative envelope obtained by treating every interval as the shortest 827 samples, even though the real scheduler alternates short and long intervals. For grouped note operations, reserve a conservative 14-operation ARP lane: at most two grouped operations per fire (prior chord release and new chord onset), plus one gate release at block entry and one at the external-due tail. This is a capacity bound, not a claim that all 14 operations occur in one ordinary musical block. The host test now exercises both real alternating parities and checks this envelope. The sequencer's external-grid boundary/nudge/ratchet maximum remains unresolved.
+
+
+### External-clock sequencer bound (15 December 2026)
+
+The external sequencer path is now bounded from the actual conversion and dispatch code, rather than reusing the internal-clock 827-sample argument.
+
+- `midi_clock_advance()` caps one block at `MIDI_CLOCK_GRID / 2` (12,000 of 24,000 units per quarter).
+- For the fastest sequencer division, `DIV_DEN[3] == 8`. `midi_grid_advance()` quantizes the quarter to a multiple of eight before conversion, while `div_samples(3)` uses the raw quarter divided by eight. The maximum converted block advance is therefore exactly four straight 1/32 periods; the fractional remainder cannot add another sample.
+- At maximum swing (100), step lengths alternate between `base - floor(base * 100 / 250)` and `base + floor(base * 100 / 250)`. Their sum is exactly two straight periods. Exhaustive phase/parity enumeration for every supported BPM (40..240) proves no more than **four step boundaries** can be crossed in one maximum external-clock block.
+- The `seq_nd_due()` / `seq_nd_start()` state machine can make a step audible early or late, but each step identity is played at most once: early playback suppresses its normal boundary playback, and late playback is latched. Allowing the current and adjacent step at either block edge gives a conservative maximum of **six step-play dispatches** (four boundaries + two edge-adjacent plays).
+- `seq_ratchet()` is called at most once at the end of each `seq_tick()` invocation, even when a step has up to four ratchet hits. Reserve one additional repeat dispatch.
+- A step can hold at most four pitched notes plus eight lane hits (12 total). Grouped in batches of four, a transition can require at most three release groups and three onset groups. A gate expiry can independently release up to three groups.
+
+The resulting conservative external sequencer lane bound is **45 grouped note operations per audio block**: `(6 step plays + 1 ratchet repeat) × 6 groups + 3 gate-release groups`. This is an event-operation bound, not a target CPU-time measurement. The new exhaustive host test covers every BPM and both swing parities; it is run in the pinned Rings host workflow.
+
+This bound applies to the single Rings live track. It does not include MIDI input (separate 128-group lane), ARP (separate 14-operation lane), keyboard, global RELEASE-ALL control, or Marbles triggers. It does not authorize a single aggregate queue or production consumer until all lanes and their cross-lane ordering are defined and statically budgeted.
