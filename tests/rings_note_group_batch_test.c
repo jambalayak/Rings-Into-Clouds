@@ -1,0 +1,68 @@
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "firmware/src/rings_note_group_batch.h"
+
+static ric_rings_note_group_t group(uint16_t at, uint8_t kind, uint8_t source,
+                                    uint8_t velocity, uint8_t base)
+{
+    ric_rings_note_group_t g = {at, kind, source, 4u, velocity,
+        {base, (uint8_t)(base + 3u), (uint8_t)(base + 7u), (uint8_t)(base + 10u)}};
+    return g;
+}
+
+int main(void)
+{
+    ric_rings_note_group_batch_t batch;
+    ric_rings_note_group_t release, onset, bad;
+    uint32_t packet, i;
+
+    assert(sizeof(ric_rings_note_group_t) == 10u);
+    assert(sizeof(batch) == 1284u);
+
+    ric_rings_note_group_batch_init(&batch, 64u);
+    release = group(12u, RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 0u, 60u);
+    onset = group(12u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 100u, 62u);
+    assert(ric_rings_note_group_batch_push(&batch, &release));
+    assert(ric_rings_note_group_batch_push(&batch, &onset));
+    assert(batch.count == 2u);
+    assert(batch.groups[0].kind == RIC_RINGS_NOTE_OFF);
+    assert(batch.groups[1].kind == RIC_RINGS_NOTE_ON);
+    assert(batch.groups[0].notes[3] == 70u);
+
+    /* Worst MIDI burst: 64 queued packets, each a repeated four-note chord
+     * onset; every packet can stage one grouped release and one grouped onset. */
+    ric_rings_note_group_batch_init(&batch, 64u);
+    for (packet = 0; packet < 64u; ++packet) {
+        release.sample_offset = (uint16_t)(packet % 64u);
+        onset.sample_offset = (uint16_t)(packet % 64u);
+        assert(ric_rings_note_group_batch_push(&batch, &release));
+        assert(ric_rings_note_group_batch_push(&batch, &onset));
+    }
+    assert(batch.count == RIC_RINGS_NOTE_GROUP_CAPACITY);
+    assert(!batch.overflow);
+    for (i = 1; i < batch.count; ++i)
+        assert(batch.groups[i - 1u].sample_offset <= batch.groups[i].sample_offset);
+
+    /* One more group poisons the whole block, never exposing a prefix. */
+    assert(!ric_rings_note_group_batch_push(&batch, &onset));
+    assert(batch.count == 0u && batch.overflow);
+    assert(!ric_rings_note_group_batch_push(&batch, &onset));
+
+    ric_rings_note_group_batch_init(&batch, 64u);
+    bad = onset;
+    bad.note_count = 5u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+    assert(batch.count == 0u && !batch.overflow);
+
+    bad = onset;
+    bad.notes[2] = 128u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+
+    bad = onset;
+    bad.velocity = 0u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+
+    puts("Rings grouped note-event batch tests passed");
+    return 0;
+}
