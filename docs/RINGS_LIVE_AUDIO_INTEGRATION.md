@@ -110,3 +110,22 @@ Rings OUT/AUX. The integration must specify whether DIST/INSERT/performance
 mute are bypassed, applied independently, or receive a deliberately derived
 mono signal, while preserving the two outputs until the stereo mix. That policy
 must be tested with independent OUT/AUX test signals before enabling ID 15.
+
+## Validated float-to-stereo hand-off (host tested)
+
+The project now has a separate C helper, `rings_stereo_render.h`, which
+converts Rings float OUT and AUX independently using the provisional native
+FM-1 voice scale (24,000 integer units per float unit), then applies the
+existing part LEVEL/MUTE/PAN law through `rings_stereo_mix.h`.
+
+The helper converts the complete block into caller-owned scratch buffers
+before touching the stereo accumulators. A non-finite or overflowing sample
+rejects the block without partially changing the mix. The host test covers
+signed samples, representative measured levels, independent channel routing,
+muting, and rejection atomicity. Pinned Rings host workflow #265 passed all
+31 steps.
+
+This is a tested hand-off primitive, not yet called by `mix_part()`. It does
+not implement Rings note ownership, note-off/tail handling, Marbles event
+handoff, production C++ linking, or boot-time DSP initialisation. Keep engine
+ID 15 hidden until those gates and the full production audio-path tests pass.
