@@ -744,7 +744,7 @@ static int midi_track_fmt(void)
      * saved channel map (Rings on 10, Drums on 2). */
     mch_set(0, 7); mch_set(1, MCH_OFF); mch_set(2, MCH_OFF); mch_set(3, MCH_OFF);
     events_block(CTL);
-    midi_event(0x90, 7, 60, 100);
+    midi_event(0x90, 7, 60, 100, 0u);
     ok = midi_owners[PROJ_TRACK_RINGS] == 1u && midi_notes[7][60] == 1u;
     project_load(3);
     events_block(CTL);
