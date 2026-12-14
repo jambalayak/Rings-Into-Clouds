@@ -114,6 +114,15 @@ static inline uint32_t ric_state_index(uint32_t project_track)
 #define ENGI_SAMPLE 4u
 #define ENGI_GRAIN 8u
 #define ENGI_FM6 12u
+/* IDs 13/14 are valid only when their optional engines are built. ID 15 is
+ * reserved for Rings but remains unavailable until its live audio route exists. */
+static inline int project_engine_id_valid(uint32_t engine)
+{
+    return engine < NENGINES &&
+           (engine != 13u || FELUCCA_SLICE) &&
+           (engine != ENGI_ADPCM || FELUCCA_ADPCM) &&
+           engine != ENGI_RINGS;
+}
 #if FELUCCA_RIC_RUNTIME
 #define NENG_SHOWN (9u + FELUCCA_SLICE + FELUCCA_ADPCM)
 #else
