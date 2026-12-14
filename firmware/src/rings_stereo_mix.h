@@ -29,8 +29,8 @@ static inline int32_t ric_rings_mix_stereo(
     gl = 4096 - (pan > 0 ? pan * 64 : 0);
     gr = 4096 + (pan < 0 ? pan * 64 : 0);
     for (i = 0; i < frames; ++i) {
-        int32_t l = muted ? 0 : (((rings_out[i] >> 2) * level_q12)  >> 12);
-        int32_t r = muted ? 0 : (((rings_aux[i] >> 2) * level_q12)  >> 12);
+        int32_t l = muted ? 0 : (((rings_out[i] >> 2) * level_q12)   >> 10);
+        int32_t r = muted ? 0 : (((rings_aux[i] >> 2) * level_q12)   >> 10);
         int32_t al = l < 0 ? -l : l;
         int32_t ar = r < 0 ? -r : r;
         if (al > peak) peak = al;
