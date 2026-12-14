@@ -1,11 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <assert.h>
 #include <stdint.h>
+#include <math.h>
+#include <float.h>
 #include "firmware/src/rings_stereo_mix.h"
+#include "firmware/src/rings_float_to_fm1.h"
 
 static void clear(int32_t *l, int32_t *r)
 {
     for (uint32_t i = 0; i < 4u; ++i) l[i] = r[i] = 0;
+}
+
+static void test_float_conversion(void)
+{
+    int32_t value = 0;
+    assert(ric_rings_float_to_fm1(1.0f, &value) && value == 24000);
+    assert(ric_rings_float_to_fm1(-1.0f, &value) && value == -24000);
+    assert(ric_rings_float_to_fm1(0.5f, &value) && value == 12000);
+    assert(ric_rings_float_to_fm1(-0.25f, &value) && value == -6000);
+    /* Largest measured individual output channel: STRING AUX at 2 voices. */
+    assert(ric_rings_float_to_fm1(0.848349512f, &value) && value == 20360);
+    /* Largest measured OUT+AUX sum is not a channel value: do not sum before conversion. */
+    assert(ric_rings_float_to_fm1(1.1912269f, &value) && value == 28589);
+    assert(!ric_rings_float_to_fm1(NAN, &value));
+    assert(!ric_rings_float_to_fm1(INFINITY, &value));
+    assert(!ric_rings_float_to_fm1(-INFINITY, &value));
+    assert(!ric_rings_float_to_fm1(FLT_MAX, &value));
+    assert(!ric_rings_float_to_fm1(1.0f, 0));
 }
 
 int main(void)
@@ -15,6 +36,7 @@ int main(void)
     const int32_t aux[4] = { 0, 20000, -60000, 40000 };
     int32_t peak;
 
+    test_float_conversion();
     clear(l, r);
     peak = ric_rings_mix_stereo(l, r, out, aux, 4u, 4096, 0, 0u);
     assert(peak == 120000);
