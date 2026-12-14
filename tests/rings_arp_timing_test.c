@@ -59,5 +59,18 @@ int main(void)
            RIC_ARP_TIMING_INVALID);
     assert(phase == 99u && remainder == 11u);
 
+    /* Project/transport reset clears phase and fractional clock state and
+     * forces the next block to snapshot the restored parameters. */
+    assert(ric_arp_timing_reset(&config, &phase, &remainder));
+    assert(!config.initialized && phase == 0u && remainder == 0u);
+    phase = 700u; remainder = 19u;
+    assert(ric_arp_timing_observe(&config, 7u, 40u, &phase, &remainder) ==
+           RIC_ARP_TIMING_INITIALIZED);
+    assert(phase == 700u && remainder == 19u);
+
+    assert(!ric_arp_timing_reset(0, &phase, &remainder));
+    assert(!ric_arp_timing_reset(&config, 0, &remainder));
+    assert(!ric_arp_timing_reset(&config, &phase, 0));
+
     return 0;
 }
