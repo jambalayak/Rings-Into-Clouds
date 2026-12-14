@@ -20,7 +20,8 @@ int main(void)
     assert(!ric_seq_internal_threshold_offset(100u, 64u, 99u, &at));
     assert(at == 77u);
     assert(!ric_seq_internal_threshold_offset(100u, 64u, 117u, 0));
-    assert(!ric_seq_internal_threshold_offset(200u, 64u, 210u, &at));
+    assert(ric_seq_internal_threshold_offset(200u, 64u, 210u, &at));
+    assert(at == 10u);
 
     /* Elapsed form, including a multi-threshold block. */
     assert(ric_seq_internal_elapsed_offset(500u, 620u, 530u, &at));
