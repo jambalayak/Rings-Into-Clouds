@@ -921,3 +921,40 @@ must be a single explicit engine-ID-15 branch spanning boot-initialized DSP
 state, common note-event handoff, bounded Rings block processing, independent
 OUT/AUX stereo mix, and correct activity/cost reporting. It must not create
 a second Rings instance or use the mono `post` hook.
+
+
+### Boot lifecycle and production-link gate audit (14 December 2026)
+
+The build and boot source confirm that the diagnostic link switch is not a
+production runtime switch:
+
+- `tools/build.py` defines `RIC_LINK` only from `FELUCCA_RIC=1`. That
+  path links and retains the C ABI for memory diagnostics and explicitly
+  permits an oversized diagnostic image; it is not a releasable runtime
+  configuration.
+- `FELUCCA_RIC_RUNTIME` is a separate C compile-time option controlling the
+  two-live-part migration and CPU2 ownership. Setting it does not by itself
+  add the C++ Rings objects to the link.
+- `main.c` currently calls only `ric_dsp_link_anchor()` under
+  `FELUCCA_RIC`; it does not call `ric_dsp_init()`.
+- The correct quiescent boot window is visible in `fm1_main()`: after
+  `felucca_init()` has completed RAM/state initialization and before
+  `fm1_cpu1_start()` or `audio_init()`. This is the candidate place for
+  construction and initialization once a separately gated production link
+  exists. It avoids DSP construction, placement-new, or allocation in the
+  audio interrupt and prevents CPU2 from racing initialization.
+- `audio.c`'s generated engine tables and audio path use the firmware's
+  compile-time `FS`; boot must pass that exact rate to `ric_dsp_init()`.
+  The Strummer inter-onset interval also needs a documented product value,
+  rather than an arbitrary default.
+
+The next build-system change must therefore introduce an explicit production
+DSP-link/runtime gate that is distinct from the memory-diagnostic
+`FELUCCA_RIC` path. Its target image must be checked against app-slot,
+RAM and POOL budgets before enabling the live engine. The existing diagnostic
+link's allowance for an oversized image must never leak into the production
+gate. Only after that gate has a successful lean target link should boot call
+`ric_dsp_init()` in the quiescent window.
+
+No build flags or boot behavior were changed by this audit. The Rings DSP is
+still not constructed or connected to audio in the production firmware.
