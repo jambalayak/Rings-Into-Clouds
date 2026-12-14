@@ -404,3 +404,49 @@ threshold and the current step boundary, matching `seq_nd_due()`'s existing
 when the block continues beyond it; a due point exactly at the audio block end
 is deferred. The pure helper and these boundary cases are host-tested, but
 `seq_nd_due()` has not yet been modified to call it.
+
+
+## Sequencer note-dispatch integration map (14 December 2026)
+
+A direct source audit of `firmware/src/seq.c` confirms the remaining gap is
+not just calculating offsets: the sequencer currently bypasses the
+offset-aware keyboard/MIDI adapters entirely.
+
+- `seq_tick()` is the only block-level timing owner. It receives audio-sample
+  advance for the internal clock, but replaces that value with
+  `midi_grid_advance()` units when external clock is selected. The original
+  audio block length must be retained separately; external grid units must
+  never enter the internal sample-offset helpers.
+- Step-start dispatch flows through `seq_play_on()` or `seq_nd_start()`,
+  then `seq_play()`, then `seq_step()`.
+- Latched late/early NUDGE and TIME events are fired by `seq_nd_due()` before
+  the current step-end test. Their event point is the earlier of the latched
+  threshold and the current step boundary.
+- Ratchet repeats are dispatched by `seq_ratchet()` after the step loop and
+  call `seq_step()` again with `SEQ_REP`. The current implementation can
+  process at most one ratchet per `seq_tick()` call; offset work must preserve
+  that behavior initially rather than silently changing density.
+- Gate expiration is handled before the step loop. Its release offset is the
+  prior `seq_off` countdown, not offset zero.
+- `seq_step()` calls `trk_note_on()` and `trk_note_off()` directly while
+  updating `seq_notes`, `seq_n`, `seq_hold`, and `seq_off`. It does not
+  call `input_on_at()`/`input_off_at()`. The latter therefore do not provide
+  sequencer sample timing.
+- `seq_release()` is shared by gate expiry, rests/misses, step replacement,
+  and transport stop. An offset-aware implementation needs a block-local
+  release variant for in-block events, while stop/preview paths retain their
+  existing control semantics.
+
+Implementation rule: pass an explicit, block-local sample offset through
+`seq_tick → seq_nd_due/seq_play_on/seq_nd_start/seq_ratchet → seq_play →
+seq_step`. Keep a separate explicit offset for gate expiry and every
+`seq_release` call that occurs inside the audio block. Do not use a mutable
+global "current offset". For Rings only, stage grouped note operations from
+the already-resolved `seq_notes` transition; leave the existing legacy
+`trk_note_on/off` behavior unchanged for other engines. The group queue must
+be reset and drained at a defined block boundary before it can become a
+production source.
+
+The helper tests now cover threshold, segment, step-end-clamped NUDGE/TIME,
+cumulative block offsets, and gate expiry. They are not yet wired into
+`seq.c`; no sequencer note events have been changed or sent to Rings.
