@@ -188,7 +188,9 @@ int main(void)
                  project_engine_id_valid(14u) == !!FELUCCA_ADPCM &&
                  !project_engine_id_valid(15u));
     bad += check("Rings reservation is not exposed as a selectable silent engine",
-                 NENG_SHOWN == 9u + FELUCCA_SLICE + FELUCCA_ADPCM &&
+                 NENG_SHOWN == (FELUCCA_RIC_RUNTIME ?
+                     9u + FELUCCA_SLICE + FELUCCA_ADPCM :
+                     12u + FELUCCA_FM4 + FELUCCA_SLICE + FELUCCA_ADPCM) &&
                  ENGINE_ORDER[0] == 0u &&
                  !engine_order_has(ENGI_RINGS));
     bad += check("two-part bridge: Rings reads old Track 1 and Drums reads old Track 4",
