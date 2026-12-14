@@ -11,6 +11,10 @@
 #include "rings_clouds_abi.h"
 #include "rings_product_config.h"
 
+#ifndef RIC_RINGS_ONLY
+#define RIC_RINGS_ONLY 0
+#endif
+
 #include "rings/dsp/part.h"
 #include "rings/dsp/strummer.h"
 #include "rings/dsp/performance_state.h"
@@ -19,14 +23,17 @@
 static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) + 1u ==
               RIC_RINGS_PRODUCT_MODEL_COUNT,
               "product model validation must match the pinned Rings enum");
+#if !RIC_RINGS_ONLY
 #include "clouds/dsp/granular_processor.h"
 #include "clouds/dsp/frame.h"
+#endif
 
 extern "C" {
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_part_storage[sizeof(rings::Part)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
+#if !RIC_RINGS_ONLY
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
@@ -41,11 +48,13 @@ unsigned char ric_clouds_large_buffer[86144];
  * full-quality Clouds recording buffer in the shared pool. This is not the audio graph. */
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_small_buffer[32768];
+#endif
 }
 
 static uint8_t ric_dsp_constructed;
 static uint8_t ric_dsp_initialised;
 
+#if !RIC_RINGS_ONLY
 static clouds::GranularProcessor *clouds_processor();
 
 /* Atomic parameter mailbox. A sequence counter makes each audio-block read
