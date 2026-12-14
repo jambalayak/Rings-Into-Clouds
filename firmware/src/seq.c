@@ -682,7 +682,7 @@ static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32
 
 static void input_on_at(track_t *t, uint32_t note, uint32_t vel, uint32_t sample_offset, uint8_t source)
 {
-    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && sample_offset <= 65535u) {
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_MUTE] && sample_offset <= 65535u) {
         ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_ON, source, (uint8_t)note, (uint8_t)vel};
         (void)ric_rings_note_event_batch_push(&ric_rings_note_events, &event);
     }
@@ -706,12 +706,12 @@ static int midi_note_held(const track_t *t, uint32_t note);
 static int midi_local_held(const track_t *t, uint32_t note);
 static void input_off_at(track_t *t, uint32_t note, uint32_t sample_offset, uint8_t source)
 {
-    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS) {
+    if (midi_note_held(t, note))
+        return;
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && sample_offset <= 65535u) {
         ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_OFF, source, (uint8_t)note, 0u};
         (void)ric_rings_note_event_batch_push(&ric_rings_note_events, &event);
     }
-    if (midi_note_held(t, note))
-        return;
     if (cin_left) {                                 /* a kept note let go before step 1: recorded, then let go */
         uint32_t i = trk_index(t), k;
         for (k = 0; k < cin_n[i]; k++)
