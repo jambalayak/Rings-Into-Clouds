@@ -46,6 +46,20 @@ int main(void)
     assert(!ric_seq_internal_segment_offset(20u, 10u, 15u, 0u, 64u, &at));
     assert(at == 77u);
 
+    /* NUDGE/TIME is clamped to the step end, but can fire on the boundary
+     * sample if the audio block continues beyond that boundary. */
+    assert(ric_seq_internal_due_offset(10u, 40u, 25u, 30u, 0u, 64u, &at));
+    assert(at == 15u);
+    assert(ric_seq_internal_due_offset(10u, 40u, 50u, 30u, 0u, 64u, &at));
+    assert(at == 20u); /* threshold past step end: fire at boundary */
+    assert(ric_seq_internal_due_offset(10u, 40u, 5u, 30u, 0u, 64u, &at));
+    assert(at == 0u);  /* overdue threshold: fire at segment start */
+    at = 77u;
+    assert(!ric_seq_internal_due_offset(0u, 64u, 80u, 64u, 0u, 64u, &at));
+    assert(at == 77u); /* exact audio-block end is deferred */
+    assert(ric_seq_internal_due_offset(10u, 40u, 25u, 30u, 40u, 64u, &at));
+    assert(at == 55u); /* cumulative offset after an earlier step */
+
     /* Gate expiry is sample-positioned; exact block-end expiry is deferred. */
     {
         uint32_t remaining = 99u;
