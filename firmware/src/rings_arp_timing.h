@@ -25,8 +25,8 @@ enum {
  * Policy: a RATE or SWING change starts a fresh interval (phase zero), which
  * prevents old accumulated phase from being drained against a shorter new
  * interval. The first-held-note sentinel is preserved so its immediate
- * trigger is not lost. External fractional clock remainder is reset because
- * its division-dependent quantization belongs to the old RATE.
+ * trigger is not lost. External fractional clock remainder is reset only when RATE changes,
+ * because SWING does not affect the division-dependent conversion.
  *
  * The currently sounding note's gate countdown is intentionally not changed.
  * On invalid input, no state or output is modified.
@@ -52,11 +52,17 @@ static inline int ric_arp_timing_observe(
     if (config->rate == rate && config->swing == swing)
         return RIC_ARP_TIMING_UNCHANGED;
 
-    config->rate = (uint8_t)rate;
-    config->swing = (uint8_t)swing;
-    if (*phase != RIC_ARP_START_SENTINEL)
-        *phase = 0u;
-    *external_grid_remainder = 0u;
+    {
+        uint8_t rate_changed = (uint8_t)(config->rate != rate);
+        config->rate = (uint8_t)rate;
+        config->swing = (uint8_t)swing;
+        if (*phase != RIC_ARP_START_SENTINEL)
+            *phase = 0u;
+        /* Swing changes interval timing but not the external clock's
+         * division-dependent sample conversion. Preserve its fractional carry. */
+        if (rate_changed)
+            *external_grid_remainder = 0u;
+    }
     return RIC_ARP_TIMING_REBASED;
 }
 
