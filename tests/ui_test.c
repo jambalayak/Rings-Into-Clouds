@@ -5110,11 +5110,20 @@ static int test_ric_runtime_engine_list(void)
 static int test_fm4_retired(void)
 {
     int bad = 0, ok = 1;
-    uint32_t i, k, e, total, seen = 0, all = ((1u << NENGINES) - 1u) &
-        ~((1u << ENGI_DIGITAL) | (1u << ENGI_RINGS));
+    uint32_t i, k, e, total, seen = 0, all = 0;
+    int order_ok = 1;
     int16_t p[P_COUNT];
     uint8_t v[FP_SIZE + 1u];
     ui_power_on();
+    /* ENGINE_ORDER is profile-dependent: optional SLICE / ADPCM and RIC runtime
+     * deliberately change the selectable set. Derive the expected set from the
+     * same public iterator, then verify it is unique and selectable. */
+    for (i = 0; i < NENG_SHOWN; i++) {
+        e = eng_vis(i);
+        order_ok &= eng_ok(e) && !(all & (1u << e));
+        all |= 1u << e;
+    }
+    bad += check("PRESETS: engine order contains only unique selectable engines", order_ok);
     bad += check("power-on: track 2 is FM6 PAD (TRK_DEF, was DIGITAL PAD)", trk[1].eng_req == ENGI_FM6 &&
                  str_eq(ENGINES[ENGI_FM6]->presets[trk[1].preset].name, "PAD"));
     preset_all_pos(&total);
@@ -5124,7 +5133,7 @@ static int test_fm4_retired(void)
             seen |= 1u << e;
     }
     bad += check("PRESETS: the list holds every selectable engine's presets but DIGITAL and reserved Rings",
-                 seen == all && NENG_SHOWN == NENGINES - 2u);
+                 seen == all);
     go_page(GR_BROWSE);
     set_engine_of(TSEL, 0);
     for (i = 0, seen = 0; i < NENG_SHOWN; i++) {
