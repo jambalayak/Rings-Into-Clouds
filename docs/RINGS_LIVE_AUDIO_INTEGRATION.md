@@ -1094,12 +1094,11 @@ combined-versus-Rings-only measurements are recorded below.
 
 ### Rings-only target link measurement (14 December 2026)
 
-The strict Rings-only target link passed on the JieLi PI32v2 toolchain in
-workflow run
-[49273165640](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49273165640).
-The combined diagnostic ran in the same workflow profile in run
-[49273165627](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49273165627).
-Both used `FELUCCA_RIC_RUNTIME=1`, CPU2 enabled, SLICE disabled and `-Os`.
+The strict Rings-only target link and combined diagnostic both passed on the
+JieLi PI32v2 toolchain in workflow run
+[49273611332](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49273611332).
+They ran as separate steps in the same job and used
+`FELUCCA_RIC_RUNTIME=1`, CPU2 enabled, SLICE disabled and `-Os`.
 
 | Target measurement | Combined Rings + Clouds | Rings-only | Difference |
 |---|---:|---:|---:|
@@ -1118,8 +1117,9 @@ difference of 127,608 B is consistent with excluding the Clouds processor
 The target compile produced **8 Rings-only/shared-stmlib translation units
 plus the C ABI object** (9 objects in the manifest), versus 16 combined
 DSP/ABI objects. The updated CI gate also checks that the Rings-only manifest
-contains no Clouds translation units and that the resulting symbol table
-retains neither `ric_clouds_*` nor `GranularProcessor` symbols.
+contains no Clouds DSP translation units and that the resulting symbol table
+retains neither `ric_clouds_*` nor `GranularProcessor` symbols; those
+exclusion checks passed in the same workflow run.
 
 This proves that a single Rings instance can be linked as a memory-only
 production candidate without reserving Clouds storage. It does not prove
