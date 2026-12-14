@@ -266,6 +266,6 @@ jobs:
 
       - name: Compile and run the Rings independent OUT/AUX stereo mixer test
         run: |
-          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \\
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_stereo_mix_test.c -o /tmp/rings_stereo_mix_test
           /tmp/rings_stereo_mix_test
