@@ -105,17 +105,19 @@ static inline uint32_t ric_state_index(uint32_t project_track)
 #if FELUCCA_ADPCM && !FELUCCA_SLICE
 #error "FELUCCA_ADPCM needs FELUCCA_SLICE (ADPCM is engine 14, after SLICE)"
 #endif
-#define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
-                                                         * numbers */
+/* Engine IDs are serialized and append-only. Keep optional legacy slots present even
+ * when their implementation is not built; Rings owns the next stable ID. */
+#define NENGINES 16u
+#define ENGI_RINGS 15u
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u
 #define ENGI_SAMPLE 4u
 #define ENGI_GRAIN 8u
 #define ENGI_FM6 12u
 #if FELUCCA_RIC_RUNTIME
-#define NENG_SHOWN (NENGINES - 4u)
+#define NENG_SHOWN (9u + FELUCCA_SLICE + FELUCCA_ADPCM)
 #else
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4)
+#define NENG_SHOWN (12u + FELUCCA_FM4 + FELUCCA_SLICE + FELUCCA_ADPCM)
 #endif
 static inline int project_engine_is_retired(uint32_t engine)
 {
