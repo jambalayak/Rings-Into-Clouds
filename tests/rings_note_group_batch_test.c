@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include "firmware/src/rings_note_group_batch.h"
 
+#define TEST_MIDI_RING_CAPACITY 64u /* pinned felucca-bsp/chip/usb.c: MQ */
+
 static ric_rings_note_group_t group(uint16_t at, uint8_t kind, uint8_t source,
                                     uint8_t velocity, uint8_t base)
 {
@@ -19,6 +21,7 @@ int main(void)
 
     assert(sizeof(ric_rings_note_group_t) == 10u);
     assert(sizeof(batch) == 1284u);
+    assert(RIC_RINGS_NOTE_GROUP_CAPACITY == TEST_MIDI_RING_CAPACITY * 2u);
 
     ric_rings_note_group_batch_init(&batch, 64u);
     release = group(12u, RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 0u, 60u);
@@ -33,7 +36,7 @@ int main(void)
     /* Worst MIDI burst: 64 queued packets, each a repeated four-note chord
      * onset; every packet can stage one grouped release and one grouped onset. */
     ric_rings_note_group_batch_init(&batch, 64u);
-    for (packet = 0; packet < 64u; ++packet) {
+    for (packet = 0; packet < TEST_MIDI_RING_CAPACITY; ++packet) {
         release.sample_offset = (uint16_t)(packet % 64u);
         onset.sample_offset = (uint16_t)(packet % 64u);
         assert(ric_rings_note_group_batch_push(&batch, &release));
