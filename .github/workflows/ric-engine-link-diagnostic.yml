@@ -163,7 +163,11 @@ jobs:
           manifest = b.OUT / "rings-only-link" / "objects.txt"
           if not manifest.is_file():
               missing.append("rings-only-link/objects.txt")
-          elif any("clouds" in line.lower() for line in manifest.read_text().splitlines()):
+          elif any(
+              "third_party__eurorack__clouds" in line.lower()
+              or "third_party/eurorack/clouds/" in line.lower()
+              for line in manifest.read_text().splitlines()
+          ):
               raise SystemExit("Clouds translation unit found in Rings-only object manifest")
           symbols_path = b.OUT / "rings-only.felucca.symbols.txt"
           if symbols_path.is_file():
