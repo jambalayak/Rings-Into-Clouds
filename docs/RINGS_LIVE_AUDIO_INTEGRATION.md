@@ -816,3 +816,25 @@ receive the effective parameter snapshot, phase, and that track's external
 grid remainder before converting the external-clock increment. Internal clock
 uses the same observation point so RATE/SWING changes have identical
 block-boundary semantics in both modes.
+
+
+### ARP timing policy is now wired into the source path
+
+The tested timing observer is now called in both runtime and legacy ARP loops
+**before** external-clock `midi_grid_advance()`. Each track has its own
+configuration snapshot. RATE or SWING edits rebase the accumulated ARP interval
+at that block boundary; RATE edits also clear the division-dependent fractional
+clock remainder, while SWING-only edits preserve that remainder.
+
+Project restore calls `seq_arp_timing_reset_all()` immediately after
+`seq_stop()`, while `fm1_irq_off()` is still active and before restored track
+parameters are published. This clears each track's ARP phase, external
+fractional remainder, and observer snapshot. The first subsequent block
+snapshots the restored RATE/SWING values.
+
+This integration preserves the first-held-note immediate-fire sentinel and
+does not alter the currently sounding note's gate countdown. Manual STOP
+semantics remain unchanged. The pure helper tests cover reset, RATE changes,
+SWING-only remainder preservation, sentinel preservation, and invalid input.
+Firmware regression/build verification is pending; this source integration is
+not yet a claim of target build success or proof of musical behaviour on device.
