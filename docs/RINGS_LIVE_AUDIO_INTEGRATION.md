@@ -1052,3 +1052,41 @@ code, resources, ABI roots and alignment also contribute.
 No source, build flag, linker behavior, or firmware artifact was changed by
 this audit. The existing combined diagnostic and normal lean build behavior
 remain unchanged.
+
+
+### Rings-only target link implementation (14 December 2026)
+
+A separate opt-in memory-only target link has now been added. It is selected
+with `FELUCCA_RIC_RINGS_ONLY=1` and is mutually exclusive with
+`FELUCCA_RIC=1` and the isolated Rings benchmark diagnostic.
+
+The Rings-only build path:
+
+- Compiles the complete five-model Rings source set and shared stmlib
+  translation units, but excludes Clouds DSP translation units and
+  `clouds/resources.cc`.
+- Writes a separate manifest at
+  `build/rings-only-link/objects.txt`; the combined diagnostic continues to
+  use `build/rings-clouds-link/objects.txt`.
+- Compiles the C ABI with `RIC_RINGS_ONLY=1`. The ABI omits Clouds headers,
+  processor storage, both recording/workspace buffers, Clouds construction
+  and initialisation, Clouds parameter mailbox/state, and Clouds processing
+  roots. The common size-report structure remains ABI-stable and reports zero
+  for the three Clouds storage fields in this variant.
+- Still validates the pinned Clouds header's four mode identifiers and mode
+  setter during the target preparation step. Clouds source and all four modes
+  remain in the repository; this configuration excludes them from this
+  initial Rings-only image, it does not delete or narrow them.
+- Defines `FELUCCA_RIC=1` for the C firmware translation unit so the existing
+  boot link anchor retains the ABI, while keeping the Python build in strict
+  link mode: no `--noinhibit-exec`, no overflow tolerance, and no firmware
+  package is written. A successful link is required.
+- Emits separate `rings-only.felucca.map`,
+  `rings-only.felucca.sections.txt`, and
+  `rings-only.felucca.symbols.txt` diagnostics.
+
+This is deliberately only a link-and-memory gate. It does not enable the Rings
+engine ID, call `ric_dsp_construct()` or `ric_dsp_init()`, route audio, or
+make a Harbour-testable firmware package. The existing combined diagnostic
+path remains unchanged. The Rings-only link still needs a target-toolchain run
+before its memory savings or successful link can be claimed.
