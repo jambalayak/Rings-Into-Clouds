@@ -531,6 +531,8 @@ static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->b[i] = 0;
 #if FELUCCA_RIC_RUNTIME
+    /* Defensive ownership gate: malformed/stale masks must never run Rings on CPU2. */
+    arg = (arg & 0xFFFFFF00u) | live_cpu2_part_mask(arg & 0xFFu);
     for (i = 0; i < NPART_LIVE; i++)
         if (arg >> i & 1u)
             mix_part(&trk[live_project_track(i)], n, sm);
@@ -553,6 +555,8 @@ static uint32_t mix_split(void)
     lo = all;
     for (m = 1; m < (1u << NPART_LIVE) - 1u; m++) {
         uint32_t a = 0, w;
+        if (live_cpu2_part_mask(m) != m)
+            continue;
         for (i = 0; i < NPART_LIVE; i++)
             if (m >> i & 1u)
                 a += part_cost[i];
@@ -587,7 +591,7 @@ static void mix_block(int32_t *out, uint32_t n)
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
 #if FELUCCA_CPU2
 #if FELUCCA_RIC_RUNTIME
-    uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART_LIVE) - 1u) : 0u;
+    uint32_t m = C1_ON() ? live_cpu2_part_mask(C1_SPLIT()) : 0u;
 #else
     uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
 #endif
