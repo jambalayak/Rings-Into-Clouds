@@ -396,3 +396,11 @@ sample offset; a gate expiring exactly at the block boundary carries a zero
 count into the next block and releases at offset zero there. This helper is
 tested independently and has not yet replaced the current `seq_tick()`
 gate-release path.
+
+
+For NUDGE/TIME specifically, the due point is the earlier of its latched
+threshold and the current step boundary, matching `seq_nd_due()`'s existing
+"threshold or step end" rule. A boundary can be emitted at its exact sample
+when the block continues beyond it; a due point exactly at the audio block end
+is deferred. The pure helper and these boundary cases are host-tested, but
+`seq_nd_due()` has not yet been modified to call it.
