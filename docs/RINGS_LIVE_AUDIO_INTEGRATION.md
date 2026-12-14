@@ -344,3 +344,31 @@ capacity sufficient. Do not connect the production Rings renderer while the
 from the actual MIDI queue admission/drain rules, chord fan-out and sequencer
 timing; then choose a bounded representation that fits the target RAM budget
 and test both maximum accepted load and deterministic whole-block overflow.
+
+
+## MIDI note-event capacity bound and grouped representation (14 December 2026)
+
+The pinned `felucca-bsp/chip/usb.c` defines a 64-entry MIDI input ring
+(`MQ = 64`). The firmware drains the queued packets in `events_block()`.
+A MIDI note-on can expand to at most four chord tones. If it repeats a note
+already held on that channel, `midi_release()` stages up to four note-offs
+before `midi_play()` stages up to four note-ons. Therefore a full 64-packet
+backlog can require up to 512 individual note events (64 × 8), before
+sequencer events. At six bytes per individual event, that is 3,072 bytes of
+event storage, which is not an acceptable unexamined increase against the
+FM-1 RAM reserve.
+
+A compact grouped operation stores up to four notes in one 10-byte record.
+The MIDI-only upper bound is 128 groups (two groups per packet: a release and
+an onset), or 1,280 bytes of group records plus a four-byte batch header. The
+new host-tested `rings_note_group_batch.h` primitive has that capacity,
+stable same-sample ordering, input validation, and whole-block poison-on-
+overflow semantics. The test drives the full 64-packet repeated-four-note
+chord case and verifies the 128-group bound.
+
+This is a measured structural bound for the MIDI source only, not a final
+production capacity: sequencer step transitions, ratchets, gate releases,
+and other sources must be bounded separately and included before any
+production consumer is connected. The original single-note batch remains
+unchanged; grouped staging is a tested alternative primitive, not yet wired
+into MIDI or sequencer dispatch.
