@@ -1189,3 +1189,19 @@ Keyboard events currently use sample offset zero because scan-to-DAC timing has 
 `events_block()` accepts at most 64 external MIDI-clock pulse offsets in one block. The transport emits one due event per six pulses, so with the worst starting phase (five pulses already accumulated) a 64-pulse block can enqueue at most **11 timed Marbles events**. The timed backlog is a separate 64-entry FIFO; batch insertion is atomic and clears/rejects the batch on overflow. `events_block()` consumes at most one queued generator event and calls `marbles_engine_next()` at most once per audio block. In internal-clock mode, the generator's minimum interval is bounded below by one eighth of `div_samples(2)`; at 240 BPM this is still greater than the 32-sample control block, so no more than one event becomes due per block. The eventual Rings-facing trigger lane therefore needs capacity for **one published event per block**, while the clock-to-generator backlog must retain its existing 64-entry bound and overflow/reseed behavior. The new host test verifies the 11-event external burst, one-event publication, and retained backlog.
 
 The generated event currently contains note, gate, pulse and step metadata. It is not yet translated to the requested Rings X1/X2/X3/Y/T1/T2 control stream or a T1/T2 strum ABI. This bound does not claim that Marbles routing is complete.
+
+
+### Bounded event transaction prototype (15 December 2026)
+
+The source-backed lane bounds are now represented by `firmware/src/rings_event_transaction.h`:
+
+- MIDI: 128 grouped chord operations.
+- Sequencer: 45 grouped note operations.
+- Keyboard: 27 grouped chord operations.
+- ARP: 14 grouped note operations.
+- Marbles: two distinct strum slots (T1 and T2), while the current generator publishes at most one event per block.
+- Global cleanup: one idempotent RELEASE-ALL control, never expanded into 2,048 per-note releases.
+
+The transaction keeps producer lanes separate and merges them without copying into another event array. Equal-sample note operations follow the existing `events_block()` producer order (keyboard, MIDI FIFO, sequencer, ARP); each lane preserves insertion order. T1/T2 strums follow note/pitch updates at the same sample. RELEASE-ALL is the first block action. Any malformed event or lane overflow poisons the transaction; validation then fails and the consumer cannot retrieve a partial prefix.
+
+The transaction's static storage is bounded by the lane capacities and the host test enforces a 2,200-byte ceiling. This is comfortably below the Rings-only link's previously measured 16,300-byte RAM headroom, but that map predates this prototype: a target link with the transaction actually allocated is still required before claiming the final RAM margin. The header is a host-tested queue primitive only. It is not yet allocated in production, wired to `seq.c`, or consumed by a Rings audio renderer; sample-offset adapters and the final DSP handoff remain separate work.
