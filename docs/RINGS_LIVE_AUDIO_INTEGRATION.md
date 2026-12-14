@@ -129,3 +129,48 @@ This is a tested hand-off primitive, not yet called by `mix_part()`. It does
 not implement Rings note ownership, note-off/tail handling, Marbles event
 handoff, production C++ linking, or boot-time DSP initialisation. Keep engine
 ID 15 hidden until those gates and the full production audio-path tests pass.
+
+## Note lifecycle audit (source-confirmed blockers)
+
+The current note path is not yet suitable for a sample-accurate Rings takeover:
+
+- `events_block()` computes an FM-1 sample offset for MIDI packets in the
+  runtime build, but its note dispatch still calls `midi_event(st, ch, d1, d2)`;
+  the offset is not passed into the note-on/off path. The downstream
+  `trk_note_on()` / `trk_note_off()` interfaces also have no event-offset
+  argument. A Rings route cannot recover the original MIDI timing after this
+  information is discarded.
+- Keyboard, arp, chord, sequencer and MIDI note sources converge on
+  `trk_note_on()` / `trk_note_off()`. A takeover must preserve those source
+  semantics rather than intercepting only USB-MIDI.
+- `track_render()` always selects `ENGINES[t->engine]` and renders the legacy
+  per-voice array before its optional mono `post` hook. Rings must have an
+  explicit branch that prevents legacy voices from rendering for engine ID 15;
+  placing Rings in `post` would still violate the separate OUT/AUX requirement.
+- The existing C ABI event function carries sample-positioned T1/T2 strums,
+  while the voice-event scheduler is currently a host-tested planning layer.
+  There is not yet a production ABI event for a pitch change at a sample offset.
+
+Integration rule: carry an explicit sample offset through the common note
+source dispatch (MIDI, keyboard, arp/chord and sequencer) into a bounded,
+block-local Rings event batch. Validate and sort/coalesce that batch before
+DSP state changes. At each note-on, update the pitch and issue the appropriate
+strum at that sample. A note-off releases the *input ownership*; it must not
+hard-reset or reconstruct the resonator. Let Rings' resonant energy decay
+naturally, and keep processing until its output tail is genuinely silent.
+Retriggers and overlapping notes must use the existing tested voice timeline
+rules, not a second Rings instance.
+
+This audit is intentionally a design checkpoint: no production note routing
+has been changed. The next code change should introduce the explicit event
+offset through the shared note-dispatch API and unit-test all note sources
+before the Rings renderer is attached.
+
+## Latest firmware CI status
+
+The firmware workflow associated with the stereo hand-off change was
+cancelled during the AC79 SDK installation step. The target ABI compile,
+production DSP compile and firmware build steps were skipped, so this run is
+not a firmware build pass. The Rings host workflow completed all 31 steps
+successfully. Re-run the firmware workflow after the next source change and
+confirm the SDK fetch step completes before relying on target results.
