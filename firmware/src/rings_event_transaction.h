@@ -224,7 +224,7 @@ static inline int ric_rings_event_transaction_validate(
         if (tx) tx->validated = 0u;
         return 0;
     }
-#define RIC_CHECK_LANE(lane, source) \
+#define RIC_CHECK_LANE(lane_name, expected_source_value) \
     for (i = 0u; i < tx->lane_name.count; ++i) \
         if (!ric_rings_note_group_valid(&tx->lane_name.groups[i], tx->midi.block_samples) || \
             tx->lane_name.groups[i].source != (expected_source_value)) { tx->validated = 0u; return 0; }
