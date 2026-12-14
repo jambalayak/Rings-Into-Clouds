@@ -56,6 +56,7 @@ VERSION = None                      # FELUCCA_VERSION for release builds (defaul
 # (OFF by default: one core, as 1.6). FELUCCA_CPU2=0: none of it is built (1.6's one-core code and RAM)
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
 RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"
+RIC_RINGS_ONLY_LINK = os.environ.get("FELUCCA_RIC_RINGS_ONLY") == "1"
 RINGS_BENCH_DIAG = os.environ.get("FELUCCA_RINGS_BENCH_DIAG") == "1"
 RINGS_BENCH_PACKED24 = os.environ.get("FELUCCA_RINGS_BENCH_PACKED24") == "1"
 
@@ -219,7 +220,7 @@ def build_app():
     flags = [*(code_opt if f == "-Os" else f for f in CFLAGS), *HAL_INC, "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG", "FELUCCA_RINGS_BENCH_PACKED24"):
+                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_RIC_RINGS_ONLY", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG", "FELUCCA_RINGS_BENCH_PACKED24"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -247,17 +248,20 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     dsp_objects = []
-    if RIC_LINK and RINGS_BENCH_DIAG:
-        raise SystemExit("FELUCCA_RIC and FELUCCA_RINGS_BENCH_DIAG are mutually exclusive")
-    if RIC_LINK:
+    if RIC_LINK and RIC_RINGS_ONLY_LINK:
+        raise SystemExit("FELUCCA_RIC and FELUCCA_RIC_RINGS_ONLY are mutually exclusive")
+    if (RIC_LINK or RIC_RINGS_ONLY_LINK) and RINGS_BENCH_DIAG:
+        raise SystemExit("Rings DSP link modes and FELUCCA_RINGS_BENCH_DIAG are mutually exclusive")
+    if RIC_LINK or RIC_RINGS_ONLY_LINK:
         subprocess.run([sys.executable, SRC / "tools" / "check_upstream_dsp_compile.py", "--link-objects"],
                        cwd=SRC, check=True)
-        object_list = OUT / "rings-clouds-link" / "objects.txt"
+        link_name = "rings-only-link" if RIC_RINGS_ONLY_LINK else "rings-clouds-link"
+        object_list = OUT / link_name / "objects.txt"
         if not object_list.is_file():
-            raise SystemExit("Rings/Clouds link object manifest was not produced")
+            raise SystemExit(f"{link_name} object manifest was not produced")
         dsp_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
         if not dsp_objects:
-            raise SystemExit("Rings/Clouds link object manifest is empty")
+            raise SystemExit(f"{link_name} object manifest is empty")
     elif RINGS_BENCH_DIAG:
         subprocess.run([sys.executable, SRC / "tools" / "rings_delay_test" / "pi32v2_packed24_compile.py",
                         "--link-objects"], cwd=SRC, check=True)
@@ -274,7 +278,7 @@ def build_app():
     link_libdir = ("/opt/jieli/pi32v2/lib/r3" if use_docker()
                     else str(toolchain() / "pi32v2" / "lib" / "r3"))
     dsp_libraries = (["--start-group", f"{link_libdir}/libm.a",
-                      f"{link_libdir}/libcompiler_rt.a", "--end-group"] if (RIC_LINK or RINGS_BENCH_DIAG) else [])
+                      f"{link_libdir}/libcompiler_rt.a", "--end-group"] if (RIC_LINK or RIC_RINGS_ONLY_LINK or RINGS_BENCH_DIAG) else [])
     link_args = ["-T", FW / "app.ld", "-Map", OUT / "felucca.map", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
                  *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *dsp_objects, *dsp_libraries, "-o", elf]
     if RIC_LINK:
@@ -286,6 +290,8 @@ def build_app():
     tc("pi32v2/bin/ld", *link_args, allow_memory_overflow=RIC_LINK)
     if RIC_LINK and (OUT / "felucca.map").is_file():
         shutil.copy2(OUT / "felucca.map", OUT / "rings-clouds.felucca.map")
+    if RIC_RINGS_ONLY_LINK and (OUT / "felucca.map").is_file():
+        shutil.copy2(OUT / "felucca.map", OUT / "rings-only.felucca.map")
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):   # (c1text.bin: before the BSP, its own section)
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt, sections = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -301,6 +307,9 @@ def build_app():
     if RIC_LINK:
         shutil.copy2(OUT / "felucca.symbols.txt", OUT / "rings-clouds.felucca.symbols.txt")
         shutil.copy2(OUT / "felucca.sections.txt", OUT / "rings-clouds.felucca.sections.txt")
+    if RIC_RINGS_ONLY_LINK:
+        shutil.copy2(OUT / "felucca.symbols.txt", OUT / "rings-only.felucca.symbols.txt")
+        shutil.copy2(OUT / "felucca.sections.txt", OUT / "rings-only.felucca.sections.txt")
 
     def symv(name):
         return int(re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M).group(1), 16)
@@ -531,8 +540,9 @@ def main():
         print("  FAIL ", e)
     if errors:
         raise SystemExit("build: checks failed")
-    if RIC_LINK:                    # memory-only diagnostic: never package an over-slot image
-        print("RIC_LINK diagnostic complete; no firmware package written.")
+    if RIC_LINK or RIC_RINGS_ONLY_LINK:                    # DSP link modes are memory-only; never package
+        label = "RIC_LINK" if RIC_LINK else "RIC_RINGS_ONLY_LINK"
+        print(f"{label} diagnostic complete; no firmware package written.")
         return 0
     pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY), ota, PRODUCT)
     (OUT / name).write_bytes(pkg)
