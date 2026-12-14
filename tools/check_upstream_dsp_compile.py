@@ -16,6 +16,7 @@ TOOLCHAIN = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolcha
 BIN = TOOLCHAIN / "pi32v2" / "bin"
 DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
 BUILD = ROOT / "build" / "upstream-dsp-compile"
+RINGS_ONLY = os.environ.get("FELUCCA_RIC_RINGS_ONLY") == "1"
 
 
 def invoke(args):
@@ -53,6 +54,9 @@ def main():
         root = eur if pattern.startswith(("rings/", "clouds/")) else stm
         sources.extend(root.glob(pattern))
     sources = sorted(p for p in set(sources) if "string_synth" not in p.name)
+    if RINGS_ONLY:
+        # Keep all Rings and shared stmlib translation units, but omit Clouds DSP/resources.
+        sources = [p for p in sources if p.is_relative_to(eur / "rings") or p.is_relative_to(stm)]
     if not sources:
         raise SystemExit("No pinned DSP translation units found.")
 
@@ -347,9 +351,11 @@ def main():
     if "--link-objects" in sys.argv:
         # Recompile the exact patched source set without the host-test-only TEST define.
         # These objects are consumed by the real FM-1 app link; no audio routing is added.
-        link_build = ROOT / "build" / "rings-clouds-link"
+        link_build = ROOT / "build" / ("rings-only-link" if RINGS_ONLY else "rings-clouds-link")
         link_build.mkdir(parents=True, exist_ok=True)
         link_common = [x for x in common if x != "-DTEST"]
+        if RINGS_ONLY:
+            link_common.append("-DRIC_RINGS_ONLY=1")
         link_objects = []
         for src in sources:
             rel = src.relative_to(ROOT)
@@ -365,8 +371,10 @@ def main():
         link_objects.append(bridge_obj)
         (link_build / "objects.txt").write_text(
             "\n".join(str(p.relative_to(ROOT)) for p in link_objects) + "\n")
-        print(f"LINK OBJECTS: {len(link_objects)} pinned DSP and C ABI objects in build/rings-clouds-link/objects.txt")
-    print(f"PASS: compiled {len(sources)} pinned Rings/Clouds/stmlib C++ translation units for pi32v2.")
+        label = "Rings-only" if RINGS_ONLY else "Rings/Clouds"
+        print(f"LINK OBJECTS: {len(link_objects)} {label} DSP and C ABI objects in {link_build.relative_to(ROOT)}/objects.txt")
+    label = "Rings-only" if RINGS_ONLY else "Rings/Clouds"
+    print(f"PASS: compiled {len(sources)} pinned {label}/stmlib C++ translation units for pi32v2.")
     if "--link-objects" in sys.argv:
         print("DSP link objects prepared for the FM-1 app link; no DSP objects are constructed or processed.")
     else:
