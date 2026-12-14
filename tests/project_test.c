@@ -197,6 +197,16 @@ int main(void)
                  NPART_LIVE == 2u && live_project_track(LIVE_PART_RINGS) == 0u &&
                  live_project_track(LIVE_PART_DRUMS) == 3u &&
                  project_live_part(0u) == LIVE_PART_RINGS && project_live_part(3u) == LIVE_PART_DRUMS);
+#if FELUCCA_RIC_RUNTIME
+    {
+        uint32_t requested, ownership_ok = 1u;
+        for (requested = 0; requested < (1u << NPART_LIVE); requested++)
+            ownership_ok &= live_cpu2_part_mask(requested) ==
+                            (requested & (1u << LIVE_PART_DRUMS));
+        ownership_ok &= live_cpu2_part_mask(0xFFFFFFFFu) == (1u << LIVE_PART_DRUMS);
+        bad += check("CPU2 ownership: Rings is always CPU1-only; Drums remains eligible", ownership_ok);
+    }
+#endif
     bad += check("two-part bridge: old Tracks 2/3 are explicitly inactive, invalid live indices rejected",
                  project_live_part(1u) == NPART_LIVE && project_live_part(2u) == NPART_LIVE &&
                  live_project_track(NPART_LIVE) == NTRK && NTRK == 4u);
