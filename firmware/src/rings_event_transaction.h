@@ -31,12 +31,12 @@ enum { RIC_RINGS_STRUM_T1 = 1u, RIC_RINGS_STRUM_T2 = 2u };
 typedef struct {
     uint16_t sample_offset;
     uint8_t trigger, reserved;
-} ric_rings_strum_event_t;
+} ric_rings_trigger_event_t;
 
 typedef struct {
     uint16_t block_samples;
     uint8_t count, overflow;
-    ric_rings_strum_event_t events[RIC_RINGS_STRUM_CAPACITY];
+    ric_rings_trigger_event_t events[RIC_RINGS_STRUM_CAPACITY];
 } ric_rings_strum_lane_t;
 
 typedef struct {
@@ -66,7 +66,7 @@ typedef struct {
     uint16_t sample_offset;
     uint8_t kind, lane;
     ric_rings_note_group_t group;
-    ric_rings_strum_event_t strum;
+    ric_rings_trigger_event_t strum;
 } ric_rings_event_action_t;
 
 typedef struct {
@@ -176,7 +176,7 @@ static inline int ric_rings_event_push_strum(
     uint8_t trigger)
 {
     uint32_t at;
-    ric_rings_strum_event_t event;
+    ric_rings_trigger_event_t event;
     if (!tx) return 0;
     tx->validated = 0u;
     if (tx->strum.overflow || !tx->strum.block_samples ||
@@ -192,7 +192,7 @@ static inline int ric_rings_event_push_strum(
         return 0;
     }
     event.sample_offset = (uint16_t)sample_offset;
-    event.trigger = trigger;
+    event.trigger_mask = trigger;
     event.reserved = 0u;
     at = tx->strum.count;
     while (at && tx->strum.events[at - 1u].sample_offset > event.sample_offset) {
@@ -240,8 +240,8 @@ static inline int ric_rings_event_transaction_validate(
         }
     for (i = 0u; i < tx->strum.count; ++i)
         if (tx->strum.events[i].sample_offset >= tx->midi.block_samples ||
-            (tx->strum.events[i].trigger != RIC_RINGS_STRUM_T1 &&
-             tx->strum.events[i].trigger != RIC_RINGS_STRUM_T2)) {
+            (tx->strum.events[i].trigger_mask != RIC_RINGS_STRUM_T1 &&
+             tx->strum.events[i].trigger_mask != RIC_RINGS_STRUM_T2)) {
             tx->validated = 0u;
             return 0;
         }
