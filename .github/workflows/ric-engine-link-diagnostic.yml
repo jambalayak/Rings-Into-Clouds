@@ -152,7 +152,7 @@ jobs:
               *("FAIL: " + e for e in errors),
           ]
           out = b.OUT / "ric-rings-only-link-report.txt"
-          out.write_text("\\n".join(report) + "\\n")
+          out.write_text("\n".join(report) + "\n")
 
           required = (
               "rings-only.felucca.map",
