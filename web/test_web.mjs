@@ -398,7 +398,9 @@ function mockTables() {
   fw.TP.forEach((d, i) => cmp(`TP[${i}]`, T.TP[i] && norm(T.TP[i]), d));
   cmp("GP length", T.GP.length, fw.GP.length);
   fw.GP.forEach((d, i) => cmp(`GP[${i}]`, T.GP[i] && norm(T.GP[i]), d));
-  cmp("engines", T.ENG.map((e) => e.name), fw.ENG.map((e) => e.name));
+  /* The web mock models selectable engines only; the firmware descriptor table also carries trailing reserved IDs. */
+  cmp("engines", T.ENG.map((e) => e.name), fw.ENG.slice(0, T.ENG.length).map((e) => e.name));
+  cmp("reserved engine IDs", fw.ENG.slice(T.ENG.length).map((e) => e.name), fw.ENG.slice(T.ENG.length).map(() => "RESERVED"));
   cmp("engine order (ENGINE_ORDER)", E.ENGINE_ORDER.filter((n) => fw.ENG.some((e) => e.name === n)), fw.ORDER);
   fw.ENG.forEach((fe, i) => {
     const me = T.ENG[i];
