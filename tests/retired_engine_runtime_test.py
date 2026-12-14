@@ -19,7 +19,7 @@ ptest = read("tests/project_test.c")
 assert "#define ENGI_DIGITAL 1u" in core and "#define ENGI_FM6 12u" in core
 assert "return engine == ENGI_DIGITAL || engine == ENGI_SAMPLE ||" in core
 assert "engine == ENGI_GRAIN || engine == ENGI_FM6;" in core
-assert "#define NENG_SHOWN (NENGINES - 4u)" in core
+assert "#if FELUCCA_RIC_RUNTIME\n#define NENG_SHOWN (9u + FELUCCA_SLICE + FELUCCA_ADPCM)\n#else\n#define NENG_SHOWN (12u + FELUCCA_FM4 + FELUCCA_SLICE + FELUCCA_ADPCM)\n#endif" in core
 assert 'L.append("#if !FELUCCA_RIC_RUNTIME")' in generator
 assert 'L.append("#endif /* !FELUCCA_RIC_RUNTIME */")' in generator
 order = engines.split("static const uint8_t ENGINE_ORDER", 1)[1].split("};", 1)[0]
