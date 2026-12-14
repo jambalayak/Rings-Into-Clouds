@@ -388,3 +388,11 @@ This is a pure timing primitive with host tests. It does not yet thread offsets
 through `seq_step`, `seq_play`, NUDGE/TIME, ratchets, or gate release. Those
 callers must maintain the cumulative segment position explicitly; external
 MIDI-grid advances must continue to use a separate timestamp-derived mapping.
+
+
+The same exclusive-end convention is now covered for sequencer gate countdown:
+a gate with fewer than one block of samples remaining releases at that exact
+sample offset; a gate expiring exactly at the block boundary carries a zero
+count into the next block and releases at offset zero there. This helper is
+tested independently and has not yet replaced the current `seq_tick()`
+gate-release path.
