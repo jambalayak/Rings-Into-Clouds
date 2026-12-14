@@ -804,3 +804,15 @@ the restored RATE/SWING values. Its unit test verifies this reset/re-observe
 sequence. The reset primitive is not yet called from `project_restore_runtime()`;
 the production caller must run while the audio IRQ is masked, after stopping
 the old transport and before the new project is published.
+
+
+**Important integration ordering discovered during the follow-up source review:**
+the runtime currently calls `midi_grid_advance(&midi_arp_grid[...], ...,
+P_ARATE)` before `arp_step()`. Therefore the RATE/SWING observer must be
+called before `midi_grid_advance()`, not merely at the top of `arp_step()`.
+Otherwise the first block after a RATE edit would still consume one conversion
+using the old fractional remainder and only then clear it. The observer must
+receive the effective parameter snapshot, phase, and that track's external
+grid remainder before converting the external-clock increment. Internal clock
+uses the same observation point so RATE/SWING changes have identical
+block-boundary semantics in both modes.
