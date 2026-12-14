@@ -10,6 +10,7 @@
 
 #include "rings_clouds_abi.h"
 #include "rings_product_config.h"
+#include "rings_event_transaction.h"
 
 #ifndef RIC_RINGS_ONLY
 #define RIC_RINGS_ONLY 0
@@ -33,6 +34,12 @@ __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_part_storage[sizeof(rings::Part)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
+#if RIC_RINGS_ONLY
+/* Reserved, zero-initialised RAM for the bounded event transaction. This is a
+ * link/memory checkpoint only; producers and the audio consumer are not wired. */
+__attribute__((used, aligned(4)))
+ric_rings_event_transaction_t ric_rings_event_transaction_storage;
+#endif
 #if !RIC_RINGS_ONLY
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
@@ -375,8 +382,10 @@ extern "C" uint32_t ric_dsp_link_anchor(void)
     uintptr_t part = reinterpret_cast<uintptr_t>(ric_rings_part_storage);
     uintptr_t strummer = reinterpret_cast<uintptr_t>(ric_rings_strummer_storage);
 #if RIC_RINGS_ONLY
-    return static_cast<uint32_t>(roots ^ part ^ strummer ^
-        sizeof(rings::Part) ^ sizeof(rings::Strummer));
+    uintptr_t transaction = reinterpret_cast<uintptr_t>(&ric_rings_event_transaction_storage);
+    return static_cast<uint32_t>(roots ^ part ^ strummer ^ transaction ^
+        sizeof(rings::Part) ^ sizeof(rings::Strummer) ^
+        sizeof(ric_rings_event_transaction_storage));
 #else
     uintptr_t processor = reinterpret_cast<uintptr_t>(ric_clouds_processor_storage);
     uintptr_t large = reinterpret_cast<uintptr_t>(ric_clouds_large_buffer);
