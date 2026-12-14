@@ -682,7 +682,7 @@ static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32
 
 static void input_on_at(track_t *t, uint32_t note, uint32_t vel, uint32_t sample_offset, uint8_t source)
 {
-    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_MUTE] && sample_offset <= 65535u) {
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_MUTE] && !t->p[P_AMODE] && sample_offset <= 65535u) {
         ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_ON, source, (uint8_t)note, (uint8_t)vel};
         (void)ric_rings_note_event_batch_push(&ric_rings_note_events, &event);
     }
@@ -699,6 +699,8 @@ static void input_on_at(track_t *t, uint32_t note, uint32_t vel, uint32_t sample
 
 static void input_on(track_t *t, uint32_t note, uint32_t vel)
 {
+    /* Keep the legacy host-simulator/API signature; keyboard timing is currently
+     * represented at block offset zero until scan-to-DAC timing is measured. */
     input_on_at(t, note, vel, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
 }
 
@@ -708,7 +710,7 @@ static void input_off_at(track_t *t, uint32_t note, uint32_t sample_offset, uint
 {
     if (midi_note_held(t, note))
         return;
-    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && sample_offset <= 65535u) {
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_AMODE] && sample_offset <= 65535u) {
         ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_OFF, source, (uint8_t)note, 0u};
         (void)ric_rings_note_event_batch_push(&ric_rings_note_events, &event);
     }
