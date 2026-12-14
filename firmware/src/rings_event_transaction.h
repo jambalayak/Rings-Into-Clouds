@@ -94,9 +94,13 @@ static inline int ric_rings_event_lane_push(
     const ric_rings_note_group_t *group, uint8_t expected_source)
 {
     uint32_t at;
-    if (!groups || !count || !overflow || *overflow ||
-        !ric_rings_note_group_valid(group, block_samples) ||
-        group->source != expected_source) return 0;
+    if (!groups || !count || !overflow || *overflow) return 0;
+    if (!ric_rings_note_group_valid(group, block_samples) ||
+        group->source != expected_source) {
+        *count = 0u;
+        *overflow = 1u;
+        return 0;
+    }
     if (*count >= capacity) {
         *count = 0u;
         *overflow = 1u;
@@ -147,12 +151,18 @@ static inline int ric_rings_event_push_midi(
 {
     if (!tx) return 0;
     tx->validated = 0u;
-    if (!group || group->source != RIC_RINGS_NOTE_SOURCE_MIDI) {
+    if (!group || group->source != RIC_RINGS_NOTE_SOURCE_MIDI ||
+        !ric_rings_note_group_valid(group, tx->midi.block_samples)) {
         tx->midi.count = 0u;
         tx->midi.overflow = 1u;
         return 0;
     }
-    return ric_rings_note_group_batch_push(&tx->midi, group);
+    if (!ric_rings_note_group_batch_push(&tx->midi, group)) {
+        tx->midi.count = 0u;
+        tx->midi.overflow = 1u;
+        return 0;
+    }
+    return 1;
 }
 static inline void ric_rings_event_request_release_all(
     ric_rings_event_transaction_t *tx)
@@ -217,7 +227,7 @@ static inline int ric_rings_event_transaction_validate(
 #define RIC_CHECK_LANE(lane, source) \
     for (i = 0u; i < tx->lane.count; ++i) \
         if (!ric_rings_note_group_valid(&tx->lane.groups[i], tx->midi.block_samples) || \
-            tx->lane.groups[i].source != (source)) { tx->validated = 0u; return 0; }
+            tx->lane.groups[i].source != (expected_src)) { tx->validated = 0u; return 0; }
     RIC_CHECK_LANE(keyboard, RIC_RINGS_NOTE_SOURCE_KEYBOARD)
     RIC_CHECK_LANE(sequencer, RIC_RINGS_NOTE_SOURCE_SEQUENCER)
     RIC_CHECK_LANE(arp, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR)
