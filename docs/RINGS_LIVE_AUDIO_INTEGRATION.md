@@ -219,3 +219,20 @@ adding an offset parameter only to MIDI would create a misleading partial
 claim while keyboard, sequencer, arp, note releases and chord fan-out still
 lose timing. The next implementation should land the shared bounded event
 batch plus source-specific offset propagation and host tests as one unit.
+
+## Bounded note-event batch primitive (host CI pending)
+
+Added `firmware/src/rings_note_event_batch.h` as a C11-compatible, fixed-size
+block-local staging primitive. It carries sample offset, note-on/off kind,
+source (MIDI, keyboard, sequencer, arpeggiator), note and velocity. Events are
+stably inserted by sample offset, retaining call order for same-sample chord
+members and retriggers. Chord fan-out can be appended atomically; invalid data
+or capacity exhaustion cannot partially publish the chord. Capacity is 16
+note events per audio block, with an explicit overflow flag.
+
+Added `tests/rings_note_event_batch_test.c` and wired it into the pinned Rings
+host workflow and path filters. The helper is not yet called by
+`midi_event()`, `input_on/off()`, `seq_step()` or `arp_step()`; therefore it is
+only the shared staging primitive, not proof that live note-source timing is
+preserved. The next change must connect every source adapter and test the
+source-specific offset calculations before this batch is consumed by Rings.
