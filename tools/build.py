@@ -224,6 +224,10 @@ def build_app():
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
+    if RIC_RINGS_ONLY_LINK:
+        # The C boot anchor must retain the Rings-only ABI just as it does in
+        # the combined diagnostic build; this does not construct or run DSP.
+        flags.append("-DFELUCCA_RIC=1")
     v = os.environ.get("FELUCCA_USB_LAYOUT")   # firmware/src/usb.c: how the USB composite presents itself (#67), 0..3
     if v in ("0", "1", "2", "3"):
         flags.append(f"-DFELUCCA_USB_LAYOUT={v}")
