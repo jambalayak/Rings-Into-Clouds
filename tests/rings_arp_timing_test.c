@@ -23,17 +23,17 @@ int main(void)
            RIC_ARP_TIMING_REBASED);
     assert(phase == 0u && remainder == 0u);
 
-    /* SWING changes are timing changes, independent of alternating parity. */
+    /* SWING changes rebase interval phase but preserve RATE conversion carry. */
     phase = 400u; remainder = 91u;
     assert(ric_arp_timing_observe(&config, 3u, 99u, &phase, &remainder) ==
            RIC_ARP_TIMING_REBASED);
-    assert(phase == 0u && remainder == 0u);
+    assert(phase == 0u && remainder == 91u);
     phase = 400u; remainder = 91u;
     assert(ric_arp_timing_observe(&config, 3u, 100u, &phase, &remainder) ==
            RIC_ARP_TIMING_REBASED);
-    assert(phase == 0u && remainder == 0u);
+    assert(phase == 0u && remainder == 91u);
 
-    /* Immediate first-note request survives a timing edit. */
+    /* Immediate first-note request survives a timing edit. RATE change clears carry. */
     phase = RIC_ARP_START_SENTINEL; remainder = 7u;
     assert(ric_arp_timing_observe(&config, 4u, 25u, &phase, &remainder) ==
            RIC_ARP_TIMING_REBASED);
