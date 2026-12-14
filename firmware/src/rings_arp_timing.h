@@ -60,4 +60,24 @@ static inline int ric_arp_timing_observe(
     return RIC_ARP_TIMING_REBASED;
 }
 
+/*
+ * Explicit transport/project reset. Call only at a quiescent block boundary
+ * (or while the audio IRQ is masked); unlike observe(), this deliberately
+ * clears phase and external fractional conversion state.
+ */
+static inline int ric_arp_timing_reset(
+    ric_arp_timing_config_t *config,
+    uint32_t *phase,
+    uint32_t *external_grid_remainder)
+{
+    if (!config || !phase || !external_grid_remainder)
+        return 0;
+    config->initialized = 0u;
+    config->rate = 0u;
+    config->swing = 0u;
+    *phase = 0u;
+    *external_grid_remainder = 0u;
+    return 1;
+}
+
 #endif
