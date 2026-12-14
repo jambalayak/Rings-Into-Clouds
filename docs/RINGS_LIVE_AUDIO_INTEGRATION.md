@@ -958,3 +958,45 @@ gate. Only after that gate has a successful lean target link should boot call
 
 No build flags or boot behavior were changed by this audit. The Rings DSP is
 still not constructed or connected to audio in the production firmware.
+
+
+### Target memory gate measurements (14 December 2026)
+
+The FM-1 diagnostic job for renderer-seam audit commit `a7c7d4e`
+completed the full Rings/Clouds C++ target link and emitted measured linker
+figures. The workflow was later cancelled during the host regression step by
+a newer run; the target link and memory-diagnostic steps themselves completed
+successfully.
+
+Measured full Rings + Clouds diagnostic image:
+
+- XIP overflow: **29,536 bytes**; diagnostic image 611,100 bytes, above the
+  app slot. The build deliberately allows this only for memory inspection and
+  writes no firmware package.
+- RAM .data + .bss: 59,400 / 73,728 bytes; **14,328 bytes free**.
+- POOL: 336,464 / 368,640 bytes; **32,176 bytes free**.
+- Retained DSP/storage: Rings Part 61,296 B; Strummer 1,832 B; Clouds
+  processor 8,684 B; Clouds large buffer 86,144 B; Clouds small buffer
+  32,768 B.
+- The separate ordinary lean firmware build (without the diagnostic DSP link)
+  remains within limits: image 481,796 B, RAM free 16,404 B, POOL free
+  222,920 B. This is not a Rings-enabled build.
+
+This establishes three independent production gates. The full linked image
+must recover at least the 29,536-byte XIP deficit plus margin; static RAM and
+POOL must retain safe runtime headroom after any additional queues, scratch
+buffers and live audio state. The existing 32,176-byte POOL remainder is
+particularly important: it is not evidence that arbitrary runtime buffers
+fit, and it must not be spent without a complete allocation map.
+
+The diagnostic link includes Clouds storage, including its two recording
+buffers. A future production configuration may need independently selectable
+Rings and Clouds link/storage features so the initial one-Rings engine can be
+validated without accidentally forcing the entire Clouds memory footprint
+into every build. This is a build-configuration option to evaluate, not a
+decision to remove Clouds from product scope: Clouds must remain optional and
+bypassable, with its four modes preserved.
+
+No production link gate or firmware source behavior was changed in this
+measurement audit. The current full diagnostic DSP link is not packageable;
+the normal lean package does not contain a live Rings renderer.
