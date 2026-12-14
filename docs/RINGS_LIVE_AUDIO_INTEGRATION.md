@@ -1000,3 +1000,55 @@ bypassable, with its four modes preserved.
 No production link gate or firmware source behavior was changed in this
 measurement audit. The current full diagnostic DSP link is not packageable;
 the normal lean package does not contain a live Rings renderer.
+
+
+### Separate production Rings-only link audit (14 December 2026)
+
+The current build controls do not yet provide a production Rings-only DSP
+configuration:
+
+- `tools/build.py` has one DSP-link switch, `FELUCCA_RIC=1`. It invokes
+  `check_upstream_dsp_compile.py --link-objects`, links the single
+  `build/rings-clouds-link/objects.txt` manifest, and allows memory overflow
+  for diagnostic inspection. There is no independent production runtime-link
+  switch or Rings-only manifest.
+- `tools/check_upstream_dsp_compile.py` always discovers and compiles both
+  `rings/dsp/*.cc` and `clouds/dsp/**/*.cc`, plus both resource translation
+  units and shared stmlib sources. Its link manifest always contains the
+  complete combined source set and `rings_clouds_abi.cc`.
+- `firmware/cxx/rings_clouds_abi.cc` unconditionally declares the Clouds
+  processor storage and both Clouds recording/workspace buffers in
+  `.pool`. `ric_dsp_construct()` always placement-constructs the Clouds
+  processor; `ric_dsp_init()` always calls its `Init()`. The link anchor
+  references all three Clouds allocations, and the exported root table retains
+  the Clouds processing and parameter functions.
+- `firmware/src/rings_clouds_abi.h` exposes a combined Rings/Clouds ABI and a
+  size report that assumes all Clouds fields exist. This interface needs a
+  deliberate split or compile-time feature guard if a Rings-only ABI variant
+  is introduced.
+- The target compile script validates that all four Clouds playback modes
+  remain in the pinned header. That validation should remain in CI even when
+  a Rings-only firmware image omits Clouds objects/storage; omission from the
+  initial runtime image must not delete or narrow the Clouds implementation.
+
+A safe next implementation is a distinct production switch and distinct
+object manifest, with the existing `FELUCCA_RIC` diagnostic path left
+byte-for-byte in behavior. The production Rings-only variant should compile
+and link the five-model Rings DSP, its required stmlib objects, and a Rings-only
+ABI/root set, while not compiling/linking Clouds DSP or reserving Clouds
+processor/buffer storage. The full diagnostic variant should continue to
+compile/link both DSP families and report their combined memory cost. A later
+Clouds-enabled production configuration can add Clouds code and storage
+explicitly, retaining Granular, Stretch, Looping Delay and Spectral modes.
+
+The first production Rings-only link should be a memory/compile gate only:
+no engine ID 15 registration, no boot-time construction, no audio routing, and
+no firmware package claim until the corresponding lifecycle and audio-path
+gates pass. Compare its XIP, RAM and POOL use against the ordinary lean build
+and the existing combined diagnostic map. Do not infer the Rings-only savings
+by subtracting the two Clouds buffers alone: the Clouds processor object,
+code, resources, ABI roots and alignment also contribute.
+
+No source, build flag, linker behavior, or firmware artifact was changed by
+this audit. The existing combined diagnostic and normal lean build behavior
+remain unchanged.
