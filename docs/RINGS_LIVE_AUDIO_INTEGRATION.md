@@ -601,3 +601,58 @@ the grouped MIDI, keyboard, sequencer, ARP and Marbles-trigger bounds; define
 the compact global-release ordering; and compare the final fixed storage
 against measured target RAM headroom. No queue capacity or production
 routing was changed by this audit.
+
+
+## External ARP burst bound under live RATE changes (14 December 2026)
+
+The previous estimate of roughly eight external ARP fires per block is valid
+only while the ARP RATE remains stable. It is not a safe production bound.
+
+Source facts:
+
+- `midi_clock_advance()` caps external musical phase advance at
+  `MIDI_CLOCK_GRID / 2`, i.e. half a quarter note per audio block.
+- External tempo is accepted from six-clock intervals of 62..375 ms and
+  `midi_beat_samples` is clamped through the BPM range 40..240. At 44.1 kHz,
+  the fastest quarter is 11,025 samples.
+- `P_ARATE` uses the append-only division mapping in `div_samples()`.
+  The slowest supported division is 16 quarter notes (division index 9);
+  the fastest is 1/32 note (index 3, quarter / 8).
+- `P_ASWING` is 0..100 and `sw = rate_period * swing / 250`, so alternating
+  durations range from 60% to 140% of the nominal period.
+- `arp_external_due()` accumulates `arp_pos` and drains it with a `while`
+  loop. A generic parameter update of `P_ARATE` does not reset or rescale
+  `arp_pos`. Tempo changes do rescale it in `midi_clock_pulse()`, but RATE
+  changes do not.
+
+Conservative immediate RATE-change bound at 240 BPM, 44.1 kHz:
+
+- Old slow-rate period: 16 * 11,025 = 176,400 samples.
+- Maximum old-rate swing duration: 1.4 * 176,400 = 246,960 samples.
+- Before the RATE change, `arp_pos` can be one sample below that duration.
+- New fastest nominal period: floor(11,025 / 8) = 1,378 samples.
+- New fastest minimum swing duration: 1,378 - floor(1,378 * 100 / 250)
+  = 827 samples.
+- Add the maximum external block advance of 5,512 samples.
+- Conservative upper bound: floor((246,959 + 5,512) / 827) = **305 ARP
+  fires in one block**.
+
+Each `arp_fire()` can release the previous CHORD's up to four notes (one
+four-note group) and start up to four new notes (one group). Thus the
+conservative event-group bound for this ARP path is up to **610 group
+operations in one block**, plus a possible final gate-release group. This is
+a source-derived upper bound, not a claim that such a burst is musically
+desirable or computationally affordable. It demonstrates that the current
+unbounded drain loop is incompatible with a small fixed note-event queue.
+
+The safe architectural choices are to reset/rebase ARP phase on RATE changes,
+or to cap the number of ARP fires processed per block and retain bounded
+backlog with explicit overload behavior. Either changes musical timing
+semantics and needs tests for rate changes, swing, chord releases, and note
+ownership. Do not silently truncate a burst or allocate a 610-entry queue
+without first validating target CPU/RAM cost.
+
+**Capacity decision remains open.** The 192-group candidate is rejected as
+insufficient for the current external ARP implementation. No firmware
+behavior, queue allocation, or production audio routing was changed by this
+audit.
