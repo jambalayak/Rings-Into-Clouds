@@ -66,6 +66,18 @@ static const engine_t ENG_GRAIN = { .name = "RESERVED", .note_on = grain_silent_
 #include "eng_adpcm.c"           /* ADPCM: BRR waves and an FIR echo, its DSP ported from snes_spc (adpcm_dsp.c, LGPL-2.1+) */
 #endif
 
+/* Fixed descriptors keep optional engine IDs valid in every build profile.
+ * The Rings slot is reserved here until its live audio adapter is installed; it is
+ * deliberately absent from ENGINE_ORDER so it cannot be selected as a silent instrument. */
+static void reserved_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
+static void reserved_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{ (void)t; (void)v; (void)out; (void)n; (void)m; }
+static const engine_t ENG_RESERVED = {
+    .name = "RESERVED", .page_title = {"", ""},
+    .note_on = reserved_note_on, .render = reserved_render,
+    .poly = 0, .mem = 0
+};
+
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
@@ -86,11 +98,16 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_NOISE,                  /* 11 */
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
 #if FELUCCA_SLICE
-    &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
+    &ENG_SLICE,                  /* 13 */
+#else
+    &ENG_RESERVED,               /* 13: stable SLICE ID, implementation not built */
 #endif
 #if FELUCCA_ADPCM
-    &ENG_ADPCM,                  /* 14 (ENGI_ADPCM; FELUCCA_ADPCM=0 builds without it) */
+    &ENG_ADPCM,                  /* 14 */
+#else
+    &ENG_RESERVED,               /* 14: stable ADPCM ID, implementation not built */
 #endif
+    &ENG_RESERVED,               /* 15: ENGI_RINGS; hidden until the live Rings adapter is installed */
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
