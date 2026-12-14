@@ -1175,3 +1175,10 @@ The external sequencer path is now bounded from the actual conversion and dispat
 The resulting conservative external sequencer lane bound is **45 grouped note operations per audio block**: `(6 step plays + 1 ratchet repeat) × 6 groups + 3 gate-release groups`. This is an event-operation bound, not a target CPU-time measurement. The new exhaustive host test covers every BPM and both swing parities; it is run in the pinned Rings host workflow.
 
 This bound applies to the single Rings live track. It does not include MIDI input (separate 128-group lane), ARP (separate 14-operation lane), keyboard, global RELEASE-ALL control, or Marbles triggers. It does not authorize a single aggregate queue or production consumer until all lanes and their cross-lane ordering are defined and statically budgeted.
+
+
+### Keyboard chord lane bound (15 December 2026)
+
+The hardware keyboard scan exposes 27 key bits. `keyboard_block()` computes one XOR mask against the prior scan and visits each changed key exactly once, so a scan can produce at most 27 key transitions total (not 27 presses plus 27 releases). `key_on()` and `key_off()` retain the exact chord started by each key; `chord_build()` is capped by `CHORD_MAX == 4`. The maximum source-lane representation is therefore **27 grouped operations carrying at most 108 individual note members**. Each key's chord is one group of up to four notes; key-down and key-up for the same key cannot occur in one scan. MIDI-local duplicate ownership can only reduce the number of emitted members.
+
+Keyboard events currently use sample offset zero because scan-to-DAC timing has not been measured. When ARP mode is active, keyboard input updates ARP held-note state instead of directly publishing Rings note events; those generated ARP notes remain in the separate ARP lane. The new host test asserts the 27-transition / 108-member upper envelope. This is a source-lane bound, not a statement that the hardware can physically change all 27 switches simultaneously.
