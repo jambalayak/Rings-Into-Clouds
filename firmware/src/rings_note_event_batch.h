@@ -5,6 +5,10 @@
 #ifndef RIC_RINGS_NOTE_EVENT_BATCH_H
 #define RIC_RINGS_NOTE_EVENT_BATCH_H
 #include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define RIC_RINGS_NOTE_EVENT_CAPACITY 16u
 enum { RIC_RINGS_NOTE_ON = 1u, RIC_RINGS_NOTE_OFF = 2u };
 enum {
@@ -80,4 +84,8 @@ static inline int ric_rings_note_event_batch_push_many(
 }
 /* One CPU1-owned batch, reset once at the start of each audio block. */
 extern ric_rings_note_event_batch_t ric_rings_note_events;
+
+#ifdef __cplusplus
+}
+#endif
 #endif
