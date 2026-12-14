@@ -74,6 +74,26 @@ static inline int ric_seq_internal_segment_offset(
 }
 
 
+
+/* A latched NUDGE/TIME event is due at its own threshold, but never later
+ * than the current step boundary (the existing seq_nd_due rule). The
+ * boundary can be included when more block samples remain; an event exactly
+ * at the audio block end is deferred by segment_offset's exclusive end. */
+static inline int ric_seq_internal_due_offset(
+    uint32_t phase_before,
+    uint32_t phase_after,
+    uint32_t due_threshold,
+    uint32_t step_end,
+    uint32_t block_elapsed,
+    uint32_t block_samples,
+    uint32_t *sample_offset)
+{
+    uint32_t due_at = due_threshold < step_end ? due_threshold : step_end;
+    return ric_seq_internal_segment_offset(
+        phase_before, phase_after, due_at,
+        block_elapsed, block_samples, sample_offset);
+}
+
 /* Gate countdown uses the same exclusive block-end rule: a gate expiring
  * exactly after the final sample is released at offset zero next block. */
 static inline int ric_seq_internal_gate_release_offset(
