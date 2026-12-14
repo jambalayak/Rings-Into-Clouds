@@ -1088,5 +1088,42 @@ The Rings-only build path:
 This is deliberately only a link-and-memory gate. It does not enable the Rings
 engine ID, call `ric_dsp_construct()` or `ric_dsp_init()`, route audio, or
 make a Harbour-testable firmware package. The existing combined diagnostic
-path remains unchanged. The Rings-only link still needs a target-toolchain run
-before its memory savings or successful link can be claimed.
+path remains unchanged. The first Rings-only target-toolchain run completed successfully. Same-run
+combined-versus-Rings-only measurements are recorded below.
+
+
+### Rings-only target link measurement (14 December 2026)
+
+The strict Rings-only target link passed on the JieLi PI32v2 toolchain in
+workflow run
+[49273165640](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49273165640).
+The combined diagnostic ran in the same workflow profile in run
+[49273165627](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49273165627).
+Both used `FELUCCA_RIC_RUNTIME=1`, CPU2 enabled, SLICE disabled and `-Os`.
+
+| Target measurement | Combined Rings + Clouds | Rings-only | Difference |
+|---|---:|---:|---:|
+| App image | 486,124 B | 406,304 B | 79,820 B smaller |
+| RAM `.data + .bss` | 58,024 B | 57,428 B | 596 B less |
+| RAM free | 15,704 B | 16,300 B | 596 B more |
+| POOL used | 310,688 B | 183,080 B | 127,608 B less |
+| POOL free | 57,952 B | 185,560 B | 127,608 B more |
+
+The Rings-only image therefore links strictly within the app slot and retains
+16,300 B of RAM headroom and 185,560 B of POOL headroom. It clears the existing
+4 KiB RAM and 8 KiB POOL reserve checks by a substantial margin. The POOL
+difference of 127,608 B is consistent with excluding the Clouds processor
+(8,684 B) and both Clouds buffers (118,912 B), plus alignment.
+
+The target compile produced **8 Rings-only/shared-stmlib translation units
+plus the C ABI object** (9 objects in the manifest), versus 16 combined
+DSP/ABI objects. The updated CI gate also checks that the Rings-only manifest
+contains no Clouds translation units and that the resulting symbol table
+retains neither `ric_clouds_*` nor `GranularProcessor` symbols.
+
+This proves that a single Rings instance can be linked as a memory-only
+production candidate without reserving Clouds storage. It does not prove
+live audio integration, DSP initialization at boot, real-time CPU cost,
+Marbles routing, or musical operation. No firmware package is generated.
+Clouds remains in source and can be linked later as a separate optional
+feature with all four playback modes intact.
