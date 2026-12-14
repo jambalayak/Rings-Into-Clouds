@@ -37,6 +37,8 @@ on:
       - "tests/rings_stream_bridge_abi_test.cc"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "firmware/src/rings_note_event_batch.h"
+      - "firmware/src/rings_note_group_batch.h"
+      - "tests/rings_note_group_batch_test.c"
       - "tests/rings_note_event_batch_test.c"
       - "tests/rings_seq_sample_offset_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
@@ -223,6 +225,10 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_event_batch_test.c -o /tmp/rings_note_event_batch_test
           /tmp/rings_note_event_batch_test
+      - name: Compile and run compact Rings chord-group batch tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_batch_test.c -o /tmp/rings_note_group_batch_test
+          /tmp/rings_note_group_batch_test
       - name: Compile and run internal sequencer sample-offset calculator tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_seq_sample_offset_test.c -o /tmp/rings_seq_sample_offset_test
