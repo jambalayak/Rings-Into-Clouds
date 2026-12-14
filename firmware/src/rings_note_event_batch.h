@@ -50,8 +50,12 @@ static inline int ric_rings_note_event_batch_push(
     ric_rings_note_event_batch_t *batch, const ric_rings_note_event_t *event)
 {
     uint32_t at;
-    if (!batch || !ric_rings_note_event_valid(event, batch->block_samples)) return 0;
+    if (!batch || batch->overflow ||
+        !ric_rings_note_event_valid(event, batch->block_samples)) return 0;
     if (batch->count >= RIC_RINGS_NOTE_EVENT_CAPACITY) {
+        /* A truncated block is unusable: poison it instead of exposing a
+         * prefix that a future renderer might mistake for a complete batch. */
+        batch->count = 0u;
         batch->overflow = 1u;
         return 0;
     }
@@ -71,11 +75,19 @@ static inline int ric_rings_note_event_batch_push_many(
 {
     ric_rings_note_event_batch_t pending;
     uint32_t i;
-    if (!batch || (count && !events) || count > RIC_RINGS_NOTE_EVENT_CAPACITY) return 0;
+    if (!batch || batch->overflow || (count && !events)) return 0;
+    if (count > RIC_RINGS_NOTE_EVENT_CAPACITY) {
+        batch->count = 0u;
+        batch->overflow = 1u;
+        return 0;
+    }
     pending = *batch;
     for (i = 0; i < count; ++i) {
         if (!ric_rings_note_event_batch_push(&pending, &events[i])) {
-            if (pending.overflow) batch->overflow = 1u;
+            if (pending.overflow) {
+                batch->count = 0u;
+                batch->overflow = 1u;
+            }
             return 0;
         }
     }
