@@ -877,3 +877,47 @@ and remainder stay cleared after the first restored-config observation.
 Host verification of these latest test additions is pending. This is still a
 source-level timing audit and deterministic helper test, not a live-device
 musical test.
+
+
+### Production renderer seam audit (14 December 2026)
+
+A fresh source read of the current branch confirms the production insertion
+point and the work that remains:
+
+- Engine ID 15 is present in `firmware/src/engines.c` as
+  `ENG_RESERVED`, and is deliberately absent from `ENGINE_ORDER`. It is
+  not a functioning Rings engine yet.
+- `voice.c::track_render()` obtains `ENGINES[t->engine]`, clears one mono
+  output buffer, then walks the legacy `NVOICE` array and calls the engine's
+  per-voice renderer. Its optional `post` callback is also mono. A Rings
+  branch must be taken before this legacy voice loop; routing Rings through
+  `engine_t::post` would discard the independent OUT/AUX channel structure.
+- `fx.c::mix_part()` is the part-level stereo-mix owner. Today it calls
+  `track_render()`, then treats the returned voice count as the mono
+  part's activity signal, applies tail/mono DIST/INSERT and optional spread,
+  and finally applies LEVEL/PAN/MUTE while adding to the stereo accumulators.
+  The Rings branch must instead obtain both DSP outputs, preserve them
+  separately, apply the documented stereo LEVEL/PAN/MUTE policy, and return
+  a meaningful activity/tail signal for the part. It must not run the
+  legacy mono DIST/INSERT path on either channel.
+- The existing CPU2 mask makes the Rings live part CPU1-owned. That remains a
+  required invariant because the C ABI currently owns one global Rings
+  Part/Strummer/stream state.
+- CPU2 cost estimation currently derives the per-part cost from the legacy
+  rendered-voice count and `ENG_VCOST[t->engine % NENGINES]`. Rings has no
+  legacy voice count, so production integration needs a separate Rings DSP
+  cost/tail contribution; otherwise the scheduler can treat a sounding
+  Rings part as nearly free. Rings must remain excluded from CPU2 regardless.
+
+The host-tested `rings_stereo_render.h` is only a conversion-and-mix
+primitive. It does not yet own Rings DSP processing, chunking to the Rings
+maximum block size, tail detection, engine lifecycle, or the production
+mixer call. In particular, its `24000` float conversion reference still
+needs an end-to-end comparison against native FM-1 part-buffer values and
+mixer headroom before it can be treated as a calibrated production gain.
+
+No production audio path was changed in this audit. The next implementation
+must be a single explicit engine-ID-15 branch spanning boot-initialized DSP
+state, common note-event handoff, bounded Rings block processing, independent
+OUT/AUX stereo mix, and correct activity/cost reporting. It must not create
+a second Rings instance or use the mono `post` hook.
