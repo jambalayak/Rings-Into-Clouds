@@ -78,4 +78,6 @@ static inline int ric_rings_note_event_batch_push_many(
     *batch = pending;
     return 1;
 }
+/* One CPU1-owned batch, reset once at the start of each audio block. */
+extern ric_rings_note_event_batch_t ric_rings_note_events;
 #endif
