@@ -160,6 +160,19 @@ jobs:
               "rings-only.felucca.sections.txt",
           )
           missing = [name for name in required if not (b.OUT / name).is_file()]
+          manifest = b.OUT / "rings-only-link" / "objects.txt"
+          if not manifest.is_file():
+              missing.append("rings-only-link/objects.txt")
+          elif any("clouds" in line.lower() for line in manifest.read_text().splitlines()):
+              raise SystemExit("Clouds translation unit found in Rings-only object manifest")
+          symbols_path = b.OUT / "rings-only.felucca.symbols.txt"
+          if symbols_path.is_file():
+              cloud_symbols = [
+                  line for line in symbols_path.read_text().splitlines()
+                  if "ric_clouds_" in line or "GranularProcessor" in line
+              ]
+              if cloud_symbols:
+                  raise SystemExit("Clouds symbols retained in Rings-only image: " + "; ".join(cloud_symbols[:5]))
           for name in (
               "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
               "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
