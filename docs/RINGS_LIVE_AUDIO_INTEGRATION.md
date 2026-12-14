@@ -372,3 +372,19 @@ and other sources must be bounded separately and included before any
 production consumer is connected. The original single-note batch remains
 unchanged; grouped staging is a tested alternative primitive, not yet wired
 into MIDI or sequencer dispatch.
+
+
+## Internal sequencer offset boundary rule (14 December 2026)
+
+Internal sequencer phase is advanced by audio samples; external MIDI clock
+phase is not. The new segment-offset helper supports multiple step segments
+within one audio block by adding a caller-maintained cumulative `block_elapsed`
+to each step-local offset. Segment end is exclusive: an event exactly at the
+block end is deferred to offset zero of the next block, rather than producing
+an invalid sample offset equal to the block length. A threshold already behind
+the segment's starting phase is treated as due at that segment's start.
+
+This is a pure timing primitive with host tests. It does not yet thread offsets
+through `seq_step`, `seq_play`, NUDGE/TIME, ratchets, or gate release. Those
+callers must maintain the cumulative segment position explicitly; external
+MIDI-grid advances must continue to use a separate timestamp-derived mapping.
