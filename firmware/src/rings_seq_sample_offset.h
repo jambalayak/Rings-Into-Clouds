@@ -39,4 +39,38 @@ static inline int ric_seq_internal_elapsed_offset(
         threshold, sample_offset);
 }
 
+
+/* Map a threshold inside one step-local segment to the audio block. phase_after
+ * is exclusive: a threshold exactly at the segment end belongs to the next
+ * segment/block and is deliberately deferred. block_elapsed is the number of
+ * audio samples already consumed by earlier step segments in this block.
+ * A threshold already behind phase_before is due at this segment's start. */
+static inline int ric_seq_internal_segment_offset(
+    uint32_t phase_before,
+    uint32_t phase_after,
+    uint32_t threshold,
+    uint32_t block_elapsed,
+    uint32_t block_samples,
+    uint32_t *sample_offset)
+{
+    uint32_t relative, absolute;
+    if (!sample_offset || !block_samples || block_samples > 65535u ||
+        block_elapsed >= block_samples || phase_after < phase_before)
+        return 0;
+    if (threshold <= phase_before) {
+        relative = 0u;
+    } else {
+        relative = threshold - phase_before;
+        if (relative >= phase_after - phase_before)
+            return 0;
+    }
+    if (relative > UINT32_MAX - block_elapsed)
+        return 0;
+    absolute = block_elapsed + relative;
+    if (absolute >= block_samples)
+        return 0;
+    *sample_offset = absolute;
+    return 1;
+}
+
 #endif
