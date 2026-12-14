@@ -263,3 +263,49 @@ NUDGE, ratchet, arp-grid and release boundaries before the Rings renderer is
 allowed to consume events. The batch overflow flag is available for the future
 consumer to treat a truncated block as invalid; no silent partial Rings block
 may be rendered.
+
+
+## Sequencer phase-to-sample timing audit (14 December 2026)
+
+A direct read of `seq_tick()`, `seq_play()`, `seq_nd_due()`,
+`seq_nd_start()`, `seq_ratchet()` and `seq_step()` confirms that
+sequencer note generation is not yet connected to the Rings event batch.
+
+The important timing detail is that `seq_tick(t, n)` first advances
+`t->seq_pos` by the whole block's clock advance, then loops over every
+crossed step boundary. The same pass can also fire a pending late NUDGE/TIME
+event, an early NUDGE event, and one or more ratchet repeats. The note calls
+inside `seq_step()` have no sample-offset parameter. Simply using the final
+`seq_pos`, or assigning every event offset zero, would place these notes at
+the wrong point in the block.
+
+For the internal clock, a future implementation can retain the pre-block
+phase and calculate the elapsed sample distance to each threshold crossing.
+The block offset is the corresponding elapsed distance from the start of the
+block. This must be calculated separately for:
+- the first step at PLAY/restart (the sentinel phase used by `seq_start()`);
+- each ordinary step boundary, including multiple boundaries in one block;
+- a step's late NUDGE/TIME threshold;
+- the following step's early NUDGE threshold;
+- each ratchet subdivision threshold; and
+- note releases when the sequencer gate expires.
+
+External clock mode is not interchangeable with the internal calculation:
+`seq_tick()` first transforms `n` through `midi_grid_advance()`, so its
+phase advance is in sequencer-grid units rather than a direct count of audio
+samples. A correct external-clock event offset needs the grid's pulse-to-audio
+sample mapping (or an equivalent timestamp carried from accepted clock
+pulses). Do not apply the internal formula to this transformed advance.
+
+The implementation should pass an explicit block-local event offset down
+through `seq_play()`, `seq_nd_due()`, `seq_nd_start()`, `seq_ratchet()`
+and `seq_step()`, rather than using a global "current offset" that can be
+overwritten by nested or subsequent events. The audition path is stopped
+preview, not a transport event, and should remain outside the live batch.
+The same event ordering must be preserved for note-off-before-note-on
+retrigger, slide transitions, ties, and ratchet repetitions.
+
+No sequencer code was changed in this audit. The next code change must add
+host-tested internal and external clock offset calculators first, then thread
+their results through the actual sequencer call graph. Until that lands,
+sequencer and arpeggiator events remain outside the Rings staging batch.
