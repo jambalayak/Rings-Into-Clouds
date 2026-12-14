@@ -20,6 +20,7 @@
 #include "marbles_engine.h"
 #include "marbles_transport.h"
 #include "rings_note_event_batch.h"
+#include "rings_arp_timing.h"
 
 /* Shared CPU1 staging queue. Rings consumes this only after the source adapters
  * have populated and validated the complete block. */
@@ -250,6 +251,7 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
 static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static ric_arp_timing_config_t ric_arp_timing[NPART];
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
@@ -257,6 +259,15 @@ static __attribute__((noinline)) void midi_grid_reset(void)
     memset(&midi_click_grid, 0, sizeof midi_click_grid);
     memset(&midi_beat_grid, 0, sizeof midi_beat_grid);
 }
+/* Project restore calls this with the audio IRQ masked, after seq_stop(). */
+void seq_arp_timing_reset_all(void)
+{
+    uint32_t i;
+    for (i = 0; i < NPART; i++)
+        (void)ric_arp_timing_reset(&ric_arp_timing[i], &trk[i].arp_pos,
+                                   &midi_arp_grid[i].remainder);
+}
+
 static __attribute__((noinline)) uint32_t midi_grid_advance(midi_grid_t *g, uint32_t n, uint32_t div)
 {
     uint32_t quarter = beat_samples();
@@ -1659,12 +1670,18 @@ static void events_block(uint32_t n)
     for (i = 0; i < NPART_LIVE; i++) {
         p = live_project_track(i);
         {
+            (void)ric_arp_timing_observe(&ric_arp_timing[p],
+                (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
+                &trk[p].arp_pos, &midi_arp_grid[p].remainder);
             uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[p], seq_n, (uint32_t)trk[p].p[P_ARATE]) : n;
             arp_step(&trk[p], arp_n, clock_mode && song.playing ? arp_n : n);
         }
     }
 #else
     for (i = 0; i < NPART; i++) {
+        (void)ric_arp_timing_observe(&ric_arp_timing[i],
+            (uint32_t)trk[i].p[P_ARATE], (uint32_t)trk[i].p[P_ASWING],
+            &trk[i].arp_pos, &midi_arp_grid[i].remainder);
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
         arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
