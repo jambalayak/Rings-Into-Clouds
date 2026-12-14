@@ -225,9 +225,9 @@ static inline int ric_rings_event_transaction_validate(
         return 0;
     }
 #define RIC_CHECK_LANE(lane, source) \
-    for (i = 0u; i < tx->lane.count; ++i) \
-        if (!ric_rings_note_group_valid(&tx->lane.groups[i], tx->midi.block_samples) || \
-            tx->lane.groups[i].source != (expected_src)) { tx->validated = 0u; return 0; }
+    for (i = 0u; i < tx->lane_name.count; ++i) \
+        if (!ric_rings_note_group_valid(&tx->lane_name.groups[i], tx->midi.block_samples) || \
+            tx->lane_name.groups[i].source != (expected_source_value)) { tx->validated = 0u; return 0; }
     RIC_CHECK_LANE(keyboard, RIC_RINGS_NOTE_SOURCE_KEYBOARD)
     RIC_CHECK_LANE(sequencer, RIC_RINGS_NOTE_SOURCE_SEQUENCER)
     RIC_CHECK_LANE(arp, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR)
@@ -265,7 +265,7 @@ static inline int ric_rings_event_transaction_next(
     const ric_rings_event_transaction_t *tx, ric_rings_event_cursor_t *cursor,
     ric_rings_event_action_t *action)
 {
-    uint32_t best_offset = UINT32_MAX, lane = UINT32_MAX, index = 0u;
+    uint32_t best_offset = UINT32_MAX, lane = UINT32_MAX;
     if (!tx || !cursor || !action || !tx->validated) return 0;
     if (cursor->release_pending) {
         cursor->release_pending = 0u;
