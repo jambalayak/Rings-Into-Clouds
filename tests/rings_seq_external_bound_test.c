@@ -20,8 +20,9 @@ int main(void)
 {
     uint32_t bpm, max_boundaries = 0u;
     for (bpm = 40u; bpm <= 240u; ++bpm) {
-        uint32_t quarter = (44100u * 60u) / bpm;
-        uint32_t base = (quarter / 8u); /* DIV_DEN[3] == 8 */
+        uint32_t raw_quarter = (44100u * 60u) / bpm;
+        uint32_t quarter = (raw_quarter / 8u) * 8u; /* midi_grid_advance quantization */
+        uint32_t base = raw_quarter / 8u; /* div_samples, DIV_DEN[3] == 8 */
         uint32_t swing = base * 100u / 250u;
         uint32_t short_step = base - swing;
         uint32_t long_step = base + swing;
