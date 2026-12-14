@@ -72,11 +72,25 @@ int main(void)
         }
         const uint8_t before = batch.count;
         assert(!ric_rings_note_event_batch_push_many(&batch, too_many, 12));
-        assert(batch.count == before);
+        assert(batch.count == 0);
         assert(batch.overflow == 1);
         assert(!ric_rings_note_event_batch_push_many(&batch, too_many, 16));
-        assert(batch.count == before);
+        assert(batch.count == 0);
         assert(batch.overflow == 1);
+        assert(!ric_rings_note_event_batch_push(&batch, &too_many[0]));
+        assert(batch.count == 0);
+    }
+
+    /* Capacity exhaustion poisons the whole block, including single-event
+     * appends. A consumer must never see a plausible but incomplete prefix. */
+    ric_rings_note_event_batch_init(&batch, 24u);
+    {
+        ric_rings_note_event_t one = event(0, RIC_RINGS_NOTE_ON,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 60, 100);
+        for (uint32_t i = 0; i < RIC_RINGS_NOTE_EVENT_CAPACITY; ++i)
+            assert(ric_rings_note_event_batch_push(&batch, &one));
+        assert(!ric_rings_note_event_batch_push(&batch, &one));
+        assert(batch.overflow == 1 && batch.count == 0);
     }
 
     /* Reset is block-local and clears both count and overflow state. */
