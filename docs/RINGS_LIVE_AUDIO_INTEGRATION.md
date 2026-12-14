@@ -677,3 +677,59 @@ clock is running and preserve the old accumulated ARP phase. The 305-fire /
 the current source, not merely a hypothetical direct-memory mutation.
 The fix should centralize ARP rate changes (including automation/locks) so
 they either rescale/rebase phase consistently or use a bounded catch-up policy.
+
+
+### Patch, project, and undo write-path audit
+
+A second pass checked the parameter replacement paths in addition to the
+front-panel and motion writers:
+
+- `P_ARATE` is a track parameter with the `N_DIV` enum. Its descriptor uses
+  the supported division indices (0..9); `arp_step()` converts the current
+  value to samples with `div_samples()`.
+- Project restore calls `seq_stop()`, then replaces every track parameter
+  from the stored project in `project_restore_runtime()`. This includes
+  `P_ARATE`. The project-load path also raises the per-track panic request.
+  There is no explicit `arp_pos` rebase beside the parameter replacement.
+- `seq_stop()` releases sequencer notes and, in external-clock mode, turns
+  off the currently sounding ARP note. It does not itself assign
+  `arp_pos = 0`; the only explicit runtime assignments found in `seq.c`
+  are the first-held-note sentinel in `arp_add()` and the internal-clock
+  due path's reset after firing.
+- Sound-preset loading through `apply_preset_to()` does not replace ARP
+  settings: it skips parameters marked by `param_kept()`, and ARP settings
+  are among the settings retained across sound changes. CLEAN INIT follows
+  the same keep policy.
+- Sound undo swaps only parameters not marked kept, so it does not restore
+  `P_ARATE`. Pattern undo swaps sequence timing parameters
+  `P_SLEN..P_SGATE`, not ARP RATE. Motion undo restores the motion records;
+  it does not independently rewrite the live parameter outside the normal
+  motion application path.
+- Project loading is therefore the additional bulk replacement path that can
+  change `P_ARATE`. It is preceded by stop/panic handling, unlike the live
+  knob and automation paths, but the absence of an explicit ARP phase reset
+  should be made deliberate in the eventual central policy.
+
+The current source-level write-path inventory is now:
+
+1. Front-panel parameter edit: direct selected `TSEL->p[]` write.
+2. Automation / parameter lock: `motion_step()` writes `t->p[id]`.
+3. Project restore: replaces all `t->p[]` values after requesting stop/panic.
+4. Sound preset / CLEAN INIT: deliberately preserve ARP parameters.
+5. Sound and pattern undo: deliberately do not swap `P_ARATE`.
+
+No separate MIDI-CC writer for `P_ARATE` was found in the inspected source
+paths; the editor's selected-parameter write and automation are the live
+control paths confirmed here. This is a source audit, not proof that every
+external editor protocol or future writer is covered.
+
+**Implementation direction:** keep the existing musical division and swing
+rules, but make the ARP scheduler detect a change in its effective timing
+configuration before consuming the next block. The detection must cover both
+the division and any timing term that changes the interval (at minimum RATE;
+SWING should be included because it changes the active duration). Then apply
+one documented phase policy before the catch-up loop. Project restore should
+also explicitly reset/rebase the ARP scheduler state while its stop/panic
+barrier is active. The policy and helper still need tests for internal and
+external clock, alternating swing parity, automation/locks, project restore,
+and held-note start/retrigger. No runtime behavior was changed by this audit.
