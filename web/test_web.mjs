@@ -394,8 +394,6 @@ function mockTables() {
   const diffs = [];
   const cmp = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push(`${what}: mock ${JSON.stringify(a)} != firmware ${JSON.stringify(b)}`); };
   for (const k of ["P_COUNT", "G_COUNT", "NSTEP", "P_E0", "P_SLCR", "NTRK"]) cmp(k, T[k], fw[k]);
-  /* G_ENGSEL is the selectable-engine list; the descriptor table also has two reserved trailing IDs. */
-  cmp("G_ENGSEL", T.G_ENGSEL.names, fw.GP[fw.G_ENGSEL].names.slice(0, T.ENG.length));
   cmp("TP length", T.TP.length, fw.TP.length);
   fw.TP.forEach((d, i) => cmp(`TP[${i}]`, T.TP[i] && norm(T.TP[i]), d));
   cmp("GP length", T.GP.length, fw.GP.length);
@@ -423,7 +421,8 @@ function mockTables() {
       fw.PATTERNS[x[2] - 1][0]);
   });
   m2.stop();
-  cmp("firmware: G_ENGSEL names == engine names", fw.GP[fw.G_ENGSEL].names, fw.ENG.map((e) => e.name));
+  /* G_ENGSEL contains selectable engines only; fw.ENG also has reserved trailing IDs. */
+  cmp("firmware: G_ENGSEL names == selectable engine names", fw.GP[fw.G_ENGSEL].names, fw.ENG.slice(0, T.ENG.length).map((e) => e.name));
   cmp("FM6 patches (init, factory, bank size)", T.FM6, fw.FM6);
   cmp("DRUM grid: the lanes' GM notes", [...E.LANE_NOTE], fw.LANE_NOTE);
   cmp("DRUM grid: the lane of GM 35..81", E.LANE_OF, fw.LANE_OF);
