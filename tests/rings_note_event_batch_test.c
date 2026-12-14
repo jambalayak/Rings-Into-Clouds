@@ -70,7 +70,6 @@ int main(void)
             too_many[i] = event(20, RIC_RINGS_NOTE_ON,
                 RIC_RINGS_NOTE_SOURCE_SEQUENCER, (uint8_t)i, 100);
         }
-        const uint8_t before = batch.count;
         assert(!ric_rings_note_event_batch_push_many(&batch, too_many, 12));
         assert(batch.count == 0);
         assert(batch.overflow == 1);
