@@ -98,6 +98,20 @@ int main(void)
            RIC_ARP_TIMING_INITIALIZED);
     assert(phase == 700u && remainder == 19u);
 
+    /* Project restore with an unchanged RATE must still clear stale phase.
+     * Re-observing the same saved RATE/SWING after reset is initialization,
+     * not an unchanged-config fast path. */
+    config.initialized = 1u;
+    config.rate = 7u;
+    config.swing = 40u;
+    phase = 123456u;
+    remainder = 87u;
+    assert(ric_arp_timing_reset(&config, &phase, &remainder));
+    assert(phase == 0u && remainder == 0u);
+    assert(ric_arp_timing_observe(&config, 7u, 40u, &phase, &remainder) ==
+           RIC_ARP_TIMING_INITIALIZED);
+    assert(phase == 0u && remainder == 0u);
+
     assert(!ric_arp_timing_reset(0, &phase, &remainder));
     assert(!ric_arp_timing_reset(&config, 0, &remainder));
     assert(!ric_arp_timing_reset(&config, &phase, 0));
