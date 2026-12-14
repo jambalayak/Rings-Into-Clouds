@@ -67,3 +67,32 @@ Harbour/hardware playback until the gates below are implemented and tested.
 
 The existing diagnostic link map, host bridge tests and Harbour raw-tick
 benchmarks are not proof of live FM-1 audio playback or target CPU performance.
+
+## CPU2 ownership finding (source audit)
+
+The current runtime scheduler dynamically chooses a subset of live-part indices in
+`mix_split()`, submits those indices to `c1_parts()`, and renders the remainder
+on CPU1. Both paths call the same `mix_part()` implementation. This is safe for
+the existing per-track DSP state, but a single global Rings Part/Strummer/stream
+bridge cannot be entered by either core opportunistically.
+
+Before a Rings branch is added to `mix_part()`, the runtime split must explicitly
+exclude the Rings live slot from the CPU2 mask. The Rings slot must always be
+rendered by CPU1, including when CPU2 is enabled; Drums may continue to be
+assigned by the existing cost-balancing scheduler. A defensive CPU2-side check
+should also prevent accidental Rings processing if a future mask or mapping
+change violates that policy. Do not solve this by creating a second Rings DSP
+instance.
+
+Boot order is also now confirmed in source: `felucca_init()` runs first,
+then optional `fm1_cpu1_start()`, then `audio_init()`. The Rings construction
+and initialisation hook therefore belongs after general firmware initialisation
+but before the CPU2 start and audio bring-up, unless a separate documented
+quiescent-init barrier is introduced. The current `ric_dsp_link_anchor()`
+call occurs earlier and is link retention only; it is not DSP initialisation.
+
+The existing mono `mix_part()` effects path is not automatically suitable for
+Rings OUT/AUX. The integration must specify whether DIST/INSERT/performance
+mute are bypassed, applied independently, or receive a deliberately derived
+mono signal, while preserving the two outputs until the stereo mix. That policy
+must be tested with independent OUT/AUX test signals before enabling ID 15.
