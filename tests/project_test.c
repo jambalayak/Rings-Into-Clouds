@@ -29,6 +29,13 @@ static int check(const char *what, int ok)
     printf("%-60s %s\n", what, ok ? "ok" : "FAIL");
     return ok ? 0 : 1;
 }
+static int engine_order_has(uint32_t engine)
+{
+    uint32_t i;
+    for (i = 0; i < NENG_SHOWN; i++)
+        if (ENGINE_ORDER[i] == engine) return 1;
+    return 0;
+}
 
 /* the value parameter k (old id) of track t had in the old project */
 static int16_t oldv(uint32_t t, uint32_t k) { return (int16_t)(t * 100u + k * 3u + 1u); }
@@ -178,7 +185,7 @@ int main(void)
     bad += check("Rings reservation is not exposed as a selectable silent engine",
                  NENG_SHOWN == 9u + FELUCCA_SLICE + FELUCCA_ADPCM &&
                  ENGINE_ORDER[0] == 0u &&
-                 ({ uint32_t j, found = 0; for (j = 0; j < NENG_SHOWN; j++) found |= ENGINE_ORDER[j] == ENGI_RINGS; !found; }));
+                 !engine_order_has(ENGI_RINGS));
     bad += check("two-part bridge: Rings reads old Track 1 and Drums reads old Track 4",
                  NPART_LIVE == 2u && live_project_track(LIVE_PART_RINGS) == 0u &&
                  live_project_track(LIVE_PART_DRUMS) == 3u &&
