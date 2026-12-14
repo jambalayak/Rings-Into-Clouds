@@ -426,7 +426,7 @@ static void __attribute__((noinline)) midi_route_block(void)
         changed = 1;
         for (note = 0; note < 128u; note++)
             if (midi_notes[ch][note])
-                midi_release(ch, 0u);
+                midi_release(ch, note, 0u);
         c->pedal = c->wheel = 0;
         c->bend = 0;
         c->rpn_msb = c->rpn_lsb = 127;
