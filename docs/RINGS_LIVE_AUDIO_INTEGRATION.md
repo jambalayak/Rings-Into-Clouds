@@ -325,3 +325,22 @@ skip the block's staged note events as a unit; it must not render the
 remaining prefix. The current firmware still has no Rings note-batch
 consumer, so this is a tested staging contract, not a live audio behavior
 change. Capacity remains 16 pending measured worst-case event-rate analysis.
+
+
+## Event-batch capacity audit (14 December 2026)
+
+The current capacity of 16 is not yet a defensible production limit. The MIDI
+input path has a 64-entry timestamped ring, and `events_block()` drains every
+queued packet in one block. A single MIDI note can expand to a chord; a repeated
+note can first release its previous chord and then start the replacement chord.
+Consequently, a dense backlog can generate substantially more than 16 staged
+note events in one block. The future sequencer adapter adds another burst
+source: up to four-note chords, release/retrigger pairs, and ratchet repeats.
+
+The new poison-on-overflow behavior makes this failure explicit and prevents a
+partial event prefix from being treated as complete, but it does not make the
+capacity sufficient. Do not connect the production Rings renderer while the
+16-event limit remains unmeasured. Next, derive a defensible per-block bound
+from the actual MIDI queue admission/drain rules, chord fan-out and sequencer
+timing; then choose a bounded representation that fits the target RAM budget
+and test both maximum accepted load and deterministic whole-block overflow.
