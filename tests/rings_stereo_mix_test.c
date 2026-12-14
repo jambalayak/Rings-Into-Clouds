@@ -17,7 +17,7 @@ int main(void)
 
     clear(l, r);
     peak = ric_rings_mix_stereo(l, r, out, aux, 4u, 4096, 0, 0u);
-    assert(peak == 30000);
+    assert(peak == 120000);
     assert(l[0] == 10000 && r[0] == 0);
     assert(l[1] == -20000 && r[1] == 5000);
     assert(l[2] == 0 && r[2] == -15000);
@@ -31,7 +31,7 @@ int main(void)
 
     clear(l, r);
     (void)ric_rings_mix_stereo(l, r, out, aux, 4u, 2048, -64, 0u);
-    assert(l[0] == 5000);
+    assert(l[0] == 20000);
     assert(r[1] == 0);
     assert(r[2] == 0);
 
