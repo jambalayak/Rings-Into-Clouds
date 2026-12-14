@@ -30,7 +30,7 @@ typedef struct {
 enum { RIC_RINGS_STRUM_T1 = 1u, RIC_RINGS_STRUM_T2 = 2u };
 typedef struct {
     uint16_t sample_offset;
-    uint8_t trigger, reserved;
+    uint8_t trigger_mask, reserved;
 } ric_rings_trigger_event_t;
 
 typedef struct {
