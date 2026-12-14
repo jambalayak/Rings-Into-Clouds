@@ -1127,3 +1127,32 @@ live audio integration, DSP initialization at boot, real-time CPU cost,
 Marbles routing, or musical operation. No firmware package is generated.
 Clouds remains in source and can be linked later as a separate optional
 feature with all four playback modes intact.
+
+
+## Final event-queue sizing gate (14 December 2026)
+
+The earlier 128-entry grouped-note batch is a measured MIDI-only lane, not a complete Rings block queue. Keep it explicitly scoped to MIDI until every other producer has an independently proven bound. Do not enlarge it by guessing a single aggregate capacity.
+
+### Producer bounds and representation
+
+| Producer | Current source-backed finding | Queue treatment |
+|---|---|---|
+| MIDI note/chord input | USB/TRS MIDI ring is 64 packets. A repeated four-note chord can produce one four-note release group and one four-note onset group per packet: at most 128 grouped operations. | Retain the tested 128-entry grouped MIDI lane. |
+| MIDI route/panic/engine/global cleanup | Route reconciliation can release up to 16 × 128 note owners. These are ownership cleanup, not 2,048 independent resonator commands. | Represent as an idempotent block-boundary RELEASE-ALL control; clear Rings input ownership once and let the resonator tail continue. Never fan this out into note groups. |
+| ARP | RATE/SWING changes now rebase phase at the next block boundary. The regression test reproduces the former 305-fire stale-phase case and confirms the changed interval produces six fires for the audited maximum external advance (5,512) and shortest interval (827). Each CHORD fire can require one release group and one onset group; include the final gate release in the bound. | Keep ARP in its own bounded lane until the full arp_external_due() and chord/gate call graph is translated into an exact group-operation maximum. Do not assume six fires alone is the complete bound. |
+| Sequencer | Internal-clock minimum odd step interval is 827 samples, but external-clock conversion has its own grid and may cross multiple step boundaries. NUDGE/TIME, ratchets, ties, gate expiry and up to 12 notes per step affect the operation count. | Separate sequencer lane; derive a hard maximum from exact external phase and every dispatch path before choosing capacity. |
+| Keyboard | 27 keys; current source adapter uses block offset zero pending scan-to-DAC measurement. Chord expansion can fan a key into multiple notes. | Keep source distinct; derive simultaneous transitions and chord release/onset maximum. |
+| Marbles | At most 64 accepted external pulse offsets are retained per block; generator advances at most once per audio block and publishes one pending event offset. Its pulse/trigger meaning is not yet translated into a Rings event ABI. | Separate trigger lane from note groups. Do not count a Marbles trigger as a note group or merge T1/T2 into pitch events. |
+
+### Atomic block publication policy
+
+1. Build source lanes independently with explicit sample offsets and source identity. Preserve stable same-sample call order within each lane.
+2. Add a compact block-boundary release control rather than enumerating note ownership releases. It clears held-input state but must not reset the Rings Part, Strummer, or resonant energy.
+3. Keep Marbles strum/trigger events separate from note/chord groups; their sample positions and T1/T2 identity must survive to the Rings bridge.
+4. Validate all lane counts, offsets and payloads before any Rings DSP state is changed. If any lane overflows or fails validation, reject the entire Rings event transaction for that block; never render a partial prefix.
+5. Merge validated lanes by sample offset only at the consumer boundary. Define deterministic cross-lane priority for release-all, note-off, note-on and strum before enabling the renderer.
+6. Do not allocate these batches dynamically. Measure their static RAM cost against the Rings-only target map and preserve at least the existing 4 KiB RAM and 8 KiB POOL reserves.
+
+### Current decision
+
+The MIDI-only 128-group primitive and ARP RATE/SWING rebase helper are implemented and host-tested. The 192-group provisional aggregate was rejected: it cannot cover the former ARP stale-phase burst, and global release fan-out makes a flat note-event representation wasteful. The next sizing work is to finish exact ARP and external-sequencer call-graph bounds, then keyboard and Marbles trigger bounds. Until those are proven, there is deliberately no claimed final aggregate capacity and no production consumer may treat the current MIDI batch as a complete block transaction.
