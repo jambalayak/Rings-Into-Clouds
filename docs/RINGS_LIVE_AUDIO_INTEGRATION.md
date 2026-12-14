@@ -49,10 +49,18 @@ Harbour/hardware playback until the gates below are implemented and tested.
    project Track 1 (project index 0). Preserve serialized four-track project
    layout; the two live slots are a runtime mapping only.
 
+8. First-pass stereo mix policy: Rings OUT feeds the left mix and Rings AUX
+   feeds the right mix as independent channels. Apply the part LEVEL to both,
+   apply MUTE/performance mute to both, and interpret PAN as stereo balance
+   (attenuate the opposite side; do not collapse or cross-sum the channels).
+   Bypass the legacy mono DIST and INSERT stages for Rings in this first route.
+   Revisit effects only after a stereo-aware implementation has its own tests.
+
 ## Required verification before enabling ID 15
 
-- Host test the stereo mix seam with independent OUT/AUX signals, mono effects
-  policy, pan/level/mute, and the ordinary Drums path.
+- Host test the stereo mix seam with independent OUT/AUX signals, the initial
+  DIST/INSERT bypass policy, stereo-balance PAN, shared LEVEL/MUTE, and the
+  ordinary Drums path.
 - Test note-on, note-off, retrigger, overlapping notes, all five Rings models,
   and natural resonator tail completion.
 - Test one-core and CPU2 ownership/ordering; prove the Rings processor is
