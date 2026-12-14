@@ -680,7 +680,7 @@ static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32
     cin_up[i] &= (uint8_t)~(1u << k);
 }
 
-static void input_on(track_t *t, uint32_t note, uint32_t vel, uint32_t sample_offset, uint8_t source)
+static void input_on_at(track_t *t, uint32_t note, uint32_t vel, uint32_t sample_offset, uint8_t source)
 {
     if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && sample_offset <= 65535u) {
         ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_ON, source, (uint8_t)note, (uint8_t)vel};
@@ -697,9 +697,14 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel, uint32_t sample_of
         trk_note_on(t, note, vel);
 }
 
+static void input_on(track_t *t, uint32_t note, uint32_t vel)
+{
+    input_on_at(t, note, vel, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
+}
+
 static int midi_note_held(const track_t *t, uint32_t note);
 static int midi_local_held(const track_t *t, uint32_t note);
-static void input_off(track_t *t, uint32_t note, uint32_t sample_offset, uint8_t source)
+static void input_off_at(track_t *t, uint32_t note, uint32_t sample_offset, uint8_t source)
 {
     if (project_live_part(trk_index(t)) == LIVE_PART_RINGS) {
         ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_OFF, source, (uint8_t)note, 0u};
@@ -716,6 +721,11 @@ static void input_off(track_t *t, uint32_t note, uint32_t sample_offset, uint8_t
     rec_release(t, note);
     arp_remove(t, note);                            /* both: the note may have started in the */
     trk_note_off(t, note);                          /* other mode (ARP switched while held) */
+}
+
+static void input_off(track_t *t, uint32_t note)
+{
+    input_off_at(t, note, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
 }
 
 /* the effect of key k in the FX layer (PF_N none): the white keys F3 .. G5 the map's (perf_map: the settings,
@@ -786,7 +796,7 @@ static void key_on(uint32_t k, track_t *t)
         uint32_t x = kb_chord[k][i];
         if (midi_local_held(t, x))
             continue;
-        input_on(t, x, vel, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
+        input_on(t, x, vel);
         midi_out_event(0x09u | (0x90u | mc) << 8 | x << 16 | vel << 24);
     }
     in_key = 0;
@@ -803,7 +813,7 @@ static void key_off(uint32_t k, track_t *t)
         uint32_t x = kb_chord[k][i];
         if (midi_local_held(t, x))
             continue;
-        input_off(t, x, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
+        input_off(t, x);
         midi_out_event(0x08u | (0x80u | mc) << 8 | x << 16);
     }
 }
