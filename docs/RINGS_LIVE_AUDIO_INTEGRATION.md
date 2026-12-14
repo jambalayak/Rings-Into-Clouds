@@ -795,3 +795,12 @@ policy prototype and unit-tested primitive only: it is **not yet called by
 has changed. Before wiring it into the ISR, test the helper against the
 actual external-grid conversion order, first-note sentinel, tempo-change
 rescaling, held-note gate, project restore, and repeated automation changes.
+
+
+The timing helper now also provides an explicit quiescent reset operation for
+project/transport restoration. It clears the phase, external fractional
+remainder, and configuration snapshot so the first subsequent block snapshots
+the restored RATE/SWING values. Its unit test verifies this reset/re-observe
+sequence. The reset primitive is not yet called from `project_restore_runtime()`;
+the production caller must run while the audio IRQ is masked, after stopping
+the old transport and before the new project is published.
