@@ -172,6 +172,13 @@ int main(void)
     uint32_t i, t, pt, step, mask, rings_slot, drums_slot;
     int bad = 0, ok;
 
+    bad += check("engine IDs stay fixed across optional build profiles; Rings reserves ID 15",
+                 NENGINES == 16u && ENGI_RINGS == 15u &&
+                 ENGINES[13] != 0 && ENGINES[14] != 0 && ENGINES[15] == &ENG_RESERVED);
+    bad += check("Rings reservation is not exposed as a selectable silent engine",
+                 NENG_SHOWN == 9u + FELUCCA_SLICE + FELUCCA_ADPCM &&
+                 ENGINE_ORDER[0] == 0u &&
+                 ({ uint32_t j, found = 0; for (j = 0; j < NENG_SHOWN; j++) found |= ENGINE_ORDER[j] == ENGI_RINGS; !found; }));
     bad += check("two-part bridge: Rings reads old Track 1 and Drums reads old Track 4",
                  NPART_LIVE == 2u && live_project_track(LIVE_PART_RINGS) == 0u &&
                  live_project_track(LIVE_PART_DRUMS) == 3u &&
