@@ -253,6 +253,7 @@ extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_
                                     frames, NULL, 0u);
 }
 
+#if !RIC_RINGS_ONLY
 extern "C" void ric_clouds_prepare(void)
 {
     if (ric_dsp_constructed)
@@ -307,6 +308,8 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
     return before == after && !(after & 1u) ? 0 : -1;
 }
 
+#endif
+
 extern "C" uint32_t ric_dsp_abi_version(void)
 {
     return 0x00010000u;
@@ -318,9 +321,15 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
         return;
     sizes->rings_part_bytes = sizeof(rings::Part);
     sizes->rings_strummer_bytes = sizeof(rings::Strummer);
+#if RIC_RINGS_ONLY
+    sizes->clouds_processor_bytes = 0u;
+    sizes->clouds_large_buffer_bytes = 0u;
+    sizes->clouds_small_buffer_bytes = 0u;
+#else
     sizes->clouds_processor_bytes = sizeof(clouds::GranularProcessor);
     sizes->clouds_large_buffer_bytes = sizeof ric_clouds_large_buffer;
     sizes->clouds_small_buffer_bytes = sizeof ric_clouds_small_buffer;
+#endif
 }
 
 /* Keep all exported entry points live if section garbage collection is enabled
@@ -335,10 +344,12 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_rings_strummer_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process_events),
+#if !RIC_RINGS_ONLY
         reinterpret_cast<ric_root_fn>(&ric_clouds_prepare),
         reinterpret_cast<ric_root_fn>(&ric_clouds_process),
         reinterpret_cast<ric_root_fn>(&ric_clouds_set_params),
         reinterpret_cast<ric_root_fn>(&ric_clouds_get_params),
+#endif
         reinterpret_cast<ric_root_fn>(&ric_dsp_get_sizes)
     };
 
@@ -347,9 +358,14 @@ extern "C" uint32_t ric_dsp_link_anchor(void)
     uintptr_t roots = reinterpret_cast<uintptr_t>(&ric_dsp_code_roots[0]);
     uintptr_t part = reinterpret_cast<uintptr_t>(ric_rings_part_storage);
     uintptr_t strummer = reinterpret_cast<uintptr_t>(ric_rings_strummer_storage);
+#if RIC_RINGS_ONLY
+    return static_cast<uint32_t>(roots ^ part ^ strummer ^
+        sizeof(rings::Part) ^ sizeof(rings::Strummer));
+#else
     uintptr_t processor = reinterpret_cast<uintptr_t>(ric_clouds_processor_storage);
     uintptr_t large = reinterpret_cast<uintptr_t>(ric_clouds_large_buffer);
     uintptr_t small = reinterpret_cast<uintptr_t>(ric_clouds_small_buffer);
     return static_cast<uint32_t>(roots ^ part ^ strummer ^ processor ^ large ^ small ^
         sizeof(rings::Part) ^ sizeof(rings::Strummer) ^ sizeof(clouds::GranularProcessor));
+#endif
 }
