@@ -19,6 +19,11 @@
 /* Marbles control-rate generator and shared transport adapters. */
 #include "marbles_engine.h"
 #include "marbles_transport.h"
+#include "rings_note_event_batch.h"
+
+/* Shared CPU1 staging queue. Rings consumes this only after the source adapters
+ * have populated and validated the complete block. */
+ric_rings_note_event_batch_t ric_rings_note_events;
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
     (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
@@ -675,8 +680,12 @@ static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32
     cin_up[i] &= (uint8_t)~(1u << k);
 }
 
-static void input_on(track_t *t, uint32_t note, uint32_t vel)
+static void input_on(track_t *t, uint32_t note, uint32_t vel, uint32_t sample_offset, uint8_t source)
 {
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS) {
+        ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_ON, source, (uint8_t)note, (uint8_t)vel};
+        (void)ric_rings_note_event_batch_push(&ric_rings_note_events, &event);
+    }
     last_note = (uint8_t)note;
     if (cin_left)
         cin_keep(t, note, vel);
@@ -690,8 +699,12 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel)
 
 static int midi_note_held(const track_t *t, uint32_t note);
 static int midi_local_held(const track_t *t, uint32_t note);
-static void input_off(track_t *t, uint32_t note)
+static void input_off(track_t *t, uint32_t note, uint32_t sample_offset, uint8_t source)
 {
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS) {
+        ric_rings_note_event_t event = {(uint16_t)sample_offset, RIC_RINGS_NOTE_OFF, source, (uint8_t)note, 0u};
+        (void)ric_rings_note_event_batch_push(&ric_rings_note_events, &event);
+    }
     if (midi_note_held(t, note))
         return;
     if (cin_left) {                                 /* a kept note let go before step 1: recorded, then let go */
@@ -773,7 +786,7 @@ static void key_on(uint32_t k, track_t *t)
         uint32_t x = kb_chord[k][i];
         if (midi_local_held(t, x))
             continue;
-        input_on(t, x, vel);
+        input_on(t, x, vel, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
         midi_out_event(0x09u | (0x90u | mc) << 8 | x << 16 | vel << 24);
     }
     in_key = 0;
@@ -790,7 +803,7 @@ static void key_off(uint32_t k, track_t *t)
         uint32_t x = kb_chord[k][i];
         if (midi_local_held(t, x))
             continue;
-        input_off(t, x);
+        input_off(t, x, 0u, RIC_RINGS_NOTE_SOURCE_KEYBOARD);
         midi_out_event(0x08u | (0x80u | mc) << 8 | x << 16);
     }
 }
@@ -1436,6 +1449,7 @@ static void marbles_runtime_init(void)
 static void events_block(uint32_t n)
 {
     uint32_t i, p, pr, seq_n = n;
+    ric_rings_note_event_batch_init(&ric_rings_note_events, n);
     uint8_t marbles_external_pulses = 0u;
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
@@ -1538,7 +1552,7 @@ static void events_block(uint32_t n)
                 }
             }
         } else
-            midi_event(st, ch, d1, d2);
+            midi_event(st, ch, d1, d2, event_offset);
     }
     if (clock_mode) {
         seq_n = 0;
