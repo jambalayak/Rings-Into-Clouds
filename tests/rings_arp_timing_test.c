@@ -96,6 +96,7 @@ int main(void)
      * one grouped onset, plus at most one release at each block edge. */
     {
         uint32_t start_parity;
+        uint32_t period = 1378u, swing = period * 100u / 250u;
         for (start_parity = 0u; start_parity < 2u; ++start_parity) {
             uint32_t phase = 5512u, idx = start_parity, fires = 0u;
             uint32_t duration = idx ? period + swing : period - swing;
