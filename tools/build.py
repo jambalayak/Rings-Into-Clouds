@@ -222,6 +222,8 @@ def build_app():
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
                  "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_RIC_RINGS_ONLY", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG", "FELUCCA_RINGS_BENCH_PACKED24"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
+        if flag == "FELUCCA_RIC" and RIC_RINGS_ONLY_LINK:
+            continue  # the Rings-only link explicitly enables the shared C ABI anchor below
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
     if RIC_RINGS_ONLY_LINK:
