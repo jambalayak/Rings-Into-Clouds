@@ -59,6 +59,36 @@ int main(void)
            RIC_ARP_TIMING_INVALID);
     assert(phase == 99u && remainder == 11u);
 
+    /* Reproduce the formerly dangerous external-clock RATE-change burst.
+     * The old slow-rate phase is almost 247k samples. A maximum external
+     * block advance is 5,512 samples; at the new fastest rate and 100 swing,
+     * the shortest interval is 827 samples. Rebase must discard old phase
+     * before the new block is accumulated, leaving only the current block's
+     * bounded number of fires (not the former ~305-fire burst). */
+    {
+        uint32_t fires = 0u;
+        uint32_t period = 1378u;
+        uint32_t swing = period * 100u / 250u;
+        uint32_t duration = period - swing;
+        phase = 246959u;
+        remainder = 173u;
+        config.initialized = 1u;
+        config.rate = 9u;
+        config.swing = 100u;
+        assert(ric_arp_timing_observe(&config, 3u, 100u,
+                                      &phase, &remainder) ==
+               RIC_ARP_TIMING_REBASED);
+        assert(phase == 0u && remainder == 0u);
+        phase += 5512u;
+        while (phase >= duration) {
+            phase -= duration;
+            ++fires;
+        }
+        assert(fires == 6u);
+        assert(fires < 305u);
+        assert(phase < duration);
+    }
+
     /* Project/transport reset clears phase and fractional clock state and
      * forces the next block to snapshot the restored parameters. */
     assert(ric_arp_timing_reset(&config, &phase, &remainder));
