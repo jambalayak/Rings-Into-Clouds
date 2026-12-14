@@ -476,3 +476,39 @@ measurement. A natural next design is to convert existing single-note MIDI
 operations into one-note groups and let sequencer chord transitions use
 multi-note groups in that same storage. This keeps one reset point, one
 ordering rule, and one overflow policy for all Rings note sources.
+
+
+## Minimum sequencer interval and audio-block bound (14 December 2026)
+
+The timing constants have now been checked against the target source:
+
+- `CTL == 32` samples is enforced by a compile-time assertion in
+  `firmware/src/voice.c`; `audio.c` renders each half-buffer in CTL-sized
+  blocks.
+- `G_BPM` is constrained to 40..240 BPM in `params.c`.
+- `P_SDIV` uses the append-only `N_DIV` table. Index 3 is 1/32, the
+  shortest division, and `fx.c` maps it to one eighth of a quarter note.
+- Track plus global swing is clamped to 100. `swing_step_len()` shortens
+  odd steps by `floor(base * 100 / 250)`, leaving 60% of the straight
+  interval (with integer truncation).
+
+At the fastest tempo and shortest division, the quarter-note interval is
+approximately 11,025 samples at 44.1 kHz. The straight 1/32 interval is
+1,378 samples; maximum swing subtracts 551, leaving a shortest odd interval
+of **827 samples**. This is much longer than one 32-sample control block, so
+there can be at most one ordinary step-boundary crossing per track per
+internal-clock block.
+
+That does **not** yet establish the maximum number of note-group operations
+per block. A block can also contain latched NUDGE/TIME due events, a gate
+release, and the post-loop ratchet dispatch (at most one ratchet call per
+`seq_tick()`). In addition, the NUDGE due handler checks both late and early
+events before the boundary test. The unified queue capacity must account for
+coincident due events and note releases as well as the single ordinary
+boundary. External-clock mode remains a separate problem: its grid advance
+is not a sample count, and this internal-clock interval calculation must not
+be applied to it.
+
+The constants and arithmetic above are source-audited. The 827-sample
+minimum is a timing bound, **not** a final event-queue capacity. No production
+sequencer routing or queue capacity has been changed.
