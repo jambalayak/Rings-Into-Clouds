@@ -110,7 +110,7 @@ static void midi_release(uint32_t ch, uint32_t note, uint32_t sample_offset)
         }
         for (i = 0; i < n; i++)
             if (project_track_is_live(id - 1u) && !midi_local_held(&trk[id - 1u], nn[i]))
-                input_off(&trk[id - 1u], nn[i], sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);  /* input_off also checks other MIDI owners */
+                input_off_at(&trk[id - 1u], nn[i], sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);  /* input_off also checks other MIDI owners */
     }
 }
 
@@ -129,7 +129,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel, uint
     }
     for (i = 0; i < n; i++)
         if (!midi_note_held(t, nn[i]) && !midi_local_held(t, nn[i]))
-            input_on(t, nn[i], vel, sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);
+            input_on_at(t, nn[i], vel, sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);
     if (n > 1u || nn[0] != note) {
         mchord_t *m = &mchord[f];
         m->ch = (uint8_t)ch;
