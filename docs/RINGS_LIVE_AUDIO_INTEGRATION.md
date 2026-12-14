@@ -541,3 +541,63 @@ external-clock advancement, panic/all-notes-off and routing-change cleanup,
 Marbles T1/T2 strum staging, and the exact unified-queue semantics still need
 their own bounds. The current production path does not consume this grouped
 batch, and no queue allocation has been increased.
+
+
+## External-clock, arpeggiator and global-release capacity audit (14 December 2026)
+
+The external clock path has a hard per-block musical-phase cap, but that does
+not make its note-event bound equal to the internal-clock bound:
+
+- `midi_clock_advance()` caps its returned fixed-grid advance at
+  `MIDI_CLOCK_GRID / 2` (half a quarter note, 12,000 units).
+- `seq_tick()` converts that advance through its per-track fractional grid.
+  At the fastest supported tempo and shortest division this is approximately
+  four ordinary step intervals per block. The existing internal-clock
+  827-sample minimum is not itself the external-clock proof; the external
+  conversion and phase cap must be tested together.
+- NUDGE/TIME checks and the one post-loop ratchet dispatch can add events
+  beyond those ordinary boundaries. The previous 182-group estimate used
+  the internal-clock four-dispatch allowance and must not be treated as a
+  combined internal/external maximum.
+
+A further omission is the arpeggiator. In external-clock mode,
+`arp_step()` calls `arp_external_due()`, whose `while` loop can call
+`arp_fire()` repeatedly while accumulated phase spans multiple periods.
+An ARP CHORD fire can release up to three companion notes and start up to
+four notes. The maximum rate, converted phase advance, gate releases and
+retrigger semantics therefore need their own worst-case bound. ARP note
+events are still not wired into the Rings event batch.
+
+Marbles currently consumes at most one generated event per audio block:
+the timed queue may retain a backlog, but `events_block()` calls
+`marbles_timed_event_queue_take()` once. External pulse ingestion is capped
+at 64 pulse offsets per block and the Marbles transport emits one event per
+six accepted pulses. This bounds the current generator hand-off to one
+delivered event per block, not the entire clock-derived backlog. If that
+event becomes a Rings strum, it needs a distinct trigger event type or a
+separately bounded trigger lane; it is not a note-on group.
+
+Global releases cannot be represented as ordinary per-note group operations
+without a potentially large expansion:
+
+- `midi_route_block()` reconciles all 16 MIDI channels and scans 128 notes
+  per channel when a channel changes owner. In the unconstrained worst case
+  this can call note release up to 2,048 times at block offset zero.
+- `panic_req` and MIDI input overflow use track-wide cleanup
+  (`trk_all_off()` / ownership reset), not a bounded chord-sized release.
+- Sequencer stop and track/engine changes also have track-level release
+  semantics which must not be expanded into hundreds of note events.
+
+The unified Rings hand-off therefore needs a compact block-boundary
+track-release/all-notes-off control (applied before same-block new note
+events), rather than charging every release against the note-group capacity.
+It must clear input ownership without hard-resetting the Rings resonator or
+cutting its natural tail.
+
+**Capacity decision: still open.** The 192-group candidate is not accepted.
+Before allocating a production queue, calculate the external-clock sequencer
+and ARP maxima from the exact parameter limits and conversion helpers; add
+the grouped MIDI, keyboard, sequencer, ARP and Marbles-trigger bounds; define
+the compact global-release ordering; and compare the final fixed storage
+against measured target RAM headroom. No queue capacity or production
+routing was changed by this audit.
