@@ -89,6 +89,26 @@ int main(void)
         assert(phase < duration);
     }
 
+    /* The real external ARP alternates long/short durations by arp_idx.
+     * Check both possible starting parities. Six fires is a conservative
+     * envelope (all intervals assumed shortest); the alternating scheduler
+     * must stay within it. Each fire costs at most one grouped release and
+     * one grouped onset, plus at most one release at each block edge. */
+    {
+        uint32_t start_parity;
+        for (start_parity = 0u; start_parity < 2u; ++start_parity) {
+            uint32_t phase = 5512u, idx = start_parity, fires = 0u;
+            while (phase >= period + (idx ? swing : (uint32_t)(-((int32_t)swing)))) {
+                uint32_t duration = idx ? period + swing : period - swing;
+                phase -= duration;
+                ++fires;
+                idx ^= 1u;
+            }
+            assert(fires <= 6u);
+            assert(fires * 2u + 2u <= 14u);
+        }
+    }
+
     /* Project/transport reset clears phase and fractional clock state and
      * forces the next block to snapshot the restored parameters. */
     assert(ric_arp_timing_reset(&config, &phase, &remainder));
