@@ -838,3 +838,42 @@ semantics remain unchanged. The pure helper tests cover reset, RATE changes,
 SWING-only remainder preservation, sentinel preservation, and invalid input.
 Firmware regression/build verification is pending; this source integration is
 not yet a claim of target build success or proof of musical behaviour on device.
+
+
+### ARP tempo-change ordering audit (14 December 2026)
+
+The pinned source review of `firmware/src/midi_clock.c` confirms that an
+accepted external tempo change rescales each track's ARP phase and that
+track's fractional conversion remainder using the **current** `P_ARATE`,
+before the next `seq_tick()` reaches the ARP timing observer.
+
+The resulting ordering is coherent with the selected policy:
+
+1. A tempo change first preserves the current musical phase at the new tempo,
+   using the current RATE's conversion period and fractional remainder.
+2. The subsequent block-boundary observer detects a RATE edit, if one also
+   occurred, and resets ARP phase plus the RATE-dependent fractional remainder.
+3. A SWING-only edit rebases ARP interval phase but preserves the fractional
+   conversion remainder, because tempo conversion is RATE-dependent, not
+   SWING-dependent.
+4. The observer does not modify `arp_off`; tempo changes retain the existing
+   behavior of scaling that gate countdown, while a RATE/SWING edit alone
+   leaves an already-started gate unchanged.
+
+The observer is deliberately before `midi_grid_advance()` in both ARP loops.
+This covers the case where tempo and parameter changes are observed in the
+same audio block: tempo scaling is applied first by MIDI-clock ingestion,
+then the explicit RATE/SWING rebase is applied before the new block's ARP
+increment is converted.
+
+The regression test now includes both the formerly dangerous slow-to-fast
+external RATE change (old phase near 247k samples, new fastest 100%-swing
+interval 827 samples, maximum 5,512-unit block) and project restoration when
+the restored RATE/SWING are identical to the pre-restore values. The rebase
+case produces six due fires from the current block increment, rather than the
+old-phase burst of roughly 305. The project-reset case confirms stale phase
+and remainder stay cleared after the first restored-config observation.
+
+Host verification of these latest test additions is pending. This is still a
+source-level timing audit and deterministic helper test, not a live-device
+musical test.
