@@ -43,6 +43,7 @@ on:
       - "tests/rings_seq_sample_offset_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
       - "tests/rings_arp_timing_test.c"
+      - "tests/rings_seq_external_bound_test.c"
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_modal_voice_timeline.py"
@@ -239,6 +240,10 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_arp_timing_test.c -o /tmp/rings_arp_timing_test
           /tmp/rings_arp_timing_test
+      - name: Compile and run external sequencer event-bound tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_seq_external_bound_test.c -o /tmp/rings_seq_external_bound_test
+          /tmp/rings_seq_external_bound_test
       - name: Compile pure voice-event scheduler tests
         run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
       - name: Run pure voice-event scheduler tests
