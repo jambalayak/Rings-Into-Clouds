@@ -309,3 +309,19 @@ No sequencer code was changed in this audit. The next code change must add
 host-tested internal and external clock offset calculators first, then thread
 their results through the actual sequencer call graph. Until that lands,
 sequencer and arpeggiator events remain outside the Rings staging batch.
+
+
+## Note-event batch overflow contract (14 December 2026)
+
+Capacity exhaustion now poisons the entire block-local batch: it sets
+`overflow`, clears `count`, and rejects all later appends until the next
+block reset. Atomic multi-event append follows the same rule when capacity
+would be exceeded. Invalid event data still rejects that append without
+poisoning an otherwise valid batch.
+
+This deliberately chooses a whole-block drop over a truncated event prefix.
+When the production Rings consumer is added, it must check `overflow` and
+skip the block's staged note events as a unit; it must not render the
+remaining prefix. The current firmware still has no Rings note-batch
+consumer, so this is a tested staging contract, not a live audio behavior
+change. Capacity remains 16 pending measured worst-case event-rate analysis.
