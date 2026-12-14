@@ -377,7 +377,7 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value, uint32_t samp
         if (value >= 64u)
             c->pedal = 1;
         else
-            midi_pedal_up(ch);
+            midi_pedal_up(ch, sample_offset);
         break;
     case 101: c->rpn_msb = (uint8_t)value; break;
     case 100: c->rpn_lsb = (uint8_t)value; break;
@@ -426,7 +426,7 @@ static void __attribute__((noinline)) midi_route_block(void)
         changed = 1;
         for (note = 0; note < 128u; note++)
             if (midi_notes[ch][note])
-                midi_release(ch, note);
+                midi_release(ch, 0u);
         c->pedal = c->wheel = 0;
         c->bend = 0;
         c->rpn_msb = c->rpn_lsb = 127;
