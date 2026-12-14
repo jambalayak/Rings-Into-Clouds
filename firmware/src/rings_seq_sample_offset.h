@@ -73,4 +73,25 @@ static inline int ric_seq_internal_segment_offset(
     return 1;
 }
 
+
+/* Gate countdown uses the same exclusive block-end rule: a gate expiring
+ * exactly after the final sample is released at offset zero next block. */
+static inline int ric_seq_internal_gate_release_offset(
+    uint32_t gate_remaining,
+    uint32_t block_samples,
+    uint32_t *sample_offset,
+    uint32_t *remaining_after)
+{
+    if (!block_samples || block_samples > 65535u || !remaining_after)
+        return 0;
+    if (gate_remaining < block_samples) {
+        if (!sample_offset) return 0;
+        *sample_offset = gate_remaining;
+        *remaining_after = 0u;
+        return 1;
+    }
+    *remaining_after = gate_remaining - block_samples;
+    return 0;
+}
+
 #endif
