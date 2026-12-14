@@ -30,6 +30,22 @@ int main(void)
     assert(at == 120u);
     assert(!ric_seq_internal_elapsed_offset(620u, 500u, 530u, &at));
 
+    /* Segment offsets accumulate across step rollovers. The segment end is
+     * exclusive, so a boundary exactly at the block end is deferred. */
+    assert(ric_seq_internal_segment_offset(0u, 20u, 10u, 50u, 64u, &at));
+    assert(at == 60u);
+    assert(ric_seq_internal_segment_offset(20u, 30u, 15u, 50u, 64u, &at));
+    assert(at == 50u); /* overdue after a parameter/phase change: due now */
+    at = 77u;
+    assert(!ric_seq_internal_segment_offset(0u, 64u, 64u, 0u, 64u, &at));
+    assert(at == 77u);
+    assert(!ric_seq_internal_segment_offset(0u, 65u, 64u, 0u, 64u, &at));
+    assert(at == 77u);
+    assert(!ric_seq_internal_segment_offset(0u, 10u, 5u, 64u, 64u, &at));
+    assert(at == 77u);
+    assert(!ric_seq_internal_segment_offset(20u, 10u, 15u, 0u, 64u, &at));
+    assert(at == 77u);
+
     /* Unsigned wrap is not silently interpreted as a valid interval. */
     assert(!ric_seq_internal_threshold_offset(UINT32_MAX - 2u, 8u, 2u, &at));
     return 0;
