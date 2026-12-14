@@ -182,6 +182,11 @@ int main(void)
     bad += check("engine IDs stay fixed across optional build profiles; Rings reserves ID 15",
                  NENGINES == 16u && ENGI_RINGS == 15u &&
                  ENGINES[13] != 0 && ENGINES[14] != 0 && ENGINES[15] == &ENG_RESERVED);
+    bad += check("project validation accepts only optional engines built in this profile",
+                 project_engine_id_valid(0u) && project_engine_id_valid(12u) &&
+                 project_engine_id_valid(13u) == !!FELUCCA_SLICE &&
+                 project_engine_id_valid(14u) == !!FELUCCA_ADPCM &&
+                 !project_engine_id_valid(15u));
     bad += check("Rings reservation is not exposed as a selectable silent engine",
                  NENG_SHOWN == 9u + FELUCCA_SLICE + FELUCCA_ADPCM &&
                  ENGINE_ORDER[0] == 0u &&
