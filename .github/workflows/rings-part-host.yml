@@ -219,8 +219,7 @@ jobs:
 
       - name: Compile and run bounded Rings note-event batch tests
         run: |
-          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \\
-            tests/rings_note_event_batch_test.c -o /tmp/rings_note_event_batch_test
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_event_batch_test.c -o /tmp/rings_note_event_batch_test
           /tmp/rings_note_event_batch_test
       - name: Compile pure voice-event scheduler tests
         run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
