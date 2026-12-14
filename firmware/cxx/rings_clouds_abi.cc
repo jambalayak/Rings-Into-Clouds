@@ -103,6 +103,7 @@ static void ric_clouds_apply_pending(void)
     clouds_processor()->set_freeze(p.freeze != 0u);
     ric_clouds_applied = p;
 }
+#endif
 
 static rings::Part *rings_part()
 {
@@ -114,17 +115,21 @@ static rings::Strummer *rings_strummer()
     return reinterpret_cast<rings::Strummer *>(ric_rings_strummer_storage);
 }
 
+#if !RIC_RINGS_ONLY
 static clouds::GranularProcessor *clouds_processor()
 {
     return reinterpret_cast<clouds::GranularProcessor *>(ric_clouds_processor_storage);
 }
+#endif
 
 extern "C" int32_t ric_dsp_construct(void)
 {
     if (!ric_dsp_constructed) {
         new (ric_rings_part_storage) rings::Part();
         new (ric_rings_strummer_storage) rings::Strummer();
+#if !RIC_RINGS_ONLY
         new (ric_clouds_processor_storage) clouds::GranularProcessor();
+#endif
         ric_dsp_constructed = 1;
     }
     return 0;
@@ -137,8 +142,10 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
     rings_part()->Init(); /* product overlay removes the legacy reverb member and model */
     rings_strummer()->Init(static_cast<float>(inter_onset_us) * 0.000001f,
                            static_cast<float>(sample_rate_hz));
+#if !RIC_RINGS_ONLY
     clouds_processor()->Init(ric_clouds_large_buffer, sizeof ric_clouds_large_buffer,
                              ric_clouds_small_buffer, sizeof ric_clouds_small_buffer);
+#endif
     ric_dsp_initialised = 1;
     return 0;
 }
