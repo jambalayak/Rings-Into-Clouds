@@ -21,6 +21,7 @@
 #include "marbles_transport.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
+#include "rings_midi_grid_timeline.h"
 
 /* Shared CPU1 staging queue. Rings consumes this only after the source adapters
  * have populated and validated the complete block. */
@@ -271,12 +272,8 @@ void seq_arp_timing_reset_all(void)
 static __attribute__((noinline)) uint32_t midi_grid_advance(midi_grid_t *g, uint32_t n, uint32_t div)
 {
     uint32_t quarter = beat_samples();
-    if (div < 6u) quarter = (quarter / DIV_DEN[div]) * DIV_DEN[div];
-    /* n <= GRID/2 and quarter <= 66150: numerator fits uint32_t. */
-    uint32_t numerator = n * quarter + g->remainder;
-    uint32_t samples = numerator / MIDI_CLOCK_GRID;
-    g->remainder = numerator % MIDI_CLOCK_GRID;
-    return samples;
+    uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+    return ric_midi_grid_advance_segment(&g->remainder, n, quarter, denominator);
 }
 static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uint32_t n)
 {

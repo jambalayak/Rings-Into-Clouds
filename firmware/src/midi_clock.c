@@ -44,10 +44,7 @@ static uint32_t midi_clock_period(uint32_t quarter, uint32_t div)
 
 static uint32_t midi_clock_scale_phase(uint32_t value, uint32_t new_period, uint32_t old_period, midi_grid_t *grid)
 {
-    uint64_t phase = (uint64_t)value * MIDI_CLOCK_GRID + grid->remainder;
-    phase = (phase * new_period + old_period / 2u) / old_period;
-    grid->remainder = (uint32_t)(phase % MIDI_CLOCK_GRID);
-    return (uint32_t)(phase / MIDI_CLOCK_GRID);
+    return ric_midi_grid_scale_phase(value, new_period, old_period, &grid->remainder);
 }
 
 static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
