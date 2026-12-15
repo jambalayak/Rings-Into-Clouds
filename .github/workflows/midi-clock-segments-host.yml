@@ -1,0 +1,25 @@
+name: MIDI clock segmented timeline host tests
+
+on:
+  push:
+    branches:
+      - feature/midi-clock-segment-timeline
+    paths:
+      - "firmware/src/rings_midi_clock_segments.h"
+      - "tests/rings_midi_clock_segments_test.c"
+      - ".github/workflows/midi-clock-segments-host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/midi_clock_segments_test tests/rings_midi_clock_segments_test.c
+      - name: Run
+        run: /tmp/midi_clock_segments_test
