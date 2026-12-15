@@ -52,6 +52,38 @@ int main(void)
     /* Scaling and then advancing at the new tempo must retain a bounded carry. */
     (void)ric_midi_grid_advance_segment(&rem, 1000u, 29400u, 0u);
     assert(rem < 24000u);
+
+    /* External-clock phase thresholds map to the first sample at or after
+     * the crossing. The grid remainder participates in the interpolation. */
+    {
+        uint32_t at = 99u;
+        assert(ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 0u, 0u, 50u, 64u, 1u, &at) && at == 0u);
+        assert(ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 1u, 0u, 50u, 64u, 1u, &at) && at == 1u);
+        assert(ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 50u, 0u, 50u, 64u, 1u, &at) && at == 25u);
+        assert(ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 100u, 0u, 50u, 64u, 1u, &at) && at == 50u);
+        at = 99u;
+        assert(!ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 100u, 0u, 50u, 64u, 0u, &at) && at == 99u);
+        assert(ric_midi_grid_threshold_sample_offset(
+            10u, 0u, 10u, 0u, 10u, 17u, 17u, 64u, 0u, &at) && at == 17u);
+        assert(ric_midi_grid_threshold_sample_offset(
+            10u, 23000u, 11u, 0u, 11u, 17u, 18u, 64u, 1u, &at) && at == 18u);
+        at = 99u;
+        assert(!ric_midi_grid_threshold_sample_offset(
+            10u, 23000u, 11u, 0u, 11u, 17u, 18u, 64u, 0u, &at) && at == 99u);
+        assert(ric_midi_grid_threshold_sample_offset(
+            10u, 23000u, 11u, 12000u, 11u, 17u, 18u, 64u, 1u, &at) && at == 18u);
+        at = 99u;
+        assert(!ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 99u, 10u, 64u, 64u, 0u, &at) && at == 99u);
+        assert(!ric_midi_grid_threshold_sample_offset(
+            0u, 0u, 100u, 0u, 100u, 10u, 64u, 64u, 0u, &at) && at == 99u);
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }
