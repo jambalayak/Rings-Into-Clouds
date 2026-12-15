@@ -3,9 +3,7 @@
 
 #include <stdint.h>
 
-/* One bounded audio-block view of the 64-entry MIDI input ring. The queue's
- * original ordinal is retained so equal-offset transport commands execute
- * in FIFO order (Start/Stop order is musically significant). */
+/* One bounded audio-block view of the 64-entry MIDI input ring. */
 #define RIC_MIDI_TRANSPORT_EVENT_CAPACITY 64u
 
 enum {
@@ -53,8 +51,7 @@ static inline int ric_midi_transport_timeline_push(
     e.sample_offset = (uint16_t)offset;
     e.kind = kind;
     at = t->count;
-    while (at && (t->events[at - 1u].sample_offset > e.sample_offset ||
-           0u)) {
+    while (at && t->events[at - 1u].sample_offset > e.sample_offset) {
         t->events[at] = t->events[at - 1u];
         --at;
     }
