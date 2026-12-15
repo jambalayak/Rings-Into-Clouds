@@ -24,6 +24,7 @@ typedef struct {
     uint32_t quarter_samples;
     uint32_t anchor_ticks;
     uint32_t last_ticks;
+    uint32_t phase_units; /* one quarter note = 24000 units */
     uint8_t running;
     uint8_t have_pulse;
     uint8_t tempo_pulses;
@@ -38,6 +39,7 @@ static inline void ric_midi_clock_segments_init(
     clock->quarter_samples = initial_quarter_samples;
     clock->anchor_ticks = 0u;
     clock->last_ticks = 0u;
+    clock->phase_units = 0u;
     clock->running = 0u;
     clock->have_pulse = 0u;
     clock->tempo_pulses = 0u;
@@ -49,6 +51,7 @@ static inline void ric_midi_clock_segments_start(ric_midi_clock_segments_t *cloc
     clock->running = 1u;
     clock->have_pulse = 0u;
     clock->tempo_pulses = 0u;
+    clock->phase_units = 0u;
 }
 
 static inline void ric_midi_clock_segments_continue(ric_midi_clock_segments_t *clock)
@@ -106,11 +109,13 @@ static inline uint8_t ric_midi_clock_segments_pulse(
         clock->last_ticks = pulse_ticks;
         clock->tempo_pulses = 0u;
         clock->have_pulse = 1u;
+        clock->phase_units += 1000u;
         return 1u;
     }
     if ((int32_t)(pulse_ticks - clock->last_ticks) < 0)
         return 0u;
     clock->last_ticks = pulse_ticks;
+    clock->phase_units += 1000u;
     if (++clock->tempo_pulses == RIC_MIDI_CLOCK_TEMPO_PULSES) {
         elapsed = pulse_ticks - clock->anchor_ticks;
         clock->anchor_ticks = pulse_ticks;
