@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - feature/midi-clock-segment-timeline
     paths:
       - 'tests/mod_test.c'
       - 'firmware/src/midi_control.c'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
+      - 'firmware/src/seq.c'
   workflow_dispatch:
 
 permissions:
