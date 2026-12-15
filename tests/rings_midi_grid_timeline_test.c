@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "firmware/src/rings_midi_grid_timeline.h"
+#include "rings_midi_grid_timeline.h"
 
 static void constant_tempo_split(uint32_t quarter, uint32_t div_den)
 {
