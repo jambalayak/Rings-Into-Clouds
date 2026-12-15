@@ -35,6 +35,14 @@ int main(void)
     }
     for (uint32_t i = 0; i < 4u; ++i) assert(l[i] == 123 && r[i] == 123);
 
+    /* Partially overlapping ranges are rejected before touching the mix. */
+    {
+        int32_t scratch[8] = {};
+        for (uint32_t i=0;i<4u;++i) l[i]=r[i]=321;
+        assert(ric_rings_render_mix_stereo(l,r,out,aux,scratch,scratch+3,4u,4096,0,0u)==-1);
+        assert(ric_rings_render_mix_stereo(l,r,out,out+1,co,ca,4u,4096,0,0u)==-1);
+        for (uint32_t i=0;i<4u;++i) assert(l[i]==321 && r[i]==321);
+    }
     assert(ric_rings_render_mix_stereo(
         l, r, out, aux, co, ca, 4u, 4096, 0, 1u) == 0);
     for (uint32_t i = 0; i < 4u; ++i) assert(l[i] == 123 && r[i] == 123);

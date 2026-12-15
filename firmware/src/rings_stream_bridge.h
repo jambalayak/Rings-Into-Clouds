@@ -9,6 +9,7 @@
 #include "rings_clouds_abi.h"
 #include "rings_rate_adapter.h"
 #include "rings_block_scheduler.h"
+#include "rings_buffer_ranges.h"
 
 #define RIC_RINGS_STREAM_MAX_EVENTS 16u
 #define RIC_RINGS_STREAM_MAX_OUTPUT 130u
@@ -120,7 +121,9 @@ static inline int32_t ric_rings_stream_process(
     if (!expected_rings || expected_rings > RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
     expected_fm = (expected_rings * RIC_RATE_DOWN_L - s->to_fm.phase +
                    RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
-    if (expected_fm > output_capacity || expected_fm > RIC_RINGS_STREAM_MAX_OUTPUT)
+    if (expected_fm > output_capacity || expected_fm > RIC_RINGS_STREAM_MAX_OUTPUT ||
+        ric_rings_buffer_ranges_overlap(out, (size_t)expected_fm * sizeof(float),
+                                        aux, (size_t)expected_fm * sizeof(float)))
         return -1;
     pending = s->events;
     for (i = 0u; i < event_count; ++i) {

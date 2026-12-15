@@ -128,6 +128,13 @@ int main()
     assert(stream.input_frames==before_input_frames && stream.to_rings.input_frames==before_converter_frames);
     assert(probe.strummer_calls==before_strummer && !stream.faulted);
 
+    /* Partially overlapping OUT/AUX ranges are rejected preflight. */
+    float overlapping[RIC_RINGS_STREAM_MAX_OUTPUT + 1u] = {};
+    const uint64_t overlap_input_frames=stream.input_frames;
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&patch,input,32u,nullptr,0u,
+        overlapping,overlapping+1,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(stream.input_frames==overlap_input_frames && !stream.faulted);
+
     /* Invalid event batches are rejected before the Strummer or DSP is called. */
     ric_rings_stream_event_t invalid = {32u, MARBLES_TRIGGER_MASK_T1};
     const uint32_t before = probe.strummer_calls;
