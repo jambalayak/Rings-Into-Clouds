@@ -19,6 +19,14 @@ typedef struct {
     uint8_t planned_sources;
 } ric_rings_block_scheduler_t;
 
+static inline void ric_rings_block_scheduler_init(ric_rings_block_scheduler_t *b)
+{
+ if (!b) return;
+ b->events=0; b->remaining=b->planned_frames=0u;
+ b->external_pending=b->planned=0u;
+ b->planned_strum=b->planned_external=b->planned_sources=0u;
+}
+
 /* Begin one complete converted Rings-rate block. external_strum is the
  * single block-level result from one Strummer::Process call. */
 static inline int ric_rings_block_begin(ric_rings_block_scheduler_t *b,
@@ -26,8 +34,8 @@ static inline int ric_rings_block_begin(ric_rings_block_scheduler_t *b,
                                         uint32_t frames,
                                         uint8_t external_strum)
 {
-    if (!b || !events || !frames || frames > RIC_RINGS_BLOCK_MAX_FRAMES ||
-        external_strum > 1u || b->planned)
+    if (!b || !ric_rings_event_scheduler_valid(events) || !frames ||
+        frames > RIC_RINGS_BLOCK_MAX_FRAMES || external_strum > 1u || b->planned)
         return 0;
     b->events = events;
     b->remaining = frames;
@@ -51,7 +59,8 @@ static inline int32_t ric_rings_block_next(ric_rings_block_scheduler_t *b,
     uint32_t chunk, next_index;
     uint64_t distance;
     uint8_t due = 0u;
-    if (!b || !b->events || !frames || !strum || !source_mask || b->planned)
+    if (!b || !ric_rings_event_scheduler_valid(b->events) || !frames ||
+        !strum || !source_mask || b->planned)
         return -1;
     if (!b->remaining) return 0;
     if (b->events->count && b->events->events[0].frame < b->events->cursor)
@@ -87,7 +96,7 @@ static inline int ric_rings_block_commit(ric_rings_block_scheduler_t *b,
     uint32_t next_index;
     uint64_t distance;
     uint32_t expected;
-    if (!b || !b->events || !b->planned ||
+    if (!b || !ric_rings_event_scheduler_valid(b->events) || !b->planned ||
         processed_frames != b->planned_frames ||
         processed_frames > b->remaining ||
         UINT64_MAX - b->events->cursor < processed_frames)
@@ -108,10 +117,13 @@ static inline int ric_rings_block_commit(ric_rings_block_scheduler_t *b,
         if (distance < expected) expected = (uint32_t)distance;
     }
     if (expected != processed_frames) return 0;
-    if (due_now && ric_rings_event_take_due(b->events) != due_now)
-        return 0;
-    if (!ric_rings_event_advance(b->events, processed_frames))
-        return 0;
+    /* All rejection checks are complete; commit queue and cursor atomically. */
+    if (due_now) {
+        uint32_t i;
+        for (i=1u;i<b->events->count;++i) b->events->events[i-1u]=b->events->events[i];
+        --b->events->count;
+    }
+    b->events->cursor += processed_frames;
     b->remaining -= processed_frames;
     if (b->planned_external) b->external_pending = 0u;
     b->planned = 0u;

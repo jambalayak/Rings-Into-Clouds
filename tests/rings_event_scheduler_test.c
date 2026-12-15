@@ -36,6 +36,18 @@ static void due_now_and_invalid(void) {
  CHECK(!ric_rings_event_schedule(&s,1,0)); CHECK(!ric_rings_event_schedule(&s,1,0x80));
  CHECK(ric_rings_event_next_chunk(&s,100)==24);
 }
+static void malformed_queue_rejected(void) {
+ ric_rings_event_scheduler_t s; ric_rings_event_scheduler_init(&s,10u);
+ s.count=RIC_RINGS_EVENT_QUEUE_CAPACITY+1u; CHECK(!ric_rings_event_scheduler_valid(&s));
+ CHECK(!ric_rings_event_schedule(&s,11u,MARBLES_TRIGGER_MASK_T1));
+ CHECK(ric_rings_event_take_due(&s)==0u && ric_rings_event_next_chunk(&s,24u)==0u);
+ ric_rings_event_scheduler_init(&s,10u); s.count=2u;
+ s.events[0].frame=12u; s.events[0].source_mask=MARBLES_TRIGGER_MASK_T1;
+ s.events[1].frame=11u; s.events[1].source_mask=MARBLES_TRIGGER_MASK_T2;
+ CHECK(!ric_rings_event_scheduler_valid(&s));
+ ric_rings_event_scheduler_init(&s,10u); s.count=1u; s.events[0].frame=10u; s.events[0].source_mask=0x80u;
+ CHECK(!ric_rings_event_scheduler_valid(&s)); CHECK(ric_rings_event_take_due(&s)==0u);
+}
 static void overflow_and_cursor(void) {
  ric_rings_event_scheduler_t s; uint32_t i; ric_rings_event_scheduler_init(&s,1000);
  CHECK(!ric_rings_event_schedule(&s,999,MARBLES_TRIGGER_MASK_T1));
@@ -50,7 +62,7 @@ static void overflow_and_cursor(void) {
  ric_rings_event_scheduler_init(&s,UINT64_MAX-2u); CHECK(!ric_rings_event_advance(&s,3));
 }
 int main(void) {
- sorted_boundaries(); merge_and_boundary(); due_now_and_invalid(); overflow_and_cursor();
+ sorted_boundaries(); merge_and_boundary(); due_now_and_invalid(); malformed_queue_rejected(); overflow_and_cursor();
  if (failures) return 1;
  puts("Rings absolute-frame event scheduler: all tests passed");
  return 0;

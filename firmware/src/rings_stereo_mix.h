@@ -6,6 +6,13 @@
 
 #include <stdint.h>
 
+static inline int32_t ric_rings_mix_saturate_i32(int64_t value)
+{
+    if (value > INT32_MAX) return INT32_MAX;
+    if (value < INT32_MIN) return INT32_MIN;
+    return (int32_t)value;
+}
+
 /* Add independent Rings OUT/AUX signals to the stereo accumulator.
  * LEVEL is the firmware Q12 part level; PAN follows the legacy balance law:
  * positive values attenuate left, negative values attenuate right.
@@ -29,14 +36,14 @@ static inline int32_t ric_rings_mix_stereo(
     gl = 4096 - (pan > 0 ? pan * 64 : 0);
     gr = 4096 + (pan < 0 ? pan * 64 : 0);
     for (i = 0; i < frames; ++i) {
-        int32_t l = muted ? 0 : (((rings_out[i] >> 2) * level_q12)   >> 10);
-        int32_t r = muted ? 0 : (((rings_aux[i] >> 2) * level_q12)   >> 10);
-        int32_t al = l < 0 ? -l : l;
-        int32_t ar = r < 0 ? -r : r;
-        if (al > peak) peak = al;
-        if (ar > peak) peak = ar;
-        mix_l[i] += (l * gl) >> 12;
-        mix_r[i] += (r * gr) >> 12;
+        int64_t l = muted ? 0 : (((int64_t)(rings_out[i] >> 2) * level_q12) >> 10);
+        int64_t r = muted ? 0 : (((int64_t)(rings_aux[i] >> 2) * level_q12) >> 10);
+        int64_t al = l < 0 ? -l : l;
+        int64_t ar = r < 0 ? -r : r;
+        if (al > peak) peak = ric_rings_mix_saturate_i32(al);
+        if (ar > peak) peak = ric_rings_mix_saturate_i32(ar);
+        mix_l[i] = ric_rings_mix_saturate_i32((int64_t)mix_l[i] + ((l * gl) >> 12));
+        mix_r[i] = ric_rings_mix_saturate_i32((int64_t)mix_r[i] + ((r * gr) >> 12));
     }
     return peak;
 }

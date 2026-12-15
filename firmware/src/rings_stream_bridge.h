@@ -14,12 +14,16 @@
 #define RIC_RINGS_STREAM_MAX_OUTPUT 130u
 
 typedef struct {
+    int32_t (*validate)(const ric_rings_performance_t *, const ric_rings_patch_t *);
     int32_t (*strummer)(const float *, uint32_t, ric_rings_performance_t *);
     int32_t (*process)(const ric_rings_performance_t *, const ric_rings_patch_t *,
                        const float *, float *, float *, uint32_t,
                        const ric_rings_strum_event_t *, uint32_t);
 } ric_rings_stream_ops_t;
 
+static inline int32_t ric_rings_stream_abi_validate(
+    const ric_rings_performance_t *performance, const ric_rings_patch_t *patch)
+{ return ric_rings_validate_stream_inputs(performance, patch); }
 static inline int32_t ric_rings_stream_abi_strummer(
     const float *exciter, uint32_t frames, ric_rings_performance_t *performance)
 {
@@ -36,6 +40,7 @@ static inline int32_t ric_rings_stream_abi_process(
 static inline void ric_rings_stream_bind_abi(ric_rings_stream_ops_t *ops)
 {
     if (!ops) return;
+    ops->validate = ric_rings_stream_abi_validate;
     ops->strummer = ric_rings_stream_abi_strummer;
     ops->process = ric_rings_stream_abi_process;
 }
@@ -52,6 +57,7 @@ typedef struct {
     float fm_aux[RIC_RINGS_STREAM_MAX_OUTPUT];
     uint64_t input_frames;
     uint64_t rings_frames;
+    uint8_t faulted;
 } ric_rings_stream_t;
 
 typedef struct {
@@ -75,6 +81,7 @@ static inline void ric_rings_stream_init(ric_rings_stream_t *s)
     s->block.external_pending = s->block.planned = 0u;
     s->block.planned_strum = s->block.planned_external = s->block.planned_sources = 0u;
     s->input_frames = s->rings_frames = 0u;
+    s->faulted = 0u;
 }
 
 /* Process one FM-1 mono excitation block. T1/T2 offsets are relative to this
@@ -83,8 +90,9 @@ static inline void ric_rings_stream_init(ric_rings_stream_t *s)
  * independent stereo channels through the return-rate converter.
  *
  * The scheduler is copied before event insertion, so invalid/overflowing event
- * batches cannot partially modify its queue. DSP failures after processing
- * starts are terminal for this block and are returned to the caller.
+ * batches cannot partially modify its queue. Pure validation happens before
+ * converter/DSP mutation. Any later failure latches faulted; recovery requires
+ * reinitialising both DSP (ric_dsp_init) and this stream (ric_rings_stream_init).
  */
 static inline int32_t ric_rings_stream_process(
     ric_rings_stream_t *s, const ric_rings_stream_ops_t *ops,
@@ -99,12 +107,13 @@ static inline int32_t ric_rings_stream_process(
     int32_t plan;
     uint8_t planned_strum, source_mask;
     float a[2], b[2];
-    if (!s || !ops || !ops->strummer || !ops->process || !performance ||
+    if (!s || s->faulted || !ops || !ops->validate || !ops->strummer || !ops->process || !performance ||
         !patch || !input || !out || !aux || out == aux || !input_frames ||
         input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
         event_count > RIC_RINGS_STREAM_MAX_EVENTS ||
         (event_count && !new_events) || output_capacity > RIC_RINGS_STREAM_MAX_OUTPUT)
         return -1;
+    if (ops->validate(performance, patch) != 0) return -1;
     if (UINT64_MAX - s->input_frames < input_frames) return -1;
     expected_rings = (input_frames * RIC_RATE_UP_L - s->to_rings.phase +
                       RIC_RATE_UP_M - 1u) / RIC_RATE_UP_M;
@@ -126,6 +135,9 @@ static inline int32_t ric_rings_stream_process(
         if (!ric_rings_event_schedule(&pending, mapped, new_events[i].source_mask))
             return -1;
     }
+    /* All failures after this point are terminal until coordinated DSP and
+     * stream reinitialisation; retrying a partially advanced state is unsafe. */
+    s->faulted = 1u;
     /* Convert mono excitation to the Rings rate, duplicating it only for the
      * converter's stereo input interface. The Rings exciter itself stays mono. */
     for (i = 0u; i < input_frames; ++i) {
@@ -183,6 +195,7 @@ static inline int32_t ric_rings_stream_process(
     for (i = 0u; i < returned; ++i) { out[i] = s->fm_out[i]; aux[i] = s->fm_aux[i]; }
     s->input_frames += input_frames;
     if (returned != expected_fm) return -1;
+    s->faulted = 0u;
     return (int32_t)returned;
 }
 

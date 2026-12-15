@@ -32,6 +32,10 @@ typedef struct {
     float position;
 } ric_rings_patch_t;
 
+/* Pure preflight used before advancing converter/DSP state. */
+int32_t ric_rings_validate_stream_inputs(const ric_rings_performance_t *performance_state,
+                                         const ric_rings_patch_t *patch);
+
 typedef struct {
     float position, size, pitch, density, texture, dry_wet;
     float stereo_spread, feedback, reverb;

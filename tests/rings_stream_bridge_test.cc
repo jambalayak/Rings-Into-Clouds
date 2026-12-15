@@ -17,12 +17,22 @@ struct Probe {
     float last_input = 0.0f;
 };
 static Probe probe;
+static bool fail_strummer = false, fail_part = false;
+static int32_t mock_validate(const ric_rings_performance_t *p, const ric_rings_patch_t *q)
+{
+ if (!p || !q || p->strum>1u || p->internal_exciter>1u || p->internal_strum>1u || p->internal_note>1u || p->chord<0 || p->chord>=11) return -1;
+ const float v[]={p->tonic,p->note,p->fm,q->structure,q->brightness,q->damping,q->position};
+ for(float x:v) if(!std::isfinite(x)) return -1;
+ if(q->structure<0||q->structure>1||q->brightness<0||q->brightness>1||q->damping<0||q->damping>1||q->position<0||q->position>1) return -1;
+ return 0;
+}
 
 static int32_t mock_strummer(const float *exciter, uint32_t frames,
                              ric_rings_performance_t *performance)
 {
     assert(exciter && frames && frames <= RIC_RATE_MAX_OUTPUT_BLOCK);
     ++probe.strummer_calls;
+    if (fail_strummer) return -1;
     probe.part_calls_at_strummer = probe.part_calls;
     performance->strum = 1u; /* one block-level external Strummer result */
     return 0;
@@ -35,6 +45,7 @@ static int32_t mock_part(const ric_rings_performance_t *performance,
 {
     assert(input && out && aux && frames && frames <= 24u);
     ++probe.part_calls;
+    if (fail_part) return -1;
     assert(performance->strum ==
            (probe.part_calls == probe.part_calls_at_strummer + 1u ? 1u : 0u));
     probe.part_frames += frames;
@@ -58,7 +69,7 @@ static int32_t mock_part(const ric_rings_performance_t *performance,
 int main()
 {
     ric_rings_stream_t stream;
-    ric_rings_stream_ops_t ops = {mock_strummer, mock_part};
+    ric_rings_stream_ops_t ops = {mock_validate, mock_strummer, mock_part};
     ric_rings_performance_t performance = {};
     ric_rings_patch_t patch = {0.5f, 0.5f, 0.5f, 0.5f};
     float input[32], out[RIC_RINGS_STREAM_MAX_OUTPUT], aux[RIC_RINGS_STREAM_MAX_OUTPUT];
@@ -106,6 +117,17 @@ int main()
     }
     assert(total_returned == 102u * 32u);
 
+    /* Invalid performance/patch is rejected before any stateful operation. */
+    const uint64_t before_input_frames=stream.input_frames;
+    const uint32_t before_converter_frames=stream.to_rings.input_frames;
+    const uint32_t before_strummer=probe.strummer_calls;
+    ric_rings_patch_t bad_patch=patch; bad_patch.structure=1.5f;
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&bad_patch,input,32u,nullptr,0u,out,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    ric_rings_performance_t bad_performance=performance; bad_performance.note=NAN;
+    assert(ric_rings_stream_process(&stream,&ops,&bad_performance,&patch,input,32u,nullptr,0u,out,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(stream.input_frames==before_input_frames && stream.to_rings.input_frames==before_converter_frames);
+    assert(probe.strummer_calls==before_strummer && !stream.faulted);
+
     /* Invalid event batches are rejected before the Strummer or DSP is called. */
     ric_rings_stream_event_t invalid = {32u, MARBLES_TRIGGER_MASK_T1};
     const uint32_t before = probe.strummer_calls;
@@ -121,5 +143,12 @@ int main()
     assert(stream.to_rings.input_frames == converter_frames_before_capacity_failure);
     assert(probe.strummer_calls == before);
 
-    std::puts("Rings streaming bridge: stateful 44.1/48 kHz conversion, one Strummer call per block, <=24-frame Part chunks, T1/T2 coalescing, independent OUT/AUX and invalid-event rejection passed.");
+    fail_strummer=true;
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&patch,input,32u,nullptr,0u,out,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(stream.faulted); fail_strummer=false;
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&patch,input,32u,nullptr,0u,out,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    ric_rings_stream_init(&stream); fail_part=true;
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&patch,input,32u,nullptr,0u,out,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(stream.faulted);
+    std::puts("Rings streaming bridge: preflight validation, fault latching, rate conversion and event scheduling passed.");
 }

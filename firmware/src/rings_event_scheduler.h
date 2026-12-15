@@ -24,10 +24,22 @@ static inline void ric_rings_event_scheduler_init(ric_rings_event_scheduler_t *s
         s->events[i].frame = 0u; s->events[i].source_mask = 0u;
     }
 }
+static inline int ric_rings_event_scheduler_valid(const ric_rings_event_scheduler_t *s)
+{
+ uint32_t i;
+ if (!s || s->count > RIC_RINGS_EVENT_QUEUE_CAPACITY) return 0;
+ for (i=0u;i<s->count;++i) {
+  const ric_rings_scheduled_event_t *v=&s->events[i];
+  if (!v->source_mask || (v->source_mask & (uint8_t)~RIC_RINGS_EVENT_SOURCE_MASK) ||
+      v->frame<s->cursor || (i && s->events[i-1u].frame>=v->frame)) return 0;
+ }
+ return 1;
+}
 static inline int ric_rings_event_schedule(ric_rings_event_scheduler_t *s, uint64_t frame, uint8_t mask)
 {
     uint32_t i, at;
-    if (!s || !mask || (mask & (uint8_t)~RIC_RINGS_EVENT_SOURCE_MASK) || frame < s->cursor) return 0;
+    if (!ric_rings_event_scheduler_valid(s) || !mask ||
+        (mask & (uint8_t)~RIC_RINGS_EVENT_SOURCE_MASK) || frame < s->cursor) return 0;
     for (i = 0u; i < s->count; ++i) if (s->events[i].frame == frame) {
         s->events[i].source_mask |= mask; return 1;
     }
@@ -42,7 +54,7 @@ static inline uint8_t ric_rings_event_take_due(ric_rings_event_scheduler_t *s)
 {
     uint8_t mask;
     uint32_t i;
-    if (!s || !s->count || s->events[0].frame != s->cursor) return 0u;
+    if (!ric_rings_event_scheduler_valid(s) || !s->count || s->events[0].frame != s->cursor) return 0u;
     mask = s->events[0].source_mask;
     for (i = 1u; i < s->count; ++i) s->events[i - 1u] = s->events[i];
     --s->count;
@@ -53,7 +65,7 @@ static inline uint32_t ric_rings_event_next_chunk(const ric_rings_event_schedule
 {
     uint32_t chunk;
     uint64_t distance;
-    if (!s || !remaining || (s->count && s->events[0].frame < s->cursor)) return 0u;
+    if (!ric_rings_event_scheduler_valid(s) || !remaining) return 0u;
     if (s->count && s->events[0].frame == s->cursor) return 0u;
     chunk = remaining > RIC_RINGS_PART_MAX_CHUNK ? RIC_RINGS_PART_MAX_CHUNK : remaining;
     if (s->count) {
@@ -65,7 +77,8 @@ static inline uint32_t ric_rings_event_next_chunk(const ric_rings_event_schedule
 /* Advance only when frames fit wholly before the next event and within 24. */
 static inline int ric_rings_event_advance(ric_rings_event_scheduler_t *s, uint32_t frames)
 {
-    if (!s || !frames || ric_rings_event_next_chunk(s, frames) != frames ||
+    if (!ric_rings_event_scheduler_valid(s) || !frames ||
+        ric_rings_event_next_chunk(s, frames) != frames ||
         UINT64_MAX - s->cursor < frames) return 0;
     s->cursor += frames; return 1;
 }
