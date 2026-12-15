@@ -23,8 +23,8 @@ static inline int32_t ric_rings_render_mix_stereo(
     const void *ranges[6];
     size_t bytes[6];
     if (!mix_l || !mix_r || !rings_out || !rings_aux || !converted_out || !converted_aux ||
-        (size_t)frames > SIZE_MAX / sizeof(int32_t) ||
-        (size_t)frames > SIZE_MAX / sizeof(float)) return -1;
+        frames > UINT32_MAX / sizeof(int32_t) ||
+        frames > UINT32_MAX / sizeof(float)) return -1;
     ranges[0]=mix_l; ranges[1]=mix_r; ranges[2]=rings_out;
     ranges[3]=rings_aux; ranges[4]=converted_out; ranges[5]=converted_aux;
     bytes[0]=bytes[1]=bytes[4]=bytes[5]=(size_t)frames*sizeof(int32_t);
