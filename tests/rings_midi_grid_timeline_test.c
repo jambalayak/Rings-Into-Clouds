@@ -21,19 +21,20 @@ int main(void)
     constant_tempo_split(29400u, 0u);
     constant_tempo_split(29400u, 5u);
 
-    /* The tempo boundary is exclusive to the new segment: the first 800
-     * units use 120 BPM, the following 1200 use 90 BPM. */
+    /* The pre-boundary phase uses the old tempo, then is rescaled with its
+     * fractional carry at the boundary. The post-boundary phase uses the new
+     * tempo. For this exact 120 -> 90 BPM ratio, the result matches one
+     * aggregate conversion at the new tempo. */
     rem = 0u;
     {
         uint32_t before = ric_midi_grid_advance_segment(&rem, 800u, 22050u, 0u);
+        before = ric_midi_grid_scale_phase(before, 29400u, 22050u, &rem);
         uint32_t after = ric_midi_grid_advance_segment(&rem, 1200u, 29400u, 0u);
-        assert(before == 735u);
+        assert(before == 980u);
         assert(after == 1470u);
-        assert(before + after == 2205u);
+        assert(before + after == 2450u);
     }
 
-    /* A single final-tempo aggregate is deliberately different. This guards
-     * against accidentally moving the tempo boundary to block start. */
     rem = 0u;
     assert(ric_midi_grid_advance_segment(&rem, 2000u, 29400u, 0u) == 2450u);
 

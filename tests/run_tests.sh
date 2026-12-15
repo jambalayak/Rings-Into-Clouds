@@ -317,6 +317,10 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "1.2 (FUN10): LFO 2 SYNC / TRIG / POL, NUDGE (record, QUANTIZE, play, controls), 128 motion records, FUN10 / FUN9 / FUN8 / FUN7, user presets" "$OUT/fun10_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_midi_grid_timeline_test" tests/rings_midi_grid_timeline_test.c
     run "External-clock segmented grid conversion and tempo-boundary carry" "$OUT/rings_midi_grid_timeline_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_seq_sample_offset_test" tests/rings_seq_sample_offset_test.c
+    run "Internal sequencer sample-offset mapping and gate/NUDGE thresholds" "$OUT/rings_seq_sample_offset_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_seq_external_bound_test" tests/rings_seq_external_bound_test.c
+    run "External sequencer worst-case step-boundary envelope" "$OUT/rings_seq_external_bound_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_drift_test" tests/midi_drift_test.c -lm
     run "External-clock long-run phase: five 20-minute USB/TRS cases" "$OUT/midi_drift_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_control_test" tests/midi_control_test.c -lm
