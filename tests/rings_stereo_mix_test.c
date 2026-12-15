@@ -63,6 +63,11 @@ int main(void)
     for (uint32_t i = 0; i < 4u; ++i) assert(l[i] == 0 && r[i] == 0);
 
     assert(ric_rings_mix_stereo(0, r, out, aux, 4u, 4096, 0, 0u) == -1);
+    {
+        int32_t overlap[9] = {};
+        assert(ric_rings_mix_stereo(overlap, overlap+1, out, aux, 4u, 4096, 0, 0u) == -1);
+        assert(ric_rings_mix_stereo(l, r, overlap, overlap+1, 4u, 4096, 0, 0u) == -1);
+    }
     { int32_t xo[1]={INT32_MAX}, xa[1]={INT32_MIN}; int32_t ml[1]={INT32_MAX-2}, mr[1]={INT32_MIN+2};
       peak=ric_rings_mix_stereo(ml,mr,xo,xa,1u,4096,0,0u);
       assert(peak==INT32_MAX && ml[0]==INT32_MAX && mr[0]==INT32_MIN); }

@@ -5,6 +5,7 @@
 #define RIC_RINGS_STEREO_MIX_H
 
 #include <stdint.h>
+#include "rings_buffer_ranges.h"
 
 static inline int32_t ric_rings_mix_saturate_i32(int64_t value)
 {
@@ -26,9 +27,15 @@ static inline int32_t ric_rings_mix_stereo(
 {
     uint32_t i;
     int32_t gl, gr, peak = 0;
+    const void *ranges[4];
+    uint32_t a, b;
+    size_t bytes;
     if (!mix_l || !mix_r || !rings_out || !rings_aux ||
-        mix_l == mix_r || rings_out == rings_aux)
-        return -1;
+        frames > UINT32_MAX / sizeof(int32_t)) return -1;
+    bytes = (size_t)frames * sizeof(int32_t);
+    ranges[0]=mix_l; ranges[1]=mix_r; ranges[2]=rings_out; ranges[3]=rings_aux;
+    for (a=0u;a<4u;++a) for (b=a+1u;b<4u;++b)
+        if (ric_rings_buffer_ranges_overlap(ranges[a],bytes,ranges[b],bytes)) return -1;
     if (pan < -64) pan = -64;
     if (pan > 63) pan = 63;
     if (level_q12 < 0) level_q12 = 0;

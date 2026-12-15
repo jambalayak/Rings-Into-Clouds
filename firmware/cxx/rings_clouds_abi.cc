@@ -201,7 +201,8 @@ static bool ric_rings_valid_patch(const ric_rings_patch_t *patch)
 extern "C" int32_t ric_rings_validate_stream_inputs(
     const ric_rings_performance_t *performance_state, const ric_rings_patch_t *patch)
 {
-    return ric_rings_valid_performance(performance_state) && ric_rings_valid_patch(patch) ? 0 : -1;
+    return ric_dsp_initialised && ric_rings_valid_performance(performance_state) &&
+           ric_rings_valid_patch(patch) ? 0 : -1;
 }
 
 static rings::PerformanceState ric_rings_to_cpp(const ric_rings_performance_t& state)

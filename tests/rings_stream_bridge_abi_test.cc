@@ -50,6 +50,11 @@ static void render(uint32_t model, bool with_event,
 
 int main()
 {
+    ric_rings_performance_t initial_performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
+    const ric_rings_patch_t initial_patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == -1);
+    init(0u);
+    assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == 0);
     for (uint32_t model = 0u; model < 5u; ++model) {
         float quiet_out[256] = {}, quiet_aux[256] = {};
         float event_out[256] = {}, event_aux[256] = {};
