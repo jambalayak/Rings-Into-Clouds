@@ -321,6 +321,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "Internal sequencer sample-offset mapping and gate/NUDGE thresholds" "$OUT/rings_seq_sample_offset_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_seq_external_bound_test" tests/rings_seq_external_bound_test.c
     run "External sequencer worst-case step-boundary envelope" "$OUT/rings_seq_external_bound_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_midi_seq_event_cursor_test" tests/rings_midi_seq_event_cursor_test.c
+    run "External sequencer sample-offset event cursor and ordering" "$OUT/rings_midi_seq_event_cursor_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_drift_test" tests/midi_drift_test.c -lm
     run "External-clock long-run phase: five 20-minute USB/TRS cases" "$OUT/midi_drift_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_control_test" tests/midi_control_test.c -lm
