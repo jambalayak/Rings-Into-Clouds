@@ -324,6 +324,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_midi_grid_timeline_test" tests/rings_midi_grid_timeline_test.c
     run "External MIDI grid phase, tempo scaling and sample threshold mapping" "$OUT/rings_midi_grid_timeline_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_midi_seq_event_cursor_test" tests/rings_midi_seq_event_cursor_test.c
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/rings_midi_transport_timeline_test" tests/rings_midi_transport_timeline_test.c
+    run "Bounded external MIDI transport timeline: sample order, FIFO ties and overflow" "$OUT/rings_midi_transport_timeline_test"
     run "External sequencer sample-offset event cursor and ordering" "$OUT/rings_midi_seq_event_cursor_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_drift_test" tests/midi_drift_test.c -lm
     run "External-clock long-run phase: five 20-minute USB/TRS cases" "$OUT/midi_drift_test"
