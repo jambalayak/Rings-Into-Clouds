@@ -45,7 +45,7 @@ static void bounds_and_overflow(void)
     for (uint32_t i = 0; i < RIC_MIDI_TRANSPORT_EVENT_CAPACITY; ++i)
         assert(ric_midi_transport_timeline_push(&t, i % 64u, 64, RIC_MIDI_TRANSPORT_CLOCK));
     assert(t.count == 64 && !t.overflow);
-    assert(!ric_midi_transport_timeline_push(&t, 0, 64, RIC_MIDI_TRANSPORT_START));
+    assert(!ric_midi_transport_timeline_push(&t, 63, 64, RIC_MIDI_TRANSPORT_START));
     assert(t.overflow && t.count == 0);
     assert(!ric_midi_transport_timeline_push(&t, 0, 64, RIC_MIDI_TRANSPORT_START));
 }
