@@ -108,6 +108,27 @@ int main(void)
     assert(!ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T1));
     assert(tx.strum.overflow && !ric_rings_event_transaction_validate(&tx));
 
+    /* Validation must defend against callers mutating public lane storage. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group(4u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 60u);
+    assert(ric_rings_event_push_keyboard(&tx, &g));
+    g = group(8u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 61u);
+    assert(ric_rings_event_push_keyboard(&tx, &g));
+    tx.keyboard.groups[1].sample_offset = 2u;
+    assert(!ric_rings_event_transaction_validate(&tx));
+
+    ric_rings_event_transaction_init(&tx, 32u);
+    assert(ric_rings_event_push_strum(&tx, 4u, RIC_RINGS_STRUM_T1));
+    tx.strum.events[0].reserved = 1u;
+    assert(!ric_rings_event_transaction_validate(&tx));
+
+    ric_rings_event_transaction_init(&tx, 32u);
+    assert(ric_rings_event_push_strum(&tx, 8u, RIC_RINGS_STRUM_T1));
+    assert(ric_rings_event_push_strum(&tx, 4u, RIC_RINGS_STRUM_T2));
+    /* Push sorts normally; corrupt storage to emulate an invalid producer. */
+    tx.strum.events[0].sample_offset = 12u;
+    assert(!ric_rings_event_transaction_validate(&tx));
+
     printf("transaction: bytes=%u note_groups=%u strums=%u\n",
            (unsigned)sizeof(ric_rings_event_transaction_t), total,
            RIC_RINGS_STRUM_CAPACITY);
