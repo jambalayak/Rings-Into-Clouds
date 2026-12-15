@@ -18,7 +18,6 @@ enum {
 typedef struct {
     uint16_t sample_offset;
     uint8_t kind;
-    uint8_t ordinal;
 } ric_midi_transport_event_t;
 
 typedef struct {
@@ -34,11 +33,12 @@ static inline void ric_midi_transport_timeline_init(ric_midi_transport_timeline_
     t->overflow = 0u;
 }
 
-/* Stable insertion by sample offset, then original FIFO ordinal. No event-kind
- * priority is imposed: coincident FA/FC/FB commands retain their wire order. */
+/* Stable insertion by sample offset. The caller pushes events in MIDI FIFO
+ * order, so equal-offset events remain ordered without storing an ordinal.
+ * No event-kind priority is imposed: coincident FA/FC/FB retain wire order. */
 static inline int ric_midi_transport_timeline_push(
     ric_midi_transport_timeline_t *t, uint32_t offset,
-    uint32_t block_samples, uint8_t kind, uint8_t ordinal)
+    uint32_t block_samples, uint8_t kind)
 {
     uint32_t at;
     ric_midi_transport_event_t e;
@@ -52,11 +52,9 @@ static inline int ric_midi_transport_timeline_push(
     }
     e.sample_offset = (uint16_t)offset;
     e.kind = kind;
-    e.ordinal = ordinal;
     at = t->count;
     while (at && (t->events[at - 1u].sample_offset > e.sample_offset ||
-           (t->events[at - 1u].sample_offset == e.sample_offset &&
-            t->events[at - 1u].ordinal > e.ordinal))) {
+           0u)) {
         t->events[at] = t->events[at - 1u];
         --at;
     }
