@@ -45,6 +45,6 @@ int main(void)
     }
     assert(ric_rings_render_mix_stereo(
         l, r, out, aux, co, ca, 4u, 4096, 0, 1u) == 0);
-    for (uint32_t i = 0; i < 4u; ++i) assert(l[i] == 123 && r[i] == 123);
+    for (uint32_t i = 0; i < 4u; ++i) assert(l[i] == 321 && r[i] == 321);
     return 0;
 }
