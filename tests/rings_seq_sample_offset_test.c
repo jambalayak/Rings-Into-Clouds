@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-#include "rings_seq_sample_offset.h"
+#include "../firmware/src/rings_seq_sample_offset.h"
 
 int main(void)
 {
