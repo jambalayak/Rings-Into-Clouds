@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "../firmware/src/rings_midi_clock_segments.h"
+#include "../firmware/src/rings_midi_grid_timeline.h"
 
 static void test_transport(void)
 {
@@ -76,6 +77,22 @@ static void test_invalid_batches_are_atomic(void)
     assert(!c.have_pulse);
 }
 
+static void test_fractional_carry_across_tempo_segments(void)
+{
+    uint32_t rem = 17321u;
+    uint32_t old_part = ric_midi_grid_advance_segment(&rem, 997u, 22059u, 0u);
+    uint32_t new_part = ric_midi_grid_advance_segment(&rem, 1003u, 11030u, 0u);
+    uint32_t expected_rem = 17321u;
+    uint64_t numerator = (uint64_t)997u * 22059u + expected_rem;
+    uint32_t expected_old = (uint32_t)(numerator / RIC_MIDI_CLOCK_GRID);
+    expected_rem = (uint32_t)(numerator % RIC_MIDI_CLOCK_GRID);
+    numerator = (uint64_t)1003u * 11030u + expected_rem;
+    assert(old_part == expected_old);
+    assert(new_part == numerator / RIC_MIDI_CLOCK_GRID);
+    assert(rem == numerator % RIC_MIDI_CLOCK_GRID);
+    assert(rem < RIC_MIDI_CLOCK_GRID);
+}
+
 static void test_timer_wrap_and_clamping(void)
 {
     uint32_t start = 0xFFFFFF00u;
@@ -106,6 +123,7 @@ int main(void)
     test_six_pulse_tempo_boundary();
     test_exact_boundary_offset();
     test_invalid_batches_are_atomic();
+    test_fractional_carry_across_tempo_segments();
     test_timer_wrap_and_clamping();
     test_rejected_tempo_and_pulse_order();
     puts("MIDI CLOCK SEGMENTS: PASS");
