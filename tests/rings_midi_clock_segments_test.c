@@ -102,6 +102,23 @@ static void test_timer_wrap_and_clamping(void)
     assert(ric_midi_clock_ticks_to_sample_offset(start, start + 544u * 100u, 64u) == 63u);
 }
 
+static void test_pulse_batch_across_timer_wrap(void)
+{
+    ric_midi_clock_segments_t c;
+    ric_midi_clock_segment_t s[8];
+    uint32_t p[7], i, start = 0xFFF00000u;
+    uint8_t n;
+    ric_midi_clock_segments_init(&c, 44118u, 22059u);
+    ric_midi_clock_segments_start(&c);
+    for (i = 0u; i < 7u; ++i) p[i] = start + i * 250000u;
+    n = ric_midi_clock_segments_process_block(&c, start, p, 7u,
+        4096u, s, 8u);
+    assert(n == 2u);
+    assert(s[1].sample_offset == (6u * 250000u) / 544u);
+    assert(s[1].quarter_samples == 11030u);
+    assert(c.last_ticks == p[6] && c.phase_units == 7000u);
+}
+
 static void test_rejected_tempo_and_pulse_order(void)
 {
     ric_midi_clock_segments_t c;
@@ -125,6 +142,7 @@ int main(void)
     test_invalid_batches_are_atomic();
     test_fractional_carry_across_tempo_segments();
     test_timer_wrap_and_clamping();
+    test_pulse_batch_across_timer_wrap();
     test_rejected_tempo_and_pulse_order();
     puts("MIDI CLOCK SEGMENTS: PASS");
     return 0;
