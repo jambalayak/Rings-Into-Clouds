@@ -208,6 +208,7 @@ static inline int ric_rings_event_transaction_validate(
     ric_rings_event_transaction_t *tx)
 {
     uint32_t i;
+    uint16_t previous_offset;
     if (!tx || !tx->midi.block_samples ||
         tx->midi.overflow || tx->keyboard.overflow ||
         tx->sequencer.overflow || tx->arp.overflow || tx->strum.overflow ||
@@ -225,26 +226,41 @@ static inline int ric_rings_event_transaction_validate(
         return 0;
     }
 #define RIC_CHECK_LANE(lane_name, expected_source_value) \
-    for (i = 0u; i < tx->lane_name.count; ++i) \
-        if (!ric_rings_note_group_valid(&tx->lane_name.groups[i], tx->midi.block_samples) || \
-            tx->lane_name.groups[i].source != (expected_source_value)) { tx->validated = 0u; return 0; }
+    previous_offset = 0u; \
+    for (i = 0u; i < tx->lane_name.count; ++i) { \
+        const ric_rings_note_group_t *g = &tx->lane_name.groups[i]; \
+        if (!ric_rings_note_group_valid(g, tx->midi.block_samples) || \
+            g->source != (expected_source_value) || \
+            (i && g->sample_offset < previous_offset)) { tx->validated = 0u; return 0; } \
+        previous_offset = g->sample_offset; \
+    }
     RIC_CHECK_LANE(keyboard, RIC_RINGS_NOTE_SOURCE_KEYBOARD)
     RIC_CHECK_LANE(sequencer, RIC_RINGS_NOTE_SOURCE_SEQUENCER)
     RIC_CHECK_LANE(arp, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR)
 #undef RIC_CHECK_LANE
-    for (i = 0u; i < tx->midi.count; ++i)
-        if (!ric_rings_note_group_valid(&tx->midi.groups[i], tx->midi.block_samples) ||
-            tx->midi.groups[i].source != RIC_RINGS_NOTE_SOURCE_MIDI) {
+    previous_offset = 0u;
+    for (i = 0u; i < tx->midi.count; ++i) {
+        const ric_rings_note_group_t *g = &tx->midi.groups[i];
+        if (!ric_rings_note_group_valid(g, tx->midi.block_samples) ||
+            g->source != RIC_RINGS_NOTE_SOURCE_MIDI ||
+            (i && g->sample_offset < previous_offset)) {
             tx->validated = 0u;
             return 0;
         }
-    for (i = 0u; i < tx->strum.count; ++i)
-        if (tx->strum.events[i].sample_offset >= tx->midi.block_samples ||
-            (tx->strum.events[i].trigger_mask != RIC_RINGS_STRUM_T1 &&
-             tx->strum.events[i].trigger_mask != RIC_RINGS_STRUM_T2)) {
+        previous_offset = g->sample_offset;
+    }
+    previous_offset = 0u;
+    for (i = 0u; i < tx->strum.count; ++i) {
+        const ric_rings_trigger_event_t *e = &tx->strum.events[i];
+        if (e->sample_offset >= tx->midi.block_samples ||
+            (i && e->sample_offset < previous_offset) || e->reserved != 0u ||
+            (e->trigger_mask != RIC_RINGS_STRUM_T1 &&
+             e->trigger_mask != RIC_RINGS_STRUM_T2)) {
             tx->validated = 0u;
             return 0;
         }
+        previous_offset = e->sample_offset;
+    }
     tx->validated = 1u;
     return 1;
 }
