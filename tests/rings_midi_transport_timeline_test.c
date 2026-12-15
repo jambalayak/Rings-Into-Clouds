@@ -7,11 +7,10 @@ static void ordering(void)
 {
     ric_midi_transport_timeline_t t;
     ric_midi_transport_timeline_init(&t);
-    /* Deliberately insert in reverse sample order. Equal-offset commands
-     * must retain their original MIDI FIFO order. */
-    assert(ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_STOP));
+    /* FIFO offsets are nondecreasing; equal-offset commands retain wire order. */
     assert(ric_midi_transport_timeline_push(&t, 8, 64, RIC_MIDI_TRANSPORT_CLOCK));
     assert(ric_midi_transport_timeline_push(&t, 8, 64, RIC_MIDI_TRANSPORT_START));
+    assert(ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_STOP));
     assert(ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_START));
     assert(ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_CONTINUE));
     assert(t.count == 5 && !t.overflow);
@@ -20,6 +19,13 @@ static void ordering(void)
     assert(t.events[2].sample_offset == 20 && t.events[2].kind == RIC_MIDI_TRANSPORT_STOP);
     assert(t.events[3].sample_offset == 20 && t.events[3].kind == RIC_MIDI_TRANSPORT_START);
     assert(t.events[4].sample_offset == 20 && t.events[4].kind == RIC_MIDI_TRANSPORT_CONTINUE);
+
+    /* A backwards timestamp cannot be sorted without breaking FIFO semantics. */
+    ric_midi_transport_timeline_init(&t);
+    assert(ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_STOP));
+    assert(!ric_midi_transport_timeline_push(&t, 8, 64, RIC_MIDI_TRANSPORT_CLOCK));
+    assert(t.overflow && t.count == 0);
+    assert(!ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_START));
 
     /* Start followed by Stop is intentionally not reordered by kind. */
     ric_midi_transport_timeline_init(&t);
