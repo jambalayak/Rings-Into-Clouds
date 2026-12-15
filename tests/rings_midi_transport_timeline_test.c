@@ -7,8 +7,8 @@ static void ordering(void)
 {
     ric_midi_transport_timeline_t t;
     ric_midi_transport_timeline_init(&t);
-    /* Deliberately insert in reverse sample order. At a shared sample,
-     * Start then Stop must remain distinct from Stop then Start. */
+    /* Deliberately insert in reverse sample order. Equal-offset commands
+     * must retain their original MIDI FIFO order. */
     assert(ric_midi_transport_timeline_push(&t, 20, 64, RIC_MIDI_TRANSPORT_STOP));
     assert(ric_midi_transport_timeline_push(&t, 8, 64, RIC_MIDI_TRANSPORT_CLOCK));
     assert(ric_midi_transport_timeline_push(&t, 8, 64, RIC_MIDI_TRANSPORT_START));
@@ -21,7 +21,7 @@ static void ordering(void)
     assert(t.events[3].sample_offset == 20 && t.events[3].kind == RIC_MIDI_TRANSPORT_START);
     assert(t.events[4].sample_offset == 20 && t.events[4].kind == RIC_MIDI_TRANSPORT_CONTINUE);
 
-    /* Reverse FIFO order at the same sample must also be preserved. */
+    /* Start followed by Stop is intentionally not reordered by kind. */
     ric_midi_transport_timeline_init(&t);
     assert(ric_midi_transport_timeline_push(&t, 7, 64, RIC_MIDI_TRANSPORT_START));
     assert(ric_midi_transport_timeline_push(&t, 7, 64, RIC_MIDI_TRANSPORT_STOP));
@@ -34,14 +34,14 @@ static void bounds_and_overflow(void)
     ric_midi_transport_timeline_t t;
     ric_midi_transport_timeline_init(&t);
     assert(!ric_midi_transport_timeline_push(&t, 64, 64, RIC_MIDI_TRANSPORT_CLOCK));
-    assert(!ric_midi_transport_timeline_push(&t, 0, 0, RIC_MIDI_TRANSPORT_CLOCK, 0));
-    assert(!ric_midi_transport_timeline_push(&t, 0, 64, 99, 0));
+    assert(!ric_midi_transport_timeline_push(&t, 0, 0, RIC_MIDI_TRANSPORT_CLOCK));
+    assert(!ric_midi_transport_timeline_push(&t, 0, 64, 99));
     for (uint32_t i = 0; i < RIC_MIDI_TRANSPORT_EVENT_CAPACITY; ++i)
         assert(ric_midi_transport_timeline_push(&t, i % 64u, 64, RIC_MIDI_TRANSPORT_CLOCK));
     assert(t.count == 64 && !t.overflow);
     assert(!ric_midi_transport_timeline_push(&t, 0, 64, RIC_MIDI_TRANSPORT_START));
     assert(t.overflow && t.count == 0);
-    assert(!ric_midi_transport_timeline_push(&t, 0, 64, RIC_MIDI_TRANSPORT_START, 0));
+    assert(!ric_midi_transport_timeline_push(&t, 0, 64, RIC_MIDI_TRANSPORT_START));
 }
 
 int main(void)
