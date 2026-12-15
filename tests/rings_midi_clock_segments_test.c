@@ -99,7 +99,22 @@ static void test_timer_wrap_and_clamping(void)
     uint32_t event = start + 544u * 7u;
     assert(ric_midi_clock_ticks_to_sample_offset(start, event, 64u) == 7u);
     assert(ric_midi_clock_ticks_to_sample_offset(start, start - 544u, 64u) == 0u);
-    assert(ric_midi_clock_ticks_to_sample_offset(start, start + 544u * 100u, 64u) == 63u);
+    assert(ric_midi_clock_ticks_to_sample_offset(start, start + 544u * 100u, 64u) == 64u);
+}
+
+static void test_future_pulse_does_not_advance_clock(void)
+{
+    ric_midi_clock_segments_t c, before;
+    ric_midi_clock_segment_t s[8];
+    uint32_t future = 1000000u + 5000000u;
+    ric_midi_clock_segments_init(&c, 44118u, 22059u);
+    ric_midi_clock_segments_start(&c);
+    before = c;
+    assert(ric_midi_clock_segments_process_block(&c, 1000000u,
+        &future, 1u, 128u, s, 8u) == 0u);
+    assert(c.have_pulse == before.have_pulse &&
+           c.last_ticks == before.last_ticks &&
+           c.phase_units == before.phase_units);
 }
 
 static void test_pulse_batch_across_timer_wrap(void)
@@ -142,6 +157,7 @@ int main(void)
     test_invalid_batches_are_atomic();
     test_fractional_carry_across_tempo_segments();
     test_timer_wrap_and_clamping();
+    test_future_pulse_does_not_advance_clock();
     test_pulse_batch_across_timer_wrap();
     test_rejected_tempo_and_pulse_order();
     puts("MIDI CLOCK SEGMENTS: PASS");
