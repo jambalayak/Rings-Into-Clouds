@@ -11,12 +11,13 @@ static void test_transport(void)
     ric_midi_clock_segments_start(&c);
     assert(c.running && !c.have_pulse);
     c.anchor_ticks = 123u;
+    c.phase_units = 9000u;
     ric_midi_clock_segments_continue(&c);
-    assert(c.running && !c.have_pulse && c.quarter_samples == 22059u);
+    assert(c.running && !c.have_pulse && c.quarter_samples == 22059u && c.phase_units == 9000u);
     ric_midi_clock_segments_stop(&c);
     assert(!c.running && !c.have_pulse);
     ric_midi_clock_segments_start(&c);
-    assert(c.running);
+    assert(c.running && c.phase_units == 0u);
     ric_midi_clock_segments_lost(&c);
     assert(!c.running && !c.have_pulse && c.tempo_pulses == 0u);
 }
@@ -38,6 +39,7 @@ static void test_six_pulse_tempo_boundary(void)
     assert(s[1].sample_offset == (6u * step) / RIC_MIDI_CLOCK_TICKS_PER_SAMPLE);
     assert(s[1].quarter_samples == 11030u);
     assert(c.anchor_ticks == p[6] && c.tempo_pulses == 0u);
+    assert(c.phase_units == 7000u);
 }
 
 static void test_exact_boundary_offset(void)
