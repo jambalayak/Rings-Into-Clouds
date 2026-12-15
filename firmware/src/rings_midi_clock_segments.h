@@ -86,7 +86,9 @@ static inline uint32_t ric_midi_clock_ticks_to_sample_offset(
     delta = (int32_t)(event_ticks - block_start_ticks);
     if (delta <= 0) return 0u;
     offset = (uint32_t)delta / RIC_MIDI_CLOCK_TICKS_PER_SAMPLE;
-    return offset < block_samples ? offset : block_samples - 1u;
+    /* block_samples is an out-of-range sentinel; never pull a future pulse
+     * backwards onto the final sample of this block. */
+    return offset < block_samples ? offset : block_samples;
 }
 
 /* One pulse updates the six-pulse tempo estimator. Six F8 intervals span a
@@ -103,6 +105,7 @@ static inline uint8_t ric_midi_clock_segments_pulse(
         return 0u;
     *sample_offset = ric_midi_clock_ticks_to_sample_offset(
         block_start_ticks, pulse_ticks, block_samples);
+    if (*sample_offset >= block_samples) return 0u;
     *tempo_changed = 0u;
     if (!clock->have_pulse) {
         clock->anchor_ticks = pulse_ticks;
