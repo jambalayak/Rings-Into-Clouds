@@ -43,6 +43,26 @@ static void test_six_pulse_tempo_boundary(void)
     assert(c.phase_units == 7000u);
 }
 
+static void test_six_pulse_estimator_across_blocks(void)
+{
+    ric_midi_clock_segments_t c;
+    ric_midi_clock_segment_t s[8];
+    uint32_t p[7], i;
+    uint8_t n;
+    ric_midi_clock_segments_init(&c, 44118u, 22059u);
+    ric_midi_clock_segments_start(&c);
+    for (i = 0u; i < 7u; ++i) p[i] = 1000000u + i * 250000u;
+    n = ric_midi_clock_segments_process_block(&c, p[0], p, 4u,
+        2048u, s, 8u);
+    assert(n == 1u && c.tempo_pulses == 3u && c.phase_units == 4000u);
+    n = ric_midi_clock_segments_process_block(&c, p[4], &p[4], 3u,
+        2048u, s, 8u);
+    assert(n == 2u);
+    assert(s[1].sample_offset == (2u * 250000u) / 544u);
+    assert(s[1].quarter_samples == 11030u);
+    assert(c.tempo_pulses == 0u && c.phase_units == 7000u);
+}
+
 static void test_exact_boundary_offset(void)
 {
     ric_midi_clock_segments_t c;
@@ -154,6 +174,7 @@ int main(void)
     test_transport();
     test_six_pulse_tempo_boundary();
     test_exact_boundary_offset();
+    test_six_pulse_estimator_across_blocks();
     test_invalid_batches_are_atomic();
     test_fractional_carry_across_tempo_segments();
     test_timer_wrap_and_clamping();
