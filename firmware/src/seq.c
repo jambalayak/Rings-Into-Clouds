@@ -1553,8 +1553,15 @@ static void events_block(uint32_t n)
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
 #if FELUCCA_RIC_RUNTIME
-        uint32_t event_offset = marbles_transport_ticks_to_block_offset(
-            ric_audio_block_start_ticks, ric_midi_in_ticks[at], 544u, n);
+        /* TRS UART captures TIMER4 ticks at the receive boundary. USB-MIDI
+         * currently records only fm1_ms in midi_enqueue(), so use its
+         * millisecond timestamp rather than an uninitialised/stale tick slot.
+         * USB offsets are therefore bounded by 1 ms; TRS retains sample-level
+         * placement. */
+        uint32_t event_offset = source == 2u
+            ? marbles_transport_ticks_to_block_offset(
+                ric_audio_block_start_ticks, ric_midi_in_ticks[at], 544u, n)
+            : marbles_transport_timestamp_offset(fm1_ms, ms, FS, n);
 #else
         uint32_t event_offset = 0u;               /* host/legacy builds have no FM-1 tick capture */
 #endif
