@@ -45,10 +45,13 @@ static __attribute__((noinline)) marbles_event_t marbles_engine_next(marbles_eng
                                                    uint32_t base_samples)
 {
     marbles_event_t out = {0u, 60u, 0u, 0u, 0u};
-    uint32_t len, rate, interval, jitter, idx, note, spread, bias, r, chance;
+    uint32_t len, memory_len, memory_idx, rate, interval, jitter, idx, note, spread, bias, r, chance;
     if (!e || !c || !c->enabled || !base_samples) return out;
     len = marbles_control_steps(c);
     if (len > MARBLES_SEQUENCE_MAX) len = MARBLES_SEQUENCE_MAX;
+    memory_len = marbles_control_length(c);
+    if (memory_len > MARBLES_SEQUENCE_MAX) memory_len = MARBLES_SEQUENCE_MAX;
+    if (e->memory_count > memory_len) e->memory_count = (uint8_t)memory_len;
     rate = 16384u + (uint32_t)(((uint64_t)c->value[MARBLES_CLOCK_RATE] * 245760u) / 65535u);
     interval = (uint32_t)(((uint64_t)base_samples * 65536u) / rate);
     if (!interval) interval = 1u;
@@ -58,10 +61,11 @@ static __attribute__((noinline)) marbles_event_t marbles_engine_next(marbles_eng
         interval = r < jitter ? interval - r : interval + r - jitter;
     }
     idx = e->step % len; out.step = (uint8_t)idx;
+    memory_idx = idx % memory_len;
     out.interval_samples = interval; out.pulse = 1u;
     chance = (uint32_t)c->value[MARBLES_RANDOM_DEJA_VU] * 100u / 65535u;
-    if (idx < e->memory_count && marbles_random_bounded(e, 100u) < chance) {
-        out.note = e->memory_note[idx]; out.gate = e->memory_gate[idx];
+    if (memory_idx < e->memory_count && marbles_random_bounded(e, 100u) < chance) {
+        out.note = e->memory_note[memory_idx]; out.gate = e->memory_gate[memory_idx];
     } else {
         spread = (uint32_t)c->value[MARBLES_RANDOM_SPREAD] * 48u / 65535u;
         bias = (uint32_t)c->value[MARBLES_RANDOM_BIAS] * 48u / 65535u;
@@ -69,8 +73,10 @@ static __attribute__((noinline)) marbles_event_t marbles_engine_next(marbles_eng
         if (note > 127u) note = 127u;
         out.note = (uint8_t)note;
         out.gate = marbles_random_bounded(e, 100u) < marbles_control_t_probability(c);
-        if (idx >= e->memory_count) e->memory_count = (uint8_t)(idx + 1u);
-        e->memory_note[idx] = out.note; e->memory_gate[idx] = out.gate;
+        if (memory_idx >= e->memory_count)
+            e->memory_count = (uint8_t)(memory_idx + 1u);
+        e->memory_note[memory_idx] = out.note;
+        e->memory_gate[memory_idx] = out.gate;
     }
     e->step = (uint8_t)((idx + 1u) % len);
     return out;
