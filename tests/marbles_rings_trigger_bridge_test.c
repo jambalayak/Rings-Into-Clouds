@@ -73,7 +73,7 @@ static void test_plan_appends_atomically_to_rings_transaction(void) {
     marbles_rings_trigger_plan_t plan;
     ric_rings_event_transaction_t tx;
     ric_rings_event_cursor_t cursor;
-    ric_rings_event_action_t action;
+    ric_rings_event_action_t action = {0};
 
     marbles_routing_init(&routing);
     ric_rings_event_transaction_init(&tx, 32u);
