@@ -21,6 +21,16 @@
 #include "marbles_transport.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
+#if FELUCCA_RIC_RINGS_ONLY
+#include "rings_event_transaction.h"
+#include "rings_note_group_source.h"
+#if defined(UI_TEST_NO_MAIN)
+ric_rings_event_transaction_t ric_rings_event_transaction_storage;
+#else
+extern ric_rings_event_transaction_t ric_rings_event_transaction_storage;
+#endif
+static uint8_t ric_rings_keyboard_staged[27];
+#endif
 #include "rings_midi_grid_timeline.h"
 
 /* Shared CPU1 staging queue. Rings consumes this only after the source adapters
@@ -72,6 +82,25 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
+
+#if FELUCCA_RIC_RINGS_ONLY
+/* Diagnostic-only producer handoff: keep the complete physical-key owner
+ * transition even when legacy voice dispatch coalesces an overlapping pitch. */
+static void ric_rings_stage_keyboard(uint32_t key, uint32_t block_samples,
+                                     uint8_t kind, uint8_t velocity,
+                                     const uint8_t *notes, uint32_t note_count)
+{
+    ric_rings_note_group_t group;
+    if (!ric_rings_note_group_build_keyboard(&group, block_samples, 0u, kind,
+            (uint8_t)key, velocity, notes, note_count)) {
+        ric_rings_event_transaction_storage.keyboard.count = 0u;
+        ric_rings_event_transaction_storage.keyboard.overflow = 1u;
+        ric_rings_event_transaction_storage.validated = 0u;
+        return;
+    }
+    (void)ric_rings_event_push_keyboard(&ric_rings_event_transaction_storage, &group);
+}
+#endif
 
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
  * plays tracks 1..4, -1 with SEL, -2 with TRACK (each track its own: song.mch). Stored
@@ -801,6 +830,14 @@ static void key_on(uint32_t k, track_t *t)
 {
     uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, mc = trk_midi_ch(trk_index(t)), vel = kb_vel;
     kb_chn[k] = 0;
+#if FELUCCA_RIC_RINGS_ONLY
+    ric_rings_keyboard_staged[k] = 0u;
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_AMODE] && n) {
+        ric_rings_stage_keyboard(k, ric_rings_event_transaction_storage.keyboard.block_samples,
+                                 RIC_RINGS_NOTE_ON, (uint8_t)vel, kb_chord[k], n);
+        ric_rings_keyboard_staged[k] = 1u;
+    }
+#endif
     in_key = (uint8_t)(k + 1u);                     /* (the arp keeps the key: arp_add) */
     for (i = 0; i < n; i++) {
         uint32_t x = kb_chord[k][i];
@@ -818,6 +855,13 @@ static void key_on(uint32_t k, track_t *t)
 static void key_off(uint32_t k, track_t *t)
 {
     uint32_t n = kb_chn[k], i, mc = trk_midi_ch(trk_index(t));
+#if FELUCCA_RIC_RINGS_ONLY
+    if (ric_rings_keyboard_staged[k] && n) {
+        ric_rings_stage_keyboard(k, ric_rings_event_transaction_storage.keyboard.block_samples,
+                                 RIC_RINGS_NOTE_OFF, 0u, kb_chord[k], n);
+        ric_rings_keyboard_staged[k] = 0u;
+    }
+#endif
     kb_chn[k] = 0;
     for (i = 0; i < n; i++) {
         uint32_t x = kb_chord[k][i];
@@ -1521,6 +1565,9 @@ static void events_block(uint32_t n)
 {
     uint32_t i, p, pr, seq_n = n, clock_pending_grid = 0u, clock_segment_offset = 0u;
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
+#if FELUCCA_RIC_RINGS_ONLY
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
+#endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     ric_midi_transport_timeline_init(&marbles_midi_timeline);
@@ -1844,6 +1891,10 @@ static void events_block(uint32_t n)
             beat_n = (beat_n + 1u) & 3u;
         }
     }
+#if FELUCCA_RIC_RINGS_ONLY
+    /* A producer block is useful only as a complete, validated transaction. */
+    (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
+#endif
     if (song.playing)
         song.tick++;
 }

@@ -172,14 +172,36 @@ static int ownership_test(void)
     uint8_t key0_note = kb_note[0], key1_note = kb_note[1];
     kb_note[0] = kb_note[1] = 60u;
     kb_trk[0] = kb_trk[1] = 0u;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, CTL);
     key_on(0u, t);
     key_on(1u, t);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("diagnostic transaction stages both overlapping physical-key owners",
+                 ric_rings_event_transaction_storage.keyboard.count == 2u &&
+                 ric_rings_event_transaction_storage.keyboard.groups[0].owner_id !=
+                 ric_rings_event_transaction_storage.keyboard.groups[1].owner_id &&
+                 ric_rings_event_transaction_storage.keyboard.groups[0].notes[0] == 60u &&
+                 ric_rings_event_transaction_storage.keyboard.groups[1].notes[0] == 60u);
+#endif
     bad += check("second physical key sharing a pitch is tracked without retrigger",
                  kb_chn[0] == 1u && kb_chn[1] == 1u && gate_count(t, 60u) == 1u);
     key_off(0u, t);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("diagnostic transaction retains the first key's independent release",
+                 ric_rings_event_transaction_storage.keyboard.count == 3u &&
+                 ric_rings_event_transaction_storage.keyboard.groups[2].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_storage.keyboard.groups[2].owner_id ==
+                 ric_rings_keyboard_owner_id(0u));
+#endif
     bad += check("first key release preserves the pitch held by the second key",
                  kb_chn[0] == 0u && kb_chn[1] == 1u && gate_note(t, 60u));
     key_off(1u, t);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("diagnostic transaction validates complete two-key ON/OFF lifecycle",
+                 ric_rings_event_transaction_storage.keyboard.count == 4u &&
+                 ric_rings_event_transaction_storage.keyboard.groups[3].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage));
+#endif
     bad += check("last physical key release ends the shared pitch",
                  kb_chn[1] == 0u && !gate_note(t, 60u));
     kb_note[0] = key0_note; kb_note[1] = key1_note;
