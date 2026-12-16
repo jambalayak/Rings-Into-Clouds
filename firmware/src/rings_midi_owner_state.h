@@ -133,6 +133,7 @@ static inline int ric_rings_midi_owner_state_mask_valid(
     const ric_rings_midi_owner_state_t *s,
     const ric_rings_midi_bulk_release_t *mask, uint32_t block_samples)
 {
+    uint8_t needed[128] = {0};
     uint32_t src, pitch;
     if (!s || !ric_rings_midi_bulk_release_valid(mask, block_samples))
         return 0;
@@ -162,37 +163,18 @@ static inline int ric_rings_midi_owner_state_mask_valid(
                 if (exception->notes[i] > 127u) return 0;
                 for (j = 0; j < i; ++j)
                     if (exception->notes[j] == exception->notes[i]) return 0;
+                if (needed[exception->notes[i]] == 0xFFu) return 0;
+                ++needed[exception->notes[i]];
             }
+        } else {
+            if (needed[src] == 0xFFu) return 0;
+            ++needed[src];
         }
     }
-    /* Count the whole mask's decrements per output pitch before any mutation. */
-    for (pitch = 0; pitch < 128u; ++pitch) {
-        uint32_t needed = 0u;
-        for (src = 0; src < 128u; ++src) {
-            uint16_t id;
-            uint32_t bit, i, n = 1u;
-            const ric_rings_midi_chord_exception_t *exception = 0;
-            if (!ric_rings_midi_owner_mask_has(mask->owners, src))
-                continue;
-            id = ric_rings_midi_owner_id(mask->channel, src);
-            bit = (uint32_t)id - 1u;
-            (void)bit; /* active bits and exception structure were checked above */
-            for (i = 0; i < RIC_RINGS_MIDI_CHORD_EXCEPTIONS; ++i)
-                if (s->chord[i].owner_id == id) {
-                    exception = &s->chord[i];
-                    break;
-                }
-            if (exception) {
-                n = exception->note_count;
-                for (i = 0; i < n; ++i)
-                    if (exception->notes[i] == pitch) ++needed;
-            } else if (src == pitch) {
-                ++needed;
-            }
-        }
-        if (needed > s->pitch_owners[pitch])
+    /* Count the whole mask's decrements before any owner or pitch is mutated. */
+    for (pitch = 0; pitch < 128u; ++pitch)
+        if (needed[pitch] > s->pitch_owners[pitch])
             return 0;
-    }
     return 1;
 }
 
