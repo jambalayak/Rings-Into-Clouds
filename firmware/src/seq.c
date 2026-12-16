@@ -1452,7 +1452,7 @@ static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
 static ric_midi_transport_timeline_t marbles_midi_timeline;
-static uint32_t marbles_midi_pulse_offsets[64], marbles_event_offsets[64];
+static uint32_t marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
 volatile uint32_t marbles_event_offset;
@@ -1736,8 +1736,7 @@ static void events_block(uint32_t n)
             marbles_runtime_playing = 1u;
         }
         timeline_flags = marbles_transport_replay_midi_timeline(
-            &marbles_transport, &marbles_due_queue, &marbles_midi_timeline,
-            n, marbles_midi_pulse_offsets, marbles_event_offsets, 64u);
+            &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, n);
         if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR)
             marbles_generator_reset();
         if (!song.playing) {
