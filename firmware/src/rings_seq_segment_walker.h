@@ -61,7 +61,9 @@ static inline int ric_seq_ratchet_due_offset(
         phase_after >= step_length || hits < 2u || hits > 4u ||
         !ratchets_remaining || ratchets_remaining >= hits ||
         !block_samples || block_samples > 65535u ||
-        block_elapsed >= block_samples || !sample_offset)
+        block_elapsed >= block_samples ||
+        phase_after - phase_before != block_samples - block_elapsed ||
+        !sample_offset)
         return 0;
     threshold = (hits - ratchets_remaining) * (step_length / hits);
     if (phase_after < threshold)
