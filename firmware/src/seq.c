@@ -1451,6 +1451,7 @@ static marbles_engine_t marbles_engine;
 static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
+static ric_midi_transport_timeline_t marbles_midi_timeline;
 static uint32_t marbles_midi_pulse_offsets[64], marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
@@ -1465,14 +1466,21 @@ static void marbles_runtime_init(void)
     marbles_runtime_ready = 1u;
 }
 
+static void marbles_generator_reset(void)
+{
+    marbles_engine_init(&marbles_engine, 0x52494331u);
+    marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
+    marbles_interval_samples = marbles_pending_event.interval_samples;
+}
+
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
     uint32_t i, p, pr, seq_n = n;
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
-    uint8_t marbles_external_pulses = 0u;
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
     if (midi_clock.mode != clock_mode) {
         seq_stop();
         memset(&midi_clock, 0, sizeof midi_clock);
@@ -1562,12 +1570,19 @@ static void events_block(uint32_t n)
         if (status >= 0xF8u) {
             if (clock_mode == source) {
                 if (status == 0xF8u) {
-                    if (marbles_external_pulses < 64u)
-                        marbles_midi_pulse_offsets[marbles_external_pulses++] = event_offset;
+                    (void)ric_midi_transport_timeline_push(
+                        &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CLOCK);
                     midi_clock_pulse(ms);
                 } else {
                     if (status == 0xFAu)
-                        marbles_restart = 1u;
+                        (void)ric_midi_transport_timeline_push(
+                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_START);
+                    else if (status == 0xFBu)
+                        (void)ric_midi_transport_timeline_push(
+                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CONTINUE);
+                    else if (status == 0xFCu)
+                        (void)ric_midi_transport_timeline_push(
+                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_STOP);
                     midi_clock_transport(status, ms);
                 }
             }
@@ -1587,14 +1602,73 @@ static void events_block(uint32_t n)
         }
     }
     /* Follow the sequencer's actual RUN/STOP and selected clock source.
-     * Internal mode advances in audio samples; external mode consumes only
-     * accepted F8 pulses from the selected USB/TRS source (six per 16th). */
+     * External MIDI is replayed in FIFO order so transport commands delimit
+     * the pulses that advance Marbles, even when several share one block. */
     marbles_runtime_init();
     marbles_transport_set_external(&marbles_transport, (uint8_t)(clock_mode != 0u));
-    if (!song.playing || !marbles_ui.enabled) {
-        /* Clear transport state only on the running -> stopped transition.
-         * Reinitialising the queue on every silent block needlessly adds work
-         * to the audio interrupt while Marbles is idle. */
+    marbles_timed_event_queue_advance(&marbles_due_queue, n);
+    if (!marbles_ui.enabled) {
+        if (marbles_runtime_playing || marbles_transport.running) {
+            marbles_transport_stop(&marbles_transport);
+            marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_playing = 0u;
+        }
+    } else if (clock_mode) {
+        uint8_t timeline_starts = 0u, timeline_flags;
+        for (i = 0u; i < marbles_midi_timeline.count; ++i) {
+            uint8_t kind = marbles_midi_timeline.events[i].kind;
+            if (kind == RIC_MIDI_TRANSPORT_START || kind == RIC_MIDI_TRANSPORT_CONTINUE)
+                timeline_starts = 1u;
+        }
+        /* UI start/restart is a block-start action. A MIDI Start/Continue
+         * must instead take effect at its captured position in the timeline. */
+        if (marbles_restart) {
+            marbles_transport_start(&marbles_transport);
+            marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_generator_reset();
+            marbles_runtime_playing = 1u;
+        } else if (!marbles_runtime_playing && song.playing && !timeline_starts &&
+                   !marbles_midi_timeline.overflow) {
+            /* Marbles may be enabled while the song is already running. */
+            marbles_transport_start(&marbles_transport);
+            marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_generator_reset();
+            marbles_runtime_playing = 1u;
+        }
+        timeline_flags = marbles_transport_replay_midi_timeline(
+            &marbles_transport, &marbles_due_queue, &marbles_midi_timeline,
+            n, marbles_midi_pulse_offsets, marbles_event_offsets, 64u);
+        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR)
+            marbles_generator_reset();
+        if (!song.playing) {
+            /* Includes a Stop at the end of this block and external-clock loss. */
+            marbles_transport_stop(&marbles_transport);
+            marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_playing = 0u;
+        } else if (!marbles_transport.running) {
+            /* Overflow fails closed: resume cleanly on the next block rather
+             * than applying a partial MIDI timeline. */
+            marbles_transport_start(&marbles_transport);
+            marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_generator_reset();
+            marbles_runtime_playing = 1u;
+        } else {
+            marbles_runtime_playing = 1u;
+        }
+        if (song.playing && marbles_runtime_playing) {
+            uint32_t event_offset;
+            if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
+                marbles_event_offset = event_offset;
+                marbles_event_note = marbles_pending_event.note;
+                marbles_event_gate = marbles_pending_event.gate;
+                marbles_event_pulse = marbles_pending_event.pulse;
+                marbles_event_step = marbles_pending_event.step;
+                marbles_pending_event = marbles_engine_next(
+                    &marbles_engine, &marbles_ui, div_samples(2u));
+                marbles_interval_samples = marbles_pending_event.interval_samples;
+            }
+        }
+    } else if (!song.playing) {
         if (marbles_runtime_playing) {
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
@@ -1604,47 +1678,26 @@ static void events_block(uint32_t n)
         if (!marbles_runtime_playing || marbles_restart) {
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_engine_init(&marbles_engine, 0x52494331u);
-            marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
-            marbles_interval_samples = marbles_pending_event.interval_samples;
+            marbles_generator_reset();
             marbles_runtime_playing = 1u;
         }
         {
             uint8_t due;
             uint32_t event_offset;
-            /* Existing backlog is now older than this block; new events retain
-             * their actual sample position. Consume at most one per block. */
-            marbles_timed_event_queue_advance(&marbles_due_queue, n);
-            if (clock_mode)
-                due = marbles_transport_advance_external_timed(
-                    &marbles_transport, marbles_midi_pulse_offsets,
-                    marbles_external_pulses, n, marbles_event_offsets, 64u);
-            else
-                due = marbles_transport_advance_internal_timed(
-                    &marbles_transport, n, marbles_interval_samples,
-                    marbles_event_offsets, 64u);
-            /* Queue each block's due events atomically. On overflow the
-             * helper drops the stale backlog and records a diagnostic flag;
-             * the transport clock remains live and resumes next event. */
+            due = marbles_transport_advance_internal_timed(
+                &marbles_transport, n, marbles_interval_samples,
+                marbles_event_offsets, 64u);
             if (!marbles_timed_event_queue_push_batch(
-                    &marbles_due_queue, marbles_event_offsets, due, n)) {
-                /* Discarded clock work must not leave the random generator
-                 * at a state that assumes those events were emitted. */
-                marbles_engine_init(&marbles_engine, 0x52494331u);
-                marbles_pending_event = marbles_engine_next(
-                    &marbles_engine, &marbles_ui, div_samples(2u));
-                marbles_interval_samples = marbles_pending_event.interval_samples;
-            }
-            /* One generator advance per audio block: never drain a clock burst
-             * in the audio interrupt. The event offset is retained for the
-             * eventual Rings/Marbles modulation consumer. */
+                    &marbles_due_queue, marbles_event_offsets, due, n))
+                marbles_generator_reset();
             if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
                 marbles_event_offset = event_offset;
                 marbles_event_note = marbles_pending_event.note;
                 marbles_event_gate = marbles_pending_event.gate;
                 marbles_event_pulse = marbles_pending_event.pulse;
                 marbles_event_step = marbles_pending_event.step;
-                marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
+                marbles_pending_event = marbles_engine_next(
+                    &marbles_engine, &marbles_ui, div_samples(2u));
                 marbles_interval_samples = marbles_pending_event.interval_samples;
             }
         }
