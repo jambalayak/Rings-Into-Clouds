@@ -96,7 +96,8 @@ jobs:
           cc -O1 -Wall -Wextra -o build/host/rings_seq_external_bound_test tests/rings_seq_external_bound_test.c
           build/host/rings_seq_external_bound_test
 
-      - name: Run modulation matrix host test        run: |
+      - name: Run modulation matrix host test
+        run: |
           mkdir -p build/host build/mod_demo
           cc -O2 -w -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src \
             -Ibuild/gen -o build/host/mod_test tests/mod_test.c -lm
