@@ -119,6 +119,40 @@ events, add a compact, sample-positioned bulk-owner release representation (or
 another proven bounded encoding) for pedal-up and route/panic cleanup. Do not
 increase the lane blindly or allow a truncated prefix to reach a consumer.
 
+### Voice-mode constraints from the current renderer
+
+The consumer cannot treat a pitch owner transition as a simple call-through to
+`trk_note_on` / `trk_note_off`:
+
+- **POLY:** every `trk_note_on` allocates/starts a voice, including a second
+  call for the same pitch. `trk_note_off` gates every active voice on that
+  pitch. Therefore duplicate source owners must be coalesced before dispatch,
+  or one owner's release can kill another owner's voice.
+- **MONO:** the renderer keeps a pitch stack with up to eight distinct pitches.
+  A repeated pitch is removed and reinserted; MONO retriggers, while priority
+  modes can ignore a note that does not win. A final owner release must be the
+  only release allowed to remove that pitch from the stack.
+- **LEGATO / UNISON:** the same mono pitch stack determines fallback and glide.
+  A duplicate owner must not accidentally remove a pitch still held elsewhere.
+  Explicit retrigger handling must preserve the existing mode's gate/glide rules.
+- **Voice stealing:** a stolen voice does not mean its source owner has ended.
+  Keep ownership until the source's real release; do not synthesize an early
+  note-off just because a voice was stolen.
+- **Engine switching:** notes can be queued in the renderer's four-entry
+  `xp_note` list while an engine change completes. Owner release must remove
+  the queued pitch as well as any sounding voice.
+
+There is also an existing input asymmetry that must not be silently changed
+during migration: MIDI note-on suppresses a pitch already held by MIDI or a
+keyboard key, while keyboard note-on suppresses only another keyboard key.
+Keyboard note-off then passes through `input_off_at`, which defers the release
+if MIDI still owns the pitch. A keyboard press over an already-held MIDI pitch
+can therefore rearticulate the renderer even though a MIDI press over a held
+keyboard pitch does not. Sequencer and ARP call the voice functions directly
+and bypass those input-level duplicate checks. Host tests should explicitly
+pin these legacy differences before any production ownership adapter changes
+them.
+
 ## Integration gates
 
 1. Add source-owner group staging while preserving legacy audible callbacks.
