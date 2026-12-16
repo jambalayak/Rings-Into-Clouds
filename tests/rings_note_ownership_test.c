@@ -54,6 +54,8 @@ int main(void)
         21u, RIC_RINGS_NOTE_ON, 55u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
         21u, RIC_RINGS_NOTE_ON, 60u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_ON, 64u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
         2u, RIC_RINGS_NOTE_ON, 55u, 0u) == RIC_RINGS_OWNERSHIP_HELD);
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
@@ -62,6 +64,8 @@ int main(void)
         21u, RIC_RINGS_NOTE_OFF, 48u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
         21u, RIC_RINGS_NOTE_OFF, 60u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_OFF, 64u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
         2u, RIC_RINGS_NOTE_OFF, 55u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
     assert(s.count == 0u);
