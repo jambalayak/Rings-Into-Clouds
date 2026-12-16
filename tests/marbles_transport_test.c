@@ -227,7 +227,8 @@ int main(void)
      * FIFO prefix; a subsequent valid event must retain its real offset. */
     {
         marbles_timed_event_queue_t tq;
-        uint32_t bad[2] = {7u, 32u}, good[1] = {11u}, at;
+        uint32_t bad[2] = {7u, 32u}, unordered[2] = {12u, 4u};
+        uint32_t good[1] = {11u}, at;
         marbles_timed_event_queue_init(&tq);
         CHECK(marbles_timed_event_queue_push(&tq, 31u, 32u) == 1u);
         marbles_timed_event_queue_advance(&tq, 32u);
@@ -239,6 +240,9 @@ int main(void)
         CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
         marbles_timed_event_queue_init(&tq);
         CHECK(marbles_timed_event_queue_push_batch(&tq, bad, 2u, 32u) == 0u);
+        CHECK(tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+        marbles_timed_event_queue_init(&tq);
+        CHECK(marbles_timed_event_queue_push_batch(&tq, unordered, 2u, 32u) == 0u);
         CHECK(tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
     }
 
