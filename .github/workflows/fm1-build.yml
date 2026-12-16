@@ -22,6 +22,8 @@ on:
       - 'firmware/src/rings_seq_sample_offset.h'
       - 'firmware/src/rings_seq_segment_walker.h'
       - 'firmware/src/rings_note_group_batch.h'
+      - 'firmware/src/rings_note_owner_ids.h'
+      - 'tests/rings_note_owner_ids_test.c'
       - 'firmware/src/rings_midi_transport_timeline.h'
       - 'docs/**'
       - 'tests/marbles_*.c'

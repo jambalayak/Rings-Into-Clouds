@@ -16,6 +16,8 @@ on:
       - 'firmware/src/rings_note_group_sink.h'
       - 'firmware/src/rings_event_transaction.h'
       - 'firmware/src/rings_note_group_batch.h'
+      - 'firmware/src/rings_note_owner_ids.h'
+      - 'tests/rings_note_owner_ids_test.c'
       - 'firmware/src/rings_note_ownership.h'
       - 'tests/rings_note_ownership_test.c'
       - 'tests/rings_event_transaction_test.c'
@@ -122,6 +124,12 @@ jobs:
           build/host/rings_seq_segment_walker_test
           cc -O1 -Wall -Wextra -o build/host/rings_seq_external_bound_test tests/rings_seq_external_bound_test.c
           build/host/rings_seq_external_bound_test
+
+      - name: Run source-local Rings note owner ID regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_owner_ids_test tests/rings_note_owner_ids_test.c
+          build/host/rings_note_owner_ids_test
 
       - name: Run modulation matrix host test
         run: |
