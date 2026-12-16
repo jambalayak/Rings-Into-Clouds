@@ -76,4 +76,19 @@ static inline int ric_seq_ratchet_due_offset(
     return 1;
 }
 
+static inline int ric_seq_walk_add_final_ratchet(
+    ric_seq_walk_result_t *out, uint32_t step_length,
+    uint32_t phase_before, uint32_t phase_after,
+    uint32_t hits, uint32_t ratchets_remaining,
+    uint32_t block_elapsed, uint32_t block_samples,
+    uint8_t step_index, uint8_t ordinal)
+{
+    uint32_t offset;
+    if (!ric_seq_ratchet_due_offset(step_length, phase_before, phase_after,
+            hits, ratchets_remaining, block_elapsed, block_samples, &offset))
+        return 0;
+    return ric_seq_walk_push(out, offset, block_samples,
+        RIC_SEQ_WALK_RATCHET, step_index, ordinal);
+}
+
 #endif
