@@ -105,7 +105,10 @@ static inline uint8_t ric_rings_note_ownership_apply(
 static inline void ric_rings_note_ownership_clear(
     ric_rings_note_ownership_t *state)
 {
+    uint32_t i;
     if (!state) return;
+    for (i = 0u; i < RIC_RINGS_NOTE_OWNER_CAPACITY; ++i)
+        state->owners[i].active = 0u;
     state->count = 0u;
     state->overflow = 0u;
 }
