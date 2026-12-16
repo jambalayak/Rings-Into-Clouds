@@ -6,6 +6,7 @@ on:
       - feature/marbles-complete-generator
     paths:
       - 'tests/mod_test.c'
+      - '.github/workflows/quick-host-tests.yml'
       - 'tests/midi_control_test.c'
       - 'tests/rings_midi_transport_timeline_test.c'
       - 'firmware/src/midi_control.c'
