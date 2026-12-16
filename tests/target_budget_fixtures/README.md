@@ -8,9 +8,10 @@ CLI tests write only temporary files under ignored `build/` and clear inherited
 
 `loops.dis` is synthetic objdump-format text with placeholder instruction bytes.
 It pins simple, nested and sibling loops, multiple branches to one head, the
-nesting-depth cap, calls and divides, and zero cost outside loops. It also retains
-the current approximation that an acyclic backward path can count as a loop.
-The estimator is a static instruction heuristic, not a cycle or deadline proof.
+nesting-depth cap, calls and divides, and zero cost outside loops. The formant
+fixture includes an acyclic unconditional backward goto and verifies that it is
+not misclassified as a loop.
+The estimator is a static instruction heuristic, not a cycle or deadline proof. It counts conditional backward branches as loop back-edges; unconditional backward gotos can be compiler-generated switch/jump-table arms returning to a shared continuation, so they are excluded.
 Calls do not add their callees' costs.
 
 `real_pi32v2.dis` is the donor's actual `dv_out` listing from firmware main
