@@ -6,6 +6,20 @@
 static int fails;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); ++fails; } } while (0)
 
+static void test_control_length_and_steps_scaling(void)
+{
+    marbles_control_t c;
+    uint32_t v;
+    marbles_control_init(&c);
+    for (v = 0u; v <= 65535u; ++v) {
+        uint32_t expected = 1u + (v * 31u + 32767u) / 65535u;
+        c.value[MARBLES_CLOCK_LENGTH] = (uint16_t)v;
+        c.value[MARBLES_CLOCK_STEPS] = (uint16_t)v;
+        CHECK(marbles_control_length(&c) == expected);
+        CHECK(marbles_control_steps(&c) == expected);
+    }
+}
+
 static void test_run_control(void)
 {
     marbles_control_t c;
@@ -198,6 +212,7 @@ static void test_disabled_and_invalid_inputs(void)
 
 int main(void)
 {
+    test_control_length_and_steps_scaling();
     test_run_control();
     test_rate_and_jitter_bounds();
     test_sequence_length_and_memory();
