@@ -9,6 +9,7 @@ on:
       - 'tests/rings_note_group_batch_test.c'
       - 'firmware/src/rings_note_group_batch.h'
       - 'firmware/src/rings_midi_transport_timeline.h'
+      - 'docs/ENGINE_ADAPTER_AND_VOICE_OWNERSHIP.md'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
       - '.github/workflows/fm1-build.yml'
