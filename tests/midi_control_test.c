@@ -344,11 +344,14 @@ static int clock_metronome_start_continue(void)
                  song.playing && clk_pos == 0u && clk_step == 0u && click_req == 2u);
 
     clock_to(1, 31u, 7u);
+    bad += check("external MIDI clocks advance the metronome's fractional beat phase",
+                 clk_pos != 0u || clk_step != 0u);
+
+    /* Render the interpolated clock phase up to the Stop event timestamp. */
+    fm1_ms = 180u;
+    events_block(CTL);
     phase = clk_pos;
     step = clk_step;
-    bad += check("external MIDI clocks advance the metronome's fractional beat phase",
-                 phase != 0u || step != 0u);
-
     clock_packet(1, 0xFC, 180u);
     bad += check("external MIDI Stop freezes the metronome phase",
                  !song.playing && clk_pos == phase && clk_step == step);
