@@ -1478,7 +1478,10 @@ static void marbles_generator_reset(void)
  * sequencer, metronome and ARPs see the tempo that was active for that span. */
 static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
 {
-    uint32_t i, p;
+    uint32_t i;
+#if FELUCCA_RIC_RUNTIME
+    uint32_t p;
+#endif
     chain_tick(chain.running ? midi_seq_preview(&trk[chain.clk], grid_n) : grid_n);
 #if FELUCCA_RIC_RUNTIME
     for (i = 0; i < NPART_LIVE; i++)
@@ -1595,6 +1598,21 @@ static void events_block(uint32_t n)
     keyboard_block();
     if (kt_seq != kt_done)
         kt_block();
+    if (clock_mode) {
+#if FELUCCA_RIC_RUNTIME
+        for (i = 0; i < NPART_LIVE; i++) {
+            p = live_project_track(i);
+            (void)ric_arp_timing_observe(&ric_arp_timing[p],
+                (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
+                &trk[p].arp_pos, &midi_arp_grid[p].remainder);
+        }
+#else
+        for (i = 0; i < NPART; i++)
+            (void)ric_arp_timing_observe(&ric_arp_timing[i],
+                (uint32_t)trk[i].p[P_ARATE], (uint32_t)trk[i].p[P_ASWING],
+                &trk[i].arp_pos, &midi_arp_grid[i].remainder);
+#endif
+    }
     while (mi_r != mi_w) {                            /* USB-MIDI (and TRS) in */
         uint32_t at = mi_r % MQ, pkt = midi_in_q[at], status = (pkt >> 8) & 0xFFu;
         uint32_t st = status & 0xF0u, ch = status & 0x0Fu;
@@ -1619,7 +1637,8 @@ static void events_block(uint32_t n)
                     if (midi_clock.tempo_valid && midi_clock.tempo_n == 5u) {
                         uint32_t elapsed = event_offset >= clock_segment_offset
                             ? event_offset - clock_segment_offset : 0u;
-                        rings_external_clock_segment(clock_pending_grid, elapsed);
+                        if (clock_pending_grid || elapsed)
+                            rings_external_clock_segment(clock_pending_grid, elapsed);
                         clock_pending_grid = 0u;
                         if (event_offset > clock_segment_offset)
                             clock_segment_offset = event_offset;
@@ -1641,7 +1660,8 @@ static void events_block(uint32_t n)
                         {
                             uint32_t elapsed = event_offset >= clock_segment_offset
                                 ? event_offset - clock_segment_offset : 0u;
-                            rings_external_clock_segment(clock_pending_grid, elapsed);
+                            if (clock_pending_grid || elapsed)
+                                rings_external_clock_segment(clock_pending_grid, elapsed);
                         }
                         clock_pending_grid = 0u;
                         if (event_offset > clock_segment_offset)
@@ -1667,7 +1687,8 @@ static void events_block(uint32_t n)
                 {
                     uint32_t elapsed = n >= clock_segment_offset
                         ? n - clock_segment_offset : 0u;
-                    rings_external_clock_segment(clock_pending_grid, elapsed);
+                    if (clock_pending_grid || elapsed)
+                        rings_external_clock_segment(clock_pending_grid, elapsed);
                 }
                 clock_pending_grid = 0u;
                 clock_segment_offset = n;
@@ -1675,7 +1696,8 @@ static void events_block(uint32_t n)
         } else {
             uint32_t elapsed = n >= clock_segment_offset
                 ? n - clock_segment_offset : 0u;
-            rings_external_clock_segment(0u, elapsed);
+            if (elapsed)
+                rings_external_clock_segment(0u, elapsed);
             clock_segment_offset = n;
         }
     }
@@ -1791,6 +1813,8 @@ static void events_block(uint32_t n)
         for (i = 0; i < NTRK; i++)
             seq_tick(&trk[i], seq_n);
 #endif
+        if (cin_flush)
+            cin_record();
         if (song.playing)
             click_tick(seq_n);
 #if FELUCCA_RIC_RUNTIME
@@ -1818,8 +1842,6 @@ static void events_block(uint32_t n)
             beat_n = (beat_n + 1u) & 3u;
         }
     }
-    if (cin_flush)
-        cin_record();
     if (song.playing)
         song.tick++;
 }
