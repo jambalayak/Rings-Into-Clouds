@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-#include "rings_arp_timing.h"
+#include "firmware/src/rings_arp_timing.h"
 
 int main(void)
 {
