@@ -84,7 +84,7 @@ static inline int ric_rings_midi_owner_state_off(
     uint32_t bit, i;
     if (!s || !id || !out) return RIC_RINGS_MIDI_OWNER_INVALID;
     bit = (uint32_t)id - 1u;
-    if (!(s->active[bit >> 3] & (uint8_t)(1u << (bit & 7u)))
+    if (!(s->active[bit >> 3] & (uint8_t)(1u << (bit & 7u))))
         return RIC_RINGS_MIDI_OWNER_NOT_ACTIVE;
     out->channel = (uint8_t)ch;
     out->source_note = (uint8_t)src;

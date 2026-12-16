@@ -38,7 +38,7 @@ int main(void)
     notes[0]=80u; notes[1]=84u; notes[2]=87u;
     assert(ric_rings_midi_owner_state_on(&s,1u,80u,notes,3u)==RIC_RINGS_MIDI_OWNER_FULL);
     assert(!ric_rings_midi_owner_state_active(&s,1u,80u));
-    assert(ric_rings_midi_owner_state_off(&s,1u,47u,&out)==RIC_RINGS_MIDI_OWNER_OK);
+    assert(ric_rings_midi_owner_state_off(&s,0u,47u,&out)==RIC_RINGS_MIDI_OWNER_OK);
     assert(out.note_count==3u && out.notes[0]==47u && out.notes[1]==51u && out.notes[2]==54u);
     /* Single-note scale transformations also require saved exceptions. */
     notes[0]=39u;
