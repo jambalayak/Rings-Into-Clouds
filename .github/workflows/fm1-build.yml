@@ -27,6 +27,8 @@ on:
       - 'tests/rings_midi_bulk_release_test.c'
       - 'firmware/src/rings_midi_owner_state.h'
       - 'tests/rings_midi_owner_state_test.c'
+      - 'firmware/src/rings_keyboard_owner_state.h'
+      - 'tests/rings_keyboard_owner_state_test.c'
       - 'tests/rings_note_group_source_test.c'
       - 'firmware/src/rings_note_owner_ids.h'
       - 'tests/rings_note_owner_ids_test.c'

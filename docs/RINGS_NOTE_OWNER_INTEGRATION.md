@@ -119,6 +119,18 @@ events, add a compact, sample-positioned bulk-owner release representation (or
 another proven bounded encoding) for pedal-up and route/panic cleanup. Do not
 increase the lane blindly or allow a truncated prefix to reach a consumer.
 
+### Keyboard owner storage
+
+The keyboard's 27 physical keys already have source-local identities and the
+producer retains each key's exact chord in `kb_chord[27][4]`. A compact
+host-tested consumer model mirrors that bound: a four-byte active-key bitmap,
+27 saved note counts, 27 four-pitch snapshots and 128 per-pitch owner counters.
+It occupies 267 bytes. Key-up resolves the saved key-down chord, so remapping
+the keyboard or changing chord settings while a key is held cannot alter the
+release. The model also proves that all 27 keys can share one output pitch and
+that releasing one key leaves the other 26 owners counted. It remains a host
+model and does not duplicate or replace the production `kb_chord` state.
+
 ### Voice-mode constraints from the current renderer
 
 The consumer cannot treat a pitch owner transition as a simple call-through to
