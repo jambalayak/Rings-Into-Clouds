@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "firmware/src/rings_note_ownership.h"
+#include "rings_note_ownership.h"
 
 int main(void)
 {
