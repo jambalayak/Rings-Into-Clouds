@@ -198,7 +198,7 @@ run() { name=$1; shift; echo "== $name"; "$@"; rc=$?; if [ "$rc" -ne 0 ]; then e
 $CC -o "$OUT/marbles_control_test" tests/marbles_control_test.c
 run "Marbles control mapping, independent banks, clamping and bounded jitter" "$OUT/marbles_control_test"
 $CC -o "$OUT/marbles_engine_test" tests/marbles_engine_test.c
-run "Marbles event generator: deterministic notes, gates, clock and jitter bounds" "$OUT/marbles_engine_test"
+run "Marbles event generator: deterministic notes, gates, clock, jitter, LENGTH memory window and Deja Vu" "$OUT/marbles_engine_test"
 $CC -o "$OUT/marbles_transport_test" tests/marbles_transport_test.c
 run "Marbles transport scheduler: RUN/STOP, internal timing and external-clock priority" "$OUT/marbles_transport_test"
 $CC -o "$OUT/marbles_gate_test" tests/marbles_gate_test.c
