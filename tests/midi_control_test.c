@@ -131,6 +131,24 @@ static int ownership_test(void)
     bad += check("final keyboard release ends the coalesced POLY voice",
                  gate_count(t, local) == 0u);
 
+    /* The second chord owns pitch 51 as its root and the first chord owns it
+     * as its third. Releasing either source must preserve the shared pitch. */
+    midi_test_reset(); song.g[G_ROUTE] = 1; t = &trk[0];
+    t->p[P_VOICE] = V_POLY; t->p[P_CHRD] = CH_MAJ; t->p[P_VOIC] = VC_CLOSE;
+    queued(0x94, 47, 100, 1);
+    queued(0x94, 51, 100, 1);
+    bad += check("overlapping MIDI chord owners sound each shared pitch once",
+                 gate_count(t, 51u) == 1u && gate_note(t, 47u) &&
+                 gate_note(t, 54u) && gate_note(t, 55u) && gate_note(t, 58u));
+    t->p[P_CHRD] = CH_OFF;                    /* releases must use saved expansions */
+    queued(0x84, 47, 0, 1);
+    bad += check("first MIDI chord release preserves the shared pitch and second chord",
+                 !gate_note(t, 47u) && gate_note(t, 51u) && !gate_note(t, 54u) &&
+                 gate_note(t, 55u) && gate_note(t, 58u));
+    queued(0x84, 51, 0, 1);
+    bad += check("final MIDI chord release ends its saved pitches after CHRD changes",
+                 !gate_note(t, 51u) && !gate_note(t, 55u) && !gate_note(t, 58u));
+
     queued(0x94, 65, 100, 1); song.sel = PROJ_TRACK_DRUMS; queued(0x84, 65, 0, 1);
     bad += check("note-off follows its note-on across selected live-part changes", !gate_note(&trk[0], 65) && !midi_notes[4][65]);
     song.sel = 0; queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
