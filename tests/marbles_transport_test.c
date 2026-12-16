@@ -469,6 +469,28 @@ int main(void)
         CHECK(!t.running && tq.count == 0u);
     }
 
+    /* Corrupted public queue metadata fails closed before indexing or
+     * unsigned capacity subtraction can observe an invalid count. */
+    {
+        marbles_timed_event_queue_t tq;
+        uint32_t batch[1] = {7u}, at = 99u;
+        marbles_timed_event_queue_init(&tq);
+        tq.count = (uint8_t)(MARBLES_TIMED_QUEUE_CAPACITY + 1u);
+        CHECK(marbles_timed_event_queue_push_batch(&tq, batch, 1u, 32u) == 0u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+
+        marbles_timed_event_queue_init(&tq);
+        tq.count = 1u;
+        tq.old_count = 2u;
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+
+        marbles_timed_event_queue_init(&tq);
+        tq.head = MARBLES_TIMED_QUEUE_CAPACITY;
+        marbles_timed_event_queue_advance(&tq, 32u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
