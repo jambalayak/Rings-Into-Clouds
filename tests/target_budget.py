@@ -47,7 +47,7 @@ dis = sys.argv[1] if len(sys.argv) > 1 else "build/felucca.dis"
 budget = sys.argv[2] if len(sys.argv) > 2 else "tests/target_budget.txt"
 LABEL = re.compile(r"^([A-Za-z_][A-Za-z_0-9.]*):$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
-TARGET = re.compile(r"goto -?\d+ <[^>]*: ([0-9a-f]+) >")
+TARGET = re.compile(r"^(?:if|ifs)\b.*goto -?\d+ <[^>]*: ([0-9a-f]+) >")
 ADDRESS = re.compile(r"^\s*[0-9a-f]+:")
 UNDECODED = re.compile(r"^(?:\.\w+|\(bad\)|unknown\b|unknown_instruction\b)", re.I)
 
