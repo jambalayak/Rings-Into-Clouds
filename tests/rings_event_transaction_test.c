@@ -3,13 +3,20 @@
 #include <stdio.h>
 #include "firmware/src/rings_event_transaction.h"
 
+static ric_rings_note_group_t group_owner(uint16_t offset, uint8_t kind,
+                                          uint8_t source, uint16_t owner_id,
+                                          uint8_t note)
+{
+    ric_rings_note_group_t g = {offset, owner_id, kind, source, 1u,
+                                (uint8_t)(kind == RIC_RINGS_NOTE_OFF ? 0u : 100u),
+                                {note, 0u, 0u, 0u}};
+    return g;
+}
+
 static ric_rings_note_group_t group(uint16_t offset, uint8_t kind,
                                     uint8_t source, uint8_t note)
 {
-    ric_rings_note_group_t g = {offset, kind, source, 1u,
-                                (uint8_t)(kind == RIC_RINGS_NOTE_ON ? 100u : 0u),
-                                {note, 0u, 0u, 0u}};
-    return g;
+    return group_owner(offset, kind, source, (uint16_t)note + 1u, note);
 }
 
 int main(void)
@@ -20,8 +27,8 @@ int main(void)
     ric_rings_note_group_t g;
     uint32_t i, total = 0u;
 
-    assert(sizeof(ric_rings_note_group_t) == 10u);
-    assert(sizeof(ric_rings_event_transaction_t) <= 2200u);
+    assert(sizeof(ric_rings_note_group_t) == 12u);
+    assert(sizeof(ric_rings_event_transaction_t) <= 2600u);
 
     ric_rings_event_transaction_init(&tx, 32u);
     ric_rings_event_request_release_all(&tx);
@@ -41,8 +48,10 @@ int main(void)
     assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL && action.sample_offset == 0u);
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
     assert(action.lane == RIC_RINGS_LANE_KEYBOARD && action.sample_offset == 4u);
+    assert(action.group.owner_id == 61u);
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
     assert(action.lane == RIC_RINGS_LANE_MIDI && action.sample_offset == 4u);
+    assert(action.group.owner_id == 61u); /* IDs are source-lane local. */
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
     assert(action.lane == RIC_RINGS_LANE_SEQUENCER && action.sample_offset == 8u);
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
@@ -125,9 +134,45 @@ int main(void)
     ric_rings_event_transaction_init(&tx, 32u);
     assert(ric_rings_event_push_strum(&tx, 8u, RIC_RINGS_STRUM_T1));
     assert(ric_rings_event_push_strum(&tx, 4u, RIC_RINGS_STRUM_T2));
-    /* Push sorts normally; corrupt storage to emulate an invalid producer. */
     tx.strum.events[0].sample_offset = 12u;
     assert(!ric_rings_event_transaction_validate(&tx));
+
+    /* Zero owner IDs are invalid; RETRIGGER is explicit and carries identity. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group_owner(2u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 0u, 60u);
+    assert(!ric_rings_event_push_midi(&tx, &g));
+    assert(tx.midi.overflow && !ric_rings_event_transaction_validate(&tx));
+
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group_owner(3u, RIC_RINGS_NOTE_RETRIGGER,
+                    RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0x2345u, 67u);
+    assert(ric_rings_event_push_sequencer(&tx, &g));
+    assert(ric_rings_event_transaction_validate(&tx));
+    ric_rings_event_cursor_init(&tx, &cursor);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.group.kind == RIC_RINGS_NOTE_RETRIGGER);
+    assert(action.group.owner_id == 0x2345u);
+
+    /* All tones in an ARP chord share one stable owner through release. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group_owner(0u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+                    0x1111u, 60u);
+    g.note_count = 4u;
+    g.notes[1] = 64u; g.notes[2] = 67u; g.notes[3] = 71u;
+    assert(ric_rings_event_push_arp(&tx, &g));
+    g = group_owner(12u, RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+                    0x1111u, 60u);
+    g.note_count = 4u;
+    g.notes[1] = 64u; g.notes[2] = 67u; g.notes[3] = 71u;
+    assert(ric_rings_event_push_arp(&tx, &g));
+    assert(ric_rings_event_transaction_validate(&tx));
+    ric_rings_event_cursor_init(&tx, &cursor);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.group.owner_id == 0x1111u && action.group.note_count == 4u);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.group.kind == RIC_RINGS_NOTE_OFF &&
+           action.group.owner_id == 0x1111u && action.group.notes[3] == 71u);
+    assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
 
     printf("transaction: bytes=%u note_groups=%u strums=%u\n",
            (unsigned)sizeof(ric_rings_event_transaction_t), total,

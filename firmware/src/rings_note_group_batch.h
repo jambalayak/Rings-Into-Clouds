@@ -13,8 +13,13 @@ extern "C" {
 #define RIC_RINGS_NOTE_GROUP_MAX_NOTES 4u
 #define RIC_RINGS_NOTE_GROUP_CAPACITY 128u
 
+/* RETRIGGER rearticulates an already-owned pitch without changing ownership.
+ * Owner IDs are local to source and stable from ON through OFF/tie chains. */
+enum { RIC_RINGS_NOTE_RETRIGGER = 3u };
+
 typedef struct {
     uint16_t sample_offset;
+    uint16_t owner_id;
     uint8_t kind, source, note_count, velocity;
     uint8_t notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
 } ric_rings_note_group_t;
@@ -39,14 +44,16 @@ static inline int ric_rings_note_group_valid(
 {
     uint32_t i;
     if (!group || !block_samples || block_samples > 65535u ||
-        group->sample_offset >= block_samples ||
-        (group->kind != RIC_RINGS_NOTE_ON && group->kind != RIC_RINGS_NOTE_OFF) ||
+        group->sample_offset >= block_samples || !group->owner_id ||
+        (group->kind != RIC_RINGS_NOTE_ON &&
+         group->kind != RIC_RINGS_NOTE_OFF &&
+         group->kind != RIC_RINGS_NOTE_RETRIGGER) ||
         group->source < RIC_RINGS_NOTE_SOURCE_MIDI ||
         group->source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
         !group->note_count || group->note_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
         group->velocity > 127u ||
         (group->kind == RIC_RINGS_NOTE_OFF && group->velocity != 0u) ||
-        (group->kind == RIC_RINGS_NOTE_ON && group->velocity == 0u))
+        (group->kind != RIC_RINGS_NOTE_OFF && group->velocity == 0u))
         return 0;
     for (i = 0; i < group->note_count; ++i) {
         uint32_t j;
