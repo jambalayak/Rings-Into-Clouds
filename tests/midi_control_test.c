@@ -169,20 +169,20 @@ static int ownership_test(void)
     /* Two physical keys can map to one pitch. The second key records its own
      * hold but must not retrigger or release the first key's audible note. */
     midi_test_reset(); t = &trk[0]; t->p[P_VOICE] = V_POLY; t->p[P_CHRD] = CH_OFF;
-    uint8_t key1_note = kb_note[1];
-    kb_note[1] = kb_note[0];
-    uint32_t shared_key_pitch = kb_note[0];
-    fm1_in.notes = 1u; events_block(CTL);
-    fm1_in.notes = 3u; events_block(CTL);
+    uint8_t key0_note = kb_note[0], key1_note = kb_note[1];
+    kb_note[0] = kb_note[1] = 60u;
+    kb_trk[0] = kb_trk[1] = 0u;
+    key_on(0u, t);
+    key_on(1u, t);
     bad += check("second physical key sharing a pitch is tracked without retrigger",
-                 kb_chn[0] == 1u && kb_chn[1] == 1u && gate_count(t, shared_key_pitch) == 1u);
-    fm1_in.notes = 2u; events_block(CTL);
+                 kb_chn[0] == 1u && kb_chn[1] == 1u && gate_count(t, 60u) == 1u);
+    key_off(0u, t);
     bad += check("first key release preserves the pitch held by the second key",
-                 kb_chn[0] == 0u && kb_chn[1] == 1u && gate_note(t, shared_key_pitch));
-    fm1_in.notes = 0u; events_block(CTL);
+                 kb_chn[0] == 0u && kb_chn[1] == 1u && gate_note(t, 60u));
+    key_off(1u, t);
     bad += check("last physical key release ends the shared pitch",
-                 kb_chn[1] == 0u && !gate_note(t, shared_key_pitch));
-    kb_note[1] = key1_note;
+                 kb_chn[1] == 0u && !gate_note(t, 60u));
+    kb_note[0] = key0_note; kb_note[1] = key1_note;
 
     /* The second chord owns pitch 51 as its root and the first chord owns it
      * as its third. Releasing either source must preserve the shared pitch. */
