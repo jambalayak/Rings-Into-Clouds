@@ -83,10 +83,21 @@ is already indexed by 27 physical keys. The production adapter should reuse
 these producer records and emit owner-aware groups rather than duplicate all
 held-source state in a second fixed-size ledger.
 
-The event transaction currently reserves 128 MIDI, 27 keyboard, 45 sequencer,
-14 ARP and 2 strum entries. With the 12-byte owner-aware group, its audited
-maximum storage is 2,598 bytes. It is a block-local timeline, not a long-lived
-owner database. Check target RAM again if it becomes a live static object.
+The event transaction reserves 128 MIDI note groups, 64 compact MIDI bulk
+release masks, 27 keyboard groups, 45 sequencer groups, 14 ARP groups and 2
+strum entries. A bulk mask is 20 bytes: sample offset, MIDI channel and a
+128-source-note bitmap. The MIDI group and bulk streams retain one shared
+insertion order so a pedal-up or route release stays ordered against note
+events at the same sample. The combined MIDI action bound is 144: at most 128
+groups from the 64-packet input queue (a repeated note-on can release and then
+start) plus 16 channel route-owner changes at block start. The MIDI bulk lane
+has 64 slots; its producer must emit at most one non-empty mask per effective
+channel transition and poison the entire MIDI lane on any bound violation.
+This is still a block-local timeline, not a long-lived owner database. The
+eventual consumer must retain each active MIDI owner's saved pitch group so a
+bulk mask can release that exact owner without rebuilding chords from current
+patch settings. The current transaction is approximately 4.3 KiB; measure the
+actual target layout again before making it a live static object.
 
 **MIDI capacity is not yet safe for producer integration.** The 128-entry MIDI
 lane covers the 64-packet input queue when every repeated note-on produces one

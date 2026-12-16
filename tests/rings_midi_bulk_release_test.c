@@ -81,19 +81,21 @@ int main(void)
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
     assert(action.sample_offset == 8u && action.kind == RIC_RINGS_ACTION_MIDI_RELEASE_MASK);
 
-    /* A 64-packet block can contribute at most 128 expanded MIDI actions:
-     * repeated note-ons may be release+on; each CC pedal-up is one mask. */
+    /* 64 queued packets can each expand to a release+on (128 groups).
+     * Up to 16 route-owner changes add one channel mask apiece. */
     ric_rings_event_transaction_init(&tx, 32u);
-    for (i = 0u; i < 64u; ++i) {
+    for (i = 0u; i < 128u; ++i) {
         g = midi_group(0u, (uint8_t)(i & 127u));
         assert(ric_rings_event_push_midi(&tx, &g));
-        assert(ric_rings_midi_bulk_release_build(&bulk, 32u, 0u, i & 15u, mask));
+    }
+    for (i = 0u; i < 16u; ++i) {
+        assert(ric_rings_midi_bulk_release_build(&bulk, 32u, 0u, i, mask));
         assert(ric_rings_event_push_midi_bulk_release(&tx, &bulk));
     }
-    assert(tx.midi_event_count == 128u);
+    assert(tx.midi_event_count == 144u);
     assert(ric_rings_event_transaction_validate(&tx));
 
-    /* The 129th MIDI action poisons both representations atomically. */
+    /* The 145th combined MIDI action poisons both representations atomically. */
     g = midi_group(0u, 100u);
     assert(!ric_rings_event_push_midi(&tx, &g));
     assert(tx.midi.overflow && tx.midi_bulk_overflow);

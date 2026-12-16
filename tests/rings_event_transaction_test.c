@@ -28,7 +28,7 @@ int main(void)
     uint32_t i, total = 0u;
 
     assert(sizeof(ric_rings_note_group_t) == 12u);
-    assert(sizeof(ric_rings_event_transaction_t) <= 2600u);
+    assert(sizeof(ric_rings_event_transaction_t) <= 4400u);
 
     ric_rings_event_transaction_init(&tx, 32u);
     ric_rings_event_request_release_all(&tx);
