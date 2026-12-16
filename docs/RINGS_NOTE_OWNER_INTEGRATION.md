@@ -109,15 +109,20 @@ to MIDI producers, the live renderer, or audio routing. The current transaction
 is approximately 4.3 KiB; measure the
 actual target layout again before making it a live static object.
 
-**MIDI capacity is not yet safe for producer integration.** The 128-entry MIDI
-lane covers the 64-packet input queue when every repeated note-on produces one
-release plus one onset. It does not cover sustain-pedal fan-out: one
-`midi_pedal_up` can release up to 128 source notes on a channel, and up to 16
-channels can be released in one block (2,048 owner releases). The current lane
-would overflow and poison the whole transaction. Before staging MIDI producer
-events, add a compact, sample-positioned bulk-owner release representation (or
-another proven bounded encoding) for pedal-up and route/panic cleanup. Do not
-increase the lane blindly or allow a truncated prefix to reach a consumer.
+**MIDI bulk release encoding is implemented as a host-tested transaction
+primitive, but is not connected to producers.** The 128-entry ordinary MIDI
+group lane covers the 64-packet input queue when every repeated note-on
+produces one release plus one onset. Sustain-pedal fan-out and route changes
+use the separate 64-entry, sample-positioned 20-byte bitmap descriptor lane.
+A descriptor represents all source-note owners released on one channel at one
+sample offset. The shared MIDI insertion-order sequence preserves FIFO order
+against ordinary groups at the same offset, and any overflow poisons both MIDI
+representations atomically. The current bound assumes at most one non-empty
+descriptor per channel per effective route/pedal transition in a block; this
+must be verified against the eventual producer call sites before integration.
+Panic and track-forget paths still need explicit transaction semantics, because
+they may require a renderer-wide all-off in addition to owner cleanup. Do not
+allow a truncated prefix to reach a consumer.
 
 ### Keyboard owner storage
 
