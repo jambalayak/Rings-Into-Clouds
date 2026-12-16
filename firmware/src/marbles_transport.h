@@ -4,6 +4,7 @@
 #ifndef RIC_MARBLES_TRANSPORT_H
 #define RIC_MARBLES_TRANSPORT_H
 #include <stdint.h>
+#include "rings_midi_transport_timeline.h"
 
 #define MARBLES_EXTERNAL_PULSES_PER_STEP 6u /* MIDI clock: 24 PPQN, one event per 16th */
 
@@ -325,6 +326,65 @@ static inline uint8_t marbles_timed_event_queue_take(
     q->head = (uint8_t)((q->head + 1u) % MARBLES_TIMED_QUEUE_CAPACITY);
     q->count--;
     return 1u;
+}
+
+
+/* Replay the selected MIDI clock/transport lane in original FIFO order.
+ * The loop is bounded by the 64-entry MIDI ring. Each clock pulse is applied
+ * at its own sample offset, so Start/Continue/Stop delimit phase correctly.
+ * Return flags tell the caller when the random generator must be restarted. */
+#define MARBLES_TIMELINE_RESET_GENERATOR 0x01u
+#define MARBLES_TIMELINE_OVERFLOW       0x02u
+static inline uint8_t marbles_transport_replay_midi_timeline(
+    marbles_transport_t *t, marbles_timed_event_queue_t *q,
+    const ric_midi_transport_timeline_t *timeline, uint32_t block_samples,
+    uint32_t *pulse_scratch, uint32_t *event_scratch, uint8_t capacity)
+{
+    uint8_t i, flags = 0u;
+    if (!t || !q || !timeline || !block_samples ||
+        !pulse_scratch || !event_scratch || !capacity)
+        return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
+    if (timeline->overflow || timeline->count > RIC_MIDI_TRANSPORT_EVENT_CAPACITY) {
+        marbles_transport_stop(t);
+        marbles_timed_event_queue_init(q);
+        return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
+    }
+    for (i = 0u; i < timeline->count; ++i) {
+        const ric_midi_transport_event_t *e = &timeline->events[i];
+        if ((uint32_t)e->sample_offset >= block_samples ||
+            e->kind > RIC_MIDI_TRANSPORT_STOP) {
+            marbles_transport_stop(t);
+            marbles_timed_event_queue_init(q);
+            return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
+        }
+        if (e->kind == RIC_MIDI_TRANSPORT_CLOCK) {
+            uint8_t due;
+            if (!t->running) continue;
+            pulse_scratch[0] = e->sample_offset;
+            due = marbles_transport_advance_external_timed(
+                t, pulse_scratch, 1u, block_samples, event_scratch, capacity);
+            if (due && !marbles_timed_event_queue_push_batch(
+                    q, event_scratch, due, block_samples)) {
+                marbles_transport_reset_external_phase(t);
+                flags |= MARBLES_TIMELINE_RESET_GENERATOR;
+            }
+        } else if (e->kind == RIC_MIDI_TRANSPORT_START) {
+            marbles_transport_start(t);
+            marbles_timed_event_queue_init(q);
+            flags |= MARBLES_TIMELINE_RESET_GENERATOR;
+        } else if (e->kind == RIC_MIDI_TRANSPORT_CONTINUE) {
+            if (!t->running) {
+                marbles_transport_start(t);
+                marbles_timed_event_queue_init(q);
+                flags |= MARBLES_TIMELINE_RESET_GENERATOR;
+            }
+        } else {
+            marbles_transport_stop(t);
+            marbles_timed_event_queue_init(q);
+            flags |= MARBLES_TIMELINE_RESET_GENERATOR;
+        }
+    }
+    return flags;
 }
 
 #endif
