@@ -18,6 +18,8 @@ on:
       - 'firmware/src/rings_note_group_batch.h'
       - 'firmware/src/rings_note_group_source.h'
       - 'firmware/src/rings_midi_bulk_release.h'
+      - 'firmware/src/rings_midi_owner_state.h'
+      - 'tests/rings_midi_owner_state_test.c'
       - 'tests/rings_midi_bulk_release_test.c'
       - 'tests/rings_note_group_source_test.c'
       - 'firmware/src/rings_note_owner_ids.h'
@@ -105,6 +107,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_bulk_release_test tests/rings_midi_bulk_release_test.c
           build/host/rings_midi_bulk_release_test
+
+      - name: Run compact MIDI owner snapshot regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_owner_state_test tests/rings_midi_owner_state_test.c
+          build/host/rings_midi_owner_state_test
 
       - name: Run source-aware Rings chord group construction regression
         run: |

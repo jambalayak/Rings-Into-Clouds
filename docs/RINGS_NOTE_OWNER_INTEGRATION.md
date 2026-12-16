@@ -96,7 +96,16 @@ channel transition and poison the entire MIDI lane on any bound violation.
 This is still a block-local timeline, not a long-lived owner database. The
 eventual consumer must retain each active MIDI owner's saved pitch group so a
 bulk mask can release that exact owner without rebuilding chords from current
-patch settings. The current transaction is approximately 4.3 KiB; measure the
+patch settings. A compact host-tested model uses a 256-byte active-owner bitmap
+for all 2,048 channel/note identities and at most 24 saved chord exceptions of
+8 bytes each, for 448 bytes total. Ordinary single notes derive their pitch
+from source note; only chord or scale-transformed groups consume exceptions.
+The 24-entry bound matches producer MCHORD_N: when all chord records are in use,
+the producer falls back to the source note rather than creating another
+transformed group. Bulk release resolves each source-note bit to its saved ON
+pitch set. This helper is a host-tested design model only; it is not connected
+to MIDI producers, the live renderer, or audio routing. The current transaction
+is approximately 4.3 KiB; measure the
 actual target layout again before making it a live static object.
 
 **MIDI capacity is not yet safe for producer integration.** The 128-entry MIDI
