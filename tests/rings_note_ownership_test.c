@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "rings_note_ownership.h"
+#include "rings_note_owner_ids.h"
 
 int main(void)
 {
@@ -68,6 +69,35 @@ int main(void)
         21u, RIC_RINGS_NOTE_OFF, 64u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
         2u, RIC_RINGS_NOTE_OFF, 55u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
+    assert(s.count == 0u);
+
+    /* The concrete MIDI mapping distinguishes channels holding the same
+     * pitch, while the keyboard mapping distinguishes physical keys. */
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        ric_rings_midi_owner_id(0u, 60u), RIC_RINGS_NOTE_ON, 60u, 0u) ==
+        RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        ric_rings_midi_owner_id(1u, 60u), RIC_RINGS_NOTE_ON, 60u, 0u) ==
+        RIC_RINGS_OWNERSHIP_HELD);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        ric_rings_midi_owner_id(0u, 60u), RIC_RINGS_NOTE_OFF, 60u, 0u) ==
+        RIC_RINGS_OWNERSHIP_HELD);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        ric_rings_midi_owner_id(1u, 60u), RIC_RINGS_NOTE_OFF, 60u, 0u) ==
+        RIC_RINGS_OWNERSHIP_NOTE_OFF);
+
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_KEYBOARD,
+        ric_rings_keyboard_owner_id(0u), RIC_RINGS_NOTE_ON, 64u, 0u) ==
+        RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_KEYBOARD,
+        ric_rings_keyboard_owner_id(1u), RIC_RINGS_NOTE_ON, 64u, 0u) ==
+        RIC_RINGS_OWNERSHIP_HELD);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_KEYBOARD,
+        ric_rings_keyboard_owner_id(0u), RIC_RINGS_NOTE_OFF, 64u, 0u) ==
+        RIC_RINGS_OWNERSHIP_HELD);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_KEYBOARD,
+        ric_rings_keyboard_owner_id(1u), RIC_RINGS_NOTE_OFF, 64u, 0u) ==
+        RIC_RINGS_OWNERSHIP_NOTE_OFF);
     assert(s.count == 0u);
 
     /* Unmatched release is harmless and cannot release another owner's note. */
