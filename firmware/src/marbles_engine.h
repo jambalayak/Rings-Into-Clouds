@@ -73,10 +73,11 @@ static __attribute__((noinline)) marbles_event_t marbles_engine_next(marbles_eng
         if (note > 127u) note = 127u;
         out.note = (uint8_t)note;
         out.gate = marbles_random_bounded(e, 100u) < marbles_control_t_probability(c);
-        if (memory_idx >= e->memory_count)
+        if (memory_idx >= e->memory_count) {
             e->memory_count = (uint8_t)(memory_idx + 1u);
-        e->memory_note[memory_idx] = out.note;
-        e->memory_gate[memory_idx] = out.gate;
+            e->memory_note[memory_idx] = out.note;
+            e->memory_gate[memory_idx] = out.gate;
+        }
     }
     e->step = (uint8_t)((idx + 1u) % len);
     return out;
