@@ -522,6 +522,28 @@ int main(void)
         CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
     }
 
+    /* Changing clock source discards events queued by the old source,
+     * resets phase, and leaves repeated selection of the same source inert. */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        marbles_transport_init(&mt);
+        marbles_timed_event_queue_init(&tq);
+        marbles_transport_start(&mt);
+        mt.external_phase = 4u;
+        CHECK(marbles_timed_event_queue_push(&tq, 17u, 32u) == 1u);
+        CHECK(marbles_transport_select_clock(&mt, &tq, 1u) == 1u);
+        CHECK(mt.external == 1u && mt.external_phase == 0u);
+        CHECK(mt.remaining_samples == 0u && mt.interval_samples == 0u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 0u);
+        mt.external_phase = 3u;
+        CHECK(marbles_timed_event_queue_push(&tq, 9u, 32u) == 1u);
+        CHECK(marbles_transport_select_clock(&mt, &tq, 1u) == 0u);
+        CHECK(mt.external_phase == 3u && tq.count == 1u);
+        CHECK(marbles_transport_select_clock(&mt, &tq, 0u) == 1u);
+        CHECK(mt.external == 0u && mt.external_phase == 0u && tq.count == 0u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
