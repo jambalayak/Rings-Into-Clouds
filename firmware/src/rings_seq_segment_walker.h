@@ -39,7 +39,7 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
   threshold=steps[step].late_offset;
   if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_LATE,(uint8_t)step,0u))goto invalid;}
   threshold=steps[step].early_offset;
-  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,(uint8_t)step,0u))goto invalid;}
+  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,(uint8_t)(step + 1u),0u))goto invalid;}
   if(end<block_samples){if(!ric_seq_walk_push(out,end,block_samples,RIC_SEQ_WALK_STEP_BOUNDARY,(uint8_t)step,0u))goto invalid;elapsed=end;phase=0u;}else elapsed=block_samples;
   
  }
