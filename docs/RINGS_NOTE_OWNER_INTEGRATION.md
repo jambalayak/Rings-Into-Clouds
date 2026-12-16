@@ -88,6 +88,16 @@ The event transaction currently reserves 128 MIDI, 27 keyboard, 45 sequencer,
 maximum storage is 2,598 bytes. It is a block-local timeline, not a long-lived
 owner database. Check target RAM again if it becomes a live static object.
 
+**MIDI capacity is not yet safe for producer integration.** The 128-entry MIDI
+lane covers the 64-packet input queue when every repeated note-on produces one
+release plus one onset. It does not cover sustain-pedal fan-out: one
+`midi_pedal_up` can release up to 128 source notes on a channel, and up to 16
+channels can be released in one block (2,048 owner releases). The current lane
+would overflow and poison the whole transaction. Before staging MIDI producer
+events, add a compact, sample-positioned bulk-owner release representation (or
+another proven bounded encoding) for pedal-up and route/panic cleanup. Do not
+increase the lane blindly or allow a truncated prefix to reach a consumer.
+
 ## Integration gates
 
 1. Add source-owner group staging while preserving legacy audible callbacks.
