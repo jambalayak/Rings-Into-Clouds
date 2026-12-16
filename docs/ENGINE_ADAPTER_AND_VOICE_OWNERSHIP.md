@@ -292,3 +292,17 @@ The current feature branch has bounded, host-tested data structures for source-s
 - [ ] Only then connect the transaction to a general Rings note-group consumer and run targeted host, target-cost and firmware-build checks.
 
 This audit records source-verified gaps; it does not enable runtime or change audio behaviour.
+
+
+### Sequencer/ARP timing details confirmed in source
+
+A second pass through `seq.c` confirms why the existing offset helpers are not yet sufficient to wire the producers:
+
+- Internal-clock `seq_tick(t, n)` adds the whole block's sample count to `seq_pos` before processing due NUDGE/TIME events and step boundaries. It can cross several steps in one call, and `seq_ratchet()` is evaluated only after the step-boundary loop. The producer therefore needs a segment walker that retains the pre-block phase and emits each step, NUDGE/TIME, ratchet and gate transition at its actual cumulative sample offset; reading the final `seq_pos` alone loses the earlier positions.
+- The existing `ric_seq_internal_segment_offset()` and `ric_seq_internal_due_offset()` helpers correctly express exclusive segment ends, cumulative block offsets and due-at-segment-start behaviour, but they do not reconstruct the step/ratchet timeline. They are primitives for that refactor, not proof that the current sequencer is sample-positioned.
+- Sequencer gate release is currently block-quantized: `seq_tick()` checks `seq_off <= n` and calls `seq_release()` before advancing the phase. A production event stream must instead emit the release at the exact remaining-gate offset when it falls inside the block, while deferring an expiry exactly at the block end to offset zero of the next block.
+- Internal `arp_step(t, n, n)` counts both arp phase and gate in samples, but it decrements the old gate before advancing the phase and calls `arp_fire()` only after its whole-block phase update. Its onset and release positions therefore also need explicit event scheduling, including multiple arp boundaries in one block.
+- External-clock `rings_external_clock_segment(grid_n, gate_samples)` deliberately has two different time domains: sequencer/arp phase advances by MIDI-grid units, while stopped-transport arp gates may advance by elapsed audio samples. `seq_tick()` additionally runs `midi_grid_advance()` on the grid advance. Do not pass `grid_n` to the internal sample-offset helpers or treat it as an audio sample count.
+- External `arp_external_due()` can fire multiple arp notes while consuming its accumulated MIDI-grid phase, then evaluates gate expiry in that grid-phase domain. A correct event timeline needs a mapping from each clock-segment's grid progress to the corresponding captured sample interval, with tempo/transport boundaries preserved in FIFO order.
+
+Implementation implication: refactor the existing sequencer/ARP state machines to expose bounded due events as they cross each internal or external segment, rather than attempting to infer timestamps after the current state has already advanced. Keep legacy voice calls as the audible path until a parallel producer has passed equivalence tests for note order, chord grouping, tie/slide, nudge, ratchet, gates, tempo changes, transport stop and panic.
