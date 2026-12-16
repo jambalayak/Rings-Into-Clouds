@@ -61,6 +61,11 @@ static inline uint32_t marbles_control_steps(const marbles_control_t *m)
 {
     return 1u + ((uint32_t)m->value[MARBLES_CLOCK_STEPS] * 31u + 32767u) / 65535u;
 }
+/* LENGTH sets the number of remembered random values (1..32). */
+static inline uint32_t marbles_control_length(const marbles_control_t *m)
+{
+    return 1u + ((uint32_t)m->value[MARBLES_CLOCK_LENGTH] * 31u + 32767u) / 65535u;
+}
 static inline uint32_t marbles_control_t_probability(const marbles_control_t *m)
 {
     return ((uint32_t)m->value[MARBLES_RANDOM_T] * 100u + 32767u) / 65535u;
