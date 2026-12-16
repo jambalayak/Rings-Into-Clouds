@@ -251,6 +251,24 @@ static inline void marbles_timed_event_queue_init(marbles_timed_event_queue_t *q
     q->overflow = 0u;
 }
 
+/* Validate public queue state before using its FIFO invariants. */
+static inline uint8_t marbles_timed_event_queue_valid(
+    const marbles_timed_event_queue_t *q)
+{
+    return (uint8_t)(q && q->head < MARBLES_TIMED_QUEUE_CAPACITY &&
+        q->count <= MARBLES_TIMED_QUEUE_CAPACITY && q->old_count <= q->count);
+}
+
+static inline void marbles_timed_event_queue_fail_closed(
+    marbles_timed_event_queue_t *q)
+{
+    if (!q) return;
+    q->head = 0u;
+    q->count = 0u;
+    q->old_count = 0u;
+    q->overflow = 1u;
+}
+
 /* Store an event from the just-finished block as its age at the block end.
  * offset must be a valid zero-based sample position in that block. */
 static inline uint8_t marbles_timed_event_queue_push(
@@ -258,6 +276,10 @@ static inline uint8_t marbles_timed_event_queue_push(
 {
     uint8_t tail;
     if (!q || !block_samples || offset >= block_samples) return 0u;
+    if (!marbles_timed_event_queue_valid(q)) {
+        marbles_timed_event_queue_fail_closed(q);
+        return 0u;
+    }
     if (q->count >= MARBLES_TIMED_QUEUE_CAPACITY) {
         q->overflow = 1u;
         return 0u;
@@ -278,6 +300,10 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
 {
     uint32_t i;
     if (!q || (!offsets && event_count) || !block_samples) return 0u;
+    if (!marbles_timed_event_queue_valid(q)) {
+        marbles_timed_event_queue_fail_closed(q);
+        return 0u;
+    }
     if (event_count > (uint32_t)MARBLES_TIMED_QUEUE_CAPACITY - q->count) {
         q->overflow = 1u;
         q->head = 0u;
@@ -311,6 +337,10 @@ static inline void marbles_timed_event_queue_advance(
     marbles_timed_event_queue_t *q, uint32_t elapsed_samples)
 {
     if (!q || !elapsed_samples) return;
+    if (!marbles_timed_event_queue_valid(q)) {
+        marbles_timed_event_queue_fail_closed(q);
+        return;
+    }
     q->old_count = q->count;
 }
 
@@ -320,7 +350,12 @@ static inline uint8_t marbles_timed_event_queue_take(
     marbles_timed_event_queue_t *q, uint32_t block_samples, uint32_t *offset)
 {
     uint32_t age;
-    if (!q || !q->count || !block_samples || !offset) return 0u;
+    if (!q || !block_samples || !offset) return 0u;
+    if (!marbles_timed_event_queue_valid(q)) {
+        marbles_timed_event_queue_fail_closed(q);
+        return 0u;
+    }
+    if (!q->count) return 0u;
     if (q->old_count) {
         *offset = 0u;
         q->old_count--;
