@@ -126,8 +126,78 @@ static inline int ric_rings_midi_owner_state_off(
     s->active[bit >> 3] &= (uint8_t)~(1u << (bit & 7u));
     return RIC_RINGS_MIDI_OWNER_OK;
 }
-/* Iterate set bits in a bulk descriptor through this function. It resolves
- * source identity to the saved ON pitch set, not current chord parameters. */
+/* Preflight a complete bulk release before applying any of its owners.
+ * This catches stale bits or a damaged chord snapshot before a caller starts
+ * dispatching note-offs, preventing a partial pedal-up/route transition. */
+static inline int ric_rings_midi_owner_state_mask_valid(
+    const ric_rings_midi_owner_state_t *s,
+    const ric_rings_midi_bulk_release_t *mask, uint32_t block_samples)
+{
+    uint32_t src, pitch;
+    if (!s || !ric_rings_midi_bulk_release_valid(mask, block_samples))
+        return 0;
+    for (src = 0; src < 128u; ++src) {
+        uint16_t id;
+        uint32_t bit, i, n = 1u;
+        const ric_rings_midi_chord_exception_t *exception = 0;
+        if (!ric_rings_midi_owner_mask_has(mask->owners, src))
+            continue;
+        id = ric_rings_midi_owner_id(mask->channel, src);
+        if (!id) return 0;
+        bit = (uint32_t)id - 1u;
+        if (!(s->active[bit >> 3] & (uint8_t)(1u << (bit & 7u))))
+            return 0;
+        for (i = 0; i < RIC_RINGS_MIDI_CHORD_EXCEPTIONS; ++i)
+            if (s->chord[i].owner_id == id) {
+                exception = &s->chord[i];
+                break;
+            }
+        if (exception) {
+            if (!exception->note_count ||
+                exception->note_count > RIC_RINGS_MIDI_OWNER_MAX_NOTES)
+                return 0;
+            n = exception->note_count;
+            for (i = 0; i < n; ++i) {
+                uint32_t j;
+                if (exception->notes[i] > 127u) return 0;
+                for (j = 0; j < i; ++j)
+                    if (exception->notes[j] == exception->notes[i]) return 0;
+            }
+        }
+    }
+    /* Count the whole mask's decrements per output pitch before any mutation. */
+    for (pitch = 0; pitch < 128u; ++pitch) {
+        uint32_t needed = 0u;
+        for (src = 0; src < 128u; ++src) {
+            uint16_t id;
+            uint32_t bit, i, n = 1u;
+            const ric_rings_midi_chord_exception_t *exception = 0;
+            if (!ric_rings_midi_owner_mask_has(mask->owners, src))
+                continue;
+            id = ric_rings_midi_owner_id(mask->channel, src);
+            bit = (uint32_t)id - 1u;
+            (void)bit; /* active bits and exception structure were checked above */
+            for (i = 0; i < RIC_RINGS_MIDI_CHORD_EXCEPTIONS; ++i)
+                if (s->chord[i].owner_id == id) {
+                    exception = &s->chord[i];
+                    break;
+                }
+            if (exception) {
+                n = exception->note_count;
+                for (i = 0; i < n; ++i)
+                    if (exception->notes[i] == pitch) ++needed;
+            } else if (src == pitch) {
+                ++needed;
+            }
+        }
+        if (needed > s->pitch_owners[pitch])
+            return 0;
+    }
+    return 1;
+}
+
+/* Iterate set bits after mask_valid has preflighted the complete release.
+ * It resolves source identity to the saved ON pitch set, not current controls. */
 static inline int ric_rings_midi_owner_state_release_mask_note(
     ric_rings_midi_owner_state_t *s, const ric_rings_midi_bulk_release_t *mask,
     uint32_t src, ric_rings_midi_released_owner_t *out)

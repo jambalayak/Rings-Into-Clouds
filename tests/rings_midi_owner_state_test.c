@@ -61,6 +61,15 @@ int main(void)
     assert(ric_rings_midi_owner_mask_set(mask.owners,60u));
     assert(ric_rings_midi_owner_mask_set(mask.owners,61u));
     mask.sample_offset=12u; mask.channel=2u; mask.reserved=0u;
+    assert(ric_rings_midi_owner_state_mask_valid(&s,&mask,128u));
+    /* A corrupt pitch count invalidates the entire bulk operation before
+     * the first owner is released; restoring it makes the same mask valid. */
+    --s.pitch_owners[64u];
+    assert(!ric_rings_midi_owner_state_mask_valid(&s,&mask,128u));
+    assert(ric_rings_midi_owner_state_active(&s,2u,60u));
+    assert(ric_rings_midi_owner_state_active(&s,2u,61u));
+    ++s.pitch_owners[64u];
+    assert(ric_rings_midi_owner_state_mask_valid(&s,&mask,128u));
     assert(ric_rings_midi_owner_state_release_mask_note(&s,&mask,60u,&out)==RIC_RINGS_MIDI_OWNER_OK);
     assert(out.note_count==3u && out.notes[0]==60u && out.notes[1]==64u && out.notes[2]==67u);
     assert(ric_rings_midi_owner_state_release_mask_note(&s,&mask,61u,&out)==RIC_RINGS_MIDI_OWNER_OK);
