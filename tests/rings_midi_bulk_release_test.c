@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "firmware/src/rings_event_transaction.h"
+#include "rings_event_transaction.h"
 
 static ric_rings_note_group_t midi_group(uint16_t offset, uint8_t note)
 {
