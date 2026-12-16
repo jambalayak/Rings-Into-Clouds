@@ -16,6 +16,8 @@ on:
       - 'firmware/src/rings_note_group_sink.h'
       - 'firmware/src/rings_event_transaction.h'
       - 'firmware/src/rings_note_group_batch.h'
+      - 'firmware/src/rings_note_ownership.h'
+      - 'tests/rings_note_ownership_test.c'
       - 'tests/rings_note_group_sink_test.c'
       - 'tests/rings_midi_grid_timeline_test.c'
       - 'tests/rings_arp_timing_test.c'

@@ -82,6 +82,13 @@ int main(void)
         1u, RIC_RINGS_NOTE_OFF, 60u, 1u) == RIC_RINGS_OWNERSHIP_INVALID);
     ric_rings_note_ownership_clear(&s);
     assert(s.count == 0u);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        77u, RIC_RINGS_NOTE_ON, 60u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(s.count == 1u);
+    ric_rings_note_ownership_clear(&s);
+    assert(s.count == 0u);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        77u, RIC_RINGS_NOTE_ON, 60u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
     puts("Rings note ownership tests passed");
     return 0;
 }
