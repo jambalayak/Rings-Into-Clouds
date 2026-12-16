@@ -149,6 +149,23 @@ static int ownership_test(void)
     bad += check("final MIDI chord release ends its saved pitches after CHRD changes",
                  !gate_note(t, 51u) && !gate_note(t, 55u) && !gate_note(t, 58u));
 
+    /* The producer has 24 saved chord records. The 25th simultaneous
+     * transformed owner must fall back to its source note, not go unsaved. */
+    midi_test_reset(); song.g[G_ROUTE] = 1; t = &trk[0];
+    t->p[P_VOICE] = V_POLY; t->p[P_CHRD] = CH_MAJ; t->p[P_VOIC] = VC_CLOSE;
+    for (uint32_t i = 0; i < MCHORD_N; ++i)
+        queued(0x94, 40u + i, 100, 1);
+    uint32_t chord_records = 0;
+    for (uint32_t i = 0; i < MCHORD_N; ++i)
+        chord_records += mchord[i].id != 0u;
+    bad += check("24 simultaneous MIDI chord owners occupy all saved producer records",
+                 chord_records == MCHORD_N);
+    queued(0x94, 80u, 100, 1);
+    bad += check("25th MIDI chord owner falls back to source pitch without an unsaved chord",
+                 midi_notes[4][80] == 1u && !mchord_of(4u, 80u, 1u) &&
+                 gate_note(t, 80u) && !gate_note(t, 84u) && !gate_note(t, 87u));
+    queued(0x84, 80u, 0, 1);
+
     queued(0x94, 65, 100, 1); song.sel = PROJ_TRACK_DRUMS; queued(0x84, 65, 0, 1);
     bad += check("note-off follows its note-on across selected live-part changes", !gate_note(&trk[0], 65) && !midi_notes[4][65]);
     song.sel = 0; queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
