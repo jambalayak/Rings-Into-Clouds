@@ -197,8 +197,10 @@ typedef struct {
 } marbles_strum_event_t;
 
 /* Merge T1/T2 rising events without losing source identity. Events at the
- * same sample offset share a mask; the consumer must dispatch each set bit
- * as a separate Strummer event. Different offsets remain ordered. */
+ * same sample offset share a mask. The consumer must preserve both source
+ * identities and apply the documented coincident-trigger policy (one
+ * physical strum by default); it must not blindly double-dispatch the mask.
+ * Different offsets remain ordered. */
 static inline uint8_t marbles_routing_collect_strums(
     const marbles_routing_t *r, uint8_t t1, uint32_t t1_offset,
     uint8_t t2, uint32_t t2_offset, uint32_t block_samples,
