@@ -50,7 +50,11 @@ static inline void marbles_outputs_tick(marbles_outputs_t *m)
     m->y_target = marbles_outputs_signed(marbles_outputs_random(m, 3u));
     {
         int32_t delta = (int32_t)m->y_target - (int32_t)m->y;
-        int32_t step = (delta * (int32_t)m->y_slew) / 65535;
+        uint32_t magnitude = delta < 0 ? (uint32_t)(-delta) : (uint32_t)delta;
+        /* The largest product is 65535 * 65535, which fits uint32_t.
+         * Signed 32-bit multiplication here would overflow at high slew. */
+        uint32_t step_magnitude = (magnitude * (uint32_t)m->y_slew) / 65535u;
+        int32_t step = delta < 0 ? -(int32_t)step_magnitude : (int32_t)step_magnitude;
         if (!step && delta) step = delta > 0 ? 1 : -1;
         m->y = (int16_t)((int32_t)m->y + step);
     }
