@@ -1705,9 +1705,10 @@ static void events_block(uint32_t n)
      * External MIDI is replayed in FIFO order so transport commands delimit
      * the pulses that advance Marbles, even when several share one block. */
     marbles_runtime_init();
-    if (marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
-                                        (uint8_t)(clock_mode != 0u)))
-        marbles_generator_reset();
+    /* Clock-source changes flush stale queued events and reset transport
+     * phase; keep the pending random event so the sequence itself continues. */
+    (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
+                                         (uint8_t)(clock_mode != 0u));
     marbles_timed_event_queue_advance(&marbles_due_queue, n);
     if (!marbles_ui.enabled) {
         if (marbles_runtime_playing || marbles_transport.running) {
