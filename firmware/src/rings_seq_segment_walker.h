@@ -6,7 +6,7 @@
 #define RIC_SEQ_WALK_NONE 0xFFFFu
 #define RIC_SEQ_WALK_NO_GATE UINT32_MAX
 enum { RIC_SEQ_WALK_GATE_RELEASE=0u, RIC_SEQ_WALK_NUDGE_LATE=1u, RIC_SEQ_WALK_NUDGE_EARLY=2u, RIC_SEQ_WALK_STEP_BOUNDARY=3u, RIC_SEQ_WALK_RATCHET=4u };
-typedef struct { uint16_t length, late_offset, early_offset; } ric_seq_walk_step_t;
+typedef struct { uint16_t length, late_offset, early_offset; uint8_t step_index, next_step_index; } ric_seq_walk_step_t;
 typedef struct { uint16_t sample_offset; uint8_t kind, step_index, ordinal; } ric_seq_walk_event_t;
 typedef struct { ric_seq_walk_event_t events[RIC_SEQ_WALK_MAX_EVENTS]; uint8_t count, overflow; } ric_seq_walk_result_t;
 static inline void ric_seq_walk_clear(ric_seq_walk_result_t *out) { if(out){out->count=0u;out->overflow=0u;} }
@@ -37,10 +37,10 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
   uint32_t length=steps[step].length,segment,end,threshold;
   if(!length||phase>=length)goto invalid;segment=length-phase;end=elapsed+segment;if(end<elapsed)goto invalid;
   threshold=steps[step].late_offset;
-  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_LATE,(uint8_t)step,0u))goto invalid;}
+  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_LATE,steps[step].step_index,0u))goto invalid;}
   threshold=steps[step].early_offset;
-  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,(uint8_t)(step + 1u),0u))goto invalid;}
-  if(end<block_samples){if(!ric_seq_walk_push(out,end,block_samples,RIC_SEQ_WALK_STEP_BOUNDARY,(uint8_t)step,0u))goto invalid;elapsed=end;phase=0u;}else elapsed=block_samples;
+  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,steps[step].next_step_index,0u))goto invalid;}
+  if(end<block_samples){if(!ric_seq_walk_push(out,end,block_samples,RIC_SEQ_WALK_STEP_BOUNDARY,steps[step].step_index,0u))goto invalid;elapsed=end;phase=0u;}else elapsed=block_samples;
   
  }
  if(elapsed<block_samples)goto invalid;
