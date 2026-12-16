@@ -30,6 +30,13 @@ static uint32_t gate_count(const track_t *t, uint32_t note)
             ++count;
     return count;
 }
+static uint32_t note_age(const track_t *t, uint32_t note)
+{
+    for (uint32_t i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].gate && t->v[i].note == note)
+            return t->v[i].age;
+    return 0u;
+}
 static int gate_note(const track_t *t, uint32_t note)
 {
     return gate_count(t, note) != 0u;
@@ -98,12 +105,14 @@ static int ownership_test(void)
     midi_test_reset(); song.g[G_ROUTE] = 1; t = &trk[0]; t->p[P_VOICE] = V_POLY;
     local = kb_note[0];
     queued(0x94, local, 100, 1);
+    uint32_t age = note_age(t, local);
     fm1_in.notes = 1u; events_block(CTL);
     bad += check("keyboard press over a MIDI-held POLY pitch preserves its legacy rearticulation",
-                 gate_count(t, local) == 2u);
+                 gate_count(t, local) == 1u && note_age(t, local) > age);
+    age = note_age(t, local);
     fm1_in.notes = 0; events_block(CTL);
     bad += check("keyboard release defers while the MIDI owner remains active",
-                 gate_count(t, local) == 2u);
+                 gate_count(t, local) == 1u && note_age(t, local) == age);
     queued(0x84, local, 0, 1);
     bad += check("final MIDI release ends both overlapping POLY voices",
                  gate_count(t, local) == 0u);
@@ -111,12 +120,13 @@ static int ownership_test(void)
     midi_test_reset(); song.g[G_ROUTE] = 1; t = &trk[0]; t->p[P_VOICE] = V_POLY;
     local = kb_note[0];
     fm1_in.notes = 1u; events_block(CTL);
+    age = note_age(t, local);
     queued(0x94, local, 100, 1);
     bad += check("MIDI press over a keyboard-held POLY pitch is coalesced",
-                 gate_count(t, local) == 1u);
+                 gate_count(t, local) == 1u && note_age(t, local) == age);
     queued(0x84, local, 0, 1);
     bad += check("MIDI release leaves the keyboard-owned POLY voice sounding",
-                 gate_count(t, local) == 1u);
+                 gate_count(t, local) == 1u && note_age(t, local) == age);
     fm1_in.notes = 0; events_block(CTL);
     bad += check("final keyboard release ends the coalesced POLY voice",
                  gate_count(t, local) == 0u);

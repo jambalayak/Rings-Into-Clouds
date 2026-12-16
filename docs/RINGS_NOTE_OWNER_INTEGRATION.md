@@ -124,10 +124,11 @@ increase the lane blindly or allow a truncated prefix to reach a consumer.
 The consumer cannot treat a pitch owner transition as a simple call-through to
 `trk_note_on` / `trk_note_off`:
 
-- **POLY:** every `trk_note_on` allocates/starts a voice, including a second
-  call for the same pitch. `trk_note_off` gates every active voice on that
-  pitch. Therefore duplicate source owners must be coalesced before dispatch,
-  or one owner's release can kill another owner's voice.
+- **POLY:** every `trk_note_on` calls `voice_start`. A same-pitch call
+  reuses and retriggers the existing voice rather than allocating a second
+  simultaneous voice. `trk_note_off` gates every active voice on that pitch.
+  Therefore a release from one owner can still kill a pitch another owner
+  holds unless the consumer coalesces owner transitions.
 - **MONO:** the renderer keeps a pitch stack with up to eight distinct pitches.
   A repeated pitch is removed and reinserted; MONO retriggers, while priority
   modes can ignore a note that does not win. A final owner release must be the
