@@ -326,3 +326,20 @@ The safe refactor seam is a single execution with an explicit note-event sink:
 7. If the bounded event sink overflows or rejects an event, fail closed for the Rings transaction, but continue the legacy audible path during the migration. Never partially publish a chord or suppress a legacy note because the diagnostic Rings sink is full.
 
 This gives the timeline implementation one authoritative state-machine pass and makes legacy-vs-captured event equivalence testable without perturbing musical behaviour. It is still a design constraint; no note dispatch or runtime wiring is changed by this documentation update.
+
+### Note-dispatch call-site audit for the single-pass sink
+
+The current terminal dispatch sites in `seq.c` were enumerated to avoid missing an audible transition when the sink is introduced:
+
+- Keyboard/MIDI input: `input_on_at()` stages a one-note event before routing to recording, ARP-held-key state, or `trk_note_on()`. `input_off_at()` suppresses a release while another MIDI channel still holds that pitch, then updates recording/ARP state and calls `trk_note_off()`. This suppression must remain ahead of both legacy and Rings event dispatch.
+- Sequencer: `seq_release()` releases the currently owned `seq_notes[]`; `seq_step()` first releases old notes when not sliding, emits new notes in the post-quantization/deduplicated order, selectively releases notes not retained by a slide, then rebuilds `seq_notes[]`. A captured onset is therefore a chord group, but the release side may be a group or a set of retained-vs-removed pitch operations depending on slide state.
+- ARP single-note mode: `arp_fire()` advances `arp_idx`, selects the note (including random/walk modes), calls `arp_off()` for the previous note, consumes the probability RNG draw, and conditionally records/starts the selected note. The selected pitch must be captured only after those decisions.
+- ARP chord mode: `arp_chord()` constructs up to four octave-adjusted pitches, suppresses repeated top-clamped pitches, records each pitch, and starts them in list order. `arp_chord_off()` releases the three secondary chord slots in slot order; `arp_off()` then releases the primary note. Capturing each pitch as an unrelated event would lose chord atomicity and make partial publication possible.
+- ARP silence/removal paths: `arp_silence()`, `arp_off()`, `arp_chord_off()`, and the held-key removal paths are not interchangeable: recording release differs, and some paths deliberately do not record. The event sink must observe the actual decided release operations without moving or duplicating recording calls.
+
+Two timing details constrain the eventual segment walker:
+
+1. Internal `arp_step()` applies the old gate countdown against `gate_n` before adding `n) to `arp_pos`; if the gate expires in this block, the current implementation releases at the beginning of its call, not at its exact in-block sample. A sample-accurate refactor must split the segment at gate expiry and preserve release-before-fire ordering when both are due at the same boundary.
+2. External `arp_external_due()` consumes every due MIDI-grid interval and calls `arp_fire()` for each one, then checks/decrements the gate using the residual grid phase. A correct sample timeline must map each due grid threshold and the gate threshold back through the same captured clock segment. It must not move gate evaluation ahead of due note fires or reinterpret residual grid phase as elapsed audio samples.
+
+The first safe code change should therefore be a sink at the existing decision points, not a global interception of every `trk_note_on/off` call. A global interception would also capture unrelated engine/UI/panic operations and would lack the sequencer/ARP grouping context. Keep note recording, held-key ownership, and legacy dispatch in their current order while the new sink is diagnostic and fail-closed.
