@@ -181,7 +181,7 @@ static inline int ric_rings_event_push_strum(
     tx->validated = 0u;
     if (tx->strum.overflow || !tx->strum.block_samples ||
         sample_offset >= tx->strum.block_samples ||
-        (trigger != RIC_RINGS_STRUM_T1 && trigger != RIC_RINGS_STRUM_T2)) {
+        (!trigger || (trigger & (uint8_t)~(RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T2)))) {
         tx->strum.count = 0u;
         tx->strum.overflow = 1u;
         return 0;
@@ -254,8 +254,8 @@ static inline int ric_rings_event_transaction_validate(
         const ric_rings_trigger_event_t *e = &tx->strum.events[i];
         if (e->sample_offset >= tx->midi.block_samples ||
             (i && e->sample_offset < previous_offset) || e->reserved != 0u ||
-            (e->trigger_mask != RIC_RINGS_STRUM_T1 &&
-             e->trigger_mask != RIC_RINGS_STRUM_T2)) {
+            (!e->trigger_mask ||
+             (e->trigger_mask & (uint8_t)~(RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T2)))) {
             tx->validated = 0u;
             return 0;
         }
