@@ -251,6 +251,20 @@ static inline void marbles_timed_event_queue_init(marbles_timed_event_queue_t *q
     q->overflow = 0u;
 }
 
+/* Switching clock sources invalidates any queued events from the old clock.
+ * Return 1 only when the source changed, allowing the caller to restart its
+ * generator at the same boundary. Re-selecting the active source is inert. */
+static inline uint8_t marbles_transport_select_clock(
+    marbles_transport_t *t, marbles_timed_event_queue_t *q, uint8_t external)
+{
+    if (!t || !q) return 0u;
+    external = (uint8_t)(external != 0u);
+    if (t->external == external) return 0u;
+    marbles_transport_set_external(t, external);
+    marbles_timed_event_queue_init(q);
+    return 1u;
+}
+
 /* Validate public queue state before using its FIFO invariants. */
 static inline uint8_t marbles_timed_event_queue_valid(
     const marbles_timed_event_queue_t *q)
