@@ -306,3 +306,23 @@ A second pass through `seq.c` confirms why the existing offset helpers are not y
 - External `arp_external_due()` can fire multiple arp notes while consuming its accumulated MIDI-grid phase, then evaluates gate expiry in that grid-phase domain. A correct event timeline needs a mapping from each clock-segment's grid progress to the corresponding captured sample interval, with tempo/transport boundaries preserved in FIFO order.
 
 Implementation implication: refactor the existing sequencer/ARP state machines to expose bounded due events as they cross each internal or external segment, rather than attempting to infer timestamps after the current state has already advanced. Keep legacy voice calls as the audible path until a parallel producer has passed equivalence tests for note order, chord grouping, tie/slide, nudge, ratchet, gates, tempo changes, transport stop and panic.
+
+### Sequencer/ARP refactor boundary: preserve one state-machine execution
+
+A further inspection of `seq_step()`, `seq_play()`, `seq_nd_due()`, `seq_nd_start()`, `seq_ratchet()`, and `arp_fire()` identifies a constraint for the eventual timeline refactor:
+
+- These functions are not pure event calculators. They mutate pattern/transport state, consume random values for step chance, ratchet and random ARP modes, update held-note/tie/slide state, apply motion locks, update recording state, and then call the legacy voice API.
+- Running the existing functions once to preserve audible output and a second time in a parallel "dry-run" producer would not be equivalent. It could consume RNG twice, advance ARP walk/index twice, apply motion/recording twice, and make the event stream disagree with the sound.
+- Do not duplicate the sequencer or ARP state machine in a separate timestamp calculator. Do not call `seq_step()` or `arp_fire()` speculatively to discover what they would emit.
+
+The safe refactor seam is a single execution with an explicit note-event sink:
+
+1. Keep the existing state transitions, chance decisions, pitch expansion, chord construction, tie/slide bookkeeping, ratchet bookkeeping, recording and modulation-lock ordering in one execution.
+2. Replace only the terminal note/voice side effects with a narrow emission interface that receives the already-decided note-group action and its current segment-relative sample offset.
+3. In the compatibility phase, the sink must still invoke the existing `trk_note_on()` / `trk_note_off()` path in exactly the existing order. A parallel test sink may capture the same decisions for equivalence tests, but it must not cause a second state-machine execution.
+4. For a NOTE step, emit the complete post-quantization, post-deduplication chord as one sequencer group. Lane hits remain explicit note members/actions under the existing track semantics; they must not be mistaken for Rings strums.
+5. For a ratchet repeat, preserve the existing single `seq_ratchet()` dispatch per `seq_tick()` call and its current chance/step re-read semantics. The repeat's event offset must be calculated from the phase segment in which the repeat becomes due, not inferred from the final `seq_pos`.
+6. For ARP, make the same one-pass change at the point where `arp_fire()` has selected its note or chord and where `arp_off()` releases the previous event. Preserve the random draw count, ARP index/walk updates, chord ordering, recording calls and note-off-before-note-on order.
+7. If the bounded event sink overflows or rejects an event, fail closed for the Rings transaction, but continue the legacy audible path during the migration. Never partially publish a chord or suppress a legacy note because the diagnostic Rings sink is full.
+
+This gives the timeline implementation one authoritative state-machine pass and makes legacy-vs-captured event equivalence testable without perturbing musical behaviour. It is still a design constraint; no note dispatch or runtime wiring is changed by this documentation update.
