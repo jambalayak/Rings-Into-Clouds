@@ -57,14 +57,21 @@ static inline void marbles_control_select_bank(marbles_control_t *m, uint8_t ban
 {
     if (m && bank < MARBLES_BANK_COUNT) m->bank = bank;
 }
+/* Exact rounded map from uint16 [0,65535] to [0,31], without division.
+ * For n = q*(2^16-1)+r, (n + 1 + (n>>16))>>16 is exactly q. */
+static inline uint32_t marbles_control_scale_31(uint16_t value)
+{
+    uint32_t n = (uint32_t)value * 31u + 32767u;
+    return (n + 1u + (n >> 16)) >> 16;
+}
 static inline uint32_t marbles_control_steps(const marbles_control_t *m)
 {
-    return 1u + ((uint32_t)m->value[MARBLES_CLOCK_STEPS] * 31u + 32767u) / 65535u;
+    return 1u + marbles_control_scale_31(m->value[MARBLES_CLOCK_STEPS]);
 }
 /* LENGTH sets the number of remembered random values (1..32). */
 static inline uint32_t marbles_control_length(const marbles_control_t *m)
 {
-    return 1u + ((uint32_t)m->value[MARBLES_CLOCK_LENGTH] * 31u + 32767u) / 65535u;
+    return 1u + marbles_control_scale_31(m->value[MARBLES_CLOCK_LENGTH]);
 }
 static inline uint32_t marbles_control_t_probability(const marbles_control_t *m)
 {
