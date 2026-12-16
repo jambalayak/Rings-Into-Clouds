@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 """Target-side cost estimate of the hot DSP code, from the pi32v2 objdump listing tools/build.py writes
 (build/felucca.dis). For each engine's render function and the audio ISR: the instructions
-inside loops (every address range closed by a backward branch: the per-sample loops and what they
+inside loops (every address range closed by a conditional backward branch: the per-sample loops and what they
 contain), and the hardware divides and calls in them. cost = the loop instructions, each weighted 4 per
 level of nesting (an inner loop runs several times per sample) and 1 + 8 for a divide (many cycles). A static count, not a cycle count: it changes only when the compiled code changes,
 so it is exact run to run, and it catches a render loop that grew (more work per sample, a new divide,
@@ -100,7 +100,7 @@ def spans(heads):
 
 
 def cost(insns):
-    """loops: one span per loop head (the farthest backward branch to it), spans that only overlap joined
+    """loops: one span per loop head (the farthest conditional backward branch to it), spans that only overlap joined
     (spans()); an instruction inside d spans weighs NEST ** (d - 1) (an inner loop runs several times per pass
     of the outer one)"""
     lo = insns[0][0]
