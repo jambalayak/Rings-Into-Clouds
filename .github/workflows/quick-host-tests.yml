@@ -88,7 +88,7 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_grid_timeline_test tests/rings_midi_grid_timeline_test.c
           build/host/rings_midi_grid_timeline_test
-          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_timing_test tests/rings_arp_timing_test.c
+          cc -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_arp_timing_test tests/rings_arp_timing_test.c
           build/host/rings_arp_timing_test
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_seq_event_cursor_test tests/rings_midi_seq_event_cursor_test.c
           build/host/rings_midi_seq_event_cursor_test
