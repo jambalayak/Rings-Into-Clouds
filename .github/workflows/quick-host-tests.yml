@@ -82,6 +82,7 @@ jobs:
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_group_sink_test tests/rings_note_group_sink_test.c
           build/host/rings_note_group_sink_test
 
+      # Keep timing-helper coverage in this fast host-only lane.
       - name: Run focused sequencer and ARP timing host regressions
         run: |
           mkdir -p build/host
