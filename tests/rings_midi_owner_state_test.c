@@ -81,21 +81,39 @@ int main(void)
     assert(ric_rings_midi_owner_state_on(&s,0u,62u,notes,2u)==RIC_RINGS_MIDI_OWNER_INVALID);
     assert(!ric_rings_midi_owner_state_active(&s,0u,62u));
 
-    /* Every one of the 2,048 legal MIDI source identities can independently
-     * own the same output pitch without saturating its 16-bit owner count. */
+    /* All 2,048 legal identities can be active simultaneously. Ordinary
+     * source-note owners contribute 16 independent owners to each pitch. */
     ric_rings_midi_owner_state_init(&s);
-    notes[0]=60u;
     for(uint32_t ch=0;ch<16u;++ch)
-        for(uint32_t src=0;src<128u;++src)
+        for(uint32_t src=0;src<128u;++src) {
+            notes[0]=(uint8_t)src;
             assert(ric_rings_midi_owner_state_on(&s,ch,src,notes,1u)==RIC_RINGS_MIDI_OWNER_OK);
-    assert(ric_rings_midi_owner_state_pitch_owners(&s,60u)==2048u);
+        }
+    for(uint32_t src=0;src<128u;++src)
+        assert(ric_rings_midi_owner_state_pitch_owners(&s,src)==16u);
     for(uint32_t ch=0;ch<16u;++ch)
         for(uint32_t src=0;src<128u;++src)
             assert(ric_rings_midi_owner_state_off(&s,ch,src,&out)==RIC_RINGS_MIDI_OWNER_OK);
-    assert(ric_rings_midi_owner_state_pitch_owners(&s,60u)==0u);
+    for(uint32_t src=0;src<128u;++src)
+        assert(ric_rings_midi_owner_state_pitch_owners(&s,src)==0u);
+
+    /* Maximum possible overlap on one pitch: the 16 channel owners of source
+     * note 60 plus all 24 saved chord exceptions transformed onto pitch 60. */
+    ric_rings_midi_owner_state_init(&s);
+    notes[0]=60u;
     for(uint32_t ch=0;ch<16u;++ch)
-        for(uint32_t src=0;src<128u;++src)
-            assert(!ric_rings_midi_owner_state_active(&s,ch,src));
+        assert(ric_rings_midi_owner_state_on(&s,ch,60u,notes,1u)==RIC_RINGS_MIDI_OWNER_OK);
+    notes[0]=60u; notes[1]=64u;
+    for(uint32_t src=0;src<24u;++src)
+        assert(ric_rings_midi_owner_state_on(&s,0u,src,notes,2u)==RIC_RINGS_MIDI_OWNER_OK);
+    assert(ric_rings_midi_owner_state_pitch_owners(&s,60u)==40u);
+    assert(ric_rings_midi_owner_state_pitch_owners(&s,64u)==24u);
+    for(uint32_t ch=0;ch<16u;++ch)
+        assert(ric_rings_midi_owner_state_off(&s,ch,60u,&out)==RIC_RINGS_MIDI_OWNER_OK);
+    for(uint32_t src=0;src<24u;++src)
+        assert(ric_rings_midi_owner_state_off(&s,0u,src,&out)==RIC_RINGS_MIDI_OWNER_OK);
+    assert(ric_rings_midi_owner_state_pitch_owners(&s,60u)==0u);
+    assert(ric_rings_midi_owner_state_pitch_owners(&s,64u)==0u);
     puts("Rings compact MIDI owner state: PASS");
     return 0;
 }
