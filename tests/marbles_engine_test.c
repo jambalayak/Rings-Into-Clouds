@@ -80,6 +80,42 @@ static void test_sequence_length_and_memory(void)
     CHECK(e.step == 0u);
 }
 
+static void test_length_bounds_memory_and_deja_vu(void)
+{
+    marbles_control_t c;
+    marbles_engine_t e;
+    marbles_event_t first[8], replay;
+    uint32_t i;
+
+    marbles_control_init(&c);
+    c.value[MARBLES_CLOCK_STEPS] = (uint16_t)((7u * 65535u) / 31u);
+    c.value[MARBLES_CLOCK_LENGTH] = (uint16_t)((3u * 65535u) / 31u);
+    c.value[MARBLES_RANDOM_DEJA_VU] = 0u;
+    c.value[MARBLES_CLOCK_JITTER] = 0u;
+    CHECK(marbles_control_length(&c) == 4u);
+    marbles_engine_init(&e, 0xA51CEu);
+
+    /* Eight active steps use only four remembered random values. */
+    for (i = 0u; i < 8u; ++i)
+        first[i] = marbles_engine_next(&e, &c, 10000u);
+    CHECK(e.memory_count == 4u);
+
+    /* At full Deja Vu, the four-value memory loops across all eight steps. */
+    c.value[MARBLES_RANDOM_DEJA_VU] = 65535u;
+    for (i = 0u; i < 8u; ++i) {
+        replay = marbles_engine_next(&e, &c, 10000u);
+        CHECK(replay.note == first[i % 4u].note);
+        CHECK(replay.gate == first[i % 4u].gate);
+    }
+    CHECK(e.memory_count == 4u);
+
+    /* Shrinking LENGTH immediately bounds the retained memory count. */
+    c.value[MARBLES_CLOCK_LENGTH] = 0u;
+    (void)marbles_engine_next(&e, &c, 10000u);
+    CHECK(marbles_control_length(&c) == 1u);
+    CHECK(e.memory_count == 1u);
+}
+
 static void test_deja_vu_replays_stored_loop(void)
 {
     marbles_control_t c;
@@ -162,6 +198,7 @@ int main(void)
     test_run_control();
     test_rate_and_jitter_bounds();
     test_sequence_length_and_memory();
+    test_length_bounds_memory_and_deja_vu();
     test_deja_vu_replays_stored_loop();
     test_gate_probability_and_determinism();
     test_disabled_and_invalid_inputs();
