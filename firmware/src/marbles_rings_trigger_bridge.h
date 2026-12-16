@@ -8,6 +8,7 @@
 #define RIC_MARBLES_RINGS_TRIGGER_BRIDGE_H
 #include <stdint.h>
 #include "marbles_routing.h"
+#include "rings_event_transaction.h"
 
 #define MARBLES_RINGS_TRIGGER_MAX_EVENTS 2u
 
@@ -69,6 +70,39 @@ static inline int marbles_rings_trigger_plan_build(
     if (plan->event_count > 1u ||
         (plan->flags & MARBLES_RINGS_TRIGGER_HAS_MULTIPLE_SOURCES))
         plan->flags |= MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART;
+    return 1;
+}
+/* Atomically append a complete Marbles trigger plan to the Rings transaction.
+ * The transaction is copied first, so a bad plan or full strum lane cannot
+ * expose a partial set of triggers to the downstream renderer. */
+static inline int marbles_rings_trigger_plan_append(
+    const marbles_rings_trigger_plan_t *plan,
+    ric_rings_event_transaction_t *transaction)
+{
+    ric_rings_event_transaction_t pending;
+    uint8_t i;
+    if (!plan || !transaction || !plan->block_samples ||
+        plan->event_count > MARBLES_RINGS_TRIGGER_MAX_EVENTS ||
+        plan->block_samples != transaction->midi.block_samples)
+        return 0;
+    pending = *transaction;
+    if (!ric_rings_event_transaction_validate(&pending))
+        return 0;
+    for (i = 0u; i < plan->event_count; ++i) {
+        const marbles_strum_event_t *event = &plan->events[i];
+        uint8_t trigger = 0u;
+        if (event->source_mask & MARBLES_TRIGGER_MASK_T1)
+            trigger |= RIC_RINGS_STRUM_T1;
+        if (event->source_mask & MARBLES_TRIGGER_MASK_T2)
+            trigger |= RIC_RINGS_STRUM_T2;
+        if ((event->source_mask & (uint8_t)~(MARBLES_TRIGGER_MASK_T1 |
+                                             MARBLES_TRIGGER_MASK_T2)) ||
+            !ric_rings_event_push_strum(&pending, event->sample_offset, trigger))
+            return 0;
+    }
+    if (!ric_rings_event_transaction_validate(&pending))
+        return 0;
+    *transaction = pending;
     return 1;
 }
 #endif
