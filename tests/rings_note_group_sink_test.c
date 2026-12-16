@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "firmware/src/rings_note_group_sink.h"
+#include "rings_note_group_sink.h"
 
 typedef struct {
     uint32_t calls;
