@@ -79,6 +79,24 @@ static int sustain_test(void)
     bad += check("All Notes Off honours sustain rather than hard-killing", gate_note(t, 62) && (midi_notes[0][62] & MIDI_PEDAL_NOTE));
     queued(0xB0, 121, 0, 1);
     bad += check("Reset Controllers releases pedal-held notes", !gate_note(t, 62) && !midi_notes[0][62]);
+
+    /* A pedal-held chord must retain its original expansion until pedal-up,
+     * even if the chord parameter changes after note-off. */
+    t->p[P_CHRD] = CH_MAJ; t->p[P_VOIC] = VC_CLOSE; t->p[P_VOICE] = V_POLY;
+    queued(0x90, 60, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 60, 0, 1);
+    mchord_t *held_chord = mchord_of(0u, 60u, 1u);
+    bad += check("sustain retains the MIDI chord owner and saved pitch expansion",
+                 held_chord && held_chord->n >= 2u && gate_note(t, held_chord->note[0]) &&
+                 gate_note(t, held_chord->note[1]));
+    uint8_t saved_chord[CHORD_MAX] = {0};
+    uint32_t saved_n = held_chord ? held_chord->n : 0u;
+    if (held_chord) memcpy(saved_chord, held_chord->note, saved_n);
+    t->p[P_CHRD] = CH_OFF;
+    queued(0xB0, 64, 0, 1);
+    int chord_released = !midi_notes[0][60] && !mchord_of(0u, 60u, 1u);
+    for (uint32_t i = 0; i < saved_n; ++i) chord_released &= !gate_note(t, saved_chord[i]);
+    bad += check("pedal-up releases the saved chord, not the current CHRD setting", chord_released);
+
     queued(0x93, 36, 100, 1); queued(0xB3, 64, 127, 1); queued(0x83, 36, 0, 1);
     bad += check("drum note-offs do not accumulate pedal-held owners", !midi_notes[3][36] && !midi_owners[3]);
     queued(0x90, 67, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 67, 0, 1); queued(0xB0, 120, 0, 1);
@@ -130,6 +148,23 @@ static int ownership_test(void)
     fm1_in.notes = 0; events_block(CTL);
     bad += check("final keyboard release ends the coalesced POLY voice",
                  gate_count(t, local) == 0u);
+
+    /* Keyboard key-up must release the key-down chord snapshot, even if
+     * CHRD is changed while the physical key remains down. */
+    midi_test_reset(); t = &trk[0]; t->p[P_VOICE] = V_POLY;
+    t->p[P_CHRD] = CH_MAJ; t->p[P_VOIC] = VC_CLOSE;
+    fm1_in.notes = 1u; events_block(CTL);
+    uint32_t key_chord_n = kb_chn[0];
+    uint8_t key_chord[CHORD_MAX] = {0};
+    memcpy(key_chord, kb_chord[0], key_chord_n);
+    int key_chord_started = key_chord_n >= 2u;
+    for (uint32_t i = 0; i < key_chord_n; ++i) key_chord_started &= gate_note(t, key_chord[i]);
+    bad += check("keyboard press retains its exact key-down chord expansion", key_chord_started);
+    t->p[P_CHRD] = CH_OFF;
+    fm1_in.notes = 0u; events_block(CTL);
+    int key_chord_released = kb_chn[0] == 0u;
+    for (uint32_t i = 0; i < key_chord_n; ++i) key_chord_released &= !gate_note(t, key_chord[i]);
+    bad += check("keyboard release uses its saved chord after CHRD changes", key_chord_released);
 
     /* The second chord owns pitch 51 as its root and the first chord owns it
      * as its third. Releasing either source must preserve the shared pitch. */
