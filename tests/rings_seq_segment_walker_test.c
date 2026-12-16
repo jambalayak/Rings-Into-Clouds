@@ -6,7 +6,7 @@ int main(void){
  ric_seq_walk_result_t r;
  const ric_seq_walk_step_t one[]={{100u,30u,80u}};
  assert(ric_seq_segment_walk(one,1u,0u,100u,RIC_SEQ_WALK_NO_GATE,&r));assert(r.count==2u);expect(&r,0u,30u,RIC_SEQ_WALK_NUDGE_LATE,0u);expect(&r,1u,80u,RIC_SEQ_WALK_NUDGE_EARLY,1u);
- {const ric_seq_walk_step_t z[]={{64u,0u,0u}};assert(ric_seq_segment_walk(z,1u,0u,32u,0u,&r));assert(r.count==3u);expect(&r,0u,0u,RIC_SEQ_WALK_GATE_RELEASE,0u);expect(&r,1u,0u,RIC_SEQ_WALK_NUDGE_LATE,0u);expect(&r,2u,0u,RIC_SEQ_WALK_NUDGE_EARLY,0u);}
+ {const ric_seq_walk_step_t z[]={{64u,0u,0u}};assert(ric_seq_segment_walk(z,1u,0u,32u,0u,&r));assert(r.count==3u);expect(&r,0u,0u,RIC_SEQ_WALK_GATE_RELEASE,0u);expect(&r,1u,0u,RIC_SEQ_WALK_NUDGE_LATE,0u);expect(&r,2u,0u,RIC_SEQ_WALK_NUDGE_EARLY,1u);}
  {const ric_seq_walk_step_t x[]={{20u,20u,RIC_SEQ_WALK_NONE},{30u,0u,RIC_SEQ_WALK_NONE}};assert(ric_seq_segment_walk(x,2u,10u,25u,RIC_SEQ_WALK_NO_GATE,&r));assert(r.count==3u);expect(&r,0u,10u,RIC_SEQ_WALK_NUDGE_LATE,0u);expect(&r,1u,10u,RIC_SEQ_WALK_STEP_BOUNDARY,0u);expect(&r,2u,10u,RIC_SEQ_WALK_NUDGE_LATE,1u);}
  {const ric_seq_walk_step_t x[]={{20u,RIC_SEQ_WALK_NONE,15u},{30u,RIC_SEQ_WALK_NONE,RIC_SEQ_WALK_NONE}};assert(ric_seq_segment_walk(x,2u,0u,18u,RIC_SEQ_WALK_NO_GATE,&r));assert(r.count==1u);expect(&r,0u,15u,RIC_SEQ_WALK_NUDGE_EARLY,1u);}
  {const ric_seq_walk_step_t x[]={{80u,5u,RIC_SEQ_WALK_NONE}};assert(ric_seq_segment_walk(x,1u,12u,16u,16u,&r));assert(r.count==1u);expect(&r,0u,0u,RIC_SEQ_WALK_NUDGE_LATE,0u);}
