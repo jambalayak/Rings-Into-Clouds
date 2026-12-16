@@ -24,6 +24,18 @@ int main(void)
     assert(c.events[3].sample_offset==26 && c.events[3].kind==RIC_MIDI_SEQ_EVENT_STEP_BOUNDARY);
     assert(c.events[4].sample_offset==32 && c.events[4].kind==RIC_MIDI_SEQ_EVENT_STEP_BOUNDARY);
     assert(c.events[5].sample_offset==48 && c.events[5].kind==RIC_MIDI_SEQ_EVENT_RATCHET);
+    /* At one sample, preserve the sequencer's state-machine order even
+     * when producers discover events in a different order: gate release,
+     * late NUDGE, early NUDGE, step boundary, then ratchet. */
+    ric_midi_seq_event_cursor_init(&c);
+    assert(ric_midi_seq_event_cursor_push(&c,21,64,RIC_MIDI_SEQ_EVENT_RATCHET,4));
+    assert(ric_midi_seq_event_cursor_push(&c,21,64,RIC_MIDI_SEQ_EVENT_STEP_BOUNDARY,3));
+    assert(ric_midi_seq_event_cursor_push(&c,21,64,RIC_MIDI_SEQ_EVENT_NUDGE_EARLY,2));
+    assert(ric_midi_seq_event_cursor_push(&c,21,64,RIC_MIDI_SEQ_EVENT_GATE_RELEASE,0));
+    assert(ric_midi_seq_event_cursor_push(&c,21,64,RIC_MIDI_SEQ_EVENT_NUDGE_LATE,1));
+    assert(c.count==5 && !c.overflow);
+    for (uint32_t i=0;i<5u;i++)
+        assert(c.events[i].sample_offset==21u && c.events[i].kind==i);
     /* Stable order for coincident events of the same kind. */
     ric_midi_seq_event_cursor_init(&c);
     assert(ric_midi_seq_event_cursor_push(&c,9,64,RIC_MIDI_SEQ_EVENT_STEP_BOUNDARY,1));
