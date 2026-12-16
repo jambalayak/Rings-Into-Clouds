@@ -24,12 +24,23 @@ static void test_spread_bias_and_y_slew(void) {
    before=m.y; marbles_outputs_tick(&m);
    CHECK(m.x[0]==16384&&m.x[1]==16384&&m.x[2]==16384);
    delta=(int32_t)m.y_target-before;
-   limit=(delta*(int32_t)m.y_slew)/65535;
+   limit=(int32_t)(((uint32_t)(delta<0?-delta:delta)*4096u)/65535u);
+   if(delta<0) limit=-limit;
    if(!limit&&delta) limit=delta>0?1:-1;
    CHECK((int32_t)m.y-before==limit);
    CHECK(abs((int)m.y-(int)before)<=abs((int)m.y_target-(int)before));
    CHECK(m.t[0]<=1u&&m.t[1]<=1u&&m.t[2]==1u);
  }
 }
+static void test_full_range_slew(void) {
+ marbles_outputs_t m; uint32_t seed;
+ for(seed=1u;seed<=512u;seed++){
+   marbles_outputs_init(&m,seed);
+   m.y=(int16_t)-32768;
+   m.y_slew=65535u;
+   marbles_outputs_tick(&m);
+   CHECK(m.y==m.y_target);
+ }
+}
 static void test_null(void){marbles_outputs_init(NULL,1u);marbles_outputs_tick(NULL);}
-int main(void){test_determinism();test_trigger_extremes();test_spread_bias_and_y_slew();test_null();if(fails)return 1;puts("Marbles independent outputs: all tests passed");return 0;}
+int main(void){test_determinism();test_trigger_extremes();test_spread_bias_and_y_slew();test_full_range_slew();test_null();if(fails)return 1;puts("Marbles independent outputs: all tests passed");return 0;}
