@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include "../firmware/src/marbles_outputs.h"
 static int fails;
-#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\\n", __LINE__, #x); ++fails; } } while (0)
+#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); ++fails; } } while (0)
 static void test_determinism(void) {
  marbles_outputs_t a,b; uint32_t i; marbles_outputs_init(&a,1234u); marbles_outputs_init(&b,1234u);
  for(i=0;i<64u;i++){marbles_outputs_tick(&a);marbles_outputs_tick(&b);
