@@ -22,10 +22,17 @@ static void queued(uint32_t st, uint32_t d1, uint32_t d2, uint32_t source)
     midi_enqueue((st >= 0xF8u ? 0xFu : st >> 4) | st << 8 | d1 << 16 | d2 << 24, source);
     events_block(CTL);
 }
+static uint32_t gate_count(const track_t *t, uint32_t note)
+{
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].gate && t->v[i].note == note)
+            ++count;
+    return count;
+}
 static int gate_note(const track_t *t, uint32_t note)
 {
-    for (uint32_t i = 0; i < NVOICE; i++) if (t->v[i].active && t->v[i].gate && t->v[i].note == note) return 1;
-    return 0;
+    return gate_count(t, note) != 0u;
 }
 static int controls_test(void)
 {
@@ -85,6 +92,35 @@ static int ownership_test(void)
     bad += check("MIDI release cannot cut a still-held local keyboard note", gate_note(t, local));
     fm1_in.notes = 0; events_block(CTL);
     bad += check("local release after MIDI release ends the shared note", !gate_note(t, local));
+
+    /* Preserve the current asymmetric note-on policy during migration:
+     * MIDI-over-keyboard is coalesced; keyboard-over-MIDI rearticulates POLY. */
+    midi_test_reset(); song.g[G_ROUTE] = 1; t = &trk[0]; t->p[P_VOICE] = V_POLY;
+    local = kb_note[0];
+    queued(0x94, local, 100, 1);
+    fm1_in.notes = 1u; events_block(CTL);
+    bad += check("keyboard press over a MIDI-held POLY pitch preserves its legacy rearticulation",
+                 gate_count(t, local) == 2u);
+    fm1_in.notes = 0; events_block(CTL);
+    bad += check("keyboard release defers while the MIDI owner remains active",
+                 gate_count(t, local) == 2u);
+    queued(0x84, local, 0, 1);
+    bad += check("final MIDI release ends both overlapping POLY voices",
+                 gate_count(t, local) == 0u);
+
+    midi_test_reset(); song.g[G_ROUTE] = 1; t = &trk[0]; t->p[P_VOICE] = V_POLY;
+    local = kb_note[0];
+    fm1_in.notes = 1u; events_block(CTL);
+    queued(0x94, local, 100, 1);
+    bad += check("MIDI press over a keyboard-held POLY pitch is coalesced",
+                 gate_count(t, local) == 1u);
+    queued(0x84, local, 0, 1);
+    bad += check("MIDI release leaves the keyboard-owned POLY voice sounding",
+                 gate_count(t, local) == 1u);
+    fm1_in.notes = 0; events_block(CTL);
+    bad += check("final keyboard release ends the coalesced POLY voice",
+                 gate_count(t, local) == 0u);
+
     queued(0x94, 65, 100, 1); song.sel = PROJ_TRACK_DRUMS; queued(0x84, 65, 0, 1);
     bad += check("note-off follows its note-on across selected live-part changes", !gate_note(&trk[0], 65) && !midi_notes[4][65]);
     song.sel = 0; queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
