@@ -26,6 +26,8 @@ on:
       - 'firmware/src/rings_arp_timing.h'
       - 'firmware/src/rings_midi_seq_event_cursor.h'
       - 'firmware/src/rings_seq_sample_offset.h'
+      - 'firmware/src/rings_seq_segment_walker.h'
+      - 'tests/rings_seq_segment_walker_test.c'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
   workflow_dispatch:
@@ -94,6 +96,8 @@ jobs:
           build/host/rings_midi_seq_event_cursor_test
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_sample_offset_test tests/rings_seq_sample_offset_test.c
           build/host/rings_seq_sample_offset_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_segment_walker_test tests/rings_seq_segment_walker_test.c
+          build/host/rings_seq_segment_walker_test
           cc -O1 -Wall -Wextra -o build/host/rings_seq_external_bound_test tests/rings_seq_external_bound_test.c
           build/host/rings_seq_external_bound_test
 
