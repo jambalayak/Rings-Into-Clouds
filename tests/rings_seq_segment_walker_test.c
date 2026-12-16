@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-#include "firmware/src/rings_seq_segment_walker.h"
+#include "rings_seq_segment_walker.h"
 static void expect(const ric_seq_walk_result_t*r,uint32_t i,uint32_t at,uint32_t kind,uint32_t step){assert(i<r->count);assert(r->events[i].sample_offset==at);assert(r->events[i].kind==kind);assert(r->events[i].step_index==step);}
 int main(void){
  ric_seq_walk_result_t r;
