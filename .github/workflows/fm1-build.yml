@@ -4,6 +4,9 @@ on:
   push:
     paths-ignore:
       - 'tests/mod_test.c'
+      - 'tests/midi_control_test.c'
+      - 'tests/rings_midi_transport_timeline_test.c'
+      - 'firmware/src/rings_midi_transport_timeline.h'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
       - '.github/workflows/fm1-build.yml'
