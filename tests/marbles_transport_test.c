@@ -248,6 +248,113 @@ int main(void)
         CHECK(t.external_phase == 0u);
     }
 
+
+    /* MIDI transport commands are replayed at their sample offsets and in
+     * FIFO order. Pulses before Start cannot leak into the restarted phase. */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        ric_midi_transport_timeline_t tl;
+        uint32_t pulse[1], generated[8], at;
+        uint8_t flags;
+        marbles_transport_init(&mt);
+        marbles_transport_set_external(&mt, 1u);
+        marbles_transport_start(&mt);
+        mt.external_phase = 5u;
+        marbles_timed_event_queue_init(&tq);
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 1u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        CHECK(ric_midi_transport_timeline_push(&tl, 2u, 32u, RIC_MIDI_TRANSPORT_START));
+        for (uint32_t i = 0u; i < 5u; ++i)
+            CHECK(ric_midi_transport_timeline_push(&tl, 3u + i, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 32u, pulse, generated, 8u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(mt.running == 1u && mt.external_phase == 5u);
+        CHECK(tq.count == 0u);
+        /* Sixth pulse after Start produces one due event at its own offset. */
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 9u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 32u, pulse, generated, 8u);
+        CHECK(flags == 0u && mt.external_phase == 0u && tq.count == 1u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 9u);
+    }
+
+    /* Stop discards due work; Continue restarts from phase zero, while a
+     * Continue received during RUN preserves the existing subdivision. */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        ric_midi_transport_timeline_t tl;
+        uint32_t pulse[1], generated[8], at;
+        uint8_t flags;
+        marbles_transport_init(&mt);
+        marbles_transport_set_external(&mt, 1u);
+        marbles_timed_event_queue_init(&tq);
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 0u, 64u, RIC_MIDI_TRANSPORT_START));
+        for (uint32_t i = 0u; i < 6u; ++i)
+            CHECK(ric_midi_transport_timeline_push(&tl, i + 1u, 64u, RIC_MIDI_TRANSPORT_CLOCK));
+        CHECK(ric_midi_transport_timeline_push(&tl, 8u, 64u, RIC_MIDI_TRANSPORT_STOP));
+        flags = marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 64u, pulse, generated, 8u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(mt.running == 0u && mt.external_phase == 0u && tq.count == 0u);
+
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 0u, 64u, RIC_MIDI_TRANSPORT_CONTINUE));
+        for (uint32_t i = 0u; i < 5u; ++i)
+            CHECK(ric_midi_transport_timeline_push(&tl, i + 1u, 64u, RIC_MIDI_TRANSPORT_CLOCK));
+        CHECK(marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 64u, pulse, generated, 8u) & MARBLES_TIMELINE_RESET_GENERATOR);
+        CHECK(mt.running == 1u && mt.external_phase == 5u);
+
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 6u, 64u, RIC_MIDI_TRANSPORT_CONTINUE));
+        CHECK(ric_midi_transport_timeline_push(&tl, 7u, 64u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 64u, pulse, generated, 8u);
+        CHECK(flags == 0u && mt.external_phase == 0u && tq.count == 1u);
+        CHECK(marbles_timed_event_queue_take(&tq, 64u, &at) == 1u && at == 7u);
+    }
+
+    /* Coincident events preserve FIFO semantics: F8 then Start is discarded;
+     * Start then F8 contributes to the new phase. Timeline overflow fails closed. */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        ric_midi_transport_timeline_t tl;
+        uint32_t pulse[1], generated[8];
+        uint8_t flags;
+        marbles_transport_init(&mt);
+        marbles_transport_set_external(&mt, 1u);
+        marbles_transport_start(&mt);
+        mt.external_phase = 5u;
+        marbles_timed_event_queue_init(&tq);
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 4u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        CHECK(ric_midi_transport_timeline_push(&tl, 4u, 32u, RIC_MIDI_TRANSPORT_START));
+        flags = marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 32u, pulse, generated, 8u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(mt.external_phase == 0u && tq.count == 0u);
+
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 4u, 32u, RIC_MIDI_TRANSPORT_START));
+        CHECK(ric_midi_transport_timeline_push(&tl, 4u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        (void)marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 32u, pulse, generated, 8u);
+        CHECK(mt.external_phase == 1u);
+
+        tl.overflow = 1u;
+        flags = marbles_transport_replay_midi_timeline(
+            &mt, &tq, &tl, 32u, pulse, generated, 8u);
+        CHECK((flags & MARBLES_TIMELINE_OVERFLOW) != 0u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(mt.running == 0u && tq.count == 0u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
