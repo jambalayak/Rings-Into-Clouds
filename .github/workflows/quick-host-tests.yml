@@ -6,7 +6,12 @@ on:
       - feature/marbles-complete-generator
     paths:
       - 'tests/mod_test.c'
+      - 'tests/midi_control_test.c'
+      - 'tests/rings_midi_transport_timeline_test.c'
       - 'firmware/src/midi_control.c'
+      - 'firmware/src/seq.c'
+      - 'firmware/src/midi_clock.c'
+      - 'firmware/src/rings_midi_transport_timeline.h'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
   workflow_dispatch:
@@ -47,6 +52,14 @@ jobs:
             cc -O1 -Wall -Wno-unused-function $HALI -o "build/host/${t}_test" "tests/${t}_test.c"
             "build/host/${t}_test"
           done
+
+      - name: Run focused MIDI transport host regressions
+        run: |
+          mkdir -p build/host
+          cc -O1 -w -Ibuild/gen -Ifirmware/src -o build/host/midi_control_test tests/midi_control_test.c -lm
+          build/host/midi_control_test
+          cc -O1 -w -Ibuild/gen -Ifirmware/src -o build/host/rings_midi_transport_timeline_test tests/rings_midi_transport_timeline_test.c
+          build/host/rings_midi_transport_timeline_test
 
       - name: Run modulation matrix host test
         run: |
