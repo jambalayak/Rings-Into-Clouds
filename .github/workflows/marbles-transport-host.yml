@@ -12,6 +12,9 @@ on:
       - "firmware/src/marbles_routing.h"
       - "firmware/src/marbles_rings_adapter.h"
       - "firmware/src/marbles_rings_trigger_bridge.h"
+      - "firmware/src/rings_event_transaction.h"
+      - "firmware/src/rings_note_group_batch.h"
+      - "tests/rings_event_transaction_test.c"
       - "tests/marbles_transport_test.c"
       - "tests/marbles_engine_test.c"
       - "tests/marbles_outputs_test.c"
@@ -62,3 +65,8 @@ jobs:
         run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/marbles_rings_trigger_bridge_test tests/marbles_rings_trigger_bridge_test.c
       - name: Run Rings trigger bridge tests
         run: /tmp/marbles_rings_trigger_bridge_test
+
+      - name: Compile Rings event transaction tests
+        run: cc -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/rings_event_transaction_test tests/rings_event_transaction_test.c
+      - name: Run Rings event transaction tests
+        run: /tmp/rings_event_transaction_test
