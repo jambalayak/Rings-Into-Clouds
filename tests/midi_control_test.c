@@ -304,6 +304,34 @@ static int route_test(void)
                  !midi_notes[4][74] && !midi_ch[4].pedal && !midi_bend_target[3]);
     return bad;
 }
+static int clock_same_block_transport(void)
+{
+    int bad = 0;
+    uint32_t i;
+    clock_setup(1);
+    /* Queue Start, seven clocks, Stop, Continue and seven more clocks before
+     * one audio-block drain. Stop must commit the phase before it; Continue
+     * must resume from that phase rather than discard it. */
+    fm1_ms = 10u;
+    midi_enqueue(0xFu | 0xFAu << 8, 1u);
+    for (i = 0; i < 7u; i++) {
+        fm1_ms = 10u + i * 21u;
+        midi_enqueue(0xFu | 0xF8u << 8, 1u);
+    }
+    fm1_ms = 150u;
+    midi_enqueue(0xFu | 0xFCu << 8, 1u);
+    fm1_ms = 170u;
+    midi_enqueue(0xFu | 0xFBu << 8, 1u);
+    for (i = 0; i < 7u; i++) {
+        fm1_ms = 170u + i * 21u;
+        midi_enqueue(0xFu | 0xF8u << 8, 1u);
+    }
+    fm1_ms = 296u;
+    events_block(CTL);
+    bad += check("one-block Start/Stop/Continue retains both pre- and post-Stop clock progress",
+                 song.playing && trk[0].seq_idx >= 2u);
+    return bad;
+}
 /* Fixed four-channel blocks retain their legacy channel slots, but only Rings (slot 1)
  * and Drums (slot 4) are live destinations. Retired slots 2 and 3 must stay silent. */
 static uint32_t out_last(void) { return mo_w != mo_r ? midi_out_q[(mo_w - 1u) % MQ] : 0u; }
