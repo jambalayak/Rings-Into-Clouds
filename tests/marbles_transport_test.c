@@ -491,6 +491,37 @@ int main(void)
         CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
     }
 
+    /* External replay fails closed if its event queue is full or corrupt. */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        ric_midi_transport_timeline_t tl;
+        uint8_t flags;
+        marbles_transport_init(&mt);
+        marbles_transport_set_external(&mt, 1u);
+        marbles_transport_start(&mt);
+        mt.external_phase = 5u;
+        marbles_timed_event_queue_init(&tq);
+        for (uint32_t i = 0u; i < MARBLES_TIMED_QUEUE_CAPACITY; ++i)
+            CHECK(marbles_timed_event_queue_push(&tq, i % 32u, 32u) == 1u);
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 9u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline(&mt, &tq, &tl, 32u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(mt.external_phase == 0u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+
+        marbles_transport_start(&mt);
+        marbles_timed_event_queue_init(&tq);
+        tq.count = (uint8_t)(MARBLES_TIMED_QUEUE_CAPACITY + 1u);
+        ric_midi_transport_timeline_init(&tl);
+        flags = marbles_transport_replay_midi_timeline(&mt, &tq, &tl, 32u);
+        CHECK((flags & (MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR)) ==
+              (MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR));
+        CHECK(!mt.running);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;
