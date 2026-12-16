@@ -17,6 +17,15 @@ on:
       - 'firmware/src/rings_event_transaction.h'
       - 'firmware/src/rings_note_group_batch.h'
       - 'tests/rings_note_group_sink_test.c'
+      - 'tests/rings_midi_grid_timeline_test.c'
+      - 'tests/rings_arp_timing_test.c'
+      - 'tests/rings_midi_seq_event_cursor_test.c'
+      - 'tests/rings_seq_sample_offset_test.c'
+      - 'tests/rings_seq_external_bound_test.c'
+      - 'firmware/src/rings_midi_grid_timeline.h'
+      - 'firmware/src/rings_arp_timing.h'
+      - 'firmware/src/rings_midi_seq_event_cursor.h'
+      - 'firmware/src/rings_seq_sample_offset.h'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
   workflow_dispatch:
@@ -73,8 +82,21 @@ jobs:
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_group_sink_test tests/rings_note_group_sink_test.c
           build/host/rings_note_group_sink_test
 
-      - name: Run modulation matrix host test
+      - name: Run focused sequencer and ARP timing host regressions
         run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_grid_timeline_test tests/rings_midi_grid_timeline_test.c
+          build/host/rings_midi_grid_timeline_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_timing_test tests/rings_arp_timing_test.c
+          build/host/rings_arp_timing_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_seq_event_cursor_test tests/rings_midi_seq_event_cursor_test.c
+          build/host/rings_midi_seq_event_cursor_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_sample_offset_test tests/rings_seq_sample_offset_test.c
+          build/host/rings_seq_sample_offset_test
+          cc -O1 -Wall -Wextra -o build/host/rings_seq_external_bound_test tests/rings_seq_external_bound_test.c
+          build/host/rings_seq_external_bound_test
+
+      - name: Run modulation matrix host test        run: |
           mkdir -p build/host build/mod_demo
           cc -O2 -w -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src \
             -Ibuild/gen -o build/host/mod_test tests/mod_test.c -lm
