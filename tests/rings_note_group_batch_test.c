@@ -66,6 +66,12 @@ int main(void)
     bad.velocity = 0u;
     assert(!ric_rings_note_group_batch_push(&batch, &bad));
 
+    /* Grouped chord pitches must be unique; otherwise a renderer could
+     * apply the same note-on/off more than once from one logical chord. */
+    bad = onset;
+    bad.notes[2] = bad.notes[1];
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+
     puts("Rings grouped note-event batch tests passed");
     return 0;
 }
