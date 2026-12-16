@@ -10,6 +10,7 @@
 #include "rings_note_owner_ids.h"
 #define RIC_RINGS_MIDI_OWNER_COUNT 2048u
 #define RIC_RINGS_MIDI_OWNER_BITS 256u
+#define RIC_RINGS_MIDI_PITCH_COUNT 128u
 #define RIC_RINGS_MIDI_CHORD_EXCEPTIONS 24u
 #define RIC_RINGS_MIDI_OWNER_MAX_NOTES 4u
 typedef struct {
@@ -19,6 +20,7 @@ typedef struct {
 } ric_rings_midi_chord_exception_t;
 typedef struct {
     uint8_t active[RIC_RINGS_MIDI_OWNER_BITS];
+    uint16_t pitch_owners[RIC_RINGS_MIDI_PITCH_COUNT];
     ric_rings_midi_chord_exception_t chord[RIC_RINGS_MIDI_CHORD_EXCEPTIONS];
 } ric_rings_midi_owner_state_t;
 typedef struct {
@@ -36,6 +38,12 @@ enum {
 static inline void ric_rings_midi_owner_state_init(ric_rings_midi_owner_state_t *s)
 {
     if (s) memset(s, 0, sizeof(*s));
+}
+static inline uint16_t ric_rings_midi_owner_state_pitch_owners(
+    const ric_rings_midi_owner_state_t *s, uint32_t note)
+{
+    if (!s || note >= RIC_RINGS_MIDI_PITCH_COUNT) return 0u;
+    return s->pitch_owners[note];
 }
 static inline int ric_rings_midi_owner_state_active(
     const ric_rings_midi_owner_state_t *s, uint32_t ch, uint32_t src)
@@ -60,6 +68,9 @@ static inline int ric_rings_midi_owner_state_on(
         for (j = 0; j < i; ++j)
             if (notes[j] == notes[i]) return RIC_RINGS_MIDI_OWNER_INVALID;
     }
+    for (i = 0; i < n; ++i)
+        if (s->pitch_owners[notes[i]] == 0xFFFFu)
+            return RIC_RINGS_MIDI_OWNER_FULL;
     bit = (uint32_t)id - 1u;
     if (s->active[bit >> 3] & (uint8_t)(1u << (bit & 7u)))
         return RIC_RINGS_MIDI_OWNER_DUPLICATE;
@@ -74,6 +85,7 @@ static inline int ric_rings_midi_owner_state_on(
         for (i = 0; i < n; ++i) s->chord[slot].notes[i] = notes[i];
     }
     s->active[bit >> 3] |= (uint8_t)(1u << (bit & 7u));
+    for (i = 0; i < n; ++i) ++s->pitch_owners[notes[i]];
     return RIC_RINGS_MIDI_OWNER_OK;
 }
 static inline int ric_rings_midi_owner_state_off(
@@ -81,7 +93,7 @@ static inline int ric_rings_midi_owner_state_off(
     ric_rings_midi_released_owner_t *out)
 {
     uint16_t id = ric_rings_midi_owner_id(ch, src);
-    uint32_t bit, i;
+    uint32_t bit, i, exception_slot = RIC_RINGS_MIDI_CHORD_EXCEPTIONS;
     if (!s || !id || !out) return RIC_RINGS_MIDI_OWNER_INVALID;
     bit = (uint32_t)id - 1u;
     if (!(s->active[bit >> 3] & (uint8_t)(1u << (bit & 7u))))
@@ -92,16 +104,24 @@ static inline int ric_rings_midi_owner_state_off(
     out->notes[0] = (uint8_t)src;
     for (i = 1u; i < RIC_RINGS_MIDI_OWNER_MAX_NOTES; ++i) out->notes[i] = 0u;
     for (i = 0; i < RIC_RINGS_MIDI_CHORD_EXCEPTIONS; ++i) {
-        ric_rings_midi_chord_exception_t *e = &s->chord[i];
-        uint32_t j;
+        const ric_rings_midi_chord_exception_t *e = &s->chord[i];
         if (e->owner_id != id) continue;
         if (!e->note_count || e->note_count > RIC_RINGS_MIDI_OWNER_MAX_NOTES)
             return RIC_RINGS_MIDI_OWNER_CORRUPT;
+        exception_slot = i;
         out->note_count = e->note_count;
-        for (j = 0; j < e->note_count; ++j) out->notes[j] = e->notes[j];
-        e->owner_id = 0u;
-        e->note_count = 0u;
+        for (uint32_t j = 0; j < e->note_count; ++j) out->notes[j] = e->notes[j];
         break;
+    }
+    /* Validate the entire release before mutating any counter or owner bit. */
+    for (i = 0; i < out->note_count; ++i)
+        if (!s->pitch_owners[out->notes[i]])
+            return RIC_RINGS_MIDI_OWNER_CORRUPT;
+    for (i = 0; i < out->note_count; ++i)
+        --s->pitch_owners[out->notes[i]];
+    if (exception_slot != RIC_RINGS_MIDI_CHORD_EXCEPTIONS) {
+        s->chord[exception_slot].owner_id = 0u;
+        s->chord[exception_slot].note_count = 0u;
     }
     s->active[bit >> 3] &= (uint8_t)~(1u << (bit & 7u));
     return RIC_RINGS_MIDI_OWNER_OK;

@@ -10,7 +10,7 @@ int main(void)
     uint8_t notes[4];
     uint32_t ch, src, i;
     ric_rings_midi_owner_state_init(&s);
-    assert(sizeof(s) == 448u);
+    assert(sizeof(s) == 704u);
     /* All 2,048 ordinary owners fit in a 256-byte bitmap. */
     for (ch=0; ch<16u; ++ch) for (src=0; src<128u; ++src) {
         notes[0]=(uint8_t)src;
@@ -18,8 +18,11 @@ int main(void)
     }
     for (ch=0; ch<16u; ++ch) for (src=0; src<128u; ++src)
         assert(ric_rings_midi_owner_state_active(&s,ch,src));
+    for (src=0; src<128u; ++src)
+        assert(ric_rings_midi_owner_state_pitch_owners(&s,src) == 16u);
     assert(ric_rings_midi_owner_state_off(&s,15u,127u,&out)==RIC_RINGS_MIDI_OWNER_OK);
     assert(out.channel==15u && out.source_note==127u && out.notes[0]==127u);
+    assert(ric_rings_midi_owner_state_pitch_owners(&s,127u) == 15u);
     assert(ric_rings_midi_owner_state_off(&s,15u,127u,&out)==RIC_RINGS_MIDI_OWNER_NOT_ACTIVE);
     /* Channel is part of identity. */
     ric_rings_midi_owner_state_init(&s); notes[0]=60u;
