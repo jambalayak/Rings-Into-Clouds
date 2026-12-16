@@ -1473,10 +1473,50 @@ static void marbles_generator_reset(void)
     marbles_interval_samples = marbles_pending_event.interval_samples;
 }
 
+/* Advance one chronologically bounded external-clock segment. MIDI clock
+ * interpolation is accumulated between tempo/transport boundaries, so the
+ * sequencer, metronome and ARPs see the tempo that was active for that span. */
+static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
+{
+    uint32_t i, p;
+    chain_tick(chain.running ? midi_seq_preview(&trk[chain.clk], grid_n) : grid_n);
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++)
+        seq_tick(&trk[live_project_track(i)], grid_n);
+#else
+    for (i = 0; i < NTRK; i++)
+        seq_tick(&trk[i], grid_n);
+#endif
+    if (song.playing)
+        click_tick(grid_n);
+#if FELUCCA_RIC_RUNTIME
+    for (i = 0; i < NPART_LIVE; i++) {
+        p = live_project_track(i);
+        {
+            uint32_t arp_n = midi_grid_advance(
+                &midi_arp_grid[p], grid_n, (uint32_t)trk[p].p[P_ARATE]);
+            arp_step(&trk[p], arp_n, song.playing ? arp_n : gate_samples);
+        }
+    }
+#else
+    for (i = 0; i < NPART; i++) {
+        uint32_t arp_n = midi_grid_advance(
+            &midi_arp_grid[i], grid_n, (uint32_t)trk[i].p[P_ARATE]);
+        arp_step(&trk[i], arp_n, song.playing ? arp_n : gate_samples);
+    }
+#endif
+    beat_pos += midi_grid_advance(&midi_beat_grid, grid_n, 0u);
+    if (beat_pos >= beat_samples()) {
+        beat_pos -= beat_samples();
+        beat_pos = beat_pos < beat_samples() ? beat_pos : 0u;
+        beat_n = (beat_n + 1u) & 3u;
+    }
+}
+
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
-    uint32_t i, p, pr, seq_n = n;
+    uint32_t i, p, pr, seq_n = n, clock_pending_grid = 0u, clock_segment_offset = 0u;
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
@@ -1572,6 +1612,18 @@ static void events_block(uint32_t n)
                 if (status == 0xF8u) {
                     (void)ric_midi_transport_timeline_push(
                         &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CLOCK);
+                    if (song.playing)
+                        clock_pending_grid += midi_clock_advance(ms);
+                    /* midi_clock_pulse rescales every live phase on its sixth
+                     * valid pulse. Flush the old-tempo span before that edit. */
+                    if (midi_clock.tempo_valid && midi_clock.tempo_n == 5u) {
+                        uint32_t elapsed = event_offset >= clock_segment_offset
+                            ? event_offset - clock_segment_offset : 0u;
+                        rings_external_clock_segment(clock_pending_grid, elapsed);
+                        clock_pending_grid = 0u;
+                        if (event_offset > clock_segment_offset)
+                            clock_segment_offset = event_offset;
+                    }
                     midi_clock_pulse(ms);
                 } else {
                     if (status == 0xFAu)
@@ -1583,6 +1635,18 @@ static void events_block(uint32_t n)
                     else if (status == 0xFCu)
                         (void)ric_midi_transport_timeline_push(
                             &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_STOP);
+                    if (status == 0xFAu || status == 0xFBu || status == 0xFCu) {
+                        if (song.playing)
+                            clock_pending_grid += midi_clock_advance(ms);
+                        {
+                            uint32_t elapsed = event_offset >= clock_segment_offset
+                                ? event_offset - clock_segment_offset : 0u;
+                            rings_external_clock_segment(clock_pending_grid, elapsed);
+                        }
+                        clock_pending_grid = 0u;
+                        if (event_offset > clock_segment_offset)
+                            clock_segment_offset = event_offset;
+                    }
                     midi_clock_transport(status, ms);
                 }
             }
@@ -1597,8 +1661,22 @@ static void events_block(uint32_t n)
                 seq_stop();                         /* cable loss must not leave a running held note */
                 midi_clock.tempo_valid = 0;
                 clock_lost = (uint8_t)clock_mode;
-            } else
-                seq_n = midi_clock_advance(fm1_ms);
+                clock_pending_grid = 0u;
+            } else {
+                clock_pending_grid += midi_clock_advance(fm1_ms);
+                {
+                    uint32_t elapsed = n >= clock_segment_offset
+                        ? n - clock_segment_offset : 0u;
+                    rings_external_clock_segment(clock_pending_grid, elapsed);
+                }
+                clock_pending_grid = 0u;
+                clock_segment_offset = n;
+            }
+        } else {
+            uint32_t elapsed = n >= clock_segment_offset
+                ? n - clock_segment_offset : 0u;
+            rings_external_clock_segment(0u, elapsed);
+            clock_segment_offset = n;
         }
     }
     /* Follow the sequencer's actual RUN/STOP and selected clock source.
@@ -1704,44 +1782,44 @@ static void events_block(uint32_t n)
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
-    chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
+    if (!clock_mode) {
+        chain_tick(seq_n);
 #if FELUCCA_RIC_RUNTIME
-    for (i = 0; i < NPART_LIVE; i++)
-        seq_tick(&trk[live_project_track(i)], seq_n);
+        for (i = 0; i < NPART_LIVE; i++)
+            seq_tick(&trk[live_project_track(i)], seq_n);
 #else
-    for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], seq_n);
+        for (i = 0; i < NTRK; i++)
+            seq_tick(&trk[i], seq_n);
 #endif
-    if (cin_flush)
-        cin_record();
-    if (song.playing)
-        click_tick(seq_n);
- #if FELUCCA_RIC_RUNTIME
-    for (i = 0; i < NPART_LIVE; i++) {
-        p = live_project_track(i);
-        {
-            (void)ric_arp_timing_observe(&ric_arp_timing[p],
-                (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
-                &trk[p].arp_pos, &midi_arp_grid[p].remainder);
-            uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[p], seq_n, (uint32_t)trk[p].p[P_ARATE]) : n;
-            arp_step(&trk[p], arp_n, clock_mode && song.playing ? arp_n : n);
+        if (song.playing)
+            click_tick(seq_n);
+#if FELUCCA_RIC_RUNTIME
+        for (i = 0; i < NPART_LIVE; i++) {
+            p = live_project_track(i);
+            {
+                (void)ric_arp_timing_observe(&ric_arp_timing[p],
+                    (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
+                    &trk[p].arp_pos, &midi_arp_grid[p].remainder);
+                arp_step(&trk[p], n, n);
+            }
+        }
+#else
+        for (i = 0; i < NPART; i++) {
+            (void)ric_arp_timing_observe(&ric_arp_timing[i],
+                (uint32_t)trk[i].p[P_ARATE], (uint32_t)trk[i].p[P_ASWING],
+                &trk[i].arp_pos, &midi_arp_grid[i].remainder);
+            arp_step(&trk[i], n, n);
+        }
+#endif
+        beat_pos += n; /* ARP LED beat */
+        if (beat_pos >= beat_samples()) {
+            beat_pos -= beat_samples();
+            beat_pos = beat_pos < beat_samples() ? beat_pos : 0u;
+            beat_n = (beat_n + 1u) & 3u;
         }
     }
-#else
-    for (i = 0; i < NPART; i++) {
-        (void)ric_arp_timing_observe(&ric_arp_timing[i],
-            (uint32_t)trk[i].p[P_ARATE], (uint32_t)trk[i].p[P_ASWING],
-            &trk[i].arp_pos, &midi_arp_grid[i].remainder);
-        uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
-    }
-#endif
-    beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
-    if (beat_pos >= beat_samples()) {
-        beat_pos -= beat_samples();
-        beat_pos = beat_pos < beat_samples() ? beat_pos : 0u;
-        beat_n = (beat_n + 1u) & 3u;
-    }
+    if (cin_flush)
+        cin_record();
     if (song.playing)
         song.tick++;
 }
