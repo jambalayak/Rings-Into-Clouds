@@ -34,7 +34,7 @@ class SpanFixtures(unittest.TestCase):
             "phase_render": (6, 4, 0, 0, 10),      # nested loop
             "lofi_render": (7, 4, 0, 0, 4),        # siblings, no nesting
             "sample_render": (6, 4, 0, 0, 4),      # split back edges, same head
-            "formant_render": (6, 4, 0, 0, 4),     # acyclic backward path: false positive
+            "formant_render": (6, 0, 0, 0, 0),     # unconditional backward goto: shared continuation, not a loop
             "trio_render": (5, 3, 0, 1, 3),        # callee's cost is not added
             "trio_pass": (4, 3, 1, 0, 11),
             "wheel_render": (5, 3, 1, 0, 11),       # outside divide gets no penalty
