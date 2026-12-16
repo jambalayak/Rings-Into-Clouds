@@ -285,15 +285,20 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
         q->old_count = 0u;
         return 0u;
     }
+    /* Validate the complete batch before mutating the queue. A malformed
+     * offset must not leave a partial batch or a stale overdue-prefix count. */
     for (i = 0u; i < event_count; ++i) {
-        uint8_t tail;
-        if (offsets[i] >= block_samples) {
+        if (offsets[i] >= block_samples ||
+            (i && offsets[i] < offsets[i - 1u])) {
             q->overflow = 1u;
             q->head = 0u;
             q->count = 0u;
+            q->old_count = 0u;
             return 0u;
         }
-        tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
+    }
+    for (i = 0u; i < event_count; ++i) {
+        uint8_t tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
         q->age_samples[tail] = block_samples - 1u - offsets[i];
         q->count++;
     }
