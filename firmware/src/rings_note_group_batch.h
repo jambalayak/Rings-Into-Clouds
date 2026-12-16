@@ -48,8 +48,14 @@ static inline int ric_rings_note_group_valid(
         (group->kind == RIC_RINGS_NOTE_OFF && group->velocity != 0u) ||
         (group->kind == RIC_RINGS_NOTE_ON && group->velocity == 0u))
         return 0;
-    for (i = 0; i < group->note_count; ++i)
+    for (i = 0; i < group->note_count; ++i) {
+        uint32_t j;
         if (group->notes[i] > 127u) return 0;
+        /* A chord is a set of pitches: duplicate entries would double-apply
+         * one note transition in consumers that expand the group. */
+        for (j = 0; j < i; ++j)
+            if (group->notes[j] == group->notes[i]) return 0;
+    }
     return 1;
 }
 
