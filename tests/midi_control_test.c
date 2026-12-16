@@ -160,11 +160,29 @@ static int ownership_test(void)
     int key_chord_started = key_chord_n >= 2u;
     for (uint32_t i = 0; i < key_chord_n; ++i) key_chord_started &= gate_note(t, key_chord[i]);
     bad += check("keyboard press retains its exact key-down chord expansion", key_chord_started);
+#if FELUCCA_RIC_RINGS_ONLY
+    int staged_key_chord_on = ric_rings_event_transaction_storage.keyboard.count == 1u &&
+        ric_rings_event_transaction_storage.keyboard.groups[0].kind == RIC_RINGS_NOTE_ON &&
+        ric_rings_event_transaction_storage.keyboard.groups[0].owner_id == ric_rings_keyboard_owner_id(0u) &&
+        ric_rings_event_transaction_storage.keyboard.groups[0].note_count == key_chord_n &&
+        !memcmp(ric_rings_event_transaction_storage.keyboard.groups[0].notes, key_chord, key_chord_n);
+    bad += check("diagnostic keyboard ON contains the complete saved chord under one physical-key owner",
+                 staged_key_chord_on);
+#endif
     t->p[P_CHRD] = CH_OFF;
     fm1_in.notes = 0u; events_block(CTL);
     int key_chord_released = kb_chn[0] == 0u;
     for (uint32_t i = 0; i < key_chord_n; ++i) key_chord_released &= !gate_note(t, key_chord[i]);
     bad += check("keyboard release uses its saved chord after CHRD changes", key_chord_released);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("diagnostic keyboard OFF retains the original chord after CHRD changes",
+                 ric_rings_event_transaction_storage.keyboard.count == 1u &&
+                 ric_rings_event_transaction_storage.keyboard.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_storage.keyboard.groups[0].owner_id == ric_rings_keyboard_owner_id(0u) &&
+                 ric_rings_event_transaction_storage.keyboard.groups[0].note_count == key_chord_n &&
+                 !memcmp(ric_rings_event_transaction_storage.keyboard.groups[0].notes, key_chord, key_chord_n) &&
+                 ric_rings_event_transaction_storage.validated);
+#endif
 
     /* Two physical keys can map to one pitch. The second key records its own
      * hold but must not retrigger or release the first key's audible note. */
