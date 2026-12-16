@@ -8,7 +8,7 @@
 static ric_rings_note_group_t group(uint16_t at, uint8_t kind, uint8_t source,
                                     uint8_t velocity, uint8_t base)
 {
-    ric_rings_note_group_t g = {at, kind, source, 4u, velocity,
+    ric_rings_note_group_t g = {at, (uint16_t)base + 1u, kind, source, 4u, velocity,
         {base, (uint8_t)(base + 3u), (uint8_t)(base + 7u), (uint8_t)(base + 10u)}};
     return g;
 }
@@ -19,8 +19,8 @@ int main(void)
     ric_rings_note_group_t release, onset, bad;
     uint32_t packet, i;
 
-    assert(sizeof(ric_rings_note_group_t) == 10u);
-    assert(sizeof(batch) == 1284u);
+    assert(sizeof(ric_rings_note_group_t) == 12u);
+    assert(sizeof(batch) == 1540u);
     assert(RIC_RINGS_NOTE_GROUP_CAPACITY == TEST_MIDI_RING_CAPACITY * 2u);
 
     ric_rings_note_group_batch_init(&batch, 64u);

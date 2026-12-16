@@ -19,6 +19,7 @@ on:
       - 'firmware/src/rings_note_ownership.h'
       - 'tests/rings_note_ownership_test.c'
       - 'tests/rings_event_transaction_test.c'
+      - 'tests/rings_note_group_batch_test.c'
       - 'tests/rings_note_group_sink_test.c'
       - 'tests/rings_midi_grid_timeline_test.c'
       - 'tests/rings_arp_timing_test.c'
@@ -92,6 +93,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_event_transaction_test tests/rings_event_transaction_test.c
           build/host/rings_event_transaction_test
+
+      - name: Run bounded Rings note-group batch regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_note_group_batch_test tests/rings_note_group_batch_test.c
+          build/host/rings_note_group_batch_test
 
       - name: Run single-pass Rings note-group sink regression
         run: |

@@ -23,7 +23,7 @@ static void legacy_dispatch(void *context, const ric_rings_note_group_t *group)
 static ric_rings_note_group_t make_group(uint8_t source, uint8_t note_count)
 {
     ric_rings_note_group_t g = {
-        3u, RIC_RINGS_NOTE_ON, source, note_count, 100u,
+        3u, 0x0101u, RIC_RINGS_NOTE_ON, source, note_count, 100u,
         {60u, 64u, 67u, 0u}
     };
     return g;
