@@ -46,6 +46,26 @@ int main(void)
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
         9u, RIC_RINGS_NOTE_OFF, 67u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
 
+    /* A chord is one stable source owner with several pitch members. Releasing
+     * one member must not end the other chord tones or a shared tone owner. */
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_ON, 48u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_ON, 55u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_ON, 60u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        2u, RIC_RINGS_NOTE_ON, 55u, 0u) == RIC_RINGS_OWNERSHIP_HELD);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_OFF, 55u, 0u) == RIC_RINGS_OWNERSHIP_HELD);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_OFF, 48u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+        21u, RIC_RINGS_NOTE_OFF, 60u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
+    assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
+        2u, RIC_RINGS_NOTE_OFF, 55u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_OFF);
+    assert(s.count == 0u);
+
     /* Unmatched release is harmless and cannot release another owner's note. */
     assert(ric_rings_note_ownership_apply(&s, RIC_RINGS_NOTE_SOURCE_MIDI,
         4u, RIC_RINGS_NOTE_ON, 72u, 0u) == RIC_RINGS_OWNERSHIP_NOTE_ON);
