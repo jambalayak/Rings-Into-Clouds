@@ -251,3 +251,44 @@ Both independent instances expose exactly these five original Rings resonator mo
 The original String-and-Reverb model is deliberately excluded. Its dedicated Rings reverb object, processing path and 64 KiB backing buffer per instance are not part of this product. Do not allocate a Rings reverb buffer, expose a String-and-Reverb model selector, or describe this as a complete six-model Rings port. This is an adapted five-model Rings port; the retained five model algorithms remain subject to their fidelity requirements. The firmware's shared effects and the separate Clouds processor remain available elsewhere in the signal chain.
 
 The no-reverb source adaptation must remove the Reverb member and its initialization/processing safely; passing a null buffer to the original unconditional initialization is not safe. The source patch must also remove the excluded model's special-case render behaviour and clamp model selection to the five retained enum values.
+
+
+## Production note-event timeline audit (2026-12-16)
+
+The current feature branch has bounded, host-tested data structures for source-separated Rings note groups, but they are not yet the production event path. The following distinction is important when resuming integration work.
+
+### What is currently connected
+
+- `firmware/src/seq.c` defines the CPU1-owned `ric_rings_note_events` batch and resets it at the start of `events_block()`.
+- `input_on_at()` and `input_off_at()` append individual keyboard/MIDI note transitions when the destination is the live Rings part and the arpeggiator is off.
+- MIDI input has a captured block-relative offset in the FM-1 runtime path. The non-runtime/host path currently supplies offset zero.
+- Keyboard `input_on()` and `input_off()` still supply offset zero. The optional `FM1_INPUT_LAT` instrumentation measures scan-to-DAC timing, but that measurement is not yet converted into a trustworthy per-key sample offset.
+- The legacy event batch is not consumed by the C++ Rings wrapper. The C++ wrapper's exported `ric_rings_process_events()` accepts only up to two `ric_rings_strum_event_t` events and forwards them to upstream `Part::ProcessWithStrumEvents()`.
+
+### What is not yet connected
+
+- `firmware/src/rings_event_transaction.h` defines separate MIDI, keyboard, sequencer, arpeggiator and strum lanes, with a stable merged cursor. The transaction has host tests, but the only C++ storage instance is reserved under `RIC_RINGS_ONLY` for a link/memory checkpoint; its source comment explicitly says producers and the audio consumer are not wired.
+- `seq_step()` still calls `trk_note_on()` / `trk_note_off()` directly. It expands note steps, chord pitches and lane hits, maintains slide/tie state, and handles ratchet repeats. Those semantics must be preserved when producing note groups.
+- `arp_fire()`, `arp_chord()`, `arp_off()` and `arp_chord_off()` still call the legacy voice API directly. Arpeggiator timing can advance through internal or segmented external-clock paths, so a safe sample offset must be derived from the actual segment position, not guessed as zero.
+- `seq_tick()` advances a track's phase over the supplied block/clock segment and may process multiple step boundaries, nudges and ratchets. Its current calls into `seq_step()` do not carry an audio-block sample offset. The external-clock segment helper receives elapsed sample spans, but its sequencer/arp calls currently receive grid advances rather than a unified sample-offset event cursor.
+
+### Integration constraints
+
+1. Do not feed note groups into `ProcessWithStrumEvents()`: that API represents strummer triggers, not general note-on/off or chord operations.
+2. Preserve chord grouping and same-sample ordering. A set of individual note events cannot safely be regrouped merely because they share an offset; that could merge independent keys or MIDI sources.
+3. Preserve current keyboard/MIDI overlap suppression and note ownership. Do not add a global pitch refcount or owner ID until the existing keyboard, MIDI, sequencer, arp, tie, slide and steal semantics have been mapped together.
+4. Extend the producer timeline so each event carries a verified offset within the current audio block, including events crossing multiple sequencer/arp boundaries. Keep the exclusive block-end rule: an event exactly at the end belongs to the next block.
+5. Define one bounded production transaction instance with explicit CPU1 ownership and overflow/fail-closed behaviour. Do not expose the diagnostic-only storage as if it were live.
+6. Add a general note-group consumer to the Rings adapter (or a separately verified upstream interface) that applies note/group state at offsets while retaining one persistent `PerformanceState` and `Patch` per Rings instance. Keep strum triggers as a distinct action.
+7. Keep `FELUCCA_RIC_RUNTIME` disabled until the producer timeline, consumer, note releases, parameter snapshots, stereo routing, sample-rate/block adaptation and target budget are all validated together.
+
+### Recommended implementation order
+
+- [ ] Build a host-tested adapter from the existing keyboard/MIDI producer state into source-separated note groups without changing audible legacy behaviour.
+- [ ] Add exact internal-clock sequencer offsets for step start, nudge, ratchet and gate release; prove the existing sample-offset helpers against the actual `seq_tick()` phase arithmetic.
+- [ ] Add external-clock segment offsets while preserving MIDI FIFO and tempo-change boundaries.
+- [ ] Add arpeggiator note/chord onsets and gate releases using the same block-relative timeline.
+- [ ] Add ownership/overlap tests for keyboard + MIDI + sequencer + arp, including same-pitch overlap, slide/tie, chord release, panic and voice steal.
+- [ ] Only then connect the transaction to a general Rings note-group consumer and run targeted host, target-cost and firmware-build checks.
+
+This audit records source-verified gaps; it does not enable runtime or change audio behaviour.
