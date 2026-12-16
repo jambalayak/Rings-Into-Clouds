@@ -16,6 +16,8 @@ on:
       - 'firmware/src/rings_note_group_sink.h'
       - 'firmware/src/rings_event_transaction.h'
       - 'firmware/src/rings_note_group_batch.h'
+      - 'firmware/src/rings_note_group_source.h'
+      - 'tests/rings_note_group_source_test.c'
       - 'firmware/src/rings_note_owner_ids.h'
       - 'tests/rings_note_owner_ids_test.c'
       - 'firmware/src/rings_note_ownership.h'
@@ -95,6 +97,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_event_transaction_test tests/rings_event_transaction_test.c
           build/host/rings_event_transaction_test
+
+      - name: Run source-aware Rings chord group construction regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_group_source_test tests/rings_note_group_source_test.c
+          build/host/rings_note_group_source_test
 
       - name: Run bounded Rings note-group batch regression
         run: |
