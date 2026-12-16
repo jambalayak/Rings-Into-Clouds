@@ -377,13 +377,16 @@ static inline uint8_t marbles_timed_event_queue_take(
 #define MARBLES_TIMELINE_OVERFLOW       0x02u
 static inline uint8_t marbles_transport_replay_midi_timeline(
     marbles_transport_t *t, marbles_timed_event_queue_t *q,
-    const ric_midi_transport_timeline_t *timeline, uint32_t block_samples,
-    uint32_t *pulse_scratch, uint32_t *event_scratch, uint8_t capacity)
+    const ric_midi_transport_timeline_t *timeline, uint32_t block_samples)
 {
     uint8_t i, flags = 0u;
-    if (!t || !q || !timeline || !block_samples ||
-        !pulse_scratch || !event_scratch || !capacity)
+    if (!t || !q || !timeline || !block_samples)
         return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
+    if (!marbles_timed_event_queue_valid(q)) {
+        marbles_timed_event_queue_fail_closed(q);
+        marbles_transport_stop(t);
+        return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
+    }
     if (timeline->overflow || timeline->count > RIC_MIDI_TRANSPORT_EVENT_CAPACITY) {
         marbles_transport_stop(t);
         marbles_timed_event_queue_init(q);
@@ -398,15 +401,28 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
             return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
         }
         if (e->kind == RIC_MIDI_TRANSPORT_CLOCK) {
-            uint8_t due;
             if (!t->running) continue;
-            pulse_scratch[0] = e->sample_offset;
-            due = marbles_transport_advance_external_timed(
-                t, pulse_scratch, 1u, block_samples, event_scratch, capacity);
-            if (due && !marbles_timed_event_queue_push_batch(
-                    q, event_scratch, due, block_samples)) {
-                marbles_transport_reset_external_phase(t);
-                flags |= MARBLES_TIMELINE_RESET_GENERATOR;
+            if (t->external_phase + 1u >= MARBLES_EXTERNAL_PULSES_PER_STEP) {
+                uint8_t tail;
+                t->external_phase = 0u;
+                if (q->count >= MARBLES_TIMED_QUEUE_CAPACITY) {
+                    /* Match atomic batch-overflow semantics without nesting
+                     * a second one-element loop inside the MIDI timeline. */
+                    q->head = 0u;
+                    q->count = 0u;
+                    q->old_count = 0u;
+                    q->overflow = 1u;
+                    marbles_transport_reset_external_phase(t);
+                    flags |= MARBLES_TIMELINE_RESET_GENERATOR;
+                } else {
+                    tail = (uint8_t)((q->head + q->count) %
+                        MARBLES_TIMED_QUEUE_CAPACITY);
+                    q->age_samples[tail] = block_samples - 1u -
+                        (uint32_t)e->sample_offset;
+                    q->count++;
+                }
+            } else {
+                t->external_phase++;
             }
         } else if (e->kind == RIC_MIDI_TRANSPORT_START) {
             marbles_transport_start(t);
