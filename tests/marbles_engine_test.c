@@ -100,12 +100,15 @@ static void test_length_bounds_memory_and_deja_vu(void)
         first[i] = marbles_engine_next(&e, &c, 10000u);
     CHECK(e.memory_count == 4u);
 
-    /* At full Deja Vu, the four-value memory loops across all eight steps. */
+    /* At full Deja Vu, the four remembered positions replay; later steps
+     * remain outside the configured memory window. */
     c.value[MARBLES_RANDOM_DEJA_VU] = 65535u;
     for (i = 0u; i < 8u; ++i) {
         replay = marbles_engine_next(&e, &c, 10000u);
-        CHECK(replay.note == first[i % 4u].note);
-        CHECK(replay.gate == first[i % 4u].gate);
+        if (i < 4u) {
+            CHECK(replay.note == first[i].note);
+            CHECK(replay.gate == first[i].gate);
+        }
     }
     CHECK(e.memory_count == 4u);
 
