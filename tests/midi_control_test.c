@@ -332,6 +332,32 @@ static int clock_same_block_transport(void)
                  song.playing && trk[0].seq_idx >= 2u);
     return bad;
 }
+static int clock_metronome_start_continue(void)
+{
+    int bad = 0;
+    uint32_t phase, step;
+    clock_setup(1);
+    click_mode = CLICK_ON;
+
+    clock_packet(1, 0xFA, 10u);
+    bad += check("external MIDI Start consumes the metronome downbeat marker",
+                 song.playing && clk_pos == 0u && clk_step == 0u && click_req == 2u);
+
+    clock_to(1, 31u, 7u);
+    phase = clk_pos;
+    step = clk_step;
+    bad += check("external MIDI clocks advance the metronome's fractional beat phase",
+                 phase != 0u || step != 0u);
+
+    clock_packet(1, 0xFC, 180u);
+    bad += check("external MIDI Stop freezes the metronome phase",
+                 !song.playing && clk_pos == phase && clk_step == step);
+
+    clock_packet(1, 0xFB, 200u);
+    bad += check("external MIDI Continue resumes without resetting metronome phase",
+                 song.playing && clk_pos == phase && clk_step == step);
+    return bad;
+}
 /* Fixed four-channel blocks retain their legacy channel slots, but only Rings (slot 1)
  * and Drums (slot 4) are live destinations. Retired slots 2 and 3 must stay silent. */
 static uint32_t out_last(void) { return mo_w != mo_r ? midi_out_q[(mo_w - 1u) % MQ] : 0u; }
