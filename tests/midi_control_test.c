@@ -144,6 +144,15 @@ static int sustain_test(void)
     bad += check("drum note-offs do not accumulate pedal-held owners", !midi_notes[3][36] && !midi_owners[3]);
     queued(0x90, 67, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 67, 0, 1); queued(0xB0, 120, 0, 1);
     bad += check("All Sound Off ignores pedal and discards all track ownership", !midi_notes[0][67] && !midi_owners[0] && !t->nheld && !gate_note(t, 67));
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("All Sound Off stages one channel-scoped bulk release for its MIDI owner",
+                 ric_rings_event_transaction_storage.midi.count == 0u &&
+                 ric_rings_event_transaction_storage.midi_bulk_count == 1u &&
+                 ric_rings_event_transaction_storage.midi_bulk[0].channel == 0u &&
+                 ric_rings_midi_owner_mask_has(ric_rings_event_transaction_storage.midi_bulk[0].owners, 67u) &&
+                 ric_rings_event_transaction_storage.midi_event_count == 1u &&
+                 ric_rings_event_transaction_storage.validated);
+#endif
     return bad;
 }
 static int ownership_test(void)
@@ -519,6 +528,27 @@ static int route_test(void)
     bad += check("SEL -> CH1-4 releases non-routed notes and clears their pedal/bend state",
                  !midi_owners[3] && !gate_note(&trk[3], 74) &&
                  !midi_notes[4][74] && !midi_ch[4].pedal && !midi_bend_target[3]);
+
+    /* A Rings-owned MIDI press must stage a normal owner release when SEL
+     * changes destination, even though the legacy route transition happens
+     * before the next MIDI message is drained. */
+    midi_test_reset();
+    song.sel = PROJ_TRACK_RINGS;
+    song.g[G_ROUTE] = ROUTE_SEL;
+    events_block(CTL);
+    queued(0x94, 60, 100, 1);
+    song.sel = PROJ_TRACK_DRUMS;
+    events_block(CTL);
+    bad += check("SEL destination change stages the Rings MIDI owner's saved release",
+                 !midi_owners[0] && !gate_note(&trk[0], 60) &&
+                 !midi_notes[4][60]);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("diagnostic route change stages the original channel/note MIDI owner OFF",
+                 ric_rings_event_transaction_storage.midi.count == 1u &&
+                 ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_storage.midi.groups[0].owner_id == ric_rings_midi_owner_id(4u, 60u) &&
+                 ric_rings_event_transaction_storage.validated);
+#endif
     return bad;
 }
 static int clock_same_block_transport(void)

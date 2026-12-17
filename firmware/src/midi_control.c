@@ -107,6 +107,32 @@ static void ric_rings_stage_midi(uint32_t ch, uint32_t source_note,
     }
     (void)ric_rings_event_push_midi(&ric_rings_event_transaction_storage, &group);
 }
+static void ric_rings_stage_midi_bulk_release(uint32_t track, uint32_t sample_offset)
+{
+    uint32_t ch, note;
+    if (project_live_part(track) != LIVE_PART_RINGS)
+        return;
+    for (ch = 0u; ch < 16u; ++ch) {
+        uint8_t owners[RIC_RINGS_MIDI_OWNER_MASK_BYTES];
+        ric_rings_midi_bulk_release_t event;
+        ric_rings_midi_owner_mask_clear(owners);
+        for (note = 0u; note < 128u; ++note)
+            if ((midi_notes[ch][note] & 0x7Fu) == track + 1u)
+                (void)ric_rings_midi_owner_mask_set(owners, note);
+        if (ric_rings_midi_owner_mask_empty(owners))
+            continue;
+        if (!ric_rings_midi_bulk_release_build(&event,
+                ric_rings_event_transaction_storage.midi.block_samples,
+                sample_offset, ch, owners) ||
+            !ric_rings_event_push_midi_bulk_release(
+                &ric_rings_event_transaction_storage, &event)) {
+            ric_rings_event_midi_poison(&ric_rings_event_transaction_storage);
+            ric_rings_event_transaction_storage.validated = 0u;
+            return;
+        }
+    }
+}
+
 #endif
 
 static void midi_release(uint32_t ch, uint32_t note, uint32_t sample_offset)
@@ -227,9 +253,12 @@ static void __attribute__((noinline)) midi_forget_track(uint32_t track)
     midi_bend_q8[track] = midi_bend_target[track] = 0;
 }
 
-static void midi_silence_track(uint32_t track)
+static void midi_silence_track(uint32_t track, uint32_t sample_offset)
 {
     track_t *t = &trk[track];
+#if FELUCCA_RIC_RINGS_ONLY
+    ric_rings_stage_midi_bulk_release(track, sample_offset);
+#endif
     uint32_t i;
     trk_all_off(t);
     t->nheld = t->arp_phys = t->rh_n = 0;
@@ -367,12 +396,12 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value, uint32_t samp
         for (i = 0; i < NPART_LIVE; i++) {
             uint32_t p = live_project_track(i);
             if (mask & (1u << p))
-                midi_silence_track(p);
+                midi_silence_track(p, sample_offset);
         }
 #else
         for (i = 0; i < NTRK; i++)
             if (mask & (1u << i))
-                midi_silence_track(i);
+                midi_silence_track(i, sample_offset);
 #endif
         break;
     case 123:                                      /* All Notes Off: normal releases, honours pedal */
