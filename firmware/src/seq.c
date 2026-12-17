@@ -1356,13 +1356,114 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
     rec_hold(t, t->seq_idx, len);
 }
 
-static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
+/* Internal clock: walk from event to event so a gate created partway through
+ * this block consumes only the samples after its actual onset. Events at the
+ * exclusive block end remain pending for offset zero of the next block. */
+static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
+{
+    uint32_t period, len, elapsed = 0u;
+    if (t->seq_n && !t->seq_hold && !t->seq_off)
+        seq_release(t);
+    if (!song.playing) {
+        if (t->seq_n && !t->seq_hold) {
+            if (t->seq_off <= gate_n)
+                seq_release(t);
+            else
+                t->seq_off -= gate_n;
+        }
+        return;
+    }
+    period = div_samples((uint32_t)t->p[P_SDIV]);
+    len = (uint32_t)t->p[P_SLEN];
+    len = len ? len : 1u;
+
+    /* PLAY/RESTART's sentinel means step zero starts at this block's offset
+     * zero. Start it before walking the block so its gate is sample-accurate. */
+    if (t->seq_pos >= 0x7FFFFFFFu) {
+        t->seq_pos = chain.running ? chain.carry : 0u;
+        t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
+        seq_enter(t, 1u, len);
+        if (t->p[P_SQNT])
+            seq_play_on(t, period);
+        else
+            seq_nd_start(t, period, len);
+    }
+
+    for (;;) {
+        uint32_t cur_len = step_samples(t, period, t->seq_idx);
+        uint32_t delta, threshold, hits;
+
+        /* Same-sample order: gate release, late/early NUDGE, ratchets, then
+         * the step boundary. Keep the existing mutation helpers authoritative. */
+        if (t->seq_n && !t->seq_hold && !t->seq_off)
+            seq_release(t);
+        if (t->nd_late | t->nd_early)
+            seq_nd_due(t, period, len, cur_len, n);
+        while (t->rat_left && seq_ratchet(t, period))
+            ;
+
+        if (t->seq_pos >= cur_len) {
+            t->seq_pos -= cur_len;
+            t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
+            seq_enter(t, 0u, len);
+            if (t->p[P_SQNT] && !t->nd_fired)
+                seq_play_on(t, period);
+            else
+                seq_nd_start(t, period, len);
+            continue;
+        }
+        if (elapsed >= n)
+            break;
+
+        delta = n - elapsed;
+        threshold = cur_len - t->seq_pos;
+        if (threshold < delta)
+            delta = threshold;
+
+        if (t->seq_n && !t->seq_hold && t->seq_off < delta)
+            delta = t->seq_off;
+
+        if (t->nd_late != ND_NONE) {
+            threshold = t->nd_late - 1u;
+            if (threshold > t->seq_pos && threshold - t->seq_pos < delta)
+                delta = threshold - t->seq_pos;
+        }
+        if (t->nd_early != ND_NONE) {
+            threshold = t->nd_early - 1u;
+            if (threshold > t->seq_pos && threshold - t->seq_pos < delta)
+                delta = threshold - t->seq_pos;
+        }
+
+        hits = step_ratchet(&seq_steps(t)[t->seq_idx]);
+        if (t->rat_left && hits > t->rat_left && hits > 1u) {
+            threshold = (hits - t->rat_left) * (cur_len / hits);
+            if (threshold > t->seq_pos && threshold - t->seq_pos < delta)
+                delta = threshold - t->seq_pos;
+        }
+
+        /* Every selected threshold is strictly before block end. A threshold
+         * equal to the remaining block span is advanced to, but dispatched
+         * only at offset zero on the next call. */
+        if (!delta)
+            break;
+        t->seq_pos += delta;
+        elapsed += delta;
+        if (t->seq_n && !t->seq_hold) {
+            if (t->seq_off <= delta)
+                seq_release(t);
+            else
+                t->seq_off -= delta;
+        }
+    }
+}
+
+/* External clock keeps grid-phase advancement separate from real-sample gate
+ * countdown. Its segment sample origin is not yet passed into this interface,
+ * so retain the existing segment behaviour until that producer contract lands. */
+static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
 {
     uint32_t period, len, top;
-    if (song.g[G_CLOCK])
-        n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
-    /* Sequencer phase may be MIDI-grid converted samples under external
-     * clock, but note gates always expire in real audio samples. */
+    n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
     if (t->seq_n && !t->seq_hold) {
         if (t->seq_off <= gate_n)
             seq_release(t);
@@ -1379,22 +1480,27 @@ static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
         uint32_t cur_len = step_samples(t, period, t->seq_idx);
         if (t->nd_late | t->nd_early)
             seq_nd_due(t, period, len, cur_len, n);
-        /* A block may cross several steps. Drain this step's due ratchets
-         * before changing seq_idx, or the next step would overwrite rat_left
-         * and silently discard repeats from the earlier step. */
         while (t->rat_left && seq_ratchet(t, period))
             ;
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
             break;
-        top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
+        top = t->seq_pos >= 0x7FFFFFFFu;
         t->seq_pos = top ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, top, len);
         if (t->p[P_SQNT] && !t->nd_fired)
-            seq_play_on(t, period);                 /* QUANTIZE ON: every step on its start, as before 1.2 */
+            seq_play_on(t, period);
         else
             seq_nd_start(t, period, len);
     }
+}
+
+static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
+{
+    if (song.g[G_CLOCK])
+        seq_tick_external(t, n, gate_n);
+    else
+        seq_tick_internal(t, n, gate_n);
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-4 (0) channels 1..4 their parts (5..16 never get
