@@ -852,7 +852,7 @@ static void key_on(uint32_t k, track_t *t)
             continue;
         /* A MIDI-held pitch already entered the ARP/input owner set. Do not
          * count the keyboard press a second time; still forward MIDI OUT. */
-        if (!midi_note_held(t, x))
+        if (!t->p[P_AMODE] || !midi_note_held(t, x))
             input_on(t, x, vel);
         midi_out_event(0x09u | (0x90u | mc) << 8 | x << 16 | vel << 24);
     }
