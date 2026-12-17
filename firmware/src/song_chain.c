@@ -21,7 +21,7 @@ static struct {
     chain_runtime_config_t config;
     int16_t timing[NTRK][4];                 /* legacy editable timing, restored on STOP */
     uint8_t qnt[NTRK];
-    volatile uint8_t armed, running, row, remaining;
+    volatile uint8_t armed, running, row, remaining, defer_start;
     uint8_t lane[NPART_LIVE];                /* Rings / Drums slot for this section */
     uint8_t clk;                             /* legacy project track whose loop counts the section */
     uint8_t rec;
@@ -150,6 +150,7 @@ static void chain_start(void)
     chain.row = 0;
     chain.remaining = chain.config.row[0].repeat;
     chain.carry = 0;
+    chain.defer_start = 0;
     chain.running = 1;
     chain.armed = 0;
     chain_apply();
@@ -171,7 +172,16 @@ static void chain_tick(uint32_t n)
 {
     const track_t *t = &trk[chain.clk];
     uint32_t length;
-    if (!chain.running || t->seq_pos >= 0x7FFFFFFFu || t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
+    if (!chain.running)
+        return;
+    if (t->seq_pos >= 0x7FFFFFFFu) {
+        if (chain.defer_start) {
+            chain.carry = n;                 /* first full block after an exact-end section boundary */
+            chain.defer_start = 0;
+        }
+        return;
+    }
+    if (t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return;
     length = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx);
     if (t->seq_pos + n < length)
@@ -185,6 +195,7 @@ static void chain_tick(uint32_t n)
         return;
     }
     chain.carry = t->seq_pos + n - length;
+    chain.defer_start = chain.carry == 0u;
     chain.row++;
     chain.remaining = chain.config.row[chain.row].repeat;
     chain_apply();
