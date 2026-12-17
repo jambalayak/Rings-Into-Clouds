@@ -35,6 +35,20 @@ The consumer needs a new note-group-aware DSP boundary. Reusing the current T1/T
 The pinned upstream `rings::Part` API is not a note-group voice allocator. Its `Process()` receives one `PerformanceState.note` and one `strum` flag for the whole call. On a strum it updates only `note_[active_voice_]`, advances `active_voice_`, and the internal Plucker trigger is likewise restricted to that active voice. The remaining voices continue rendering their resonators, but do not receive independent owner-aware note-on/off transitions. `set_polyphony()` changes the number of continuously rendered voices; it does not provide per-voice event ownership.
 
 Consequently, setting polyphony to four and calling `Process()` once per chord pitch is not a valid chord implementation: each call advances the full DSP block and changes the active voice. The implementation needs a Rings-side event-aware DSP entry point that accepts the validated action cursor and applies all pitches in a group atomically at the group's sample offset. It must maintain a per-voice owner/pitch assignment and independent excitation/release state while running each DSP voice continuously for the full block. A group that cannot be allocated without stealing an audible tail must fail closed or follow an explicitly tested allocation policy; it must not silently retune a ringing voice.
+
+### Required upstream DSP refactor seams
+
+The pinned `Part::Process()` loop currently copies the external input only into `resonator_input_` for `active_voice_`; all other voices receive a zero-filled buffer. `RenderModalVoice()` and `RenderFMVoice()` gate their internal excitation on `voice == active_voice_ && performance_state.strum`, while `RenderStringVoice()` gates its Plucker trigger the same way. A group-aware implementation therefore cannot be achieved by changing only `note_[]` or `active_voice_`.
+
+The minimum coherent refactor is:
+
+1. Replace the single `active_voice_` excitation decision with a bounded per-voice event schedule for the current block. Each voice needs its own assigned pitch, owner/source identity, event cursor, and trigger/release state.
+2. For each sample offset, apply all members of one note group to the selected voice slots before rendering resumes. Equal-offset group members are one atomic allocation decision; they must not be serialized into successive sample offsets.
+3. Make excitation voice-local. Each voice must receive its own correctly filtered input/exciter buffer, and Modal, FMVoice, and Plucker trigger paths must consume that voice's own trigger offsets. Sympathetic-string cross-coupling must remain continuous and be tested separately.
+4. Preserve continuous resonator/filter/envelope/LFO state across the block. A voice with a released owner remains allocated while its measured output tail is above the reuse threshold; release changes ownership/gate state, not the DSP object's lifetime.
+5. Keep OUT/AUX accumulation and the limiter at the existing full-block boundary. The implementation must not call the current full-block `Process()` once per event or chord member.
+
+This is a Rings DSP refactor, not a safe extension of the current two-event T1/T2 API. The existing strum API and its regression tests should remain intact as a separate compatibility path until the new group API passes equivalence and tail tests.
 5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
 6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
 7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
