@@ -1,0 +1,62 @@
+#ifndef RINGS_MIDI_TRANSPORT_TIMELINE_H
+#define RINGS_MIDI_TRANSPORT_TIMELINE_H
+
+#include <stdint.h>
+
+/* One bounded audio-block view of the 64-entry MIDI input ring. */
+#define RIC_MIDI_TRANSPORT_EVENT_CAPACITY 64u
+
+enum {
+    RIC_MIDI_TRANSPORT_CLOCK = 0u,
+    RIC_MIDI_TRANSPORT_START = 1u,
+    RIC_MIDI_TRANSPORT_CONTINUE = 2u,
+    RIC_MIDI_TRANSPORT_STOP = 3u
+};
+
+typedef struct {
+    uint16_t sample_offset;
+    uint8_t kind;
+} ric_midi_transport_event_t;
+
+typedef struct {
+    ric_midi_transport_event_t events[RIC_MIDI_TRANSPORT_EVENT_CAPACITY];
+    uint8_t count;
+    uint8_t overflow;
+} ric_midi_transport_timeline_t;
+
+static inline void ric_midi_transport_timeline_init(ric_midi_transport_timeline_t *t)
+{
+    if (!t) return;
+    t->count = 0u;
+    t->overflow = 0u;
+}
+
+/* Append in MIDI FIFO order. TIMER5 timestamps TRS input before polling USB,
+ * and USB batches are stamped when enqueued, so offsets are nondecreasing.
+ * Equal-offset commands retain wire order; no event-kind priority is imposed. */
+static inline int ric_midi_transport_timeline_push(
+    ric_midi_transport_timeline_t *t, uint32_t offset,
+    uint32_t block_samples, uint8_t kind)
+{
+    ric_midi_transport_event_t e;
+    if (!t || t->overflow || !block_samples || block_samples > 65535u ||
+        offset >= block_samples || kind > RIC_MIDI_TRANSPORT_STOP)
+        return 0;
+    if (t->count && offset < t->events[t->count - 1u].sample_offset) {
+        t->count = 0u;
+        t->overflow = 1u;
+        return 0;
+    }
+    if (t->count >= RIC_MIDI_TRANSPORT_EVENT_CAPACITY) {
+        t->count = 0u;
+        t->overflow = 1u;
+        return 0;
+    }
+    e.sample_offset = (uint16_t)offset;
+    e.kind = kind;
+    t->events[t->count] = e;
+    ++t->count;
+    return 1;
+}
+
+#endif

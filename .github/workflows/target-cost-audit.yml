@@ -1,0 +1,91 @@
+name: FM-1 targeted instruction-cost audit
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "firmware/src/audio.c"
+      - "firmware/src/fx.c"
+      - "firmware/src/seq.c"
+      - "firmware/src/marbles_transport.h"
+      - "firmware/src/midi_control.c"
+      - "firmware/src/voice.c"
+      - "tests/target_budget.py"
+      - "tests/target_budget_test.py"
+      - "tests/target_budget_fixtures/**"
+      - "tests/target_budget.txt"
+      - "tests/target_budget_cpu2.txt"
+      - ".github/workflows/target-cost-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: target-cost-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  target-cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out firmware and submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Test target-cost loop detection and CLI
+        run: python3 tests/target_budget_test.py
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Install JieLi target toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Install pinned AC79 SDK
+        run: |
+          SDK_DIR="${HOME}/fw-AC79_AIoT_SDK"
+          SDK_URL="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
+          SDK_TAG="AC79NN_SDK_V1.2.1_2023-12-13"
+          git config --global http.version HTTP/1.1
+          for attempt in 1 2 3; do
+            rm -rf "${SDK_DIR}"
+            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 clone \
+              --depth 1 --single-branch --branch "${SDK_TAG}" \
+              "${SDK_URL}" "${SDK_DIR}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Unable to fetch pinned AC79 SDK after 3 attempts" >&2
+              exit 1
+            fi
+            echo "AC79 SDK fetch failed (attempt ${attempt}/3); retrying in 15 seconds"
+            sleep 15
+          done
+          test -d "${SDK_DIR}/.git"
+          echo "JIELI_TOOLCHAIN=${HOME}/.jieli/toolchain" >> "${GITHUB_ENV}"
+          echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Build FM-1 target disassembly (CPU2 enabled)
+        run: FELUCCA_CPU2=1 ./build.sh
+
+      - name: Check CPU2 target instruction-cost budget
+        run: python3 tests/target_budget.py build/felucca.dis tests/target_budget_cpu2.txt
+
+      - name: Preserve target audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-target-cost-${{ github.sha }}
+          path: |
+            build/felucca.dis
+            build/felucca.symbols.txt
+            build/felucca.sections.txt
+          if-no-files-found: warn
+          retention-days: 14

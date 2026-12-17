@@ -1,0 +1,324 @@
+name: Pinned Rings C++ host harness
+# Trigger allocator checkpoint declaration-order regression run
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tests/rings_part_host_test.cc"
+      - "tests/rings_part_sample_event_test.cc"
+      - "tests/rings_abi_c_header_test.c"
+      - "tests/rings_abi_event_test.cc"
+      - "tests/rings_product_init_test.cc"
+      - "firmware/cxx/rings_clouds_abi.cc"
+      - "firmware/src/rings_clouds_abi.h"
+      - "firmware/cxx/rings_product_config.h"
+      - "tools/apply_rings_product_init.py"
+      - "tools/build.py"
+      - "third_party/eurorack/rings/dsp/resonator.h"
+      - "third_party/eurorack/rings/dsp/resonator.cc"
+      - "tests/rings_voice_event_scheduler_test.cc"
+      - "tests/rings_rate_adapter_test.cc"
+      - "tests/rings_rate_q15_test.cc"
+      - "tests/rings_event_scheduler_test.c"
+      - "firmware/src/rings_event_scheduler.h"
+      - "firmware/src/rings_block_scheduler.h"
+      - "tests/rings_block_scheduler_test.c"
+      - "firmware/src/rings_rate_adapter.h"
+      - "firmware/src/rings_rate_fir.h"
+      - "firmware/src/rings_rate_fir_q15.h"
+      - "firmware/src/rings_stream_bridge.h"
+      - "tests/rings_stream_bridge_test.cc"
+      - "firmware/src/rings_stereo_mix.h"
+      - "firmware/src/rings_float_to_fm1.h"
+      - "firmware/src/rings_stereo_render.h"
+      - "tests/rings_stereo_render_test.c"
+      - "tests/rings_stream_bridge_abi_test.cc"
+      - "firmware/src/rings_voice_event_scheduler.h"
+      - "firmware/src/rings_note_event_batch.h"
+      - "firmware/src/rings_note_group_batch.h"
+      - "firmware/src/rings_event_transaction.h"
+      - "tests/rings_event_transaction_test.c"
+      - "tests/rings_note_group_batch_test.c"
+      - "tests/rings_note_event_batch_test.c"
+      - "tests/rings_seq_sample_offset_test.c"
+      - "firmware/src/rings_seq_sample_offset.h"
+      - "tests/rings_arp_timing_test.c"
+      - "tests/rings_seq_external_bound_test.c"
+      - "tests/rings_keyboard_event_bound_test.c"
+      - "tests/rings_marbles_event_bound_test.c"
+      - "firmware/src/rings_arp_timing.h"
+      - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_modal_voice_timeline.py"
+      - "tools/apply_rings_onset_block.py"
+      - "tools/apply_rings_fm_event_cursor.py"
+      - "tests/rings_fm_event_cursor_test.cc"
+      - "tools/apply_rings_plucker_event_cursor.py"
+      - "tests/rings_plucker_event_cursor_test.cc"
+      - "tests/rings_onset_block_test.cc"
+      - "third_party/eurorack/rings/dsp/onset_detector.h"
+      - ".github/workflows/rings-part-host.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rings-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out feature branch and pinned DSP submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify exact upstream source revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+      - name: Apply project-owned additive Rings API host overlay
+        run: python3 tools/apply_rings_event_api.py
+      - name: Connect Modal allocator to shared voice timeline
+        run: python3 tools/apply_rings_modal_voice_timeline.py
+      - name: Expand onset detector for complete converted blocks
+        run: python3 tools/apply_rings_onset_block.py
+      - name: Apply sample-positioned FMVoice trigger cursor
+        run: python3 tools/apply_rings_fm_event_cursor.py
+      - name: Apply sample-positioned Plucker trigger cursor
+        run: python3 tools/apply_rings_plucker_event_cursor.py
+      - name: Compile and run one-voice Part FMVoice/Plucker event tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_part_sample_event_test.cc "${sources[@]}" \
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_part_sample_event_test
+          /tmp/rings_part_sample_event_test
+      - name: Compile and run Plucker sample-event cursor tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack tests/rings_plucker_event_cursor_test.cc "${sources[@]}" third_party/eurorack/rings/resources.cc -o /tmp/rings_plucker_event_cursor_test
+          /tmp/rings_plucker_event_cursor_test
+      - name: Compile and run FMVoice sample-event cursor tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_fm_event_cursor_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_fm_event_cursor_test
+          /tmp/rings_fm_event_cursor_test
+      - name: Apply product-only no-reverb Rings initialisation overlay
+        run: python3 tools/apply_rings_product_init.py
+      - name: Compile the stable Rings ABI header as C11
+        run: cc -std=c11 -Wall -Wextra -Werror -Ifirmware/src -fsyntax-only tests/rings_abi_c_header_test.c
+      - name: Compile the actual Rings/Clouds C ABI translation unit
+        run: >-
+          c++ -std=c++11 -Wall -Wextra -fsyntax-only
+          -Ithird_party/eurorack -Ithird_party/eurorack/stmlib -Ifirmware/src
+          firmware/cxx/rings_clouds_abi.cc
+      - name: Compile product Rings initialisation tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_product_init_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_product_init_test
+          /tmp/rings_product_init_test
+      - name: Prepare pinned Clouds source for the host-only C ABI test
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("third_party/eurorack/clouds/dsp/granular_processor.cc")
+          source = path.read_text()
+          include = '#include "clouds/drivers/debug_pin.h"'
+          if source.count(include) != 1:
+              raise SystemExit("expected unused STM32 debug-pin include was not found exactly once")
+          path.write_text("\n".join(
+              line for line in source.splitlines() if line.strip() != include
+          ) + "\n")
+          PY
+      - name: Compile and run the Rings C ABI event bridge
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/clouds/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
+            -Ifirmware/src \
+            tests/rings_abi_event_test.cc firmware/cxx/rings_clouds_abi.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/clouds/resources.cc \
+            -o /tmp/rings_abi_event_test
+          /tmp/rings_abi_event_test
+      - name: Compile and run the streaming bridge against the real Rings C ABI
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/clouds/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -I. -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
+            -Ifirmware/src \
+            tests/rings_stream_bridge_abi_test.cc firmware/cxx/rings_clouds_abi.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/clouds/resources.cc \
+            -o /tmp/rings_stream_bridge_abi_test
+          /tmp/rings_stream_bridge_abi_test
+
+      - name: Print generated ProcessInternal source and allocator writes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("third_party/eurorack/rings/dsp/part.cc").read_text().splitlines()
+          start = next(i for i, line in enumerate(source)
+                       if line.startswith("void Part::ProcessInternal("))
+          depth = 0
+          opened = False
+          end = start
+          for i in range(start, len(source)):
+              line = source[i]
+              depth += line.count("{") - line.count("}")
+              opened = opened or "{" in line
+              if opened and depth == 0:
+                  end = i
+                  break
+          print(f"GENERATED ProcessInternal lines {start + 1}-{end + 1}")
+          for i in range(start, end + 1):
+              print(f"{i + 1:04d}: {source[i]}")
+          print("ALLOCATOR ASSIGNMENTS IN GENERATED FUNCTION:")
+          for i in range(start, end + 1):
+              if "active_voice_" in source[i] and "=" in source[i]:
+                  print(f"{i + 1:04d}: {source[i].strip()}")
+          PY
+      - name: Compile the real Rings DSP and its pinned stmlib sources
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -Ithird_party/eurorack \
+            tests/rings_part_host_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_host_test
+      - name: Run pinned Rings equivalence tests
+        run: /tmp/rings_part_host_test
+
+      - name: Compile and run atomic Rings event transaction tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_event_transaction_test.c -o /tmp/rings_event_transaction_test
+          /tmp/rings_event_transaction_test
+      - name: Compile and run bounded Rings note-event batch tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_event_batch_test.c -o /tmp/rings_note_event_batch_test
+          /tmp/rings_note_event_batch_test
+      - name: Compile and run compact Rings chord-group batch tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_batch_test.c -o /tmp/rings_note_group_batch_test
+          /tmp/rings_note_group_batch_test
+      - name: Compile and run internal sequencer sample-offset calculator tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_seq_sample_offset_test.c -o /tmp/rings_seq_sample_offset_test
+          /tmp/rings_seq_sample_offset_test
+      - name: Compile and run ARP timing rebase policy tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_arp_timing_test.c -o /tmp/rings_arp_timing_test
+          /tmp/rings_arp_timing_test
+      - name: Compile and run external sequencer event-bound tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_seq_external_bound_test.c -o /tmp/rings_seq_external_bound_test
+          /tmp/rings_seq_external_bound_test
+      - name: Compile and run keyboard chord event-bound tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_keyboard_event_bound_test.c -o /tmp/rings_keyboard_event_bound_test
+          /tmp/rings_keyboard_event_bound_test
+      - name: Compile and run Marbles event-bound tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_marbles_event_bound_test.c -o /tmp/rings_marbles_event_bound_test
+          /tmp/rings_marbles_event_bound_test
+      - name: Compile pure voice-event scheduler tests
+        run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
+      - name: Run pure voice-event scheduler tests
+        run: /tmp/rings_voice_event_scheduler_test
+# Keep the diagnostic Modal endpoint regression covered by this host workflow.
+# Re-run allocator checkpoint diagnostics after overlay-anchor correction.
+# Re-run after moving buffer-clear checkpoints into ProcessInternal.
+# Re-run Modal timeline overlay after regex anchor correction.
+
+# Trigger allocator-derived destination regression test
+
+      - name: Compile and run standalone Rings sample-rate/event adapter tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. tests/rings_rate_adapter_test.cc -o /tmp/rings_rate_adapter_test
+          /tmp/rings_rate_adapter_test
+
+      - name: Compile and run absolute-frame Rings event scheduler tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_event_scheduler_test.c -o /tmp/rings_event_scheduler_test
+          /tmp/rings_event_scheduler_test
+
+      - name: Compile and run full-block Rings onset/Strummer tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_onset_block_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_onset_block_test
+          /tmp/rings_onset_block_test
+
+      - name: Compile and run Rings block-level Strummer/Marbles planner tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_block_scheduler_test.c -o /tmp/rings_block_scheduler_test
+          /tmp/rings_block_scheduler_test
+      - name: Compile and run experimental Q15 downsampler comparison
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. tests/rings_rate_q15_test.cc -o /tmp/rings_rate_q15_test
+          /tmp/rings_rate_q15_test
+
+
+      - name: Compile and run the stateful Rings streaming bridge tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_stream_bridge_test.cc -o /tmp/rings_stream_bridge_test
+          /tmp/rings_stream_bridge_test
+
+      - name: Compile and run the Rings independent OUT/AUX stereo mixer test
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_stereo_mix_test.c -o /tmp/rings_stereo_mix_test
+          /tmp/rings_stereo_mix_test
+
+      - name: Compile and run the validated Rings float stereo render hand-off test
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_stereo_render_test.c -o /tmp/rings_stereo_render_test
+          /tmp/rings_stereo_render_test

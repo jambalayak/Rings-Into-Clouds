@@ -1,0 +1,94 @@
+name: Harbor Rings float vs packed-24 diagnostic
+
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tools/build.py"
+      - "tools/rings_delay_test/**"
+      - "tests/rings_benchmark_diag.c"
+      - "firmware/src/felucca.c"
+      - "firmware/src/main.c"
+      - ".github/workflows/rings-benchmark-harbor.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  harbor-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: float
+            packed24: "0"
+          - variant: packed24
+            packed24: "1"
+    steps:
+      - name: Check out firmware and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+      - name: Install JieLi target toolchain
+        run: tools/get_toolchain.sh
+      - name: Install pinned AC79 SDK
+        run: |
+          SDK_DIR="${HOME}/fw-AC79_AIoT_SDK"
+          SDK_URL="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
+          SDK_TAG="AC79NN_SDK_V1.2.1_2023-12-13"
+          git config --global http.version HTTP/1.1
+          for attempt in 1 2 3; do
+            rm -rf "${SDK_DIR}"
+            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 clone \
+              --depth 1 --single-branch --branch "${SDK_TAG}" \
+              "${SDK_URL}" "${SDK_DIR}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Unable to fetch pinned AC79 SDK after 3 attempts" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          test -d "${SDK_DIR}/.git"
+          echo "JIELI_TOOLCHAIN=${HOME}/.jieli/toolchain" >> "${GITHUB_ENV}"
+          echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
+      - name: Build isolated Harbor diagnostic firmware
+        env:
+          FELUCCA_RINGS_BENCH_DIAG: "1"
+          FELUCCA_RINGS_BENCH_PACKED24: ${{ matrix.packed24 }}
+          FELUCCA_RIC: "0"
+          FELUCCA_FLASH: "0"
+          FELUCCA_OTA: "0"
+          FELUCCA_CDC: "0"
+          FELUCCA_UAC: "0"
+          FELUCCA_CPU2: "0"
+          FELUCCA_UART: "0"
+          FELUCCA_SLICE: "0"
+        run: ./build.sh
+      - name: Verify diagnostic package
+        run: |
+          test -s build/felucca.bin
+          test -s build/felucca.fwsc
+          sha256sum build/felucca.bin build/felucca.fwsc | tee "build/rings-bench-${{ matrix.variant }}-SHA256SUMS"
+      - name: Upload Harbor diagnostic only
+        uses: actions/upload-artifact@v4
+        with:
+          name: rings-benchmark-harbor-${{ matrix.variant }}
+          path: |
+            build/felucca.bin
+            build/felucca.fwsc
+            build/rings-bench-${{ matrix.variant }}-SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

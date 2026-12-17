@@ -1,0 +1,41 @@
+name: Rings packed 24-bit delay storage host experiment
+on:
+  push:
+    branches:
+      - feature/marbles-complete-generator
+    paths:
+      - "tools/rings_delay_packed24_host_test.py"
+      - "tools/rings_delay_test/packed_float24_delay_line.h"
+      - "tools/rings_delay_test/variant_wrapper.cc"
+      - "tools/rings_delay_test/compare_packed24_main.cc"
+      - ".github/workflows/rings-delay-packed24-host.yml"
+      - ".gitmodules"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rings-delay-packed24-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out pinned Rings and nested stmlib sources
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify exact upstream revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+      - name: Run float, Q2.75, binary16 and packed-24 comparison
+        run: python3 tools/rings_delay_packed24_host_test.py
+      - name: Upload per-case comparison metrics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rings-delay-packed24-host-${{ github.sha }}
+          path: build/rings-delay-packed24-host/metrics.csv
+          if-no-files-found: warn
+          retention-days: 14
