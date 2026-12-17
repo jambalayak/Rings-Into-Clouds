@@ -95,7 +95,7 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
             /* Enter a fresh start before later clocks in the same queue are
              * consumed; the start sentinel must not discard their progress. */
             for (uint32_t i = 0; i < NTRK; i++) {
-                seq_tick(&trk[i], 0);
+                seq_tick(&trk[i], 0u, 0u);
                 if (trk[i].arp_pos == 0xFFFFFFFu) arp_step(&trk[i], 0, 0);
             }
         }
