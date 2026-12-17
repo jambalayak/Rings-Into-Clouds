@@ -179,6 +179,12 @@ jobs:
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_owner_transaction_test tests/rings_arp_owner_transaction_test.c
           build/host/rings_arp_owner_transaction_test
 
+      - name: Run ARP stable chord owner state regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_owner_state_test tests/rings_arp_owner_state_test.c
+          build/host/rings_arp_owner_state_test
+
       - name: Run source-local Rings note owner ID regression
         run: |
           mkdir -p build/host
