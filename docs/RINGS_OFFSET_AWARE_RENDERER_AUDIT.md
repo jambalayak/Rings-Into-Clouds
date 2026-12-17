@@ -128,3 +128,16 @@ The host harness temporarily replays the historical polyphonic Modal delayed-eve
 ### Per-voice Modal host diagnostics
 
 The host overlay captures, under `TEST` only, each voice's input ownership buffer, excitation-filter output, resonator main output and resonator aux output before mixing. The delayed-event test compares these four stages for every voice at polyphony 2 and 4, with the internal exciter both enabled and disabled. This instrumentation is absent from target builds and does not alter production firmware or enable polyphonic offsets.
+
+
+### Tail-aware voice-slot lifetime policy (host-tested, not connected)
+
+`firmware/src/rings_tail_tracker.h` now defines a small per-voice lifetime policy separate from note ownership:
+
+- Claim marks a free slot occupied and logically held; a second claim cannot steal it.
+- Note-off and release-all clear logical holds but do not clear occupancy.
+- The renderer supplies a per-voice peak for each complete processed block, plus an explicit amplitude threshold and required consecutive-quiet-block count.
+- A released slot becomes reusable only after the required number of consecutive blocks at or below the threshold. Any louder block resets the quiet counter.
+- The policy has no hard timeout and does not stop DSP processing; this avoids an arbitrary forced cut of a long resonator tail.
+
+The threshold and quiet-window length are intentionally caller-selected; this helper does not choose a psychoacoustic cutoff. It is a host-tested state policy only. The production renderer still needs a trustworthy per-voice output measurement and must continue processing occupied/released voices before this policy can be connected. The helper does not allocate note owners, replace the source-owner ledgers, or alter the pinned Rings DSP.
