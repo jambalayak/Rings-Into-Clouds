@@ -1539,9 +1539,39 @@ static int pc_test(void)
     bad += check("  MIDI LEARN waiting: a PC is not taken for a CC, it loads", ok);
     return bad;
 }
+static int seq_ratchet_crossed_steps_test(void)
+{
+    int bad = 0;
+    uint32_t i, period, expected;
+    track_t *t;
+    midi_test_reset();
+    t = &trk[0];
+    t->p[P_SLEN] = 4;
+    t->p[P_SQNT] = 1;
+    t->p[P_SSWING] = 0;
+    for (i = 0; i < 4u; ++i) {
+        step_t *st = &seq_steps(t)[i];
+        memset(st, 0, sizeof *st);
+        st->time = ST_NOTE;
+        st->n = 1u;
+        st->note[0] = (uint8_t)(60u + i);
+        step_set_ratchet(st, 4u);
+    }
+    period = div_samples((uint32_t)t->p[P_SDIV]);
+    seq_ratchet_test_fires = 0u;
+    seq_start();
+    seq_tick(t, 0u); /* enter step zero at the transport start */
+    seq_tick(t, period * 2u + period / 3u);
+    expected = 7u; /* x4 on steps 0 and 1, first repeat on step 2 */
+    bad += check("sequencer drains ratchets for every crossed step in chronological order",
+                 seq_ratchet_test_fires == expected && t->seq_idx == 2u &&
+                 t->rat_left == 2u);
+    seq_stop();
+    return bad;
+}
 int main(void)
 {
-    int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
+    int bad = seq_ratchet_crossed_steps_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
               arp_ext_stop_test() + cc123_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;

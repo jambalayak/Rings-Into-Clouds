@@ -1209,18 +1209,25 @@ static __attribute__((noinline)) void seq_audition(void)
 
 /* RATCH: the next part of the playing step once the sequencer is that far into it (seq_step played the first).
  * The step is read again: an edit to fewer parts (or another source in a song) ends the repeats */
-static __attribute__((noinline)) void seq_ratchet(track_t *t, uint32_t period)
+#if defined(UI_TEST_NO_MAIN)
+static uint32_t seq_ratchet_test_fires;
+#endif
+static __attribute__((noinline)) int seq_ratchet(track_t *t, uint32_t period)
 {
     const step_t *s = &seq_steps(t)[t->seq_idx];
     uint32_t hits = step_ratchet(s);
     if (t->rat_left >= hits) {
         t->rat_left = 0;
-        return;
+        return 0;
     }
     if (t->seq_pos < (hits - t->rat_left) * (step_samples(t, period, t->seq_idx) / hits))
-        return;
+        return 0;
     t->rat_left--;
     seq_step(t, s, t->seq_idx, period, SEQ_REP);
+#if defined(UI_TEST_NO_MAIN)
+    seq_ratchet_test_fires++;
+#endif
+    return 1;
 }
 
 /* the nudge of step s in 1/NUDGE_DIV of the step (NUDGE, core.h) when it plays off its start: the track's QUANTIZE OFF,
@@ -1370,6 +1377,11 @@ static void seq_tick(track_t *t, uint32_t n)
         uint32_t cur_len = step_samples(t, period, t->seq_idx);
         if (t->nd_late | t->nd_early)
             seq_nd_due(t, period, len, cur_len, n);
+        /* A block may cross several steps. Drain this step's due ratchets
+         * before changing seq_idx, or the next step would overwrite rat_left
+         * and silently discard repeats from the earlier step. */
+        while (t->rat_left && seq_ratchet(t, period))
+            ;
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
             break;
         top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
@@ -1381,8 +1393,6 @@ static void seq_tick(track_t *t, uint32_t n)
         else
             seq_nd_start(t, period, len);
     }
-    if (t->rat_left)
-        seq_ratchet(t, period);
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-4 (0) channels 1..4 their parts (5..16 never get
