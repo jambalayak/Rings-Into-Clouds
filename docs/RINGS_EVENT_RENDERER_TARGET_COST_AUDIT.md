@@ -258,17 +258,21 @@ Representative entry frames from the linked disassembly are:
 | `fm1_alnk0_irq` | 52 B (`rets, r15-r4`) | 92 B | 144 B |
 | `mix_part` | 52 B (`rets, r15-r4`) | 132 B | 184 B |
 | `fm1_timer5_irq` | 52 B (`rets, r15-r4`) | 28 B | 80 B |
-| `uac_service` | 28 B (`rets, r10-r4`) | 0 B | 28 B |
+| `uac_service` | 32 B (`rets, r10-r4`) | 0 B | 32 B |
 | Rings `Part::ProcessWithStrumEvents` | 52 B (`rets, r15-r4`) | 48 B | 100 B |
 | Rings `Part::ProcessInternal` | 52 B (`rets, r15-r4`) | 676 B | 728 B |
+| Rings `BuildVoiceTimeline` | 52 B (`rets, r15-r4`) | 216 B | 268 B |
 
 These are directly decoded prologue deltas, not complete call-chain high-water
 figures. In particular, `Part::ProcessInternal` has a substantial 676-byte
 fixed local allocation before its saved-register area. The event wrapper
-also has a 48-byte local allocation. The two frames can be nested when the
-wrapper calls the internal processing path, so a call-chain analysis must
-include both rather than treating the 728-byte internal frame as the whole
-Rings cost.
+also has a 48-byte local allocation. The wrapper calls the internal processing
+path, and that path calls `BuildVoiceTimeline` (whose 216-byte local frame
+contains no further calls). The directly visible nested prologue subtotal for
+that path is therefore 100 + 728 + 268 = 1,096 bytes, before any other
+callee frames on alternate render paths or interrupt context. This is a
+measured disassembly-derived subtotal for one nested path, not the complete
+Rings or system stack high-water.
 
 The linked image exposes `mix_part` and the interrupt bodies as named
 symbols, but `audio_block`, `mix_block`, and `track_render` do not appear
