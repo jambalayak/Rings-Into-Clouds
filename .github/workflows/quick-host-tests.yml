@@ -36,6 +36,8 @@ on:
       - 'tests/rings_midi_seq_event_cursor_test.c'
       - 'tests/rings_seq_sample_offset_test.c'
       - 'tests/rings_seq_external_bound_test.c'
+      - 'firmware/src/rings_seq_owner_transition.h'
+      - 'tests/rings_seq_owner_transition_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
       - 'firmware/src/rings_arp_timing.h'
       - 'firmware/src/rings_midi_seq_event_cursor.h'
@@ -156,6 +158,12 @@ jobs:
           build/host/rings_seq_segment_walker_test
           cc -O1 -Wall -Wextra -o build/host/rings_seq_external_bound_test tests/rings_seq_external_bound_test.c
           build/host/rings_seq_external_bound_test
+
+      - name: Run sequencer note-owner transition regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_owner_transition_test tests/rings_seq_owner_transition_test.c
+          build/host/rings_seq_owner_transition_test
 
       - name: Run source-local Rings note owner ID regression
         run: |
