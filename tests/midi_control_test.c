@@ -504,14 +504,20 @@ static int cc123_source_isolation_test(void)
     bad += check("CC123 releases its active MIDI note without clearing the sequencer voice",
                  !gate_note(t, 50) && t->seq_n == 1u && gate_note(t, 72));
 
-    arp_latch(1);
-    (void)arp_ext_run(10);
+    midi_test_reset();
+    queued(0x90, 50, 100, 1);              /* MIDI note begins before ARP is enabled */
+    song.g[G_CLOCK] = 1;
     t = &trk[0];
-    bad += check("ARP HOLD source is sounding before CC123", t->arp_note == 72 && gate_note(t, 72));
-    queued(0x90, 50, 100, 1);
+    t->p[P_AMODE] = 1; t->p[P_AHOLD] = 1; t->p[P_ARATE] = 2;
+    t->p[P_AGATE] = 120; t->p[P_AOCT] = 2;
+    events_block(CTL);
+    (void)arp_ext_run(10);
+    bad += check("ARP HOLD and an independent MIDI note are sounding before CC123",
+                 t->arp_note == 72 && gate_note(t, 72) && gate_note(t, 50) && midi_notes[0][50]);
     queued(0xB0, 123, 0, 1);
     bad += check("CC123 releases its active MIDI note without clearing the latched ARP voice",
-                 !gate_note(t, 50) && t->arp_note == 72 && gate_note(t, 72) && t->nheld == 1u);
+                 !gate_note(t, 50) && !midi_notes[0][50] && t->arp_note == 72 &&
+                 gate_note(t, 72) && t->nheld == 1u);
     return bad;
 }
 /* USB-MIDI back-pressure: full 64-byte bulk packets (16 events) faster than the audio ISR drains the ring are
