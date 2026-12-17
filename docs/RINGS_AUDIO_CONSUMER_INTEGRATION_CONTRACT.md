@@ -132,3 +132,21 @@ A straightforward fully voice-local replacement for the three arrays at `kMaxPol
 The existing `out_buffer_` and `aux_buffer_` can remain shared because voices are rendered serially and accumulated before the next voice; only the excitation, Plucker-noise, and within-voice sympathetic-coupling dataflows need isolation. This is the preferred first implementation shape to evaluate before attempting a more complex segment-buffer scheme. Do not use stack allocation for four full sets of these buffers; keep persistent scratch in the `Part` object so audio-stack usage remains bounded.
 
 Producer branch was also observed advancing during this audit: `a93f60f975eba3156b5b0aac20aa71203bec3ff5`. The source-call-site check at that head still found only keyboard and MIDI transaction staging; no production sequencer, ARP, or Marbles-to-Rings adapter calls were present in the inspected producer files.
+
+## Follow-up producer adapter audit (2026-12-18)
+
+The producer branch now contains standalone adapter headers and host tests that were absent from the previous audit:
+
+- `rings_seq_owner_transaction.h` converts a validated owner transition plan into sequencer-lane note groups (up to eight operations per plan).
+- `rings_arp_owner_transaction.h` stages complete ARP chord groups with owner identity and saved-pitch semantics.
+- `marbles_rings_adapter.h` maps X1/X2/X3/Y modulation into a projection of Rings PerformanceState/Patch fields; its comment explicitly says this projection is not ABI-compatible with the upstream DSP structs.
+- `marbles_rings_trigger_bridge.h` builds a bounded, sample-offset-preserving T1/T2 trigger plan and can append it to the Rings transaction.
+- Dedicated host tests exist for the sequencer, ARP, Marbles parameter adapter, and Marbles trigger planner.
+
+However, source-call-site inspection at producer HEAD `a93f60f975eba3156b5b0aac20aa71203bec3ff5` found no references to these adapter APIs in `seq.c`, `midi_control.c`, or `fx.c`. The headers and tests are preparatory components, not production event staging. The live transaction validation at the end of `events_block()` therefore still does not receive sequencer/ARP/Marbles events through these adapters.
+
+Two integration cautions are recorded for the producer owner:
+1. `marbles_rings_trigger_plan_append()` copies the entire `ric_rings_event_transaction_t` to a local stack variable before appending. The transaction is explicitly bounded to at most 4,400 bytes by its host test. If this helper is called from the audio ISR, that copy creates a roughly 4.4 KiB stack frame before ordinary call overhead. Prefer a bounded preflight/reservation approach or a persistent scratch transaction whose stack and concurrency costs are explicitly budgeted.
+2. The Marbles trigger planner correctly marks nonzero offsets, multiple events, and simultaneous T1/T2 identity as requiring a future offset-aware Part API. It must not be reduced to the legacy single block-level strum boolean except for its explicitly flagged single event at offset zero.
+
+The ARP and sequencer adapter tests validate their standalone conversion helpers, but they do not prove that the live producer state machines call them, preserve owner/pitch snapshots across gates, or route the resulting transaction to a consumer. No producer-owned files were modified by this audio workstream.
