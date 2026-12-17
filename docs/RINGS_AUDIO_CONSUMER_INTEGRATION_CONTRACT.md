@@ -29,6 +29,12 @@ The consumer needs a new note-group-aware DSP boundary. Reusing the current T1/T
 2. Iterate actions with `ric_rings_event_transaction_next()`; do not copy the potentially large action stream into another stack array.
 3. Preserve sample offsets, source identity, owner ID, note-group kind, velocity, and the saved pitch set. Handle NOTE_ON, NOTE_OFF, RETRIGGER, MIDI release masks, block-start RELEASE_ALL, and timed RELEASE_ALL.
 4. Expand a chord group as one same-sample transition. Do not call legacy `Part::Process()` once per chord tone or use one-sample segmented calls; those approaches advance DSP time or restart block interpolators.
+
+### Pinned upstream Part limitation
+
+The pinned upstream `rings::Part` API is not a note-group voice allocator. Its `Process()` receives one `PerformanceState.note` and one `strum` flag for the whole call. On a strum it updates only `note_[active_voice_]`, advances `active_voice_`, and the internal Plucker trigger is likewise restricted to that active voice. The remaining voices continue rendering their resonators, but do not receive independent owner-aware note-on/off transitions. `set_polyphony()` changes the number of continuously rendered voices; it does not provide per-voice event ownership.
+
+Consequently, setting polyphony to four and calling `Process()` once per chord pitch is not a valid chord implementation: each call advances the full DSP block and changes the active voice. The implementation needs a Rings-side event-aware DSP entry point that accepts the validated action cursor and applies all pitches in a group atomically at the group's sample offset. It must maintain a per-voice owner/pitch assignment and independent excitation/release state while running each DSP voice continuously for the full block. A group that cannot be allocated without stealing an audible tail must fail closed or follow an explicitly tested allocation policy; it must not silently retune a ringing voice.
 5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
 6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
 7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
