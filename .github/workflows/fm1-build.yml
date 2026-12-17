@@ -182,6 +182,7 @@ jobs:
             build/felucca.sections.txt
             build/felucca.symbols.txt
             build/rings-clouds.felucca.map
+            build/rings-clouds.felucca.dis
             build/rings-clouds.felucca.sections.txt
             build/rings-clouds.felucca.symbols.txt
           if-no-files-found: warn
