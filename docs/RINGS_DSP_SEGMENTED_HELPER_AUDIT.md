@@ -136,8 +136,9 @@ reverb and limiter at full-block scope.
    spans while retaining its persistent phase/envelope/follower state.
 6. Apply Modal pulse, FM envelope and Plucker trigger exactly at the event
    boundary, then process the voice continuously through the rest of the block.
-7. Prove the stmlib SVF and interpolator contracts from the exact vendored or
-   submodule revision before implementing the span adapter.
+7. Compare the exact stmlib submodule revision in the FM-1 checkout with the
+   audited upstream revision; re-audit if it differs before implementing the
+   span adapter.
 8. Add differential tests: one full-block render versus equivalent segmented
    renders with no events and with parameter changes at chosen offsets. Compare
    output and persistent state for all five retained models. Where event-time
@@ -148,16 +149,14 @@ reverb and limiter at full-block scope.
 
 ## What is not established yet
 
-- Exact `stmlib::Svf` filter-coefficient interpolation and arbitrary-size
-  call contract.
-- Exact `ParameterInterpolator` constructor/Next semantics from the pinned
-  dependency revision.
-- Whether the FM-1 fork modifies any of those upstream stmlib contracts.
+- Whether the FM-1 checkout uses the exact same stmlib submodule revision or
+  carries local modifications to the audited helpers.
 - Target CPU cost and stack high-water mark for a segmented implementation.
+- Differential output/state results for the proposed span adapter.
 
-These are explicit blockers to implementing or approving arbitrary-span DSP
-calls. They are not reasons to fall back to repeated whole-Part calls or
-one-sample Part processing.
+These remain blockers to implementing or approving arbitrary-span DSP calls.
+They are not reasons to fall back to repeated whole-Part calls or one-sample
+Part processing.
 
 ## Source files inspected
 
