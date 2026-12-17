@@ -214,12 +214,13 @@ A cycle counter or target benchmark is still required.
 
 ## Recommended next measurement
 
-1. Add a target compiler stack-usage report (for example, Clang
-   `-fstack-usage`) to the existing pi32v2 compile diagnostic and publish the
-   per-function `.su` records as an artifact or concise CI summary.
+1. First run an isolated, non-fatal feature probe against the pinned JieLi
+   compiler for `-fstack-usage`; only enable per-function `.su` reporting if
+   the probe succeeds and produces a nonempty report. Otherwise use the
+   PI32V2 disassembly/frame-analysis route described above.
 2. Include both `TEST` and production/no-`TEST` builds; the latter is the
    relevant firmware frame layout.
-3. Inspect the complete CPU1 audio call chain, not only the largest individual
+3. Inspect the complete CPU0 audio call chain, not only the largest individual
    frame. Include the interrupt wrapper and any audio mixer frames.
 4. Measure runtime stack high-water on target with the worst supported
    polyphony and two events, if a safe instrumentation method is available.
