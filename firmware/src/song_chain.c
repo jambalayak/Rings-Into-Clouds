@@ -150,7 +150,6 @@ static void chain_start(void)
     chain.row = 0;
     chain.remaining = chain.config.row[0].repeat;
     chain.carry = 0;
-    chain.defer_start = 0;
     chain.running = 1;
     chain.armed = 0;
     chain_apply();
@@ -168,23 +167,15 @@ static void chain_stop(void)
     song.rec = chain.rec;
     chain.running = 0;
 }
+/* External-clock chain transitions retain the legacy grid-domain hand-off.
+ * Internal-clock transitions are split around the exact boundary by
+ * chain_tick_internal() and the caller in events_block(). */
 static void chain_tick(uint32_t n)
 {
     const track_t *t = &trk[chain.clk];
     uint32_t length;
-    if (!chain.running)
-        return;
-    if (chain.defer_start) {
-        if (!n)
-            return;
-        chain.carry = n;                     /* new section owns this whole block */
-        chain.defer_start = 0;
-        chain_apply();
-        return;
-    }
-    if (t->seq_pos >= 0x7FFFFFFFu)
-        return;
-    if (t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
+    if (!chain.running || t->seq_pos >= 0x7FFFFFFFu ||
+        t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return;
     length = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx);
     if (t->seq_pos + n < length)
@@ -200,11 +191,36 @@ static void chain_tick(uint32_t n)
     chain.carry = t->seq_pos + n - length;
     chain.row++;
     chain.remaining = chain.config.row[chain.row].repeat;
-    if (!song.g[G_CLOCK] && !chain.carry) {
-        /* Keep the old section alive through this block. The next block
-         * begins at the boundary and can apply the new section at offset 0. */
-        chain.defer_start = 1u;
-        return;
-    }
     chain_apply();
+}
+
+/* Internal-clock chain boundary planner. action: 0 none, 1 apply next row,
+ * 2 stop after the old row's prefix. The caller advances every track through
+ * the prefix first, then applies the row and advances the carried suffix. */
+static uint32_t chain_tick_internal(uint32_t n, uint8_t *action)
+{
+    const track_t *t = &trk[chain.clk];
+    uint32_t length, carry;
+    if (action)
+        *action = 0u;
+    if (!action || !chain.running || t->seq_pos >= 0x7FFFFFFFu ||
+        t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
+        return 0u;
+    length = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx);
+    if (t->seq_pos + n < length)
+        return 0u;
+    carry = t->seq_pos + n - length;
+    if (chain.remaining > 1u) {
+        chain.remaining--;
+        return 0u;
+    }
+    if (chain.row + 1u >= chain.config.count) {
+        *action = 2u;
+        return carry;
+    }
+    chain.carry = carry;
+    chain.row++;
+    chain.remaining = chain.config.row[chain.row].repeat;
+    *action = 1u;
+    return carry;
 }

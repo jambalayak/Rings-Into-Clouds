@@ -1386,8 +1386,6 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
          * the carried samples from the new section's true onset. */
         if (carry > n)
             carry = n;
-        if (chain.running && chain.defer_start && !carry)
-            return; /* section boundary is exactly block end: start next block */
         elapsed = carry ? n - carry : 0u;
         t->seq_pos = 0u;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
@@ -2034,14 +2032,32 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     if (!clock_mode) {
-        chain_tick(seq_n);
+        uint8_t chain_action = 0u;
+        uint32_t chain_carry = chain_tick_internal(seq_n, &chain_action);
+        uint32_t prefix = seq_n - chain_carry;
 #if FELUCCA_RIC_RUNTIME
-        for (i = 0; i < NPART_LIVE; i++)
-            seq_tick(&trk[live_project_track(i)], seq_n, seq_n);
+        if (!chain_action || prefix)
+            for (i = 0; i < NPART_LIVE; i++)
+                seq_tick_internal(&trk[live_project_track(i)], prefix, prefix);
 #else
-        for (i = 0; i < NTRK; i++)
-            seq_tick(&trk[i], seq_n, seq_n);
+        if (!chain_action || prefix)
+            for (i = 0; i < NTRK; i++)
+                seq_tick_internal(&trk[i], prefix, prefix);
 #endif
+        if (chain_action == 1u) {
+            chain_apply();
+            if (chain_carry) {
+#if FELUCCA_RIC_RUNTIME
+                for (i = 0; i < NPART_LIVE; i++)
+                    seq_tick_internal(&trk[live_project_track(i)], chain_carry, chain_carry);
+#else
+                for (i = 0; i < NTRK; i++)
+                    seq_tick_internal(&trk[i], chain_carry, chain_carry);
+#endif
+            }
+        } else if (chain_action == 2u) {
+            seq_stop();
+        }
         if (cin_flush)
             cin_record();
         if (song.playing)
