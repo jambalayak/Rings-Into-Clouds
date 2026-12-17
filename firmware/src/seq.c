@@ -1380,10 +1380,17 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
     /* PLAY/RESTART's sentinel means step zero starts at this block's offset
      * zero. Start it before walking the block so its gate is sample-accurate. */
     if (t->seq_pos >= 0x7FFFFFFFu) {
-        t->seq_pos = chain.running ? chain.carry : 0u;
+        uint32_t carry = chain.running ? chain.carry : 0u;
+        /* chain_tick has already measured how much of this block lies after
+         * the section boundary. Skip the pre-boundary span, then walk only
+         * the carried samples from the new section's true onset. */
+        if (carry > n)
+            carry = n;
+        elapsed = n - carry;
+        t->seq_pos = 0u;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, 1u, len);
-        if (t->p[P_SQNT])
+        if (t->p[P_SQNT] && !t->nd_fired)
             seq_play_on(t, period);
         else
             seq_nd_start(t, period, len);
