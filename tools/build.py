@@ -311,6 +311,7 @@ def build_app():
     (OUT / "felucca.symbols.txt").write_text(syms)
     (OUT / "felucca.sections.txt").write_text(sections)
     if RIC_LINK:
+        # Keep the exact diagnostic-link disassembly: the lean build later overwrites felucca.dis.
         shutil.copy2(OUT / "felucca.dis", OUT / "rings-clouds.felucca.dis")
         shutil.copy2(OUT / "felucca.symbols.txt", OUT / "rings-clouds.felucca.symbols.txt")
         shutil.copy2(OUT / "felucca.sections.txt", OUT / "rings-clouds.felucca.sections.txt")
