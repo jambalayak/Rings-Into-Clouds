@@ -179,7 +179,8 @@ The Rings repository pins stmlib as a Git submodule. The exact submodule
 revision recorded by the pinned eurorack commit is:
 
 - Repository: `pichenettes/stmlib`
-- Commit: `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`
+- Upstream eurorack's stmlib pointer: `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`
+- FM-1 branch's stmlib pointer: `d18def816c51d1da0c108236928b2bbd25c17481`
 
 The following dependency files were then inspected at that exact revision:
 `dsp/filter.h`, `dsp/parameter_interpolator.h`, and `dsp/dsp.h`.
@@ -220,8 +221,12 @@ the per-call String frequency glide, and the per-call String LFO advancement
 described above, plus the need to define event-time coefficient changes
 precisely.
 
-This is a more precise conclusion than the initial audit section's statement
-that the stmlib dependency could not be inspected: the dependency is now
-resolved and audited at its exact pinned submodule revision. Target-specific
-fork differences still need checking against the actual FM-1 checkout before
-implementation.
+The FM-1 branch does not use the same stmlib commit SHA as the pinned upstream
+eurorack repository. However, the three inspected files have identical Git
+blob SHAs at both commits: `filter.h` =
+`46b411d2529839dc4f947274e323c07c3359e036`,
+`parameter_interpolator.h` =
+`e213b040138f80b08424bc30f0f1ffb02ae20260`, and `dsp.h` =
+`0d6bcec315f5a4a31bc495d4f419937594c59c28`. Thus the exact helper contracts
+described above are confirmed identical for the FM-1 branch's pinned stmlib
+files, despite the different submodule commit IDs.
