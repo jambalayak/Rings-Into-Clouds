@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - feature/rings-audio-consumer
     paths:
       - 'tests/mod_test.c'
       - '.github/workflows/quick-host-tests.yml'
