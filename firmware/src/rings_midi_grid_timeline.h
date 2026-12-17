@@ -98,6 +98,8 @@ static inline int ric_midi_grid_sample_threshold_offset(
     uint8_t include_segment_end, uint32_t *sample_offset)
 {
     uint32_t lo = 0u, hi = grid_units, remainder_after, phase_after;
+    uint32_t sample_span, relative;
+    uint64_t product;
     if (!sample_offset || remainder_before >= RIC_MIDI_CLOCK_GRID ||
         !block_samples || block_samples > 65535u ||
         sample_before >= block_samples || sample_after > block_samples ||
@@ -111,6 +113,12 @@ static inline int ric_midi_grid_sample_threshold_offset(
         &remainder_after, grid_units, quarter_samples, 0u);
     if (sample_threshold > phase_after)
         return 0;
+    if (!grid_units) {
+        if (sample_threshold)
+            return 0;
+        *sample_offset = sample_before;
+        return 1;
+    }
     while (lo < hi) {
         uint32_t mid = lo + (hi - lo) / 2u;
         uint32_t rem = remainder_before;
@@ -120,10 +128,19 @@ static inline int ric_midi_grid_sample_threshold_offset(
         else
             lo = mid + 1u;
     }
-    return ric_midi_grid_threshold_sample_offset(
-        0u, remainder_before, grid_units, remainder_after, lo,
-        sample_before, sample_after, block_samples, include_segment_end,
-        sample_offset);
+    /* lo is in MIDI-grid units. The fractional carry above belongs only to
+     * converted sample phase; it must not be reused as a grid-position
+     * remainder when mapping lo into the real audio segment. */
+    if (lo == grid_units && sample_threshold && !include_segment_end)
+        return 0;
+    sample_span = sample_after - sample_before;
+    product = (uint64_t)lo * sample_span;
+    relative = (uint32_t)((product + grid_units - 1u) / grid_units);
+    if (relative > sample_span ||
+        sample_before + relative >= block_samples)
+        return 0;
+    *sample_offset = sample_before + relative;
+    return 1;
 }
 
 #endif

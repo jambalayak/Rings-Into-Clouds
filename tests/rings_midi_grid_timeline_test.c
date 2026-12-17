@@ -97,7 +97,18 @@ int main(void)
         assert(at == 1u);
         assert(ric_midi_grid_sample_threshold_offset(
             0u, 240u, 24000u, 3u, 120u, 0u, 64u, 64u, 0u, &at));
+
         assert(at == 32u); /* DIV quantisation is applied before inversion */
+        /* Fractional carry is in converted-sample units, not MIDI-grid
+         * units. At half a sample per grid tick, one tick reaches sample
+         * phase 1 and maps to one third of this 64-sample audio segment. */
+        assert(ric_midi_grid_sample_threshold_offset(
+            12000u, 3u, 12000u, 0u, 1u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 22u);
+        /* Without carry, two grid ticks are needed to reach sample phase 1. */
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 3u, 12000u, 0u, 1u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 43u);
         at = 99u;
         assert(!ric_midi_grid_sample_threshold_offset(
             0u, 240u, 24000u, 0u, 241u, 0u, 64u, 64u, 0u, &at));
