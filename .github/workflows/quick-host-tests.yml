@@ -36,7 +36,7 @@ on:
       - 'tests/rings_midi_seq_event_cursor_test.c'
       - 'tests/rings_seq_sample_offset_test.c'
       - 'tests/rings_seq_external_bound_test.c'
-      - 'firmware/src/rings_seq_owner_transition.h'
+      - 'firmware/src/rings_arp_owner_transaction.h'\n      - 'tests/rings_arp_owner_transaction_test.c'\n      - 'firmware/src/rings_seq_owner_transition.h'
       - 'tests/rings_seq_owner_transition_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
       - 'firmware/src/rings_arp_timing.h'
@@ -170,6 +170,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_owner_transaction_test tests/rings_seq_owner_transaction_test.c
           build/host/rings_seq_owner_transaction_test
+
+      - name: Run ARP chord owner transaction adapter regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_owner_transaction_test tests/rings_arp_owner_transaction_test.c
+          build/host/rings_arp_owner_transaction_test
 
       - name: Run source-local Rings note owner ID regression
         run: |
