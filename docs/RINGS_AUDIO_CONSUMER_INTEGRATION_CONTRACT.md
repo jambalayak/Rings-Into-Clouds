@@ -1,0 +1,57 @@
+# Rings audio consumer integration contract
+
+Status: design/audit only. This document does not connect the DSP to the FM-1 audio path.
+
+## Current verified boundary
+
+- `events_block(n)` runs before part rendering in `mix_block()`.
+- The shared `ric_rings_event_transaction_storage` is initialised at block start, populated by source adapters, and validated at the end of `events_block()`.
+- Invalid or overflowed producer blocks are converted to a release-only transaction before the consumer can see them.
+- `ric_rings_event_transaction_next()` provides a merged, sample-ordered cursor over keyboard, MIDI note groups, MIDI bulk releases, timed release-all, sequencer, ARP, and T1/T2 strum actions.
+- `mix_part()` is the CPU1 part-render integration seam. The existing RIC CPU2 gates deliberately exclude the Rings live part; preserve both guards.
+- The C ABI currently exposes a DSP-level strum-event call, not a note-group transaction consumer. `ric_rings_process_events()` accepts at most two T1/T2 events and cannot represent a chord group, owner identity, note-off, or a large merged action stream.
+- The streaming bridge maps T1/T2 events through the sample-rate converter, but does not consume note-group actions.
+- The Rings/Clouds ABI is constructed and initialised only through explicit entry points; the normal boot path currently retains a link anchor and does not start DSP.
+
+## Producer coordination gate
+
+Do not replace legacy audible note dispatch until the transaction is complete for every source that can target Rings. In the current source audit, MIDI and physical-keyboard staging are present; sequencer and ARP transaction staging still need confirmation from the MIDI/ownership workstream. Preserve the legacy path until that workstream confirms its final producer interface and the transaction has complete source coverage.
+
+The consumer must read only a validated transaction. It must not infer missing lanes from legacy voice state, rebuild OFF chords from current controls, or create a parallel MIDI/keyboard/sequencer event route.
+
+## Required consumer shape
+
+The consumer needs a new note-group-aware DSP boundary. Reusing the current T1/T2-only C ABI is insufficient.
+
+1. Validate and retain the complete transaction before advancing any converter or DSP state.
+2. Iterate actions with `ric_rings_event_transaction_next()`; do not copy the potentially large action stream into another stack array.
+3. Preserve sample offsets, source identity, owner ID, note-group kind, velocity, and the saved pitch set. Handle NOTE_ON, NOTE_OFF, RETRIGGER, MIDI release masks, block-start RELEASE_ALL, and timed RELEASE_ALL.
+4. Expand a chord group as one same-sample transition. Do not call legacy `Part::Process()` once per chord tone or use one-sample segmented calls; those approaches advance DSP time or restart block interpolators.
+5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
+6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
+7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
+8. Render Rings on CPU1 only. Preserve the existing Rings exclusion from CPU2 dispatch.
+9. Feed independent Rings OUT and AUX into the existing stereo render hand-off, then preserve the host part level, pan, mute, insert, and master stages.
+
+## Boot and audio ordering
+
+The DSP lifecycle must be explicit. If enabled, construct and initialise the Rings instance after CPU2 startup and before `audio_init()`. Do not initialise DSP from the audio interrupt. Keep the current link-anchor-only boot path until the complete consumer is ready and tested.
+
+## Acceptance gates
+
+- Complete source coverage: keyboard, MIDI, sequencer, ARP, strum, bulk release, panic, and overflow/fail-closed.
+- Full transaction validation occurs before any DSP/converter mutation.
+- Same-sample chord groups excite all intended notes at one sample, not an arpeggiated sequence.
+- NOTE_OFF and RELEASE_ALL release ownership without abruptly cutting tails.
+- Voice reuse waits for a tested per-voice quiet-tail condition; no hard timeout.
+- Sample-rate conversion preserves event ordering and offsets at block boundaries.
+- All five retained Rings models are tested; unsupported event combinations fail closed without mutating DSP or outputs.
+- Continuous multi-block state, independent OUT/AUX routing, and no-event/offset-zero equivalence pass the pinned host harness.
+- CPU1/CPU2 ownership and boot ordering pass target compile/link diagnostics.
+- No firmware build is treated as a hardware-performance result; no flashing, installation, merge, or release is part of this stage.
+
+## Explicit non-goals
+
+- No changes to `seq.c`, `midi_control.c`, or MIDI ownership/CC123 behaviour from this audio workstream.
+- No CPU2 Rings rendering.
+- No production audio routing until producer ownership and the note-group DSP consumer are both complete.
