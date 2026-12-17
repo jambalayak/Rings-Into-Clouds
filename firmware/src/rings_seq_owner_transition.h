@@ -10,7 +10,7 @@
 enum { RIC_RINGS_SEQ_TRANSITION_NOTE, RIC_RINGS_SEQ_TRANSITION_SLIDE,
        RIC_RINGS_SEQ_TRANSITION_TIE, RIC_RINGS_SEQ_TRANSITION_RELEASE,
        RIC_RINGS_SEQ_TRANSITION_RATCHET };
-enum { RIC_RINGS_SEQ_OWNER_OFF = 1u, RIC_RINGS_SEQ_OWNER_ON = 2u };
+enum { RIC_RINGS_SEQ_OWNER_OFF = 1u, RIC_RINGS_SEQ_OWNER_ON = 2u,\n       RIC_RINGS_SEQ_OWNER_RETRIGGER = 3u };
 enum { RIC_RINGS_SEQ_OWNER_OK, RIC_RINGS_SEQ_OWNER_INVALID };
 typedef struct { uint16_t owner_id; uint8_t count, notes[4]; } ric_rings_seq_owner_state_t;
 typedef struct { uint16_t owner_id; uint8_t kind, note; } ric_rings_seq_owner_op_t;
@@ -46,6 +46,16 @@ static inline uint8_t ric_rings_seq_owner_plan(const ric_rings_seq_owner_state_t
         tr!=RIC_RINGS_SEQ_TRANSITION_RATCHET)||!next_id||!n||
        !ric_rings_seq_owner_notes_valid(notes,n)||
        (tr==RIC_RINGS_SEQ_TRANSITION_SLIDE&&!old_n)) return RIC_RINGS_SEQ_OWNER_INVALID;
+    /* Ratchets reattack the current chord under its existing owner. They
+     * must not create a second owner or turn the previous gate into a new ID. */
+    if(tr==RIC_RINGS_SEQ_TRANSITION_RATCHET) {
+        if(!old_n||next_id!=old_id||n!=old_n) return RIC_RINGS_SEQ_OWNER_INVALID;
+        for(i=0;i<n;i++) {
+            if(notes[i]!=s->notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID;
+            p->ops[p->count++]=(ric_rings_seq_owner_op_t){old_id,RIC_RINGS_SEQ_OWNER_RETRIGGER,notes[i]};
+        }
+        return RIC_RINGS_SEQ_OWNER_OK;
+    }
     if(tr==RIC_RINGS_SEQ_TRANSITION_SLIDE) {
         for(i=0;i<n;i++){p->ops[p->count]=(ric_rings_seq_owner_op_t){old_id,RIC_RINGS_SEQ_OWNER_ON,notes[i]};p->count++;}
         for(i=0;i<old_n;i++){for(j=0;j<n&&notes[j]!=s->notes[i];j++);if(j==n){p->ops[p->count]=(ric_rings_seq_owner_op_t){old_id,RIC_RINGS_SEQ_OWNER_OFF,s->notes[i]};p->count++;}}
@@ -74,6 +84,15 @@ static inline uint8_t ric_rings_seq_owner_apply(ric_rings_seq_owner_state_t *s,
     }
     if(!notes||!n||n>4u||!ric_rings_seq_owner_notes_valid(notes,n)||
        !next_id) return RIC_RINGS_SEQ_OWNER_INVALID;
+    if(tr==RIC_RINGS_SEQ_TRANSITION_RATCHET) {
+        if(!old_n||next_id!=s->owner_id||n!=old_n||p->count!=n)
+            return RIC_RINGS_SEQ_OWNER_INVALID;
+        for(i=0;i<n;i++)
+            if(notes[i]!=s->notes[i]||p->ops[i].kind!=RIC_RINGS_SEQ_OWNER_RETRIGGER||
+               p->ops[i].owner_id!=s->owner_id||p->ops[i].note!=s->notes[i])
+                return RIC_RINGS_SEQ_OWNER_INVALID;
+        return RIC_RINGS_SEQ_OWNER_OK;
+    }
     if(tr==RIC_RINGS_SEQ_TRANSITION_SLIDE) {
         uint32_t expected=n;
         if(!old_n||p->count<n) return RIC_RINGS_SEQ_OWNER_INVALID;
