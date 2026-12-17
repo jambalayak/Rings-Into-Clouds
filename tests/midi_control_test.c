@@ -1549,6 +1549,7 @@ static int seq_ratchet_crossed_steps_test(void)
     t->p[P_SLEN] = 4;
     t->p[P_SQNT] = 1;
     t->p[P_SSWING] = 0;
+    song.g[G_SWING] = 0;
     for (i = 0; i < 4u; ++i) {
         step_t *st = &seq_steps(t)[i];
         memset(st, 0, sizeof *st);
