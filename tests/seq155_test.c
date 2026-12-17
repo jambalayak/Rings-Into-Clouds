@@ -47,7 +47,7 @@ static uint32_t ons(track_t *t, uint32_t blocks, uint8_t *note, uint32_t nmax)
     uint32_t b, n = 0, i;
     for (b = 0; b < blocks; b++) {
         uint32_t v0 = vage;
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
         for (; v0 < vage; v0++)
             for (i = 0; i < NVOICE; i++)
                 if (t->v[i].age == v0 + 1u && n < nmax)
@@ -126,7 +126,7 @@ static int conditions(void)
         set_cond(&u->step[0], 1);
         seq_start();
         for (i = 0; i < 12u * div_samples(2) / CTL; i++)
-            seq_tick(t, CTL);                          /* (T1 runs alongside) */
+            seq_tick(t, CTL, CTL);                          /* (T1 runs alongside) */
         seq_stop();
         seq_start();
         n = ons(u, (12u * div_samples(2) - div_samples(2) / 2u) / CTL, nt, 64);   /* T2 alone: 4 loops of 3 */
@@ -151,10 +151,10 @@ static int cond_locks_rolls(void)
     motion_set_enabled(t, 1);
     seq_start();
     for (i = 0; i < 5u * div_samples(2) / CTL; i++)
-        seq_tick(t, CTL);                              /* loop 1: plays, its lock with it */
+        seq_tick(t, CTL, CTL);                              /* loop 1: plays, its lock with it */
     ok = t->p[P_LEVEL] == 7;
     for (i = 0; i < 16u * div_samples(2) / CTL; i++)
-        seq_tick(t, CTL);                              /* loop 2, step 5: fails */
+        seq_tick(t, CTL, CTL);                              /* loop 2, step 5: fails */
     ok &= t->p[P_LEVEL] != 7;
     seq_stop();
     bad += check("conditions: a step that plays applies its lock, one that fails none", ok);
@@ -168,7 +168,7 @@ static int cond_locks_rolls(void)
     rng_state = 12345u;
     seq_start();
     for (i = 0; i < 16u * div_samples(2) / CTL; i++)
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
     seq_stop();
     r0 = rng();
     rng_state = 12345u;
