@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - feature/rings-audio-consumer
     paths:
       - "tests/rings_part_host_test.cc"
       - "tests/rings_part_sample_event_test.cc"
