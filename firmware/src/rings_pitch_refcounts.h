@@ -40,13 +40,14 @@ static inline void ric_rings_pitch_refcounts_init(
 }
 
 /* Apply one complete chord transition atomically. The caller must first
- * validate source+owner identity and only call ON for a newly accepted owner,
- * OFF for its matching saved chord, and neither for duplicate ON/retrigger.
+ * validate source+owner identity and call ACQUIRE only for a newly accepted
+ * owner, RELEASE for its matching saved chord, and NO_CHANGE for duplicate
+ * ON or retrigger.
  * Duplicate pitches inside one group are rejected rather than counted twice.
  */
 static inline int ric_rings_pitch_refcounts_apply(
     ric_rings_pitch_refcounts_t *state, const uint8_t *notes,
-    uint32_t note_count, uint8_t note_on)
+    uint32_t note_count, uint8_t transition)
 {
     uint32_t i, j;
     if (!state || !notes || !note_count ||
