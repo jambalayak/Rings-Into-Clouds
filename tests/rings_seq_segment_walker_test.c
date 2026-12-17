@@ -94,6 +94,18 @@ int main(void)
                                            0u, 25u, &at));
     }
     {
+        /* At one sample, a latched NUDGE is applied before its ratchet
+         * repeat; gate release remains first and the boundary remains last. */
+        {
+            const ric_seq_walk_step_t same[] = {
+                {100u, 25u, RIC_SEQ_WALK_NONE, 7u, 8u, 4u, 1u}
+            };
+            assert(ric_seq_segment_walk(same, 1u, 0u, 50u,
+                                        RIC_SEQ_WALK_NO_GATE, &r));
+            assert(r.count == 2u);
+            expect(&r, 0u, 25u, RIC_SEQ_WALK_NUDGE_LATE, 7u);
+            expect(&r, 1u, 25u, RIC_SEQ_WALK_RATCHET, 7u);
+        }
         /* A single block crosses three steps. Every ratchet from the first
          * two steps and the first threshold of the third must be retained. */
         const ric_seq_walk_step_t crossed[] = {

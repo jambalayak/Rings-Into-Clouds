@@ -10,6 +10,17 @@ typedef struct { uint16_t length, late_offset, early_offset; uint8_t step_index,
 typedef struct { uint16_t sample_offset; uint8_t kind, step_index, ordinal; } ric_seq_walk_event_t;
 typedef struct { ric_seq_walk_event_t events[RIC_SEQ_WALK_MAX_EVENTS]; uint8_t count, overflow; } ric_seq_walk_result_t;
 static inline void ric_seq_walk_clear(ric_seq_walk_result_t *out) { if(out){out->count=0u;out->overflow=0u;} }
+static inline uint8_t ric_seq_walk_priority(uint8_t kind)
+{
+ switch(kind){
+ case RIC_SEQ_WALK_GATE_RELEASE:return 0u;
+ case RIC_SEQ_WALK_NUDGE_LATE:return 1u;
+ case RIC_SEQ_WALK_NUDGE_EARLY:return 2u;
+ case RIC_SEQ_WALK_RATCHET:return 3u;
+ case RIC_SEQ_WALK_STEP_BOUNDARY:return 4u;
+ default:return 5u;
+ }
+}
 static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,uint32_t block_samples,uint8_t kind,uint8_t step_index,uint8_t ordinal)
 {
  uint32_t at; ric_seq_walk_event_t e;
@@ -17,7 +28,8 @@ static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,u
  if(out->count>=RIC_SEQ_WALK_MAX_EVENTS){out->count=0u;out->overflow=1u;return 0;}
  e.sample_offset=(uint16_t)offset;e.kind=kind;e.step_index=step_index;e.ordinal=ordinal;at=out->count;
  while(at){const ric_seq_walk_event_t *p=&out->events[at-1u];
-  if(p->sample_offset<e.sample_offset||(p->sample_offset==e.sample_offset&&(p->kind==RIC_SEQ_WALK_GATE_RELEASE||e.kind!=RIC_SEQ_WALK_GATE_RELEASE)))break;
+  if(p->sample_offset<e.sample_offset||
+     (p->sample_offset==e.sample_offset&&ric_seq_walk_priority(p->kind)<=ric_seq_walk_priority(e.kind)))break;
   out->events[at]=*p;--at;
  }
  out->events[at]=e;++out->count;return 1;
