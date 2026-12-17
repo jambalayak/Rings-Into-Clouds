@@ -149,6 +149,22 @@ int main(void)
         }
     }
     {
+        /* At a shared sample, drain the prior step's due events, then its
+         * boundary, then the new step's zero-offset events. */
+        const ric_seq_walk_step_t adjacent[] = {
+            {10u, 10u, 10u, 2u, 3u, 0u, 0u},
+            {10u, 0u, 0u, 3u, 4u, 0u, 0u}
+        };
+        assert(ric_seq_segment_walk(adjacent, 2u, 0u, 15u,
+                                    RIC_SEQ_WALK_NO_GATE, &r));
+        assert(r.count == 5u);
+        expect(&r, 0u, 10u, RIC_SEQ_WALK_NUDGE_LATE, 2u);
+        expect(&r, 1u, 10u, RIC_SEQ_WALK_NUDGE_EARLY, 3u);
+        expect(&r, 2u, 10u, RIC_SEQ_WALK_STEP_BOUNDARY, 2u);
+        expect(&r, 3u, 10u, RIC_SEQ_WALK_NUDGE_LATE, 3u);
+        expect(&r, 4u, 10u, RIC_SEQ_WALK_NUDGE_EARLY, 4u);
+    }
+    {
         /* The gate is discovered last here, but must precede all other
          * events at its sample. Other coincident events retain discovery
          * order so the previous step's boundary separates adjacent steps. */
