@@ -172,3 +172,57 @@ one-sample Part processing.
 - `rings/dsp/plucker.h`
 - `rings/dsp/note_filter.h`
 - `rings/dsp/dsp.h`
+
+
+## Follow-up: pinned stmlib submodule resolved
+
+The Rings repository pins stmlib as a Git submodule. The exact submodule
+revision recorded by the pinned eurorack commit is:
+
+- Repository: `pichenettes/stmlib`
+- Commit: `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`
+
+The following dependency files were then inspected at that exact revision:
+`dsp/filter.h`, `dsp/parameter_interpolator.h`, and `dsp/dsp.h`.
+This resolves the earlier path-availability limitation for the core SVF and
+parameter-interpolator contracts.
+
+### Confirmed stmlib contracts
+
+- `ParameterInterpolator::Init(state, target, size)` sets
+  `increment = (target - *state) / size`. Each `Next()` advances by that
+  increment, and the destructor writes the final value back to the referenced
+  state. Reconstructing it for each shorter span therefore changes the
+  trajectory and reaches the target sooner than a single full-block
+  interpolation. The span adapter must instead carry the original block
+  increment and evaluate it at the span's absolute sample position, or use a
+  persistent interpolation cursor.
+- `Svf::Process(..., size)` advances its two internal integrator states once
+  per input sample and writes them back after the loop. The loop itself has no
+  block-size-dependent state or hidden block counter. Splitting a call while
+  preserving coefficients and processing every sample exactly once is
+  state-continuous.
+- `Svf::set_f_q()` immediately replaces filter coefficients; it does not
+  perform an internal ramp. Calls that set coefficients at each span boundary
+  will create discrete coefficient changes at those boundaries. If that is
+  intended for event-time parameters it is valid, but it is not equivalent to
+  a single block-level coefficient update made before the full block.
+- `DCBlocker::Process()` similarly carries its x/y states across calls and
+  advances once per sample. With unchanged pole and contiguous input, splitting
+  the call is state-continuous.
+- The inspected `Svf` API accepts arbitrary `size` values; no fixed
+  `kMaxBlockSize` dependency appears in its processing loop.
+
+### Updated readiness assessment
+
+The generic SVF/DC-blocker processing loops are not themselves blockers to
+segmented calls. The blockers are the Rings-level block-sized interpolators,
+the per-call String frequency glide, and the per-call String LFO advancement
+described above, plus the need to define event-time coefficient changes
+precisely.
+
+This is a more precise conclusion than the initial audit section's statement
+that the stmlib dependency could not be inspected: the dependency is now
+resolved and audited at its exact pinned submodule revision. Target-specific
+fork differences still need checking against the actual FM-1 checkout before
+implementation.
