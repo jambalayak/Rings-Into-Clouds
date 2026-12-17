@@ -51,6 +51,17 @@ on:
       - "tests/rings_seq_external_bound_test.c"
       - "tests/rings_keyboard_event_bound_test.c"
       - "tests/rings_marbles_event_bound_test.c"
+      - "tests/rings_note_group_source_test.c"
+      - "tests/rings_seq_owner_transaction_test.c"
+      - "tests/rings_arp_owner_transaction_test.c"
+      - "tests/marbles_rings_trigger_bridge_test.c"
+      - "firmware/src/rings_note_group_source.h"
+      - "firmware/src/rings_note_owner_ids.h"
+      - "firmware/src/rings_seq_owner_transition.h"
+      - "firmware/src/rings_seq_owner_transaction.h"
+      - "firmware/src/rings_arp_owner_transaction.h"
+      - "firmware/src/marbles_rings_trigger_bridge.h"
+      - "firmware/src/marbles_routing.h"
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_modal_voice_timeline.py"
@@ -267,6 +278,26 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_tail_tracker_test.c -o /tmp/rings_tail_tracker_test
           /tmp/rings_tail_tracker_test
+
+      - name: Compile and run source-owned Rings note-group construction tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_note_group_source_test.c -o /tmp/rings_note_group_source_test
+          /tmp/rings_note_group_source_test
+
+      - name: Compile and run sequencer owner transaction adapter tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_seq_owner_transaction_test.c -o /tmp/rings_seq_owner_transaction_test
+          /tmp/rings_seq_owner_transaction_test
+
+      - name: Compile and run ARP owner transaction adapter tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_arp_owner_transaction_test.c -o /tmp/rings_arp_owner_transaction_test
+          /tmp/rings_arp_owner_transaction_test
+
+      - name: Compile and run atomic Marbles-to-Rings trigger bridge tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/marbles_rings_trigger_bridge_test.c -o /tmp/marbles_rings_trigger_bridge_test
+          /tmp/marbles_rings_trigger_bridge_test
 
       - name: Compile pure voice-event scheduler tests
         run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
