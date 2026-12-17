@@ -1388,7 +1388,7 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
             carry = n;
         if (chain.running && chain.defer_start && !carry)
             return; /* section boundary is exactly block end: start next block */
-        elapsed = n - carry;
+        elapsed = carry ? n - carry : 0u;
         t->seq_pos = 0u;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, 1u, len);
