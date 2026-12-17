@@ -487,6 +487,57 @@ static int arp_ext_stop_test(void)
 }
 /* CC123 releases only its MIDI channel's notes. It must not use the
  * absence of MIDI/keyboard holds as permission to clear other note producers. */
+/* A shared pitch remains gated until its last independent producer releases it. */
+static int cross_source_pitch_ownership_test(void)
+{
+    int bad = 0;
+    track_t *p;
+    step_t step = (step_t){{60}, 1, ST_NOTE, 0, 100};
+
+    /* MIDI first, sequencer second: either release order must preserve the survivor. */
+    midi_test_reset(); p = &trk[0]; p->p[P_VOICE] = V_POLY; p->p[P_CHRD] = CH_OFF;
+    queued(0x90, 60, 100, 1);
+    seq_step(p, &step, 0, div_samples((uint32_t)p->p[P_SDIV]), 0);
+    queued(0x80, 60, 0, 1);
+    bad += check("MIDI note-off preserves the same pitch still owned by the sequencer",
+                 p->seq_n == 1u && gate_note(p, 60));
+    seq_release(p);
+    bad += check("sequencer release ends the pitch after MIDI has released it", !gate_note(p, 60));
+
+    /* Sequencer first, MIDI second. */
+    midi_test_reset(); p = &trk[0]; p->p[P_VOICE] = V_POLY; p->p[P_CHRD] = CH_OFF;
+    seq_step(p, &step, 0, div_samples((uint32_t)p->p[P_SDIV]), 0);
+    queued(0x90, 60, 100, 1);
+    seq_release(p);
+    bad += check("sequencer release preserves the same pitch still owned by MIDI",
+                 !p->seq_n && gate_note(p, 60));
+    queued(0x80, 60, 0, 1);
+    bad += check("MIDI release ends the pitch after the sequencer has released it", !gate_note(p, 60));
+
+    /* A physical keyboard key is an independent owner too. */
+    midi_test_reset(); p = &trk[0]; p->p[P_VOICE] = V_POLY; p->p[P_CHRD] = CH_OFF;
+    step.note[0] = kb_note[0];
+    seq_step(p, &step, 0, div_samples((uint32_t)p->p[P_SDIV]), 0);
+    fm1_in.notes = 1u; events_block(CTL);
+    fm1_in.notes = 0u; events_block(CTL);
+    bad += check("keyboard release preserves the same pitch still owned by the sequencer",
+                 p->seq_n == 1u && gate_note(p, step.note[0]));
+    seq_release(p);
+    bad += check("sequencer release ends the pitch after keyboard has released it",
+                 !gate_note(p, step.note[0]));
+
+    /* An ARP note can share a pitch with a sequencer step. */
+    arp_latch(1); (void)arp_ext_run(10);
+    p = &trk[0]; step.note[0] = 72;
+    seq_step(p, &step, 0, div_samples((uint32_t)p->p[P_SDIV]), 0);
+    arp_off(p);
+    bad += check("ARP release preserves the same pitch still owned by the sequencer",
+                 p->seq_n == 1u && gate_note(p, 72));
+    seq_release(p);
+    bad += check("sequencer release ends the pitch after ARP has released it", !gate_note(p, 72));
+
+    return bad;
+}
 static int cc123_source_isolation_test(void)
 {
     int bad = 0;
@@ -1467,6 +1518,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + cc123_source_isolation_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + cc123_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }

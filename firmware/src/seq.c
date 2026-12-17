@@ -83,6 +83,11 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 
+/* Legacy voices are keyed by pitch, not producer. Before ending a pitch, each
+ * producer must leave it sounding while another producer still owns it. */
+enum { NOTE_OWNER_INPUT, NOTE_OWNER_ARP, NOTE_OWNER_SEQ };
+static void trk_note_off_owned(track_t *t, uint32_t note, uint32_t owner);
+
 #if FELUCCA_RIC_RINGS_ONLY
 /* Diagnostic-only producer handoff: keep the complete physical-key owner
  * transition even when legacy voice dispatch coalesces an overlapping pitch. */
@@ -324,7 +329,7 @@ static __attribute__((noinline)) void arp_chord_off(track_t *t, int rec)   /* th
         if (t->arp_ch[i]) {
             if (rec)
                 rec_release(t, t->arp_ch[i]);
-            trk_note_off(t, t->arp_ch[i]);
+            trk_note_off_owned(t, t->arp_ch[i], NOTE_OWNER_ARP);
             t->arp_ch[i] = 0;
         }
 }
@@ -352,7 +357,7 @@ static void arp_silence(track_t *t)              /* the sounding arp note(s) end
 {
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
         arp_chord_off(t, rec_on(t));
-    trk_note_off(t, t->arp_note);
+    trk_note_off_owned(t, t->arp_note, NOTE_OWNER_ARP);
     if (rec_on(t))
         rec_release(t, t->arp_note);
     t->arp_note = 0;
@@ -362,7 +367,7 @@ static void arp_off(track_t *t)                  /* the sounding arp note(s) end
 {
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
         arp_chord_off(t, rec_on(t));
-    trk_note_off(t, t->arp_note);
+    trk_note_off_owned(t, t->arp_note, NOTE_OWNER_ARP);
     if (rec_on(t))
         rec_release(t, t->arp_note);
     t->arp_note = 0;
@@ -761,7 +766,7 @@ static void input_off_at(track_t *t, uint32_t note, uint32_t sample_offset, uint
     }
     rec_release(t, note);
     arp_remove(t, note);                            /* both: the note may have started in the */
-    trk_note_off(t, note);                          /* other mode (ARP switched while held) */
+    trk_note_off_owned(t, note, NOTE_OWNER_INPUT); /* other mode (ARP switched while held) */
 }
 
 static void input_off(track_t *t, uint32_t note)
@@ -1014,7 +1019,7 @@ static void seq_release(track_t *t)
 {
     uint32_t i;
     for (i = 0; i < t->seq_n; i++)
-        trk_note_off(t, t->seq_notes[i]);
+        trk_note_off_owned(t, t->seq_notes[i], NOTE_OWNER_SEQ);
     t->seq_n = 0;
     t->seq_hold = 0;
     t->slide_glide = 0;                             /* live MONO / LEG keys must not glide after it */
@@ -1166,7 +1171,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
             for (j = 0; j < m && nn[j] != t->seq_notes[i]; j++)
                 ;
             if (j == m)
-                trk_note_off(t, t->seq_notes[i]);
+                trk_note_off_owned(t, t->seq_notes[i], NOTE_OWNER_SEQ);
         }
     t->seq_n = 0;
     for (i = 0; i < m; i++)
@@ -1414,6 +1419,33 @@ static track_t *midi_track(uint32_t ch)
 }
 
 #include "midi_control.c"
+
+/* The voice allocator intentionally reuses a voice for an already-active
+ * pitch. Its gate may therefore be ended only after every other producer has
+ * relinquished that pitch. MIDI and keyboard keep their own held-owner maps;
+ * ARP and sequencer expose their current generated-note snapshots here. */
+static int note_held_by_other(track_t *t, uint32_t note, uint32_t owner)
+{
+    uint32_t i;
+    if (owner != NOTE_OWNER_SEQ)
+        for (i = 0; i < t->seq_n; i++)
+            if (t->seq_notes[i] == note)
+                return 1;
+    if (owner != NOTE_OWNER_ARP) {
+        if (t->arp_note == note)
+            return 1;
+        for (i = 0; i < 3u; i++)
+            if (t->arp_ch[i] == note && t->arp_ch[i])
+                return 1;
+    }
+    return midi_note_held(t, note) || midi_local_held(t, note);
+}
+
+static void trk_note_off_owned(track_t *t, uint32_t note, uint32_t owner)
+{
+    if (!note_held_by_other(t, note, owner))
+        trk_note_off(t, note);
+}
 #include "midi_clock.c"
 
 /* the count-in: its first beat now (accented) */
