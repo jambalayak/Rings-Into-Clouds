@@ -230,3 +230,64 @@ A cycle counter or target benchmark is still required.
 Until those measurements exist, do not widen the two-event bound or claim
 hardware real-time headroom. The event API should remain a bounded DSP
 integration seam, not be connected to unreviewed producer traffic.
+
+
+## First production-linked PI32V2 disassembly inspection
+
+The diagnostic workflow completed successfully and uploaded the linked
+PI32V2 disassembly as part of artifact
+`rings-into-clouds-linker-diagnostics-3d71d36dc7838b600cc66c123b75089a3aab23ab`.
+The inspected file is `rings-clouds.felucca.dis`, generated from the
+no-`TEST` Rings/Clouds diagnostic ELF by the pinned JieLi toolchain. The
+workflow's diagnostic link intentionally uses `--noinhibit-exec`: the
+combined diagnostic image reports XIP overflow by 30,864 bytes. This is a
+memory-diagnostic ELF, not a shippable firmware image. The separate lean
+FM-1 firmware build succeeded and reported 16,388 bytes free RAM and
+222,920 bytes free POOL; the diagnostic link reports 14,312 bytes free RAM
+and 32,176 bytes free POOL. These are distinct build configurations and
+must not be conflated.
+
+The emitted PI32V2 syntax is now confirmed. Stack adjustments appear as
+`sp += -N`; saved-register pushes use forms such as
+`[--sp] = {rets, r15-r4}`; calls are explicit `call` instructions.
+Representative entry frames from the linked disassembly are:
+
+| Function | Saved registers | Fixed local allocation | Prologue total |
+|---|---:|---:|---:|
+| `isr_alnk0` assembly wrapper | 28 B (`psr, rets, reti` and `r3-r0`) | 0 B | 28 B |
+| `fm1_alnk0_irq` | 52 B (`rets, r15-r4`) | 92 B | 144 B |
+| `mix_part` | 52 B (`rets, r15-r4`) | 132 B | 184 B |
+| `fm1_timer5_irq` | 52 B (`rets, r15-r4`) | 28 B | 80 B |
+| `uac_service` | 28 B (`rets, r10-r4`) | 0 B | 28 B |
+| Rings `Part::ProcessWithStrumEvents` | 52 B (`rets, r15-r4`) | 48 B | 100 B |
+| Rings `Part::ProcessInternal` | 52 B (`rets, r15-r4`) | 676 B | 728 B |
+
+These are directly decoded prologue deltas, not complete call-chain high-water
+figures. In particular, `Part::ProcessInternal` has a substantial 676-byte
+fixed local allocation before its saved-register area. The event wrapper
+also has a 48-byte local allocation. The two frames can be nested when the
+wrapper calls the internal processing path, so a call-chain analysis must
+include both rather than treating the 728-byte internal frame as the whole
+Rings cost.
+
+The linked image exposes `mix_part` and the interrupt bodies as named
+symbols, but `audio_block`, `mix_block`, and `track_render` do not appear
+as standalone disassembly labels in this optimized link. Their work is
+inlined or otherwise not emitted as separately named functions in this ELF.
+The audit therefore cannot yet claim a complete symbolic audio call graph
+from this artifact. The assembly wrapper and the visible C function
+prologues are manually validated against actual PI32V2 instructions; a
+complete stack high-water still requires mapping inlined call paths, all
+callee frames, indirect engine calls, and TIMER5 preemption at the deepest
+audio point.
+
+The CI run for this diagnostic completed successfully: target ABI probe,
+pinned Rings/Clouds compile, standard FM-1 build/package, host regression
+suite, target link diagnostic, lean build, and linker-diagnostic artifact
+upload all passed. The target linker diagnostic's XIP overflow is expected
+for the deliberately overlaid diagnostic link and is not a successful
+production link. The normal lean firmware build passed independently.
+
+No target stack watermark or cycle/deadline measurement is produced by this
+artifact. Keep the two-event limit and do not infer hardware real-time margin
+from the successful compile or these prologue figures.
