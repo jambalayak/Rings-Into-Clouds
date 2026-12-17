@@ -1446,13 +1446,20 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
          * only at offset zero on the next call. */
         if (!delta)
             break;
-        t->seq_pos += delta;
-        elapsed += delta;
-        if (t->seq_n && !t->seq_hold) {
-            if (t->seq_off <= delta)
-                seq_release(t);
-            else
-                t->seq_off -= delta;
+        {
+            uint32_t block_remaining = n - elapsed;
+            t->seq_pos += delta;
+            elapsed += delta;
+            if (t->seq_n && !t->seq_hold) {
+                if (t->seq_off <= delta) {
+                    if (delta < block_remaining)
+                        seq_release(t);
+                    else
+                        t->seq_off = 0u; /* exact block-end release is next block offset zero */
+                } else {
+                    t->seq_off -= delta;
+                }
+            }
         }
     }
 }

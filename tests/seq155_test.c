@@ -715,6 +715,26 @@ static int test_double_half(void)
 
 /* A note beginning inside a block owns only the samples after its onset.
  * Its gate can therefore expire before this same block ends. */
+static int seq_gate_at_block_end_defers(void)
+{
+    track_t *t = melody(1u << 1);
+    uint32_t period = div_samples(2), gate;
+    int ok;
+    t->p[P_SGATE] = 1u;
+    gate = period / 128u;
+    if (!gate || gate >= 44u)
+        return check("block-end gate: test setup has a short positive gate", 0);
+    seq_start();
+    t->seq_idx = 0u;
+    t->seq_pos = period - 20u;
+    seq_tick(t, 20u + gate, 20u + gate);
+    ok = t->seq_n != 0u && t->seq_off == 0u;
+    seq_tick(t, 1u, 1u);
+    ok = ok && t->seq_n == 0u && !t->seq_hold;
+    seq_stop();
+    return check("block-end gate: exact block-end expiry defers to next block offset zero", ok);
+}
+
 static int seq_gate_after_inblock_onset(void)
 {
     track_t *t = melody(1u << 1);
@@ -735,7 +755,7 @@ static int seq_gate_after_inblock_onset(void)
 
 int main(void)
 {
-    int bad = seq_gate_after_inblock_onset() + conditions() + cond_locks_rolls() + cond_song() + song_stale_nudge() + cond_nudge() + cond_ui() + fill_key() + cond_store() + test_euclid() + test_double_half();
+    int bad = seq_gate_at_block_end_defers() + seq_gate_after_inblock_onset() + conditions() + cond_locks_rolls() + cond_song() + song_stale_nudge() + cond_nudge() + cond_ui() + fill_key() + cond_store() + test_euclid() + test_double_half();
     printf("%s\n", bad ? "SEQ 1.5.5 TEST FAILED" : "seq 1.5.5 tests passed");
     return bad != 0;
 }
