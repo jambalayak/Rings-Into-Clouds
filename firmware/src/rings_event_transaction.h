@@ -224,13 +224,6 @@ static inline int ric_rings_event_push_midi_bulk_release(
     return 1;
 }
 
-static inline void ric_rings_event_request_release_all(
-    ric_rings_event_transaction_t *tx)
-{
-    if (!tx) return;
-    tx->release_all = 1u;
-    tx->validated = 0u;
-}
 /* Convert any malformed/overflowed producer block into a valid release-only
  * transaction. A consumer must never apply a partial set of note transitions. */
 static inline void ric_rings_event_transaction_fail_closed(
