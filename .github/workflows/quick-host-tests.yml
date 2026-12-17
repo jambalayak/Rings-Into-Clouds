@@ -41,6 +41,8 @@ on:
       - 'tests/rings_arp_owner_transaction_test.c'
       - 'firmware/src/rings_pitch_refcounts.h'
       - 'tests/rings_pitch_refcounts_test.c'
+      - 'firmware/src/rings_voice_event_scheduler.h'
+      - 'tests/rings_voice_event_scheduler_test.cc'
       - 'firmware/src/rings_seq_owner_transition.h'
       - 'tests/rings_seq_owner_transition_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
@@ -193,6 +195,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_owner_ids_test tests/rings_note_owner_ids_test.c
           build/host/rings_note_owner_ids_test
+
+      - name: Run isolated Rings voice-event scheduler regression
+        run: |
+          mkdir -p build/host
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_voice_event_scheduler_test tests/rings_voice_event_scheduler_test.cc
+          build/host/rings_voice_event_scheduler_test
 
       - name: Run modulation matrix host test
         run: |
