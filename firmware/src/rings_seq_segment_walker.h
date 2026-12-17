@@ -10,17 +10,6 @@ typedef struct { uint16_t length, late_offset, early_offset; uint8_t step_index,
 typedef struct { uint16_t sample_offset; uint8_t kind, step_index, ordinal; } ric_seq_walk_event_t;
 typedef struct { ric_seq_walk_event_t events[RIC_SEQ_WALK_MAX_EVENTS]; uint8_t count, overflow; } ric_seq_walk_result_t;
 static inline void ric_seq_walk_clear(ric_seq_walk_result_t *out) { if(out){out->count=0u;out->overflow=0u;} }
-static inline uint8_t ric_seq_walk_priority(uint8_t kind)
-{
- switch(kind){
- case RIC_SEQ_WALK_GATE_RELEASE:return 0u;
- case RIC_SEQ_WALK_NUDGE_LATE:return 1u;
- case RIC_SEQ_WALK_NUDGE_EARLY:return 2u;
- case RIC_SEQ_WALK_RATCHET:return 3u;
- case RIC_SEQ_WALK_STEP_BOUNDARY:return 4u;
- default:return 5u;
- }
-}
 static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,uint32_t block_samples,uint8_t kind,uint8_t step_index,uint8_t ordinal)
 {
  uint32_t at; ric_seq_walk_event_t e;
@@ -30,7 +19,7 @@ static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,u
  while(at){const ric_seq_walk_event_t *p=&out->events[at-1u];
   if(p->sample_offset<e.sample_offset||
      (p->sample_offset==e.sample_offset&&
-      ric_seq_walk_priority(p->kind)<=ric_seq_walk_priority(e.kind)))break;
+      (p->kind==RIC_SEQ_WALK_GATE_RELEASE||e.kind!=RIC_SEQ_WALK_GATE_RELEASE)))break;
   out->events[at]=*p;--at;
  }
  out->events[at]=e;++out->count;return 1;
@@ -57,6 +46,10 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
   segment=length-phase;
   end=elapsed+segment;
   if(end<elapsed) goto invalid;
+  threshold=steps[step].late_offset;
+  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_LATE,steps[step].step_index,0u))goto invalid;}
+  threshold=steps[step].early_offset;
+  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,steps[step].next_step_index,0u))goto invalid;}
   /* Emit every remaining ratchet threshold for every crossed step, not
    * merely the final step. Thresholds are step-local and the segment end is
    * exclusive, matching the sequencer's block-end deferral rule. */
@@ -72,10 +65,6 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
     }
    }
   }
-  threshold=steps[step].late_offset;
-  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_LATE,steps[step].step_index,0u))goto invalid;}
-  threshold=steps[step].early_offset;
-  if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,steps[step].next_step_index,0u))goto invalid;}
   if(end<block_samples){if(!ric_seq_walk_push(out,end,block_samples,RIC_SEQ_WALK_STEP_BOUNDARY,steps[step].step_index,0u))goto invalid;elapsed=end;phase=0u;}else elapsed=block_samples;
   
  }
