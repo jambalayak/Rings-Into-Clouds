@@ -192,5 +192,31 @@ int main(void)
                                      RIC_SEQ_WALK_NO_GATE, &r));
         assert(!r.count && r.overflow);
     }
+
+    /* A note beginning partway through the block owns only the samples
+     * after its onset. Its release joins the same chronological event list. */
+    {
+        uint32_t remaining = 99u;
+        const ric_seq_walk_step_t step[] = {
+            {100u, 37u, RIC_SEQ_WALK_NONE, 2u, 3u, 0u, 0u}
+        };
+        assert(ric_seq_segment_walk(step, 1u, 0u, 64u,
+                                    RIC_SEQ_WALK_NO_GATE, &r));
+        assert(ric_seq_walk_add_gate_after_onset(&r, 20u, 17u, 64u,
+                                                 2u, &remaining));
+        assert(remaining == 0u && r.count == 2u);
+        expect(&r, 0u, 37u, RIC_SEQ_WALK_GATE_RELEASE, 2u);
+        expect(&r, 1u, 37u, RIC_SEQ_WALK_NUDGE_LATE, 2u);
+        /* Exact block-end expiry is carried as zero; no event is emitted. */
+        assert(ric_seq_walk_add_gate_after_onset(&r, 20u, 44u, 64u,
+                                                 2u, &remaining));
+        assert(remaining == 0u && r.count == 2u);
+        /* A longer gate carries the exact real-sample remainder. */
+        assert(ric_seq_walk_add_gate_after_onset(&r, 20u, 60u, 64u,
+                                                 2u, &remaining));
+        assert(remaining == 16u && r.count == 2u);
+        assert(!ric_seq_walk_add_gate_after_onset(&r, 64u, 1u, 64u,
+                                                  2u, &remaining));
+    }
     return 0;
 }
