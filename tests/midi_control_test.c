@@ -505,9 +505,10 @@ static int cc123_source_isolation_test(void)
                  !gate_note(t, 50) && t->seq_n == 1u && gate_note(t, 72));
 
     midi_test_reset();
+    t = &trk[0];
+    t->p[P_VOICE] = V_POLY; t->p[P_CHRD] = CH_OFF;
     queued(0x90, 50, 100, 1);              /* MIDI note begins before ARP is enabled */
     song.g[G_CLOCK] = 1;
-    t = &trk[0];
     t->p[P_AMODE] = 1; t->p[P_AHOLD] = 1; t->p[P_ARATE] = 2;
     t->p[P_AGATE] = 120; t->p[P_AOCT] = 2;
     events_block(CTL);
