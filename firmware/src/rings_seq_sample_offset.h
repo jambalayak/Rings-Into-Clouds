@@ -89,9 +89,29 @@ static inline int ric_seq_internal_due_offset(
     uint32_t *sample_offset)
 {
     uint32_t due_at = due_threshold < step_end ? due_threshold : step_end;
-    return ric_seq_internal_segment_offset(
-        phase_before, phase_after, due_at,
-        block_elapsed, block_samples, sample_offset);
+    uint32_t relative, absolute;
+    if (!sample_offset || !block_samples || block_samples > 65535u ||
+        block_elapsed >= block_samples || phase_after < phase_before)
+        return 0;
+    if (due_at < phase_before) {
+        relative = 0u;
+    } else if (due_at < phase_after) {
+        relative = due_at - phase_before;
+    } else if (due_at == step_end && due_at == phase_after) {
+        /* seq_nd_due runs before the boundary transition. Include the
+         * boundary sample when this segment ends at the step boundary and
+         * the audio block still has samples remaining. */
+        relative = phase_after - phase_before;
+    } else {
+        return 0;
+    }
+    if (relative > UINT32_MAX - block_elapsed)
+        return 0;
+    absolute = block_elapsed + relative;
+    if (absolute >= block_samples)
+        return 0;
+    *sample_offset = absolute;
+    return 1;
 }
 
 /* Gate countdown uses the same exclusive block-end rule: a gate expiring

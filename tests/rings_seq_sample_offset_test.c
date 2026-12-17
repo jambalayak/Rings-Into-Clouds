@@ -60,6 +60,15 @@ int main(void)
     assert(ric_seq_internal_due_offset(10u, 40u, 25u, 30u, 40u, 64u, &at));
     assert(at == 55u); /* cumulative offset after an earlier step */
 
+
+    /* A NUDGE/TIME due exactly at the step boundary is processed before
+     * the boundary transition, provided that sample is still in this block. */
+    assert(ric_seq_internal_due_offset(10u, 40u, 99u, 40u, 0u, 64u, &at));
+    assert(at == 30u);
+    at = 77u;
+    assert(!ric_seq_internal_due_offset(10u, 40u, 99u, 40u, 34u, 64u, &at));
+    assert(at == 77u); /* the same boundary is exactly at block end */
+
     /* Gate expiry is sample-positioned; exact block-end expiry is deferred. */
     {
         uint32_t remaining = 99u;
