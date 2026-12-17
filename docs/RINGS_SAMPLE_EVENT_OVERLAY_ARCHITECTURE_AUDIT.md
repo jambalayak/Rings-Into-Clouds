@@ -155,3 +155,35 @@ is to audit the exact generated overlay implementation against the tests,
 expand only the supported event/voice cases required by the transaction
 consumer, then measure target CPU and stack and connect it only after producer
 call sites and ownership transactions are complete.
+
+
+## CI provenance checked during this audit
+
+The following checks completed successfully on producer-branch commit
+`a93f60f975eba3156b5b0aac20aa71203bec3ff5` (branch
+`feature/marbles-complete-generator`):
+
+- Pinned Rings C++ host harness:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50171606595
+- RIC engine arena target compile-only:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50171606513
+- RIC two-slot target link diagnostic:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50171606586
+- RIC two-slot garbage-collection link comparison:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50171606697
+- RIC two-slot -Oz plus GC link comparison:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50171606573
+- Quick host tests:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50171606574
+
+The event API overlay, Modal timeline overlay, FMVoice cursor overlay,
+Plucker cursor overlay, target compile script, and
+`tests/rings_part_host_test.cc` have identical blob SHAs on that tested
+producer commit and the current audio branch at the time of this audit.
+However, `tests/rings_part_sample_event_test.cc` and the workflow YAML differ
+between the branches. These successful runs are therefore evidence for the
+shared overlay/target-compile implementation, not a claim that every test
+currently listed on the audio branch has run against its exact HEAD.
+
+The audit/documentation commits themselves are docs-only and did not trigger
+the path-filtered Rings host workflow.
