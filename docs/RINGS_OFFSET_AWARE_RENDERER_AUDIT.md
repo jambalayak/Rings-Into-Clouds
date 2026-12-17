@@ -9,7 +9,7 @@ This is a source audit only. It does not modify the pinned submodule or connect 
 
 ## Current verified baseline
 
-The additive `Part::ProcessWithStrumEvents()` host overlay accepts zero, one, or (for single-voice Modal) two sorted T1/T2 events. Offset-zero events retain legacy equivalence for all tested models. One non-zero Modal event is supported at polyphony 1, 2, and 4; two distinct Modal events are currently supported only at polyphony 1. Both impulses are inserted at their exact input-buffer samples while the excitation filter and resonator retain one continuous block context. Other models reject non-zero offsets, and polyphonic Modal rejects two-event requests, before mutating DSP state.
+The additive `Part::ProcessWithStrumEvents()` host overlay accepts zero, one, or two sorted T1/T2 events within its tested model/polyphony gates. Offset-zero events retain legacy equivalence for all five models. One non-zero Modal event is supported at polyphony 1, 2, and 4; two distinct Modal events are supported only at polyphony 1. Single-voice FMVoice and String (Plucker) accept one or two non-zero events through their continuous sample cursors. Sympathetic String and Quantized Sympathetic String reject non-zero events because their renderers do not yet consume the event cursor; unsupported requests are rejected before DSP state or output buffers change.
 
 The pinned host harness now passes all five Rings models at polyphony 1, 2 and 4, including no-event and offset-zero equivalence checks. The successful run is linked from the feature branch commit history.
 
