@@ -208,6 +208,9 @@ static int cond_song(void)
         c1 += nt[i] == 64u;
         c4 += nt[i] == 68u;
     }
+    printf("DEBUG cond_song n=%u c1=%u c4=%u i=%u running=%u row=%u remaining=%u carry=%u defer=%u idx=%u pos=%u len=%u\\n",
+           n, c1, c4, i, chain.running, chain.row, chain.remaining, chain.carry,
+           chain.defer_start, trk[0].seq_idx, trk[0].seq_pos, trk[0].p[P_SLEN]);
     ok &= !chain.running && c1 == 3u && c4 == 1u;     /* 1:3: section 1 loops 1 4, section 2 loop 1; 4:4: section 1's 4th */
     bad += check("conditions in a SONG: each section from its loop 1 (1:3 x3 over 4 + 2 repeats, 4:4 once)", ok);
     chain_defaults(&chain_config);
