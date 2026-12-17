@@ -44,7 +44,8 @@ static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,u
 static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t step_count,uint32_t phase_in_step,uint32_t block_samples,uint32_t gate_remaining,ric_seq_walk_result_t *out)
 {
  uint32_t step,elapsed=0u,phase;
- if(!out)return 0;ric_seq_walk_clear(out);
+ if(!out) return 0;
+ ric_seq_walk_clear(out);
  if(!steps||!step_count||step_count>RIC_SEQ_WALK_MAX_STEPS||!block_samples||block_samples>65535u||!steps[0].length||phase_in_step>=steps[0].length)return 0;
  for(step=0u;step<step_count;++step){
   uint32_t hits=steps[step].ratchet_hits,first=steps[step].ratchet_first;
@@ -54,7 +55,10 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
  phase=phase_in_step;
  for(step=0u;elapsed<block_samples&&step<step_count;++step){
   uint32_t length=steps[step].length,segment,end,threshold;
-  if(!length||phase>=length)goto invalid;segment=length-phase;end=elapsed+segment;if(end<elapsed)goto invalid;
+  if(!length||phase>=length) goto invalid;
+  segment=length-phase;
+  end=elapsed+segment;
+  if(end<elapsed) goto invalid;
   /* Emit every remaining ratchet threshold for every crossed step, not
    * merely the final step. Thresholds are step-local and the segment end is
    * exclusive, matching the sequencer's block-end deferral rule. */

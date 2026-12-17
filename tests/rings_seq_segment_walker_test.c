@@ -32,8 +32,8 @@ int main(void)
     }
     {
         const ric_seq_walk_step_t x[] = {
-            {20u, 20u, RIC_SEQ_WALK_NONE, 3u, 4u},
-            {30u, 0u, RIC_SEQ_WALK_NONE, 4u, 5u}
+            {20u, 20u, RIC_SEQ_WALK_NONE, 3u, 4u, 0u, 0u},
+            {30u, 0u, RIC_SEQ_WALK_NONE, 4u, 5u, 0u, 0u}
         };
         assert(ric_seq_segment_walk(x, 2u, 10u, 25u,
                                     RIC_SEQ_WALK_NO_GATE, &r));
@@ -44,8 +44,8 @@ int main(void)
     }
     {
         const ric_seq_walk_step_t x[] = {
-            {20u, RIC_SEQ_WALK_NONE, 15u, 11u, 12u},
-            {30u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 12u, 13u}
+            {20u, RIC_SEQ_WALK_NONE, 15u, 11u, 12u, 0u, 0u},
+            {30u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 12u, 13u, 0u, 0u}
         };
         assert(ric_seq_segment_walk(x, 2u, 0u, 18u,
                                     RIC_SEQ_WALK_NO_GATE, &r));
@@ -60,8 +60,8 @@ int main(void)
     }
     {
         const ric_seq_walk_step_t x[] = {
-            {20u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 2u, 3u},
-            {30u, 0u, RIC_SEQ_WALK_NONE, 3u, 4u}
+            {20u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 2u, 3u, 0u, 0u},
+            {30u, 0u, RIC_SEQ_WALK_NONE, 3u, 4u, 0u, 0u}
         };
         assert(ric_seq_segment_walk(x, 2u, 10u, 25u, 7u, &r));
         assert(r.count == 3u);
