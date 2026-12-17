@@ -77,7 +77,7 @@ jobs:
           grep -Fq 'for (i = 0; i < NPART_LIVE; i++)' firmware/src/midi_control.c
           grep -Fq 'uint32_t p = live_project_track(i)' firmware/src/midi_control.c
           grep -Fq 'midi_expression(&trk[p]' firmware/src/midi_control.c
-          grep -Fq 'midi_silence_track(p)' firmware/src/midi_control.c
+          grep -Fq 'midi_silence_track(p, sample_offset)' firmware/src/midi_control.c
           grep -Fq 'midi_track_held(p)' firmware/src/midi_control.c
           grep -Fq 'project_track_is_live(id - 1u)' firmware/src/midi_control.c
       - name: Verify engine-memory layout and retired-track access guards
