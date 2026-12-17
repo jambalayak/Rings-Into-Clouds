@@ -1,0 +1,80 @@
+# Rings engine-hook and stereo mixer integration audit
+
+Date: 2026-12-18
+
+## Scope
+
+Source-only audit of the current CPU0 engine-render path. This is not a live
+audio integration and does not change the firmware's audio behavior.
+
+## Confirmed render path
+
+The ALNK0 interrupt calls `audio_block()`, which calls `mix_block()`.
+For each eligible track, `mix_block()` calls `mix_part()`; that calls
+`track_render()` in `voice.c`.
+
+Within `track_render()`:
+
+1. The engine descriptor is selected once from `ENGINES[t->engine]`.
+2. Per-track work runs once (`e->block(t)`, if present).
+3. The generic voice loop computes envelope, pitch, modulation and calls
+   `e->render(t, v, out, n, &m)` once for every active host voice.
+4. After the voice loop, `e->post(t, out, n)` is called once, if present.
+5. The return value of `e->post` is added to the rendered-voice count. A
+   nonzero result therefore keeps the part on the active/tail path in
+   `mix_part()`.
+
+This makes `e->post` the only existing engine callback that is naturally
+once-per-track/per-block rather than once-per-host-voice. It is a plausible
+place to call a stateful Rings Part exactly once per 32-sample block, but it
+is not sufficient as-is for production stereo integration.
+
+## Why the existing callback cannot carry Rings stereo unchanged
+
+The existing `engine_t.render` and `engine_t.post` callbacks receive one
+`int32_t *out` mono part buffer. After `track_render()`, `mix_part()`
+applies track DIST/INSERT and then maps that mono buffer to left/right using
+the track pan law (or the mono SPREAD path).
+
+The Rings C ABI instead exposes separate float `out` and `aux` channels.
+The existing host test for independent OUT/AUX stereo mixing and the
+validated float stereo hand-off establish that collapsing those channels
+into the current mono engine buffer would discard the intended stereo image.
+A Rings implementation placed only in `e->post` would therefore need either
+to accept that loss (not recommended) or extend the mixer interface.
+
+## Required integration shape
+
+Before enabling engine ID 15:
+
+- Keep the Rings Part state persistent per track and call its block process
+  exactly once per track per `CTL` block, not once per active `voice_t`.
+- Add a bounded, track-owned event hand-off from the completed producer
+  transaction to that single block call. Do not copy the full transaction on
+  the audio stack.
+- Provide a stereo-aware engine/mixer hand-off for Rings OUT/AUX. The mixer
+  should accumulate both channels into the same dry stereo buses as the
+  existing part output, while preserving track level, pan/width semantics,
+  mute, effects sends, master processing, and deterministic one-core/two-core
+  behavior. The exact insertion point needs a design and regression tests;
+  simply summing OUT and AUX into the mono `out` buffer is not equivalent.
+- Ensure the per-track post path reports active Rings tails so `mix_part()`
+  does not stop rendering or drop the part's effects tail.
+- Keep Rings on CPU0. The CPU2 split is based on a live-part mask and must
+  continue to exclude the Rings track.
+- Keep Clouds outside this Rings-only render hook unless the separate
+  optional Clouds path is explicitly enabled and budgeted.
+
+## Current blockers
+
+1. Producer ownership adapters are not yet connected to the live
+   sequencer/ARP/Marbles production call sites (see
+   `RINGS_PRODUCER_ADAPTER_INTEGRATION_REVIEW.md`).
+2. Existing engine callbacks are voice-oriented plus a mono post buffer;
+   neither directly provides the once-per-track stereo Rings call.
+3. The Rings transaction and DSP event bounds still require target stack and
+   cycle measurement before widening.
+4. The Rings C ABI currently uses float buffers; the stereo hand-off and
+   target CPU cost must be measured in the real FM-1 link.
+
+No firmware source or DSP overlay was changed by this audit.
