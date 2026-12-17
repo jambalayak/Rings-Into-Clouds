@@ -271,17 +271,6 @@ static void midi_silence_track(uint32_t track, uint32_t sample_offset)
     midi_forget_track(track);
 }
 
-static int midi_track_held(uint32_t track)
-{
-    uint32_t k;
-    if (midi_owners[track])
-        return 1;
-    for (k = 0; k < 27u; k++)
-        if ((fm1_in.notes & (1u << k)) && kb_trk[k] == track)
-            return 1;
-    return 0;
-}
-
 /* The standard CC map (#103): always on, these CCs only, on the track the channel plays (ROUT as notes). A CC
  * sets its parameter as a knob would, 0..127 over the parameter's range (64: the middle of a bipolar one), and
  * AUTOMATION records it as a knob move (motion_capture: the selected track, armed and playing). CC74 / CC71 are
@@ -410,23 +399,6 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value, uint32_t samp
         for (i = 0; i < 128u; i++)
             if (midi_notes[ch][i])
                 midi_note_event(ch, i, 0, sample_offset);
-#if FELUCCA_RIC_RUNTIME
-        for (i = 0; i < NPART_LIVE; i++) {
-            uint32_t p = live_project_track(i);
-            if ((mask & (1u << p)) && !midi_track_held(p)) {
-                trk_all_off(&trk[p]);
-                trk[p].nheld = trk[p].arp_phys = trk[p].rh_n = 0;
-                arp_forget(&trk[p]);
-            }
-        }
-#else
-        for (i = 0; i < NTRK; i++)
-            if ((mask & (1u << i)) && !midi_track_held(i)) {
-                trk_all_off(&trk[i]);
-                trk[i].nheld = trk[i].arp_phys = trk[i].rh_n = 0;
-                arp_forget(&trk[i]);
-            }
-#endif
         break;
     case 121:                                      /* Reset All Controllers, keep bend sensitivity */
         c->bend = 0;

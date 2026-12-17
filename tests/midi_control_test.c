@@ -485,6 +485,37 @@ static int arp_ext_stop_test(void)
     bad += check("internal clock: the ARP keeps stepping after STOP", trk[0].arp_note && trk[0].arp_note != 72 && trk[0].nheld == 1u);
     return bad;
 }
+/* CC123 releases only its MIDI channel's notes. It must not use the
+ * absence of MIDI/keyboard holds as permission to clear other note producers. */
+static int cc123_source_isolation_test(void)
+{
+    int bad = 0;
+    track_t *t;
+    midi_test_reset();
+    t = &trk[0];
+    t->p[P_VOICE] = V_POLY;
+    {
+        step_t seq = (step_t){{72}, 1, ST_NOTE, 0, 100};
+        seq_step(t, &seq, 0, div_samples((uint32_t)t->p[P_SDIV]), 0);
+    }
+    bad += check("sequencer source is sounding before CC123", t->seq_n == 1u && gate_note(t, 72));
+    queued(0x90, 50, 100, 1);
+    queued(0x80, 50, 0, 1);
+    queued(0xB0, 123, 0, 1);
+    bad += check("CC123 releases MIDI notes without clearing the active sequencer voice",
+                 t->seq_n == 1u && gate_note(t, 72));
+
+    arp_latch(1);
+    (void)arp_ext_run(10);
+    t = &trk[0];
+    bad += check("ARP HOLD source is sounding before CC123", t->arp_note == 72 && gate_note(t, 72));
+    queued(0x90, 50, 100, 1);
+    queued(0x80, 50, 0, 1);
+    queued(0xB0, 123, 0, 1);
+    bad += check("CC123 releases MIDI notes without clearing the latched ARP voice",
+                 t->arp_note == 72 && gate_note(t, 72) && t->nheld == 1u);
+    return bad;
+}
 /* USB-MIDI back-pressure: full 64-byte bulk packets (16 events) faster than the audio ISR drains the ring are
  * left in the endpoint (NAK) instead of overflowing it, which would panic every sounding note */
 static int usb_burst_test(void)
@@ -1431,6 +1462,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + cc123_source_isolation_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
