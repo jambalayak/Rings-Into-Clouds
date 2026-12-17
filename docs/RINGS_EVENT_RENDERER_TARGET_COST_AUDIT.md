@@ -124,6 +124,78 @@ interrupt/audio call chains; simply summing the largest `-Wframe-larger-than`
 warnings is not a valid call-chain bound. Runtime stack watermarking remains
 the strongest confirmation when safely instrumentable.
 
+
+## CPU0 interrupt stack chain: source-confirmed wrapper and nesting
+
+The FM-1 BSP is a pinned submodule at
+`hugelton/felucca-bsp@9670b5d34082700d0a7413eb6264abe1756c0ece`.
+Its `chip/fm1_isr.S` defines both audio and TIMER5 wrappers with the same
+`FM1_ISR` macro:
+
+- Push `{psr, rets, reti}`: 3 × 4 = 12 bytes.
+- Push `{r3-r0}`: 4 × 4 = 16 bytes.
+- Call the C body.
+- Pop the two groups and return with `rti`.
+
+Thus each wrapper contributes 28 bytes of explicit saved-register frame,
+excluding the C body's own frame and any architecture exception-entry state.
+
+The audio path is source-confirmed as:
+
+`isr_alnk0` → `fm1_alnk0_irq` → `audio_block` →
+`mix_block` → `mix_part` → `track_render` → engine render.
+
+The Rings consumer, when connected, belongs below the CPU0
+`mix_part/track_render` engine-render path. It must not be moved to CPU1:
+the existing RIC guard excludes Rings from the second-core part mask.
+
+The interrupt nesting is material to peak stack:
+- TIMER5 has higher priority than ALNK0.
+- `fm1_alnk0_irq` sets `felucca_dbg.in_audio` before rendering.
+- A nested `fm1_timer5_irq` performs input/tick work and, when enabled,
+  services USB audio before returning.
+- TIMER5's wrapper therefore adds another 28-byte explicit saved-register
+  frame above the interrupted audio call chain, plus its C body and any
+  nested USB service calls.
+- TIMER5 returns early while `in_audio` is set, so the normal deferred
+  `usb_poll()` path is not part of this nested call chain.
+
+The audio half renders multiple `CTL` blocks inside one ALNK0 interrupt.
+Those calls are sequential, not recursive; the deepest per-block engine path
+is the relevant C call chain. The maximum stack point may instead occur while
+TIMER5 preempts that path.
+
+This makes a standalone Rings helper frame estimate insufficient. The
+measurement target is the maximum of:
+1. ALNK0 wrapper + `fm1_alnk0_irq` + audio/mix/part/engine chain;
+2. that same chain interrupted at its deepest point by TIMER5 wrapper +
+   `fm1_timer5_irq` + optional `uac_service()` chain.
+
+The current repository's ELF disassembly is produced by
+`tools/build.py` as `build/felucca.dis`; the Rings link diagnostic also
+copies the corresponding ELF symbols and map. That disassembly is a useful
+input for a future PI32V2-aware frame analyser, but the current checked-in
+pipeline does not yet emit reliable per-function stack sizes or prove the
+nested high-water mark. No stack total is claimed here.
+
+## Measurement implementation constraints
+
+A future analyser must use the actual linked production ELF, not only
+isolated Rings objects, because inlining and link-time layout affect the
+real call graph. It must identify function entry/prologue stack deltas,
+saved-register pushes, fixed local allocations, and call edges, and then
+evaluate the two interrupt scenarios above. It must also treat indirect
+calls and assembly wrappers explicitly. A naive sum of every function's
+largest observed stack adjustment would overestimate unrelated branches;
+a naive largest-frame-only report would miss nested calls.
+
+Before automating the parser, capture and manually validate representative
+PI32V2 disassembly for `isr_alnk0`, `fm1_alnk0_irq`,
+`audio_block`, `mix_block`, `mix_part`, `track_render`,
+`fm1_timer5_irq`, and `uac_service`. Until that decoder is proven against
+the emitted instruction forms, source-level frame estimates and the 1,024-byte
+warning remain screening evidence only.
+
 ## CPU-cost bound and missing evidence
 
 For a block of N samples and E events, with E <= 2:
