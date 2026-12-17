@@ -1554,7 +1554,7 @@ static int seq_external_gate_sample_clock_test(void)
                  t->seq_n == 1u && t->seq_off == 1u);
     seq_tick(t, 0u, 1u);
     bad += check("external sequencer gate releases at its real-sample deadline",
-                 t->seq_n == 0u && t->seq_off == 0u);
+                 t->seq_n == 0u && t->seq_hold == 0u);
     return bad;
 }
 static int seq_ratchet_crossed_steps_test(void)
