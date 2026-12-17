@@ -62,6 +62,15 @@ Inspection of the pinned `rings/dsp/part.cc` identifies the concrete sites that 
 - The final `Part::Process()` accumulation (polyphony-one OUT/AUX split versus odd/even voice dispatch) and its full-block limiter/reverb stages must remain single-pass after all voices render.
 
 Implementation guardrail: do not patch only `active_voice_` selection or only the `note_[]` assignments. The shared excitation buffers and active-voice-gated trigger paths are coupled to the current monophonic-excitation design; partial edits would either silence chord members or feed one member's excitation into another voice.
+
+### Additional state that must become voice-local
+
+- `NoteFilter note_filter_` is currently one Part-wide smoother. `Part::Process()` advances it once from the single `PerformanceState.note` and `strum`, then writes its stable/current note into the active slot. A group renderer cannot reuse that one filter serially for several chord pitches. Decide explicitly whether each voice gets its own pitch transition/filter state or whether group pitches are already final and bypass this legacy smoothing path; test glide and retrigger continuity either way.
+- `active_voice_` also selects the excitation-filter cutoff (`Part::Process()` around lines 501-513). The per-voice event state must decide which voices are actively excited at each event segment, without accidentally lowering all held voices to the inactive cutoff.
+- `RenderStringVoice()` uses `lfo_[i]` and `string_[i]` indexed by the flattened string slot `voice + string * polyphony_`. Changing polyphony/model still invokes `ConfigureResonators()` and resets resonator/string state. The event refactor must not use polyphony changes as a voice allocator or as a way to resize chord groups during playback.
+- `RenderModalVoice()` injects its internal pulse at sample zero of the supplied render span; `RenderFMVoice()` triggers an internal envelope before processing the span; Plucker triggers before processing its noise buffer. For nonzero event offsets, these trigger mechanisms need offset-aware entry points or segment-aware per-voice trigger cursors while preserving continuous state. Segmenting each voice's DSP at event boundaries is distinct from calling the whole `Part::Process()` repeatedly: each voice must still advance exactly once per sample and block-level post-processing must remain once per block.
+
+These are not optional polish items: pitch smoothing, excitation-filter mode/cutoff, and internal-exciter trigger timing are all currently coupled to the one active voice and must be covered by host regressions before the new entry point is considered complete.
 5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
 6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
 7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
