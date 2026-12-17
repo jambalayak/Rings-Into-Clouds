@@ -38,6 +38,8 @@ on:
       - 'tests/rings_seq_external_bound_test.c'
       - 'firmware/src/rings_arp_owner_transaction.h'
       - 'tests/rings_arp_owner_transaction_test.c'
+      - 'firmware/src/rings_pitch_refcounts.h'
+      - 'tests/rings_pitch_refcounts_test.c'
       - 'firmware/src/rings_seq_owner_transition.h'
       - 'tests/rings_seq_owner_transition_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
@@ -178,6 +180,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_owner_transaction_test tests/rings_arp_owner_transaction_test.c
           build/host/rings_arp_owner_transaction_test
+
+      - name: Run shared Rings pitch reference-count regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_pitch_refcounts_test tests/rings_pitch_refcounts_test.c
+          build/host/rings_pitch_refcounts_test
 
       - name: Run source-local Rings note owner ID regression
         run: |
