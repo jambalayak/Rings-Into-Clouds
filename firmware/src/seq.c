@@ -1386,6 +1386,8 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
          * the carried samples from the new section's true onset. */
         if (carry > n)
             carry = n;
+        if (chain.running && !carry)
+            return; /* section boundary is exactly block end: start next block */
         elapsed = n - carry;
         t->seq_pos = 0u;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
