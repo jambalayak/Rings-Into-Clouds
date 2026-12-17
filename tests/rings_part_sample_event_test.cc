@@ -56,12 +56,59 @@ void RunModel(rings::ResonatorModel model, const char* label) {
   }
   Require(response, label);
 }
+
+void RunTwoEvents(rings::ResonatorModel model, const char* label) {
+  Fixture two_events, one_event;
+  uint16_t reverb_a[kReverbWords] = {}, reverb_b[kReverbWords] = {};
+  two_events.get()->Init(reverb_a);
+  one_event.get()->Init(reverb_b);
+  two_events.get()->set_model(model);
+  one_event.get()->set_model(model);
+  two_events.get()->set_polyphony(1);
+  one_event.get()->set_polyphony(1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  float input[kBlock] = {}, out_two[kBlock], aux_two[kBlock];
+  float out_one[kBlock], aux_one[kBlock];
+  rings::StrumEvent events[2] = {{17, 1}, {31, 2}};
+  rings::StrumEvent first = {17, 1};
+  stmlib::Random::Seed(0x24681357u);
+  Require(two_events.get()->ProcessWithStrumEvents(
+      state, patch, input, out_two, aux_two, kBlock, events, 2),
+      "single-voice Part rejected two ordered sample events");
+  stmlib::Random::Seed(0x24681357u);
+  Require(one_event.get()->ProcessWithStrumEvents(
+      state, patch, input, out_one, aux_one, kBlock, &first, 1),
+      "single-voice Part rejected reference event");
+  bool changed_after_second = false;
+  for (size_t i = 0; i < kBlock; ++i) {
+    Require(std::isfinite(out_two[i]) && std::isfinite(aux_two[i]),
+            "two-event Part render produced non-finite output");
+    if (i < events[1].sample_offset) {
+      Require(std::fabs(out_two[i] - out_one[i]) <= 1.0e-7f &&
+              std::fabs(aux_two[i] - aux_one[i]) <= 1.0e-7f,
+              "second event changed samples before its offset");
+    } else {
+      changed_after_second = changed_after_second ||
+          std::fabs(out_two[i] - out_one[i]) > 1.0e-7f ||
+          std::fabs(aux_two[i] - aux_one[i]) > 1.0e-7f;
+    }
+  }
+  Require(changed_after_second, label);
+}
 }
 int main() {
   RunModel(rings::RESONATOR_MODEL_FM_VOICE,
            "FMVoice Part event produced no post-offset response");
   RunModel(rings::RESONATOR_MODEL_STRING,
            "Plucker Part event produced no post-offset response");
+  RunTwoEvents(rings::RESONATOR_MODEL_FM_VOICE,
+               "FMVoice Part ignored its second sample event");
+  RunTwoEvents(rings::RESONATOR_MODEL_STRING,
+               "Plucker Part ignored its second sample event");
   std::puts("One-voice Rings Part FMVoice/Plucker sample-event tests: PASS");
   return 0;
 }
