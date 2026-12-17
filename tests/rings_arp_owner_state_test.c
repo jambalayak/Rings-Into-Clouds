@@ -18,7 +18,7 @@ int main(void)
     first=state.owner_id;
     assert(first && state.count==4u && state.notes[3]==64u);
     assert(ric_rings_arp_owner_retrigger(&state,&tx,12u));
-    assert(ric_rings_arp_owner_fire(&state,&tx,24u,b,3u,90u));
+    assert(ric_rings_arp_owner_fire(&state,&allocator,&tx,24u,b,3u,90u));
     assert(state.owner_id!=first && state.count==3u && state.notes[0]==50u);
     assert(ric_rings_arp_owner_release(&state,&tx,40u));
     assert(!state.owner_id && !state.count);
@@ -42,10 +42,10 @@ int main(void)
     assert(!ric_rings_event_transaction_next(&tx,&cursor,&action));
     ric_rings_event_transaction_init(&tx,64u);
     ric_rings_arp_owner_state_init(&state);
-    assert(!ric_rings_arp_owner_fire(&state,&tx,0u,a,4u,0u));
+    assert(!ric_rings_arp_owner_fire(&state,&allocator,&tx,0u,a,4u,0u));
     assert(!state.owner_id && !state.count && !tx.arp.count);
-    assert(ric_rings_arp_owner_fire(&state,&tx,1u,a,4u,80u));
-    assert(!ric_rings_arp_owner_fire(&state,&tx,64u,b,3u,80u));
+    assert(ric_rings_arp_owner_fire(&state,&allocator,&tx,1u,a,4u,80u));
+    assert(!ric_rings_arp_owner_fire(&state,&allocator,&tx,64u,b,3u,80u));
     assert(state.count==4u && state.notes[0]==48u);
     assert(!tx.arp.overflow && tx.arp.count==1u); /* invalid offset rejected before lane mutation */
     puts("Rings ARP stable chord owner state: PASS");
