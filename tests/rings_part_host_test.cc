@@ -174,13 +174,16 @@ void TestOffsetZeroEquivalence(rings::ResonatorModel model, int polyphony,
 }
 
 
-// Exercise the complete Part event dispatch for the retained non-Modal
-// models whose renderers currently consume the sample-positioned cursor.
-// Sympathetic String variants remain fail-closed until their own hooks exist.
+// Exercise the complete Part event dispatch—not just the isolated FMVoice and
+// Plucker cursors—for every retained non-Modal model. A delayed strum must not
+// excite the model before its requested sample and must produce a finite response
+// afterwards. These models currently support this cursor API at one voice.
 void TestSingleVoiceSampleOffsetCursorModels() {
   const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
       rings::RESONATOR_MODEL_STRING,
       rings::RESONATOR_MODEL_FM_VOICE,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
   };
   const size_t offset = 17u;
   const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
