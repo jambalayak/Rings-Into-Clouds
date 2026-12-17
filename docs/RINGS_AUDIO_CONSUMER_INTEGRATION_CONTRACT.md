@@ -109,3 +109,16 @@ The DSP lifecycle must be explicit. If enabled, construct and initialise the Rin
 - No changes to `seq.c`, `midi_control.c`, or MIDI ownership/CC123 behaviour from this audio workstream.
 - No CPU2 Rings rendering.
 - No production audio routing until producer ownership and the note-group DSP consumer are both complete.
+
+## Producer-branch source audit (2026-12-18)
+
+The producer branch `feature/marbles-complete-generator` was rechecked at `0b8626bcda137411e022be1dc154425bad6cbe68`. The producer handoff is now partially implemented:
+
+- Physical keyboard NOTE_ON/OFF groups are staged in `key_on()` / `key_off()` for the Rings track when direct-key mode is active (ARP mode is off). The group preserves the physical key owner and complete chord pitch set.
+- MIDI NOTE_ON/OFF groups are staged in `midi_play()` / `midi_release()`, retaining channel/source-note identity and the captured sample offset. MIDI panic / track-silence paths also stage release-all events.
+- No production sequencer group staging is present at `seq_step()`: its note-on and note-off transitions still use the legacy `trk_note_on()` / `trk_note_off_owned()` path. The sequencer lane therefore remains unpopulated by the current production adapter.
+- No production ARP group staging is present at `arp_fire()`, `arp_chord()`, `arp_off()`, or `arp_silence()`. Both single-note and CHORD-mode ARP transitions still use legacy note dispatch.
+- Marbles transport/generator work is present, but it is not a Rings trigger bridge. The generated note, gate, pulse, step, and sample offset are stored in `marbles_event_*` fields; this audit found no production call that pushes those events into the transaction's sequencer/ARP/strum lanes or the standalone Rings trigger scheduler.
+- The transaction is validated at the end of `events_block()`, but validation cannot compensate for producer lanes that were never populated.
+
+This confirms the consumer gate remains closed. The audio workstream must not patch these producer-owned call sites; the MIDI/ownership workstream should finish the sequencer, ARP, and Marbles adapters and their tests first. In particular, the existing transport timeline records MIDI clock/start/continue/stop timing; it must not be mistaken for Marbles-to-Rings note or T1/T2 trigger delivery.
