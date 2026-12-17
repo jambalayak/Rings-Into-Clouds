@@ -165,6 +165,12 @@ jobs:
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_owner_transition_test tests/rings_seq_owner_transition_test.c
           build/host/rings_seq_owner_transition_test
 
+      - name: Run sequencer owner transaction adapter regression
+        run: |
+          mkdir -p build/host
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_seq_owner_transaction_test tests/rings_seq_owner_transaction_test.c
+          build/host/rings_seq_owner_transaction_test
+
       - name: Run source-local Rings note owner ID regression
         run: |
           mkdir -p build/host
