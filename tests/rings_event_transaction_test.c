@@ -174,6 +174,14 @@ int main(void)
            action.group.owner_id == 0x1111u && action.group.notes[3] == 71u);
     assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
 
+    /* A malformed lane block size is normalized before release-only validation. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    tx.sequencer.block_samples = 31u;
+    assert(!ric_rings_event_transaction_validate(&tx));
+    ric_rings_event_transaction_fail_closed(&tx);
+    assert(ric_rings_event_transaction_validate(&tx));
+    assert(tx.release_all && tx.sequencer.block_samples == 32u);
+
     /* A producer overflow discards every lane and yields only RELEASE_ALL. */
     ric_rings_event_transaction_init(&tx, 32u);
     g = group(4u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 60u);

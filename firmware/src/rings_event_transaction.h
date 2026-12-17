@@ -234,6 +234,9 @@ static inline void ric_rings_event_transaction_fail_closed(
     ric_rings_event_transaction_t *tx)
 {
     if (!tx) return;
+    if (!tx->midi.block_samples) tx->midi.block_samples = 1u;
+    tx->keyboard.block_samples = tx->sequencer.block_samples =
+        tx->arp.block_samples = tx->strum.block_samples = tx->midi.block_samples;
     tx->midi.count = tx->midi.overflow = 0u;
     tx->midi_bulk_count = tx->midi_bulk_overflow = 0u;
     tx->midi_event_count = tx->midi_order_next = 0u;
