@@ -62,7 +62,7 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
   /* Emit every remaining ratchet threshold for every crossed step, not
    * merely the final step. Thresholds are step-local and the segment end is
    * exclusive, matching the sequencer's block-end deferral rule. */
-  if(steps[step].ratchet_hits){
+  if(steps[step].ratchet_hits>=2u){
    uint32_t hits=steps[step].ratchet_hits,ordinal;
    for(ordinal=steps[step].ratchet_first;ordinal<hits;++ordinal){
     uint32_t at=ordinal*(length/hits);
