@@ -207,7 +207,10 @@ static uint32_t chain_tick_internal(uint32_t n, uint8_t *action)
         t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return 0u;
     length = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx);
-    if (t->seq_pos + n < length)
+    /* seq_tick_internal defers a boundary reached exactly at the previous
+     * block end. chain_tick_internal already counted it in that prior block;
+     * let seq_tick_internal consume it now without counting the loop twice. */
+    if (t->seq_pos >= length || t->seq_pos + n < length)
         return 0u;
     carry = t->seq_pos + n - length;
     if (chain.remaining > 1u) {
