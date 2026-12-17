@@ -60,6 +60,26 @@ int main(void)
     assert(action.kind == RIC_RINGS_ACTION_STRUM && action.sample_offset == 8u);
     assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
 
+    /* Multiple CC120 events in one block retain their own sample/FIFO positions. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group(2u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 48u);
+    assert(ric_rings_event_push_midi(&tx, &g));
+    ric_rings_event_request_release_all_at(&tx, 4u);
+    g = group(5u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 50u);
+    assert(ric_rings_event_push_midi(&tx, &g));
+    ric_rings_event_request_release_all_at(&tx, 6u);
+    assert(ric_rings_event_transaction_validate(&tx));
+    ric_rings_event_cursor_init(&tx, &cursor);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.kind == RIC_RINGS_ACTION_NOTE_GROUP && action.sample_offset == 2u);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL && action.sample_offset == 4u);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.kind == RIC_RINGS_ACTION_NOTE_GROUP && action.sample_offset == 5u);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL && action.sample_offset == 6u);
+    assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+
     /* Fill every source lane to its independently audited maximum. */
     ric_rings_event_transaction_init(&tx, 32u);
     for (i = 0u; i < RIC_RINGS_NOTE_GROUP_CAPACITY; ++i) {

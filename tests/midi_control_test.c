@@ -146,8 +146,8 @@ static int sustain_test(void)
     bad += check("All Sound Off ignores pedal and discards all track ownership", !midi_notes[0][67] && !midi_owners[0] && !t->nheld && !gate_note(t, 67));
 #if FELUCCA_RIC_RINGS_ONLY
     bad += check("All Sound Off stages a sample-positioned whole-Rings release",
-                 ric_rings_event_transaction_storage.release_all_ordered &&
-                 ric_rings_event_transaction_storage.release_all_sample_offset == 0u &&
+                 ric_rings_event_transaction_storage.release_all_count == 1u &&
+                 ric_rings_event_transaction_storage.release_all_events[0].sample_offset == 0u &&
                  ric_rings_event_transaction_storage.midi.count == 0u &&
                  ric_rings_event_transaction_storage.midi_bulk_count == 0u &&
                  ric_rings_event_transaction_storage.validated);
