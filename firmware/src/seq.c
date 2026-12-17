@@ -1390,8 +1390,13 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
     }
 
     for (;;) {
-        uint32_t cur_len = step_samples(t, period, t->seq_idx);
-        uint32_t delta, threshold, hits;
+        uint32_t cur_len, delta, threshold, hits;
+
+        /* A threshold reached exactly at block end is pending at offset zero
+         * next block. Do not dispatch it in this iteration. */
+        if (n && elapsed >= n)
+            break;
+        cur_len = step_samples(t, period, t->seq_idx);
 
         /* Same-sample order: gate release, late/early NUDGE, ratchets, then
          * the step boundary. Keep the existing mutation helpers authoritative. */
