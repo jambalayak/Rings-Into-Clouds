@@ -40,7 +40,7 @@ static uint32_t run(track_t *t, uint32_t blocks, uint32_t *at, uint32_t nat, uin
     uint32_t b, n = 0, v0, was = 0;
     for (b = 0; b < blocks; b++) {
         v0 = vage;
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
         for (; v0 < vage; v0++, n++)
             if (at && n < nat)
                 at[n] = b * CTL;
@@ -113,7 +113,7 @@ static int play(void)
         n = 0;
         while (p < 400u) {
             v0 = vage;
-            seq_tick(t, CTL);
+            seq_tick(t, CTL, CTL);
             if (t->seq_pos < CTL) {                  /* (this block started a pass: count the one before) */
                 odd += p && n != 0u && n != 4u;
                 heard += p ? n : 0u;
