@@ -40,6 +40,9 @@ The Rings C ABI instead exposes separate float `out` and `aux` channels.
 The existing host test for independent OUT/AUX stereo mixing and the
 validated float stereo hand-off establish that collapsing those channels
 into the current mono engine buffer would discard the intended stereo image.
+The established first-pass policy is OUT to left and AUX to right, applying
+LEVEL/MUTE to both and PAN as stereo balance, while bypassing legacy mono
+DIST/INSERT until a stereo-aware effects design is separately tested.
 A Rings implementation placed only in `e->post` would therefore need either
 to accept that loss (not recommended) or extend the mixer interface.
 
@@ -54,10 +57,11 @@ Before enabling engine ID 15:
   the audio stack.
 - Provide a stereo-aware engine/mixer hand-off for Rings OUT/AUX. The mixer
   should accumulate both channels into the same dry stereo buses as the
-  existing part output, while preserving track level, pan/width semantics,
-  mute, effects sends, master processing, and deterministic one-core/two-core
-  behavior. The exact insertion point needs a design and regression tests;
-  simply summing OUT and AUX into the mono `out` buffer is not equivalent.
+  existing part output, while preserving the already documented first-pass policy: independent OUT/AUX
+  channels, shared LEVEL and MUTE, stereo-balance PAN, then the common master
+  path. Bypass the legacy mono DIST/INSERT path for this first route; do not
+  silently invent mono sends or cross-sum OUT/AUX. The exact insertion point
+  needs regression tests and deterministic one-core/two-core behavior.
 - Ensure the per-track post path reports active Rings tails so `mix_part()`
   does not stop rendering or drop the part's effects tail.
 - Keep Rings on CPU0. The CPU2 split is based on a live-part mask and must
