@@ -10,8 +10,7 @@
 enum { RIC_RINGS_SEQ_TRANSITION_NOTE, RIC_RINGS_SEQ_TRANSITION_SLIDE,
        RIC_RINGS_SEQ_TRANSITION_TIE, RIC_RINGS_SEQ_TRANSITION_RELEASE,
        RIC_RINGS_SEQ_TRANSITION_RATCHET };
-enum { RIC_RINGS_SEQ_OWNER_OFF = 1u, RIC_RINGS_SEQ_OWNER_ON = 2u,
-       RIC_RINGS_SEQ_OWNER_RETRIGGER = 3u };
+enum { RIC_RINGS_SEQ_OWNER_OFF = 1u, RIC_RINGS_SEQ_OWNER_ON = 2u,\n       RIC_RINGS_SEQ_OWNER_RETRIGGER = 3u };
 enum { RIC_RINGS_SEQ_OWNER_OK, RIC_RINGS_SEQ_OWNER_INVALID };
 typedef struct { uint16_t owner_id; uint8_t count, notes[4]; } ric_rings_seq_owner_state_t;
 typedef struct { uint16_t owner_id; uint8_t kind, note; } ric_rings_seq_owner_op_t;

@@ -20,9 +20,13 @@ int main(void)
     assert(p.ops[3].kind==RIC_RINGS_SEQ_OWNER_OFF&&p.ops[3].note==60&&p.ops[3].owner_id==10);
     step(&s,RIC_RINGS_SEQ_TRANSITION_TIE,0,0,0,&p);
     assert(!p.count&&s.owner_id==10&&s.count==3);
-    step(&s,RIC_RINGS_SEQ_TRANSITION_RATCHET,11,b,3,&p);
-    assert(p.count==6&&p.ops[0].kind==RIC_RINGS_SEQ_OWNER_OFF&&p.ops[0].owner_id==10);
-    assert(p.ops[3].kind==RIC_RINGS_SEQ_OWNER_ON&&p.ops[3].owner_id==11&&s.owner_id==11);
+    step(&s,RIC_RINGS_SEQ_TRANSITION_RATCHET,10,b,3,&p);
+    assert(p.count==3&&p.ops[0].kind==RIC_RINGS_SEQ_OWNER_RETRIGGER&&p.ops[0].owner_id==10);
+    assert(p.ops[1].kind==RIC_RINGS_SEQ_OWNER_RETRIGGER&&p.ops[2].kind==RIC_RINGS_SEQ_OWNER_RETRIGGER);
+    assert(s.owner_id==10&&s.count==3);
+    { ric_rings_seq_owner_state_t before=s;
+      assert(ric_rings_seq_owner_plan(&s,RIC_RINGS_SEQ_TRANSITION_RATCHET,11,b,3,&p)==RIC_RINGS_SEQ_OWNER_INVALID);
+      assert(s.owner_id==before.owner_id&&s.count==before.count); }
     { ric_rings_seq_owner_state_t before=s;
       assert(ric_rings_seq_owner_plan(&s,RIC_RINGS_SEQ_TRANSITION_SLIDE,11,bad,2,&p)==RIC_RINGS_SEQ_OWNER_INVALID);
       assert(s.owner_id==before.owner_id&&s.count==before.count&&s.notes[0]==before.notes[0]); }
