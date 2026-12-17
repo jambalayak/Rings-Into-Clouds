@@ -1432,7 +1432,7 @@ static int note_held_by_other(track_t *t, uint32_t note, uint32_t owner)
             if (t->seq_notes[i] == note)
                 return 1;
     if (owner != NOTE_OWNER_ARP) {
-        if (t->arp_note == note)
+        if (t->arp_note && t->arp_note == note)
             return 1;
         for (i = 0; i < 3u; i++)
             if (t->arp_ch[i] == note && t->arp_ch[i])
