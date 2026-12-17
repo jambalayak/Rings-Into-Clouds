@@ -84,6 +84,39 @@ int main(void)
             0u, 0u, 100u, 0u, 100u, 10u, 64u, 64u, 0u, &at) && at == 99u);
     }
 
+
+    /* Convert a sequencer sample-phase threshold through the exact external
+     * grid accumulator, then locate it in the real audio segment. */
+    {
+        uint32_t at = 99u;
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 240u, 24000u, 0u, 120u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 32u);
+        assert(ric_midi_grid_sample_threshold_offset(
+            12000u, 240u, 24000u, 0u, 1u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 1u);
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 240u, 24000u, 3u, 120u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 32u); /* DIV quantisation is applied before inversion */
+        at = 99u;
+        assert(!ric_midi_grid_sample_threshold_offset(
+            0u, 240u, 24000u, 0u, 241u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 99u);
+        assert(!ric_midi_grid_sample_threshold_offset(
+            0u, 240u, 24000u, 0u, 240u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 99u); /* exact segment end is deferred */
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 240u, 24000u, 0u, 240u, 0u, 64u, 80u, 1u, &at));
+        assert(at == 64u); /* a non-final tempo segment may include its end */
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 0u, 24000u, 0u, 0u, 7u, 7u, 80u, 0u, &at));
+        assert(at == 7u); /* already due at segment start */
+        at = 99u;
+        assert(!ric_midi_grid_sample_threshold_offset(
+            24000u, 240u, 24000u, 0u, 1u, 0u, 64u, 64u, 0u, &at));
+        assert(at == 99u); /* invalid carry is rejected */
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }

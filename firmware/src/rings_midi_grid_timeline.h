@@ -82,4 +82,48 @@ static inline int ric_midi_grid_threshold_sample_offset(
     return 1;
 }
 
+
+/* Map a threshold in the converted sample-phase of one external-clock
+ * segment back to the first audio sample at or after that crossing. This
+ * inverse is needed by sequencer/ARP producers: their phase advances in
+ * converted samples, while the transport segment is positioned in MIDI-grid
+ * units. Binary search uses the exact same integer conversion and carry as
+ * ric_midi_grid_advance_segment, then the grid threshold mapper performs the
+ * sample interpolation. */
+static inline int ric_midi_grid_sample_threshold_offset(
+    uint32_t remainder_before, uint32_t grid_units,
+    uint32_t quarter_samples, uint32_t div_denominator,
+    uint32_t sample_threshold, uint32_t sample_before,
+    uint32_t sample_after, uint32_t block_samples,
+    uint8_t include_segment_end, uint32_t *sample_offset)
+{
+    uint32_t lo = 0u, hi = grid_units, remainder_after, phase_after;
+    if (!sample_offset || remainder_before >= RIC_MIDI_CLOCK_GRID ||
+        !block_samples || block_samples > 65535u ||
+        sample_before >= block_samples || sample_after > block_samples ||
+        sample_after < sample_before ||
+        (include_segment_end && sample_after >= block_samples))
+        return 0;
+    if (div_denominator)
+        quarter_samples = (quarter_samples / div_denominator) * div_denominator;
+    remainder_after = remainder_before;
+    phase_after = ric_midi_grid_advance_segment(
+        &remainder_after, grid_units, quarter_samples, 0u);
+    if (sample_threshold > phase_after)
+        return 0;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2u;
+        uint32_t rem = remainder_before;
+        uint32_t phase = ric_midi_grid_advance_segment(&rem, mid, quarter_samples, 0u);
+        if (phase >= sample_threshold)
+            hi = mid;
+        else
+            lo = mid + 1u;
+    }
+    return ric_midi_grid_threshold_sample_offset(
+        0u, remainder_before, grid_units, remainder_after, lo,
+        sample_before, sample_after, block_samples, include_segment_end,
+        sample_offset);
+}
+
 #endif
