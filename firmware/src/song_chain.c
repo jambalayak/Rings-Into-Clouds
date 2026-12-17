@@ -174,13 +174,16 @@ static void chain_tick(uint32_t n)
     uint32_t length;
     if (!chain.running)
         return;
-    if (t->seq_pos >= 0x7FFFFFFFu) {
-        if (chain.defer_start && n) {
-            chain.carry = n;                 /* first full block after an exact-end section boundary */
-            chain.defer_start = 0;
-        }
+    if (chain.defer_start) {
+        if (!n)
+            return;
+        chain.carry = n;                     /* new section owns this whole block */
+        chain.defer_start = 0;
+        chain_apply();
         return;
     }
+    if (t->seq_pos >= 0x7FFFFFFFu)
+        return;
     if (t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return;
     length = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx);
@@ -195,8 +198,13 @@ static void chain_tick(uint32_t n)
         return;
     }
     chain.carry = t->seq_pos + n - length;
-    chain.defer_start = !song.g[G_CLOCK] && chain.carry == 0u;
     chain.row++;
     chain.remaining = chain.config.row[chain.row].repeat;
+    if (!song.g[G_CLOCK] && !chain.carry) {
+        /* Keep the old section alive through this block. The next block
+         * begins at the boundary and can apply the new section at offset 0. */
+        chain.defer_start = 1u;
+        return;
+    }
     chain_apply();
 }
