@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - fix/seq-ratchet-owner-continuity-v2
     paths:
       - 'tests/mod_test.c'
       - '.github/workflows/quick-host-tests.yml'
