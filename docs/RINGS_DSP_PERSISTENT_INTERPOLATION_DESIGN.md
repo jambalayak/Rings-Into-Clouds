@@ -223,3 +223,28 @@ bit-equivalence from a compiled segmented implementation. Those still require
 implementation and host/target validation. Production consumer connection
 remains blocked until the producer call sites are live and the DSP/event tests
 pass.
+
+
+## Applicability note from the sample-event overlay audit
+
+The cursor design above is a safeguard for a future implementation that
+actually splits the corresponding DSP helper's Process call. The current
+project overlay avoids that for the primary model paths:
+
+- FMVoice trigger events are inserted into the original full-block FMVoice
+  sample loop, so its four ParameterInterpolator instances remain full-block.
+- String::Process still runs once for the full block. Its interpolation,
+  damping-filter configure, frequency glide and once-per-block LFO cadence
+  are unchanged.
+- Resonator frequency events are inserted into one full-block sample loop;
+  its position interpolator retains the original full-block denominator.
+- Plucker is the current span-rendered helper. It has no block-size-based
+  ParameterInterpolator; its comb, noise and SVF state persist across spans,
+  and split-reference equivalence is covered by
+  `tests/rings_plucker_event_cursor_test.cc`.
+
+Therefore do not implement the persistent cursor machinery as an independent
+change merely because the design exists. First preserve and test the current
+model-specific strategy. Revisit the cursor machinery only if a future change
+splits String::Process, FMVoice::Process, or Resonator::Process into separate
+segment calls.
