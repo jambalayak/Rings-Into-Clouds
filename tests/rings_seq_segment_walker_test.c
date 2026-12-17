@@ -94,6 +94,40 @@ int main(void)
                                            0u, 25u, &at));
     }
     {
+        /* A single block crosses three steps. Every ratchet from the first
+         * two steps and the first threshold of the third must be retained. */
+        const ric_seq_walk_step_t crossed[] = {
+            {100u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 1u, 2u, 4u, 1u},
+            {100u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 2u, 3u, 4u, 1u},
+            {100u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 3u, 4u, 4u, 1u}
+        };
+        static const uint16_t ratchet_at[] = {25u, 50u, 75u, 125u, 150u, 175u, 225u};
+        uint32_t i, seen = 0u;
+        assert(ric_seq_segment_walk(crossed, 3u, 0u, 250u,
+                                    RIC_SEQ_WALK_NO_GATE, &r));
+        for (i = 0u; i < r.count; ++i) {
+            if (r.events[i].kind == RIC_SEQ_WALK_RATCHET) {
+                assert(seen < sizeof ratchet_at / sizeof ratchet_at[0]);
+                assert(r.events[i].sample_offset == ratchet_at[seen]);
+                assert(r.events[i].ordinal == (uint8_t)((seen % 3u) + 1u));
+                ++seen;
+            }
+        }
+        assert(seen == sizeof ratchet_at / sizeof ratchet_at[0]);
+        /* A threshold already passed at block entry is not replayed; later
+         * thresholds remain at their exact offsets. */
+        {
+            const ric_seq_walk_step_t partial[] = {
+                {100u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 8u, 9u, 4u, 1u}
+            };
+            assert(ric_seq_segment_walk(partial, 1u, 30u, 40u,
+                                        RIC_SEQ_WALK_NO_GATE, &r));
+            assert(r.count == 1u);
+            expect(&r, 0u, 20u, RIC_SEQ_WALK_RATCHET, 8u);
+            assert(r.events[0].ordinal == 2u);
+        }
+    }
+    {
         const ric_seq_walk_step_t bad[] = {{8u, 0u, 0u, 0u, 1u}};
         assert(!ric_seq_segment_walk(bad, 1u, 8u, 4u,
                                      RIC_SEQ_WALK_NO_GATE, &r));
