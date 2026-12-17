@@ -37,6 +37,8 @@ on:
       - "tests/rings_stereo_render_test.c"
       - "tests/rings_stream_bridge_abi_test.cc"
       - "firmware/src/rings_voice_event_scheduler.h"
+      - "firmware/src/rings_tail_tracker.h"
+      - "tests/rings_tail_tracker_test.c"
       - "firmware/src/rings_note_event_batch.h"
       - "firmware/src/rings_note_group_batch.h"
       - "firmware/src/rings_event_transaction.h"
@@ -261,6 +263,11 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_marbles_event_bound_test.c -o /tmp/rings_marbles_event_bound_test
           /tmp/rings_marbles_event_bound_test
+      - name: Compile and run tail-aware Rings voice lifetime tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_tail_tracker_test.c -o /tmp/rings_tail_tracker_test
+          /tmp/rings_tail_tracker_test
+
       - name: Compile pure voice-event scheduler tests
         run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
       - name: Run pure voice-event scheduler tests
