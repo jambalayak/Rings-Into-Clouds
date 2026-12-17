@@ -8,11 +8,13 @@ int main(void)
     ric_rings_event_cursor_t cursor;
     ric_rings_event_action_t action;
     ric_rings_arp_owner_state_t state;
+    ric_rings_owner_allocator_t allocator;
     const uint8_t a[]={48u,55u,60u,64u}, b[]={50u,57u,62u};
     uint16_t first;
     ric_rings_arp_owner_state_init(&state);
+    ric_rings_owner_allocator_init(&allocator);
     ric_rings_event_transaction_init(&tx,64u);
-    assert(ric_rings_arp_owner_fire(&state,&tx,5u,a,4u,100u));
+    assert(ric_rings_arp_owner_fire(&state,&allocator,&tx,5u,a,4u,100u));
     first=state.owner_id;
     assert(first && state.count==4u && state.notes[3]==64u);
     assert(ric_rings_arp_owner_retrigger(&state,&tx,12u));
