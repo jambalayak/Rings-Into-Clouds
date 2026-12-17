@@ -17,6 +17,8 @@ Status: design/audit only. This document does not connect the DSP to the FM-1 au
 
 Do not replace legacy audible note dispatch until the transaction is complete for every source that can target Rings. In the current source audit, MIDI and physical-keyboard staging are present; sequencer and ARP transaction staging still need confirmation from the MIDI/ownership workstream. Preserve the legacy path until that workstream confirms its final producer interface and the transaction has complete source coverage.
 
+Current call-site audit: `seq.c` stages physical keyboard groups and block-start release-all; `midi_control.c` stages MIDI note groups and timed release-all. The sequencer-owner, ARP-owner, and Marbles trigger-bridge adapter headers exist, but their stage functions currently have no production call sites in `seq.c`, `midi_control.c`, `marbles_control.h`, `marbles_engine.h`, `voice.c`, or `fx.c`. Therefore the transaction schema is broader than the currently connected producer set. The producer workstream must connect and test those adapters before the audio consumer is enabled.
+
 The consumer must read only a validated transaction. It must not infer missing lanes from legacy voice state, rebuild OFF chords from current controls, or create a parallel MIDI/keyboard/sequencer event route.
 
 ## Required consumer shape
