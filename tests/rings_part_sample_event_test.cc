@@ -57,6 +57,31 @@ void RunModel(rings::ResonatorModel model, const char* label) {
   Require(response, label);
 }
 
+void RunUnsupportedModel(rings::ResonatorModel model, const char* label) {
+  Fixture part;
+  uint16_t reverb[kReverbWords] = {};
+  part.get()->Init(reverb);
+  part.get()->set_model(model);
+  part.get()->set_polyphony(1);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  float input[kBlock] = {}, out[kBlock], aux[kBlock];
+  for (size_t i = 0; i < kBlock; ++i) {
+    out[i] = 0.125f;
+    aux[i] = -0.25f;
+  }
+  rings::StrumEvent event = {2, 1};
+  Require(!part.get()->ProcessWithStrumEvents(
+      state, patch, input, out, aux, kBlock, &event, 1), label);
+  for (size_t i = 0; i < kBlock; ++i) {
+    Require(out[i] == 0.125f && aux[i] == -0.25f,
+            "unsupported model changed output before rejecting its event");
+  }
+}
+
 void RunTwoEvents(rings::ResonatorModel model, const char* label,
                   bool expect_post_event_difference) {
   Fixture two_events, one_event;
@@ -114,6 +139,10 @@ int main() {
   // The dedicated Plucker cursor test exercises distinct event parameters.
   RunTwoEvents(rings::RESONATOR_MODEL_STRING,
                "Plucker Part ignored its second sample event", false);
+  RunUnsupportedModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+                     "sympathetic-string Part accepted an unsupported event");
+  RunUnsupportedModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+                     "quantized sympathetic-string Part accepted an unsupported event");
   std::puts("One-voice Rings Part FMVoice/Plucker sample-event tests: PASS");
   return 0;
 }
