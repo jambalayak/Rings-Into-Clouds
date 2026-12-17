@@ -24,8 +24,9 @@ static inline int ric_rings_seq_owner_notes_valid(const uint8_t *n, uint32_t c)
 }
 static inline void ric_rings_seq_owner_state_init(ric_rings_seq_owner_state_t *s)
 { if(s){s->owner_id=0u;s->count=0u;} }
-/* Plans preserve legacy order: SLIDE ON-all then OFF-old-only; ordinary NOTE
- * and RATCHET OFF-old-all then ON-new-all; TIE emits nothing; RELEASE OFF-all.
+/* Plans preserve legacy order: SLIDE ON-all then OFF-old-only; NOTE and
+ * RATCHET OFF-old-all then ON-new-all. SLIDE and RATCHET retain the current
+ * owner ID; NOTE starts a new owner. TIE emits nothing; RELEASE OFF-all.
  * The caller commits only a fully validated plan. */
 static inline uint8_t ric_rings_seq_owner_plan(const ric_rings_seq_owner_state_t *s,
     uint8_t tr, uint16_t next_id, const uint8_t *notes, uint32_t n,
@@ -45,14 +46,16 @@ static inline uint8_t ric_rings_seq_owner_plan(const ric_rings_seq_owner_state_t
     if((tr!=RIC_RINGS_SEQ_TRANSITION_NOTE&&tr!=RIC_RINGS_SEQ_TRANSITION_SLIDE&&
         tr!=RIC_RINGS_SEQ_TRANSITION_RATCHET)||!next_id||!n||
        !ric_rings_seq_owner_notes_valid(notes,n)||
-       (tr==RIC_RINGS_SEQ_TRANSITION_SLIDE&&!old_n)) return RIC_RINGS_SEQ_OWNER_INVALID;
+       ((tr==RIC_RINGS_SEQ_TRANSITION_SLIDE||
+         tr==RIC_RINGS_SEQ_TRANSITION_RATCHET)&&
+        (!old_n||next_id!=old_id))) return RIC_RINGS_SEQ_OWNER_INVALID;
     if(tr==RIC_RINGS_SEQ_TRANSITION_SLIDE) {
         for(i=0;i<n;i++){p->ops[p->count]=(ric_rings_seq_owner_op_t){old_id,RIC_RINGS_SEQ_OWNER_ON,notes[i]};p->count++;}
         for(i=0;i<old_n;i++){for(j=0;j<n&&notes[j]!=s->notes[i];j++);if(j==n){p->ops[p->count]=(ric_rings_seq_owner_op_t){old_id,RIC_RINGS_SEQ_OWNER_OFF,s->notes[i]};p->count++;}}
         return RIC_RINGS_SEQ_OWNER_OK;
     }
     for(i=0;i<old_n;i++){p->ops[p->count]=(ric_rings_seq_owner_op_t){old_id,RIC_RINGS_SEQ_OWNER_OFF,s->notes[i]};p->count++;}
-    for(i=0;i<n;i++){p->ops[p->count]=(ric_rings_seq_owner_op_t){next_id,RIC_RINGS_SEQ_OWNER_ON,notes[i]};p->count++;}
+    for(i=0;i<n;i++){p->ops[p->count]=(ric_rings_seq_owner_op_t){tr==RIC_RINGS_SEQ_TRANSITION_RATCHET?old_id:next_id,RIC_RINGS_SEQ_OWNER_ON,notes[i]};p->count++;}
     return RIC_RINGS_SEQ_OWNER_OK;
 }
 static inline uint8_t ric_rings_seq_owner_apply(ric_rings_seq_owner_state_t *s,
@@ -76,6 +79,7 @@ static inline uint8_t ric_rings_seq_owner_apply(ric_rings_seq_owner_state_t *s,
        !next_id) return RIC_RINGS_SEQ_OWNER_INVALID;
     if(tr==RIC_RINGS_SEQ_TRANSITION_SLIDE) {
         uint32_t expected=n;
+        if(next_id!=s->owner_id) return RIC_RINGS_SEQ_OWNER_INVALID;
         if(!old_n||p->count<n) return RIC_RINGS_SEQ_OWNER_INVALID;
         for(i=0;i<n;i++) if(p->ops[i].kind!=RIC_RINGS_SEQ_OWNER_ON||
             p->ops[i].owner_id!=s->owner_id||p->ops[i].note!=notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID;
@@ -89,12 +93,16 @@ static inline uint8_t ric_rings_seq_owner_apply(ric_rings_seq_owner_state_t *s,
     }
     if(tr!=RIC_RINGS_SEQ_TRANSITION_NOTE&&tr!=RIC_RINGS_SEQ_TRANSITION_RATCHET)
         return RIC_RINGS_SEQ_OWNER_INVALID;
+    if(tr==RIC_RINGS_SEQ_TRANSITION_RATCHET&&
+       (!old_n||next_id!=s->owner_id)) return RIC_RINGS_SEQ_OWNER_INVALID;
     if(p->count!=(uint32_t)old_n+n) return RIC_RINGS_SEQ_OWNER_INVALID;
     for(i=0;i<old_n;i++) if(p->ops[i].kind!=RIC_RINGS_SEQ_OWNER_OFF||
         p->ops[i].owner_id!=s->owner_id||p->ops[i].note!=s->notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID;
     for(i=0;i<n;i++) if(p->ops[old_n+i].kind!=RIC_RINGS_SEQ_OWNER_ON||
-        p->ops[old_n+i].owner_id!=next_id||p->ops[old_n+i].note!=notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID;
-    s->owner_id=next_id;s->count=(uint8_t)n;for(i=0;i<n;i++)s->notes[i]=notes[i];
+        p->ops[old_n+i].owner_id!=(tr==RIC_RINGS_SEQ_TRANSITION_RATCHET?s->owner_id:next_id)||
+        p->ops[old_n+i].note!=notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID;
+    if(tr==RIC_RINGS_SEQ_TRANSITION_NOTE) s->owner_id=next_id;
+    s->count=(uint8_t)n;for(i=0;i<n;i++)s->notes[i]=notes[i];
     return RIC_RINGS_SEQ_OWNER_OK;
 }
 #endif
