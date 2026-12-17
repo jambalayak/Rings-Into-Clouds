@@ -53,8 +53,8 @@ typedef struct {
     ric_rings_seq_group_lane_t sequencer;
     ric_rings_arp_group_lane_t arp;
     ric_rings_strum_lane_t strum;
-    uint8_t release_all;
-    uint16_t release_all_sample_offset;
+    uint8_t release_all, release_all_ordered;
+    uint16_t release_all_sample_offset, release_all_order;
     uint8_t validated;
 } ric_rings_event_transaction_t;
 
@@ -81,7 +81,8 @@ typedef struct {
 } ric_rings_event_action_t;
 
 typedef struct {
-    uint8_t keyboard, midi, midi_bulk, sequencer, arp, strum, release_pending;
+    uint8_t keyboard, midi, midi_bulk, sequencer, arp, strum;
+    uint8_t release_pending, release_ordered_pending;
 } ric_rings_event_cursor_t;
 
 static inline void ric_rings_event_transaction_init(
@@ -98,8 +99,8 @@ static inline void ric_rings_event_transaction_init(
     tx->strum.count = tx->strum.overflow = 0u;
     tx->midi_bulk_count = tx->midi_bulk_overflow = 0u;
     tx->midi_event_count = tx->midi_order_next = 0u;
-    tx->release_all = tx->validated = 0u;
-    tx->release_all_sample_offset = 0u;
+    tx->release_all = tx->release_all_ordered = tx->validated = 0u;
+    tx->release_all_sample_offset = tx->release_all_order = 0u;
 }
 
 static inline int ric_rings_event_lane_push(
@@ -178,7 +179,7 @@ static inline int ric_rings_event_push_midi(
     if (!group || group->source != RIC_RINGS_NOTE_SOURCE_MIDI ||
         !ric_rings_note_group_valid(group, tx->midi.block_samples) ||
         tx->midi.overflow || tx->midi_bulk_overflow ||
-        tx->midi_event_count >= RIC_RINGS_MIDI_EVENT_CAPACITY ||
+        tx->midi_order_next >= RIC_RINGS_MIDI_EVENT_CAPACITY ||
         tx->midi.count >= RIC_RINGS_NOTE_GROUP_CAPACITY) {
         ric_rings_event_midi_poison(tx);
         return 0;
@@ -206,7 +207,7 @@ static inline int ric_rings_event_push_midi_bulk_release(
     if (!event || !ric_rings_midi_bulk_release_valid(event, tx->midi.block_samples) ||
         tx->midi.overflow || tx->midi_bulk_overflow ||
         tx->midi_bulk_count >= RIC_RINGS_MIDI_BULK_RELEASE_CAPACITY ||
-        tx->midi_event_count >= RIC_RINGS_MIDI_EVENT_CAPACITY) {
+        tx->midi_order_next >= RIC_RINGS_MIDI_EVENT_CAPACITY) {
         ric_rings_event_midi_poison(tx);
         return 0;
     }
@@ -247,7 +248,8 @@ static inline void ric_rings_event_transaction_fail_closed(
     tx->arp.count = tx->arp.overflow = 0u;
     tx->strum.count = tx->strum.overflow = 0u;
     tx->release_all = 1u;
-    tx->release_all_sample_offset = 0u;
+    tx->release_all_ordered = 0u;
+    tx->release_all_sample_offset = tx->release_all_order = 0u;
     tx->validated = 0u;
 }
 
@@ -260,14 +262,23 @@ static inline void ric_rings_event_request_release_all_at(
         ric_rings_event_transaction_fail_closed(tx);
         return;
     }
-    tx->release_all = 1u;
+    if (tx->midi.overflow || tx->midi_bulk_overflow ||
+        tx->midi_order_next >= RIC_RINGS_MIDI_EVENT_CAPACITY) {
+        ric_rings_event_transaction_fail_closed(tx);
+        return;
+    }
+    tx->release_all_ordered = 1u;
+    tx->release_all_order = tx->midi_order_next++;
+    tx->midi_event_count = (uint16_t)(tx->midi.count + tx->midi_bulk_count + 1u);
     tx->release_all_sample_offset = (uint16_t)sample_offset;
 }
 
 static inline void ric_rings_event_request_release_all(
     ric_rings_event_transaction_t *tx)
 {
-    ric_rings_event_request_release_all_at(tx, 0u);
+    if (!tx) return;
+    tx->release_all = 1u;
+    tx->validated = 0u;
 }
 
 static inline int ric_rings_event_push_strum(
@@ -317,15 +328,19 @@ static inline int ric_rings_event_transaction_validate(
         tx->strum.block_samples != tx->midi.block_samples ||
         tx->midi.count > RIC_RINGS_NOTE_GROUP_CAPACITY ||
         tx->midi_bulk_count > RIC_RINGS_MIDI_BULK_RELEASE_CAPACITY ||
-        tx->midi_event_count != (uint16_t)tx->midi.count + tx->midi_bulk_count ||
+        tx->midi_event_count != (uint16_t)tx->midi.count + tx->midi_bulk_count +
+            (tx->release_all_ordered ? 1u : 0u) ||
         tx->midi_event_count > RIC_RINGS_MIDI_EVENT_CAPACITY ||
-        tx->midi_order_next != tx->midi_event_count ||
+        tx->midi_order_next > RIC_RINGS_MIDI_EVENT_CAPACITY ||
         tx->keyboard.count > RIC_RINGS_KEYBOARD_GROUP_CAPACITY ||
         tx->sequencer.count > RIC_RINGS_SEQ_GROUP_CAPACITY ||
         tx->arp.count > RIC_RINGS_ARP_GROUP_CAPACITY ||
         tx->strum.count > RIC_RINGS_STRUM_CAPACITY ||
-        tx->release_all > 1u ||
-        (tx->release_all && tx->release_all_sample_offset >= tx->midi.block_samples)) {
+        tx->release_all > 1u || tx->release_all_ordered > 1u ||
+        (tx->release_all_ordered &&
+         tx->release_all_sample_offset >= tx->midi.block_samples) ||
+        (!tx->release_all_ordered && tx->release_all_sample_offset != 0u) ||
+        (tx->release_all_ordered && tx->release_all_order >= tx->midi_order_next)) {
         if (tx) tx->validated = 0u;
         return 0;
     }
@@ -381,6 +396,14 @@ static inline int ric_rings_event_transaction_validate(
             if (seen[order >> 3] & bit) { tx->validated = 0u; return 0; }
             seen[order >> 3] |= bit;
         }
+        if (tx->release_all_ordered) {
+            uint16_t order = tx->release_all_order;
+            uint8_t bit;
+            if (order >= tx->midi_order_next) { tx->validated = 0u; return 0; }
+            bit = (uint8_t)(1u << (order & 7u));
+            if (seen[order >> 3] & bit) { tx->validated = 0u; return 0; }
+            seen[order >> 3] |= bit;
+        }
     }
     previous_offset = 0u;
     for (i = 0u; i < tx->strum.count; ++i) {
@@ -405,11 +428,12 @@ static inline void ric_rings_event_cursor_init(
     cursor->keyboard = cursor->midi = cursor->midi_bulk = cursor->sequencer =
         cursor->arp = cursor->strum = 0u;
     cursor->release_pending = (uint8_t)(tx && tx->release_all);
+    cursor->release_ordered_pending = (uint8_t)(tx && tx->release_all_ordered);
 }
 
-/* Merge order at equal offsets follows the existing events_block producer
- * order: keyboard, MIDI FIFO, sequencer, ARP; T1/T2 strums follow note/pitch
- * updates at that sample. RELEASE_ALL is always the first block action. */
+/* Merge order at equal offsets follows events_block: keyboard, MIDI FIFO,
+ * sequencer, ARP; strums follow note updates. Block-start RELEASE_ALL is first;
+ * a MIDI-ordered RELEASE_ALL is merged at its exact MIDI FIFO position. */
 static inline int ric_rings_event_transaction_next(
     const ric_rings_event_transaction_t *tx, ric_rings_event_cursor_t *cursor,
     ric_rings_event_action_t *action)
@@ -419,7 +443,7 @@ static inline int ric_rings_event_transaction_next(
     if (!tx || !cursor || !action || !tx->validated) return 0;
     if (cursor->release_pending) {
         cursor->release_pending = 0u;
-        action->sample_offset = tx->release_all_sample_offset;
+        action->sample_offset = 0u;
         action->kind = RIC_RINGS_ACTION_RELEASE_ALL;
         action->lane = 0u;
         return 1;
@@ -455,6 +479,17 @@ static inline int ric_rings_event_transaction_next(
         lane = RIC_RINGS_LANE_MIDI;
         midi_bulk_best = 1u;
     }
+    if (cursor->release_ordered_pending &&
+        (tx->release_all_sample_offset < best_offset ||
+         (tx->release_all_sample_offset == best_offset &&
+          (RIC_RINGS_LANE_MIDI < lane ||
+           (lane == RIC_RINGS_LANE_MIDI &&
+            tx->release_all_order < best_order))))) {
+        best_offset = tx->release_all_sample_offset;
+        best_order = tx->release_all_order;
+        lane = RIC_RINGS_LANE_MIDI;
+        midi_bulk_best = 2u;
+    }
     RIC_CANDIDATE(RIC_RINGS_LANE_SEQUENCER, sequencer, sequencer)
     RIC_CANDIDATE(RIC_RINGS_LANE_ARP, arp, arp)
 #undef RIC_CANDIDATE
@@ -479,7 +514,10 @@ static inline int ric_rings_event_transaction_next(
             action->group = tx->keyboard.groups[cursor->keyboard++];
             break;
         case RIC_RINGS_LANE_MIDI:
-            if (midi_bulk_best) {
+            if (midi_bulk_best == 2u) {
+                action->kind = RIC_RINGS_ACTION_RELEASE_ALL;
+                cursor->release_ordered_pending = 0u;
+            } else if (midi_bulk_best == 1u) {
                 action->kind = RIC_RINGS_ACTION_MIDI_RELEASE_MASK;
                 action->midi_bulk = tx->midi_bulk[cursor->midi_bulk++];
             } else {
