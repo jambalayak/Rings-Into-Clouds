@@ -45,7 +45,7 @@ int main(void)
     assert(ric_rings_arp_owner_fire(&state,&tx,1u,a,4u,80u));
     assert(!ric_rings_arp_owner_fire(&state,&tx,64u,b,3u,80u));
     assert(state.count==4u && state.notes[0]==48u);
-    assert(tx.arp.overflow);
+    assert(!tx.arp.overflow && tx.arp.count==1u); /* invalid offset rejected before lane mutation */
     puts("Rings ARP stable chord owner state: PASS");
     return 0;
 }
