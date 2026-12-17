@@ -71,10 +71,28 @@ static int controls_test(void)
 static int sustain_test(void)
 {
     int bad = 0; midi_test_reset(); track_t *t = &trk[0];
-    queued(0x90, 60, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 60, 0, 1);
+    queued(0x90, 60, 100, 1);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("MIDI note-on stages one channel/note-owned group",
+                 ric_rings_event_transaction_storage.midi.count == 1u &&
+                 ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_ON &&
+                 ric_rings_event_transaction_storage.midi.groups[0].owner_id == ric_rings_midi_owner_id(0u, 60u) &&
+                 ric_rings_event_transaction_storage.midi.groups[0].notes[0] == 60u);
+#endif
+    queued(0xB0, 64, 127, 1); queued(0x80, 60, 0, 1);
     bad += check("pedal holds a released synth note and its owner", gate_note(t, 60) && midi_notes[0][60] == (1u | MIDI_PEDAL_NOTE));
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("sustain note-off defers diagnostic release until pedal-up",
+                 ric_rings_event_transaction_storage.midi.count == 0u);
+#endif
     queued(0xB0, 64, 0, 1);
     bad += check("pedal release releases its held note", !gate_note(t, 60) && !midi_notes[0][60] && !midi_owners[0]);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("pedal-up stages the original MIDI owner release",
+                 ric_rings_event_transaction_storage.midi.count == 1u &&
+                 ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_storage.midi.groups[0].owner_id == ric_rings_midi_owner_id(0u, 60u));
+#endif
     queued(0x90, 62, 100, 1); queued(0xB0, 64, 127, 1); queued(0xB0, 123, 0, 1);
     bad += check("All Notes Off honours sustain rather than hard-killing", gate_note(t, 62) && (midi_notes[0][62] & MIDI_PEDAL_NOTE));
     queued(0xB0, 121, 0, 1);
@@ -96,6 +114,31 @@ static int sustain_test(void)
     int chord_released = !midi_notes[0][60] && !mchord_of(0u, 60u, 1u);
     for (uint32_t i = 0; i < saved_n; ++i) chord_released &= !gate_note(t, saved_chord[i]);
     bad += check("pedal-up releases the saved chord, not the current CHRD setting", chord_released);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("diagnostic MIDI OFF preserves the saved chord after CHRD changes",
+                 ric_rings_event_transaction_storage.midi.count == 1u &&
+                 ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_storage.midi.groups[0].owner_id == ric_rings_midi_owner_id(0u, 60u) &&
+                 ric_rings_event_transaction_storage.midi.groups[0].note_count == saved_n &&
+                 !memcmp(ric_rings_event_transaction_storage.midi.groups[0].notes, saved_chord, saved_n) &&
+                 ric_rings_event_transaction_storage.validated);
+#endif
+
+    /* A repeated note-on is an ordered release/re-on for the same physical
+     * MIDI owner, not a second owner and not a new chord snapshot identity. */
+    midi_test_reset();
+    queued(0x90, 60, 100, 1);
+    queued(0x90, 60, 110, 1);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("repeated MIDI note-on stages OFF then ON under the same owner",
+                 ric_rings_event_transaction_storage.midi.count == 2u &&
+                 ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+                 ric_rings_event_transaction_storage.midi.groups[1].kind == RIC_RINGS_NOTE_ON &&
+                 ric_rings_event_transaction_storage.midi.groups[0].owner_id == ric_rings_midi_owner_id(0u, 60u) &&
+                 ric_rings_event_transaction_storage.midi.groups[1].owner_id == ric_rings_midi_owner_id(0u, 60u) &&
+                 ric_rings_event_transaction_storage.midi_order_next == 2u &&
+                 ric_rings_event_transaction_storage.validated);
+#endif
 
     queued(0x93, 36, 100, 1); queued(0xB3, 64, 127, 1); queued(0x83, 36, 0, 1);
     bad += check("drum note-offs do not accumulate pedal-held owners", !midi_notes[3][36] && !midi_owners[3]);

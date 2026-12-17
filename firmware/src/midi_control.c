@@ -88,6 +88,27 @@ static int midi_local_held(const track_t *t, uint32_t note)
     return 0;
 }
 
+#if FELUCCA_RIC_RINGS_ONLY
+/* Preserve each physical MIDI press as one complete source-owned chord
+ * transition, independently of legacy voice coalescing. */
+static void ric_rings_stage_midi(uint32_t ch, uint32_t source_note,
+                                 uint32_t sample_offset, uint8_t kind,
+                                 uint8_t velocity, const uint8_t *notes,
+                                 uint32_t note_count)
+{
+    ric_rings_note_group_t group;
+    if (!ric_rings_note_group_build_midi(&group,
+            ric_rings_event_transaction_storage.midi.block_samples,
+            sample_offset, kind, (uint8_t)ch, (uint8_t)source_note,
+            velocity, notes, note_count)) {
+        ric_rings_event_midi_poison(&ric_rings_event_transaction_storage);
+        ric_rings_event_transaction_storage.validated = 0u;
+        return;
+    }
+    (void)ric_rings_event_push_midi(&ric_rings_event_transaction_storage, &group);
+}
+#endif
+
 static void midi_release(uint32_t ch, uint32_t note, uint32_t sample_offset)
 {
     uint32_t id = midi_notes[ch][note] & 0x7Fu;
@@ -106,8 +127,14 @@ static void midi_release(uint32_t ch, uint32_t note, uint32_t sample_offset)
             n = m->n;
             for (i = 0; i < n; i++)
                 nn[i] = m->note[i];
-            m->id = 0;
         }
+#if FELUCCA_RIC_RINGS_ONLY
+        if (project_live_part(id - 1u) == LIVE_PART_RINGS)
+            ric_rings_stage_midi(ch, note, sample_offset, RIC_RINGS_NOTE_OFF,
+                                 0u, nn, n);
+#endif
+        if (m)
+            m->id = 0;
         for (i = 0; i < n; i++)
             if (project_track_is_live(id - 1u) && !midi_local_held(&trk[id - 1u], nn[i]))
                 input_off_at(&trk[id - 1u], nn[i], sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);  /* input_off also checks other MIDI owners */
@@ -127,6 +154,11 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel, uint
         n = 1;
         nn[0] = (uint8_t)note;
     }
+#if FELUCCA_RIC_RINGS_ONLY
+    if (project_live_part(trk_index(t)) == LIVE_PART_RINGS)
+        ric_rings_stage_midi(ch, note, sample_offset, RIC_RINGS_NOTE_ON,
+                             (uint8_t)vel, nn, n);
+#endif
     for (i = 0; i < n; i++)
         if (!midi_note_held(t, nn[i]) && !midi_local_held(t, nn[i]))
             input_on_at(t, nn[i], vel, sample_offset, RIC_RINGS_NOTE_SOURCE_MIDI);
