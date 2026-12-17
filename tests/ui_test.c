@@ -740,8 +740,11 @@ static int test_rec(void)
         for (i = 0; i < NSTEP; i++)
             if (t->step[i].n)
                 notes = t->step[i].note[0];
-        bad += check("ARP on: the note the arp plays is recorded", notes == 60u);
+        bad += check("ARP on: the note the arp plays is recorded", notes == 60u && t->rh_n == 1u && t->rh_note[0] == 60u);
+        /* Mode-off uses arp_silence: it must end the recorded hold as well as the sound. */
         t->p[P_AMODE] = 0;
+        arp_silence(t);
+        bad += check("ARP mode-off silences and releases the recorded ARP note", !t->arp_note && !t->rh_n);
         input_off(t, 60);
     }
     return bad;

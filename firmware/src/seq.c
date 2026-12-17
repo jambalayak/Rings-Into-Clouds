@@ -351,8 +351,10 @@ static __attribute__((noinline)) void arp_chord(track_t *t, const uint32_t *list
 static void arp_silence(track_t *t)              /* the sounding arp note(s) end */
 {
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
-        arp_chord_off(t, 0);
+        arp_chord_off(t, rec_on(t));
     trk_note_off(t, t->arp_note);
+    if (rec_on(t))
+        rec_release(t, t->arp_note);
     t->arp_note = 0;
 }
 
