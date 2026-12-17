@@ -242,7 +242,9 @@ static int ownership_test(void)
     uint8_t key0_note = kb_note[0], key1_note = kb_note[1];
     kb_note[0] = kb_note[1] = 60u;
     kb_trk[0] = kb_trk[1] = 0u;
+#if FELUCCA_RIC_RINGS_ONLY
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, CTL);
+#endif
     key_on(0u, t);
     key_on(1u, t);
 #if FELUCCA_RIC_RINGS_ONLY
