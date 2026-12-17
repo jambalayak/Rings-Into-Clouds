@@ -8,7 +8,7 @@ static int motion_recording(void)
 {
     int bad = 0; ui_power_on(); track_t *t = &trk[0];
     t->p[P_SPRD] = 23; song.sel = 0; song.rec = 1;
-    seq_start(); seq_tick(t, CTL); /* first real step */
+    seq_start(); seq_tick(t, CTL, CTL); /* first real step */
     t->p[P_SPRD] = 92;
     bad += check("motion records the selected armed track at its current step", !motion_capture(t, P_SPRD, 92) &&
         motion.count == 1u && motion.event[0].place == 0u && motion.event[0].value == 92);
@@ -21,20 +21,20 @@ static int motion_recording(void)
         proj_pack(&packed, &q) && sizeof packed == 3840u);
     seq_stop();
     bad += check("stop before another step restores the original parameter", t->p[P_SPRD] == 23);
-    seq_start(); seq_tick(t, CTL);
+    seq_start(); seq_tick(t, CTL, CTL);
     bad += check("recorded motion plays back at step zero", t->p[P_SPRD] == 110);
     motion_set_enabled(t, 0);
     bad += check("bypass restores base without deleting automation", t->p[P_SPRD] == 23 && motion_count(t) == 1u && !motion_enabled(t));
     motion_set_enabled(t, 1); motion_step(t, 0, &motion, 1);
     song.rec = 0; t->p[P_SPRD] = 37; motion_capture(t, P_SPRD, 37); seq_stop();
     bad += check("manual edits outside recording become the new base", t->p[P_SPRD] == 37);
-    song.rec = 3; seq_start(); seq_tick(t, CTL);
+    song.rec = 3; seq_start(); seq_tick(t, CTL, CTL);
     trk[1].p[P_SPRD] = 45; motion_capture(&trk[1], P_SPRD, 45);
     bad += check("only the selected track captures knob motion", motion_count(&trk[1]) == 0u);
     bad += check("transport and engine-switch parameters cannot be captured", !motion_param(P_SLEN) && !motion_param(P_AMODE) &&
         motion_set_event(t, 0, P_SLEN, 8) == 1);
     seq_stop(); motion_clear(t);
-    t->p[P_SPRD] = 42; song.rec = 1; seq_start(); seq_tick(t, CTL);
+    t->p[P_SPRD] = 42; song.rec = 1; seq_start(); seq_tick(t, CTL, CTL);
     motion_clear(t); t->p[P_SPRD] = 70; motion_capture(t, P_SPRD, 70); seq_stop();
     bad += check("clearing then recording mid-play keeps the correct new base", t->p[P_SPRD] == 42);
     return bad;
@@ -201,7 +201,7 @@ static int loads_and_song(void)
     undo_swap(); project_save(0);
     t->p[P_SPRD] = 43; t->step[0].note[0] = 72; chain_config.count = 1; chain_config.row[0] = chain_row_of(0, 1);
     bad += check("song preparation imports saved motion alongside steps", chain_prepare() == 0 && chain.source[0].motion.count == 2u);
-    seq_start(); seq_tick(t, CTL);
+    seq_start(); seq_tick(t, CTL, CTL);
     bad += check("song plays saved automation with current instruments", chain.running && t->p[P_SPRD] == 100 && t->step[0].note[0] == 72);
     seq_stop(); bad += check("song stop restores current base and editable pattern", t->p[P_SPRD] == 43 && t->step[0].note[0] == 72);
     return bad;
@@ -399,7 +399,7 @@ static int arp_new_modes(void)
     for (i = 0; i < NSTEP; i++)
         t->step[i] = (step_t){0};
     seq_start();
-    seq_tick(t, CTL);
+    seq_tick(t, CTL, CTL);
     arp_fresh(t, AM_CHORD, 1, CEG, 3);
     t->arp_pos = 0xFFFFFFF;
     arp_tick(t, CTL);
@@ -417,7 +417,7 @@ static void lock_next(track_t *t)
 {
     uint32_t i = t->seq_idx, n = 0;
     while (t->seq_idx == i && n++ < 100000u)
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
 }
 /* track 1 alone: 8 NOTE steps, REV 20, swing sw */
 static track_t *lock_track(int32_t sw)
@@ -440,7 +440,7 @@ static int lock_passes(track_t *t, const int16_t *want)
 {
     uint32_t i, pass;
     seq_start();
-    seq_tick(t, CTL);
+    seq_tick(t, CTL, CTL);
     for (pass = 0; pass < 2u; pass++)
         for (i = 0; i < 8u; i++) {
             if (pass || i)
@@ -495,7 +495,7 @@ static int lock_playback(void)
     }
     seq_stop();
     step_set_chance(&t->step[2], 50);                    /* the one roll: the lock with the notes, or neither */
-    seq_start(); seq_tick(t, CTL);
+    seq_start(); seq_tick(t, CTL, CTL);
     for (n = 0, ok = 1; n < 400u; n++) {
         lock_next(t);
         if (t->seq_idx == 2u)
@@ -506,13 +506,13 @@ static int lock_playback(void)
     t = lock_track(0);                                   /* RATCH x3: the lock over all its parts */
     motion_set_lock(t, 2, P_SPRD, 100);
     step_set_ratchet(&t->step[2], 3);
-    seq_start(); seq_tick(t, CTL);
+    seq_start(); seq_tick(t, CTL, CTL);
     lock_next(t); lock_next(t);
     {
         uint32_t v0 = vage;
         for (ok = t->seq_idx == 2u; t->seq_idx == 2u;) {
             ok &= t->p[P_SPRD] == 100;
-            seq_tick(t, CTL);
+            seq_tick(t, CTL, CTL);
         }
         bad += check("  RATCH x3: its 3 parts all with the lock, back at the next step", ok && vage - v0 >= 3u &&
             t->p[P_SPRD] == 20);
@@ -522,7 +522,7 @@ static int lock_playback(void)
     t->p[P_E4] = 10;
     motion_set_lock(t, 1, P_E4, 90);
     motion_set_lock(t, 1, P_E4, 300);                    /* (out of its range: refused, the lock as it was) */
-    seq_start(); seq_tick(t, CTL); lock_next(t);
+    seq_start(); seq_tick(t, CTL, CTL); lock_next(t);
     bad += check("  an engine parameter: set at the step's start (before its notes), in its range", t->p[P_E4] == 90 &&
         t->seq_n == 1u);
     lock_next(t);
@@ -602,7 +602,7 @@ static int lock_project(void)
     chain_config.count = 1; chain_config.row[0] = chain_row_of(2, 1);
     motion_clear(t); t->p[P_SPRD] = 20;
     bad += check("SONG: a slot's locks come with its motion", chain_prepare() == 0 && chain.source[2].motion.count == 3u);
-    seq_start(); seq_tick(t, CTL);
+    seq_start(); seq_tick(t, CTL, CTL);
     lock_next(t); lock_next(t);
     ok = chain.running && t->seq_idx == 2u && t->p[P_SPRD] == 101;
     lock_next(t);
