@@ -114,4 +114,32 @@ static inline int ric_seq_internal_gate_release_offset(
     return 0;
 }
 
+
+/* Schedule a gate relative to a note-on that occurs inside this block.
+ * A gate expiring exactly at block_samples is carried as zero remaining and
+ * released at offset zero of the next block. This is intentionally separate
+ * from gate_release_offset(), whose countdown begins at block entry. */
+static inline int ric_seq_internal_gate_after_onset(
+    uint32_t onset_offset,
+    uint32_t gate_samples,
+    uint32_t block_samples,
+    uint32_t *sample_offset,
+    uint32_t *remaining_after)
+{
+    uint32_t expiry;
+    if (!block_samples || block_samples > 65535u ||
+        onset_offset >= block_samples || !remaining_after ||
+        gate_samples > UINT32_MAX - onset_offset)
+        return 0;
+    expiry = onset_offset + gate_samples;
+    if (expiry < block_samples) {
+        if (!sample_offset) return 0;
+        *sample_offset = expiry;
+        *remaining_after = 0u;
+        return 1;
+    }
+    *remaining_after = expiry - block_samples;
+    return 0;
+}
+
 #endif

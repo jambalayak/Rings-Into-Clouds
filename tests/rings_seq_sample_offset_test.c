@@ -74,6 +74,27 @@ int main(void)
         assert(!ric_seq_internal_gate_release_offset(10u, 0u, &at, &remaining));
     }
 
+
+    /* A note started mid-block consumes only the samples after its onset.
+     * Its gate may therefore expire later in that same block. */
+    {
+        uint32_t remaining = 99u;
+        assert(ric_seq_internal_gate_after_onset(20u, 17u, 64u, &at, &remaining));
+        assert(at == 37u && remaining == 0u);
+        /* Zero-length gate releases at the note-on sample. */
+        assert(ric_seq_internal_gate_after_onset(20u, 0u, 64u, &at, &remaining));
+        assert(at == 20u && remaining == 0u);
+        /* Expiry exactly at block end is next block's offset zero. */
+        assert(!ric_seq_internal_gate_after_onset(20u, 44u, 64u, &at, &remaining));
+        assert(remaining == 0u);
+        /* Expiry beyond the block carries its real-sample remainder. */
+        assert(!ric_seq_internal_gate_after_onset(20u, 60u, 64u, &at, &remaining));
+        assert(remaining == 16u);
+        assert(!ric_seq_internal_gate_after_onset(64u, 1u, 64u, &at, &remaining));
+        assert(!ric_seq_internal_gate_after_onset(20u, UINT32_MAX, 64u, &at, &remaining));
+        assert(!ric_seq_internal_gate_after_onset(20u, 1u, 0u, &at, &remaining));
+    }
+
     /* Unsigned wrap is not silently interpreted as a valid interval. */
     assert(!ric_seq_internal_threshold_offset(UINT32_MAX - 2u, 8u, 2u, &at));
     return 0;
