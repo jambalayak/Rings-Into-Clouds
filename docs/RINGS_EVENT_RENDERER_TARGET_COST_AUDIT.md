@@ -291,3 +291,23 @@ production link. The normal lean firmware build passed independently.
 No target stack watermark or cycle/deadline measurement is produced by this
 artifact. Keep the two-event limit and do not infer hardware real-time margin
 from the successful compile or these prologue figures.
+
+
+### Important separation: current Rings ELF is not yet in the live audio call graph
+
+The diagnostic ELF retains the Rings C ABI and DSP symbols for memory and
+disassembly inspection, but the current firmware audio path does not call
+`Part::ProcessWithStrumEvents()`. The Rings Part symbols and `mix_part`
+therefore belong to separate call-graph components in this build. Do not add
+their prologue sizes together as though Rings were already called from
+`track_render()`; the required once-per-track stereo integration is still
+unimplemented. The nested 100-byte event-wrapper frame and 728-byte
+`ProcessInternal` frame are directly connected to each other, because the
+disassembly shows calls from the wrapper to `ProcessInternal`, but neither is
+currently nested under the live audio mixer.
+
+The host regression log confirms 91 golden renders with zero changed or
+missing renders, zero health failures, zero voice/routing failures, zero CPU
+entries over budget, and zero crashes. The one-core and second-core-disabled
+golden-render runs also passed. These are host/emulator regression results,
+not target audio-cycle measurements.
