@@ -1356,16 +1356,18 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
     rec_hold(t, t->seq_idx, len);
 }
 
-static void seq_tick(track_t *t, uint32_t n)
+static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
 {
     uint32_t period, len, top;
     if (song.g[G_CLOCK])
         n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
+    /* Sequencer phase may be MIDI-grid converted samples under external
+     * clock, but note gates always expire in real audio samples. */
     if (t->seq_n && !t->seq_hold) {
-        if (t->seq_off <= n)
+        if (t->seq_off <= gate_n)
             seq_release(t);
         else
-            t->seq_off -= n;
+            t->seq_off -= gate_n;
     }
     if (!song.playing)
         return;
@@ -1576,10 +1578,10 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
     chain_tick(chain.running ? midi_seq_preview(&trk[chain.clk], grid_n) : grid_n);
 #if FELUCCA_RIC_RUNTIME
     for (i = 0; i < NPART_LIVE; i++)
-        seq_tick(&trk[live_project_track(i)], grid_n);
+        seq_tick(&trk[live_project_track(i)], grid_n, gate_samples);
 #else
     for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], grid_n);
+        seq_tick(&trk[i], grid_n, gate_samples);
 #endif
     if (song.playing)
         click_tick(grid_n);
@@ -1908,10 +1910,10 @@ static void events_block(uint32_t n)
         chain_tick(seq_n);
 #if FELUCCA_RIC_RUNTIME
         for (i = 0; i < NPART_LIVE; i++)
-            seq_tick(&trk[live_project_track(i)], seq_n);
+            seq_tick(&trk[live_project_track(i)], seq_n, seq_n);
 #else
         for (i = 0; i < NTRK; i++)
-            seq_tick(&trk[i], seq_n);
+            seq_tick(&trk[i], seq_n, seq_n);
 #endif
         if (cin_flush)
             cin_record();
