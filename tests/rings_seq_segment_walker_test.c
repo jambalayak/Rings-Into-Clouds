@@ -149,6 +149,23 @@ int main(void)
         }
     }
     {
+        /* Coincident events have one deterministic order regardless of the
+         * order in which the planner discovers them. Earlier equal-priority
+         * events remain stable. */
+        ric_seq_walk_clear(&r);
+        assert(ric_seq_walk_push(&r, 12u, 32u, RIC_SEQ_WALK_RATCHET, 4u, 1u));
+        assert(ric_seq_walk_push(&r, 12u, 32u, RIC_SEQ_WALK_STEP_BOUNDARY, 3u, 0u));
+        assert(ric_seq_walk_push(&r, 12u, 32u, RIC_SEQ_WALK_NUDGE_EARLY, 5u, 0u));
+        assert(ric_seq_walk_push(&r, 12u, 32u, RIC_SEQ_WALK_NUDGE_LATE, 4u, 0u));
+        assert(ric_seq_walk_push(&r, 12u, 32u, RIC_SEQ_WALK_GATE_RELEASE, 0u, 0u));
+        assert(r.count == 5u);
+        expect(&r, 0u, 12u, RIC_SEQ_WALK_GATE_RELEASE, 0u);
+        expect(&r, 1u, 12u, RIC_SEQ_WALK_NUDGE_LATE, 4u);
+        expect(&r, 2u, 12u, RIC_SEQ_WALK_NUDGE_EARLY, 5u);
+        expect(&r, 3u, 12u, RIC_SEQ_WALK_RATCHET, 4u);
+        expect(&r, 4u, 12u, RIC_SEQ_WALK_STEP_BOUNDARY, 3u);
+    }
+    {
         const ric_seq_walk_step_t bad[] = {{8u, 0u, 0u, 0u, 1u, 0u, 0u}};
         assert(!ric_seq_segment_walk(bad, 1u, 8u, 4u,
                                      RIC_SEQ_WALK_NO_GATE, &r));

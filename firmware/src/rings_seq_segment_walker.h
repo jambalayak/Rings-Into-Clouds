@@ -30,9 +30,7 @@ static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,u
  while(at){const ric_seq_walk_event_t *p=&out->events[at-1u];
   if(p->sample_offset<e.sample_offset||
      (p->sample_offset==e.sample_offset&&
-      (p->kind==RIC_SEQ_WALK_GATE_RELEASE||e.kind==RIC_SEQ_WALK_GATE_RELEASE||
-       p->kind==RIC_SEQ_WALK_STEP_BOUNDARY||e.kind==RIC_SEQ_WALK_STEP_BOUNDARY||
-       ric_seq_walk_priority(p->kind)<=ric_seq_walk_priority(e.kind))))break;
+      ric_seq_walk_priority(p->kind)<=ric_seq_walk_priority(e.kind)))break;
   out->events[at]=*p;--at;
  }
  out->events[at]=e;++out->count;return 1;
