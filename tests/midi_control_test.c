@@ -536,6 +536,21 @@ static int cross_source_pitch_ownership_test(void)
     seq_release(p);
     bad += check("sequencer release ends the pitch after ARP has released it", !gate_note(p, 72));
 
+    /* MIDI already owns the pitch: a later keyboard press must not add a
+     * second ARP physical owner, or leave arp_phys stuck after release. */
+    midi_test_reset(); p = &trk[0]; p->p[P_VOICE] = V_POLY; p->p[P_CHRD] = CH_OFF;
+    p->p[P_AMODE] = 1;
+    queued(0x90, kb_note[0], 100, 1);
+    fm1_in.notes = 1u; events_block(CTL);
+    bad += check("keyboard sharing a MIDI-held ARP pitch does not double-count its physical owner",
+                 p->arp_phys == 1u && p->nheld == 1u);
+    fm1_in.notes = 0u; events_block(CTL);
+    bad += check("keyboard release leaves the MIDI-owned ARP pitch intact",
+                 p->arp_phys == 1u && p->nheld == 1u);
+    queued(0x80, kb_note[0], 0, 1);
+    bad += check("last MIDI release clears the shared ARP physical owner",
+                 p->arp_phys == 0u && p->nheld == 0u);
+
     return bad;
 }
 static int cc123_source_isolation_test(void)
