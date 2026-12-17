@@ -71,6 +71,16 @@ Implementation guardrail: do not patch only `active_voice_` selection or only th
 - `RenderModalVoice()` injects its internal pulse at sample zero of the supplied render span; `RenderFMVoice()` triggers an internal envelope before processing the span; Plucker triggers before processing its noise buffer. For nonzero event offsets, these trigger mechanisms need offset-aware entry points or segment-aware per-voice trigger cursors while preserving continuous state. Segmenting each voice's DSP at event boundaries is distinct from calling the whole `Part::Process()` repeatedly: each voice must still advance exactly once per sample and block-level post-processing must remain once per block.
 
 These are not optional polish items: pitch smoothing, excitation-filter mode/cutoff, and internal-exciter trigger timing are all currently coupled to the one active voice and must be covered by host regressions before the new entry point is considered complete.
+
+### Sympathetic-string coupling must be scoped per note voice
+
+`RenderStringVoice()` uses the Part-wide `sympathetic_resonator_input_` scratch buffer. For each note voice it renders string 0, overwrites that buffer from `out_buffer_ - aux_buffer_`, then uses the buffer as the input to strings 1..N for that same voice. This is an intentional within-note sympathetic coupling path, not a global bus.
+
+Consequently, the event-aware polyphonic renderer must provide a distinct coupling scratch buffer for each note voice (or an equivalent strictly voice-scoped dataflow). Reusing the existing Part-wide buffer while interleaving voices would allow the most recently rendered voice's string-0 output to excite another voice's sympathetic strings. Keep the existing per-note string slot mapping `voice + string * polyphony_` and verify isolation with deterministic two-voice tests, while also proving that each voice retains its own internal sympathetic response.
+
+### Full-block and event-segment processing boundary
+
+The upstream loop renders voices serially and accumulates each voice into OUT/AUX immediately. A sample-offset implementation may use bounded segments internally, but must define a deterministic ordering for simultaneous group allocation and per-voice segment advancement. For every segment, each active/tailing voice must advance exactly the segment length once; event state is applied before the segment beginning at its offset. The complete block must still perform output accumulation, optional reverb and limiter exactly once at the original block boundary. Tests must include events at offset zero, adjacent offsets, the final legal sample, and multiple simultaneous chord members.
 5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
 6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
 7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
