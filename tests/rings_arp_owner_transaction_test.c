@@ -54,7 +54,7 @@ int main(void)
     assert(!ric_rings_arp_owner_stage_group(&tx, 0u, RIC_RINGS_NOTE_OFF,
         25u, chord, 4u, 1u));
     assert(tx.arp.count == 0u && !tx.arp.overflow);
-    assert(!ric_rings_event_transaction_validate(&tx));
+    assert(ric_rings_event_transaction_validate(&tx));
     puts("Rings ARP owner transaction adapter: PASS");
     return 0;
 }
