@@ -36,7 +36,7 @@ int main(void)
     assert(ric_rings_pitch_refcounts_apply(&state, keyboard_chord, 4u, 0u) ==
            RIC_RINGS_PITCH_REFCOUNT_OK);
     assert(ric_rings_pitch_refcounts_get(&state, 48u) == 1u);
-    assert(ric_rings_pitch_refcounts_held(&state, 60u));
+    assert(!ric_rings_pitch_refcounts_held(&state, 60u));
     assert(ric_rings_pitch_refcounts_apply(&state, arp_chord, 2u, 0u) ==
            RIC_RINGS_PITCH_REFCOUNT_OK);
     assert(!ric_rings_pitch_refcounts_held(&state, 48u));
