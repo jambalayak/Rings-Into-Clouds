@@ -58,24 +58,6 @@ void TestModelEvent(uint32_t model) {
     Require(response_seen, "C ABI event produced no post-event response");
 }
 
-void TestUnsupportedModelEvent(uint32_t model) {
-    ric_rings_performance_t performance = {
-        0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
-    };
-    const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    float input[24] = {};
-    float out[24], aux[24];
-    for (size_t i = 0; i < 24u; ++i) out[i] = aux[i] = 123.0f;
-    InitModel(model);
-    const ric_rings_strum_event_t event = {7u, 1u, 0u};
-    Require(ric_rings_process_events(&performance, &patch, input, out, aux,
-                                     24u, &event, 1u) == -1,
-            "unsupported sympathetic model accepted a delayed event");
-    for (size_t i = 0; i < 24u; ++i)
-        Require(out[i] == 123.0f && aux[i] == 123.0f,
-                "unsupported sympathetic event changed an output buffer");
-}
-
 void TestInvalidEventsDoNotTouchOutput() {
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -108,12 +90,9 @@ void TestInvalidEventsDoNotTouchOutput() {
 
 int main() {
     Require(ric_dsp_construct() == 0, "DSP construct failed");
-    TestModelEvent(0u);  // Modal
-    TestUnsupportedModelEvent(1u);  // Sympathetic String
-    TestModelEvent(2u);  // String / Plucker
-    TestModelEvent(3u);  // FM Voice
-    TestUnsupportedModelEvent(4u);  // Quantized Sympathetic String
+    for (uint32_t model = 0u; model < 5u; ++model)
+        TestModelEvent(model);
     TestInvalidEventsDoNotTouchOutput();
-    std::puts("PASS: C ABI sample-positioned events for supported models; unsupported models fail closed");
+    std::puts("PASS: C ABI sample-positioned events for all five Rings models");
     return 0;
 }
