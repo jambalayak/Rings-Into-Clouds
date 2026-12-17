@@ -256,6 +256,7 @@ static void __attribute__((noinline)) midi_forget_track(uint32_t track)
 static void midi_silence_track(uint32_t track, uint32_t sample_offset)
 {
     track_t *t = &trk[track];
+    (void)sample_offset;
 #if FELUCCA_RIC_RINGS_ONLY
     ric_rings_stage_midi_bulk_release(track, sample_offset);
 #endif
