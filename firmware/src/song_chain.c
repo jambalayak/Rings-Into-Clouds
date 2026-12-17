@@ -175,7 +175,7 @@ static void chain_tick(uint32_t n)
     if (!chain.running)
         return;
     if (t->seq_pos >= 0x7FFFFFFFu) {
-        if (chain.defer_start) {
+        if (chain.defer_start && n) {
             chain.carry = n;                 /* first full block after an exact-end section boundary */
             chain.defer_start = 0;
         }
@@ -195,7 +195,7 @@ static void chain_tick(uint32_t n)
         return;
     }
     chain.carry = t->seq_pos + n - length;
-    chain.defer_start = chain.carry == 0u;
+    chain.defer_start = !song.g[G_CLOCK] && chain.carry == 0u;
     chain.row++;
     chain.remaining = chain.config.row[chain.row].repeat;
     chain_apply();
