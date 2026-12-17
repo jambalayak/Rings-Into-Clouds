@@ -73,7 +73,8 @@ void RunTwoEvents(rings::ResonatorModel model, const char* label) {
   state.chord = 4;
   float input[kBlock] = {}, out_two[kBlock], aux_two[kBlock];
   float out_one[kBlock], aux_one[kBlock];
-  rings::StrumEvent events[2] = {{17, 1}, {31, 2}};
+  const uint16_t second_offset = static_cast<uint16_t>(kBlock - 1);
+  rings::StrumEvent events[2] = {{17, 1}, {second_offset, 2}};
   rings::StrumEvent first = {17, 1};
   stmlib::Random::Seed(0x24681357u);
   Require(two_events.get()->ProcessWithStrumEvents(
