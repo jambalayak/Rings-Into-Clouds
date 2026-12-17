@@ -49,6 +49,19 @@ The minimum coherent refactor is:
 5. Keep OUT/AUX accumulation and the limiter at the existing full-block boundary. The implementation must not call the current full-block `Process()` once per event or chord member.
 
 This is a Rings DSP refactor, not a safe extension of the current two-event T1/T2 API. The existing strum API and its regression tests should remain intact as a separate compatibility path until the new group API passes equivalence and tail tests.
+
+### Exact pinned-source refactor hotspots
+
+Inspection of the pinned `rings/dsp/part.cc` identifies the concrete sites that must change together:
+
+- `Part::Process()` lines 480-494 runs one `NoteFilter`, updates only `note_[active_voice_]`, and rotates one `active_voice_` on each strum. Replace this global transition with an ordered block event walk that applies owner-aware groups at their exact sample offsets.
+- `Part::Process()` lines 512-518 copies external input into the shared `resonator_input_` only for `active_voice_` and fills it with silence for every other voice. A polyphonic event-aware renderer needs distinct per-voice excitation buffers or an equivalent bounded per-voice segment pipeline; a single shared buffer cannot represent simultaneous independent voice excitation.
+- `RenderModalVoice()` and `RenderFMVoice()` trigger their internal exciter only when the loop voice equals `active_voice_`. Their trigger path must instead consume voice-local event state while each voice's DSP object continues processing once over the block.
+- `RenderStringVoice()` has the same active-voice restriction for Plucker triggering and currently uses shared `resonator_input_` and `noise_burst_buffer_`. Plucker/noise buffers and trigger scheduling must be voice-local.
+- `RenderStringVoice()` also derives sympathetic-string coupling from the current voice's string-0 output into shared `sympathetic_resonator_input_`. The refactor must preserve the intended within-voice string coupling and avoid cross-contaminating independent note owners.
+- The final `Part::Process()` accumulation (polyphony-one OUT/AUX split versus odd/even voice dispatch) and its full-block limiter/reverb stages must remain single-pass after all voices render.
+
+Implementation guardrail: do not patch only `active_voice_` selection or only the `note_[]` assignments. The shared excitation buffers and active-voice-gated trigger paths are coupled to the current monophonic-excitation design; partial edits would either silence chord members or feed one member's excitation into another voice.
 5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
 6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
 7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
