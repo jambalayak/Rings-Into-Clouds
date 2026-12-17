@@ -54,6 +54,7 @@ typedef struct {
     ric_rings_arp_group_lane_t arp;
     ric_rings_strum_lane_t strum;
     uint8_t release_all;
+    uint16_t release_all_sample_offset;
     uint8_t validated;
 } ric_rings_event_transaction_t;
 
@@ -98,6 +99,7 @@ static inline void ric_rings_event_transaction_init(
     tx->midi_bulk_count = tx->midi_bulk_overflow = 0u;
     tx->midi_event_count = tx->midi_order_next = 0u;
     tx->release_all = tx->validated = 0u;
+    tx->release_all_sample_offset = 0u;
 }
 
 static inline int ric_rings_event_lane_push(
@@ -245,7 +247,27 @@ static inline void ric_rings_event_transaction_fail_closed(
     tx->arp.count = tx->arp.overflow = 0u;
     tx->strum.count = tx->strum.overflow = 0u;
     tx->release_all = 1u;
+    tx->release_all_sample_offset = 0u;
     tx->validated = 0u;
+}
+
+static inline void ric_rings_event_request_release_all_at(
+    ric_rings_event_transaction_t *tx, uint32_t sample_offset)
+{
+    if (!tx) return;
+    tx->validated = 0u;
+    if (!tx->midi.block_samples || sample_offset >= tx->midi.block_samples) {
+        ric_rings_event_transaction_fail_closed(tx);
+        return;
+    }
+    tx->release_all = 1u;
+    tx->release_all_sample_offset = (uint16_t)sample_offset;
+}
+
+static inline void ric_rings_event_request_release_all(
+    ric_rings_event_transaction_t *tx)
+{
+    ric_rings_event_request_release_all_at(tx, 0u);
 }
 
 static inline int ric_rings_event_push_strum(
@@ -302,7 +324,8 @@ static inline int ric_rings_event_transaction_validate(
         tx->sequencer.count > RIC_RINGS_SEQ_GROUP_CAPACITY ||
         tx->arp.count > RIC_RINGS_ARP_GROUP_CAPACITY ||
         tx->strum.count > RIC_RINGS_STRUM_CAPACITY ||
-        tx->release_all > 1u) {
+        tx->release_all > 1u ||
+        (tx->release_all && tx->release_all_sample_offset >= tx->midi.block_samples)) {
         if (tx) tx->validated = 0u;
         return 0;
     }
@@ -396,7 +419,7 @@ static inline int ric_rings_event_transaction_next(
     if (!tx || !cursor || !action || !tx->validated) return 0;
     if (cursor->release_pending) {
         cursor->release_pending = 0u;
-        action->sample_offset = 0u;
+        action->sample_offset = tx->release_all_sample_offset;
         action->kind = RIC_RINGS_ACTION_RELEASE_ALL;
         action->lane = 0u;
         return 1;

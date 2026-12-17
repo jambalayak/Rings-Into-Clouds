@@ -31,7 +31,7 @@ int main(void)
     assert(sizeof(ric_rings_event_transaction_t) <= 4400u);
 
     ric_rings_event_transaction_init(&tx, 32u);
-    ric_rings_event_request_release_all(&tx);
+    ric_rings_event_request_release_all_at(&tx, 7u);
     g = group(4u, RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 60u);
     assert(ric_rings_event_push_keyboard(&tx, &g));
     g = group(4u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 60u);
@@ -45,7 +45,7 @@ int main(void)
 
     ric_rings_event_cursor_init(&tx, &cursor);
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
-    assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL && action.sample_offset == 0u);
+    assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL && action.sample_offset == 7u);
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
     assert(action.lane == RIC_RINGS_LANE_KEYBOARD && action.sample_offset == 4u);
     assert(action.group.owner_id == 61u);

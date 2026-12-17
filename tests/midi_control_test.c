@@ -145,12 +145,11 @@ static int sustain_test(void)
     queued(0x90, 67, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 67, 0, 1); queued(0xB0, 120, 0, 1);
     bad += check("All Sound Off ignores pedal and discards all track ownership", !midi_notes[0][67] && !midi_owners[0] && !t->nheld && !gate_note(t, 67));
 #if FELUCCA_RIC_RINGS_ONLY
-    bad += check("All Sound Off stages one channel-scoped bulk release for its MIDI owner",
+    bad += check("All Sound Off stages a sample-positioned whole-Rings release",
+                 ric_rings_event_transaction_storage.release_all &&
+                 ric_rings_event_transaction_storage.release_all_sample_offset == 0u &&
                  ric_rings_event_transaction_storage.midi.count == 0u &&
-                 ric_rings_event_transaction_storage.midi_bulk_count == 1u &&
-                 ric_rings_event_transaction_storage.midi_bulk[0].channel == 0u &&
-                 ric_rings_midi_owner_mask_has(ric_rings_event_transaction_storage.midi_bulk[0].owners, 67u) &&
-                 ric_rings_event_transaction_storage.midi_event_count == 1u &&
+                 ric_rings_event_transaction_storage.midi_bulk_count == 0u &&
                  ric_rings_event_transaction_storage.validated);
 #endif
     return bad;
@@ -370,11 +369,21 @@ static int ownership_test(void)
     bad += check("note-off follows its note-on across selected live-part changes", !gate_note(&trk[0], 65) && !midi_notes[4][65]);
     song.sel = 0; queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
     panic_req |= 1u; events_block(CTL);
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("Rings preset panic stages RELEASE_ALL",
+                 ric_rings_event_transaction_storage.release_all &&
+                 ric_rings_event_transaction_storage.release_all_sample_offset == 0u);
+#endif
     queued(0x90, 67, 100, 1); queued(0xB4, 64, 0, 1);
     bad += check("preset panic forgets old pedal owners so later pedal-up preserves new notes", !midi_notes[4][67] && gate_note(&trk[0], 67));
     for (uint32_t i = 0; i <= MQ; i++) midi_enqueue(0x09u | 0x90u << 8 | 70u << 16 | 100u << 24, 1);
     events_block(CTL);
     bad += check("queue overflow recovers ownership and releases stuck notes", !midi_in_overflow && mi_r == mi_w && !midi_owners[0] && !gate_note(&trk[0], 67));
+#if FELUCCA_RIC_RINGS_ONLY
+    bad += check("MIDI queue overflow stages a whole-Rings release",
+                 ric_rings_event_transaction_storage.release_all &&
+                 ric_rings_event_transaction_storage.validated);
+#endif
     return bad;
 }
 static void clock_setup(uint32_t mode)

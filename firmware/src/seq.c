@@ -1661,6 +1661,10 @@ static void events_block(uint32_t n)
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         if ((pr >> i) & 1u) {
+#if FELUCCA_RIC_RINGS_ONLY
+            if (project_live_part(i) == LIVE_PART_RINGS)
+                ric_rings_event_request_release_all(&ric_rings_event_transaction_storage);
+#endif
             midi_forget_track(i);
             trk_all_off(t);
             t->nheld = 0;
