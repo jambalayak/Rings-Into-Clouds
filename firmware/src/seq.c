@@ -21,7 +21,7 @@
 #include "marbles_transport.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
 #include "rings_event_transaction.h"
 #include "rings_note_group_source.h"
 #if defined(UI_TEST_NO_MAIN)
@@ -88,7 +88,7 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 enum { NOTE_OWNER_INPUT, NOTE_OWNER_ARP, NOTE_OWNER_SEQ };
 static void trk_note_off_owned(track_t *t, uint32_t note, uint32_t owner);
 
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
 /* Diagnostic-only producer handoff: keep the complete physical-key owner
  * transition even when legacy voice dispatch coalesces an overlapping pitch. */
 static void ric_rings_stage_keyboard(uint32_t key, uint32_t block_samples,
@@ -837,7 +837,7 @@ static void key_on(uint32_t k, track_t *t)
 {
     uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, mc = trk_midi_ch(trk_index(t)), vel = kb_vel;
     kb_chn[k] = 0;
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
     ric_rings_keyboard_staged[k] = 0u;
     if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_AMODE] && n) {
         ric_rings_stage_keyboard(k, ric_rings_event_transaction_storage.keyboard.block_samples,
@@ -865,7 +865,7 @@ static void key_on(uint32_t k, track_t *t)
 static void key_off(uint32_t k, track_t *t)
 {
     uint32_t n = kb_chn[k], i, mc = trk_midi_ch(trk_index(t));
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
     if (ric_rings_keyboard_staged[k] && n) {
         ric_rings_stage_keyboard(k, ric_rings_event_transaction_storage.keyboard.block_samples,
                                  RIC_RINGS_NOTE_OFF, 0u, kb_chord[k], n);
@@ -1602,7 +1602,7 @@ static void events_block(uint32_t n)
 {
     uint32_t i, p, pr, seq_n = n, clock_pending_grid = 0u, clock_segment_offset = 0u;
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
 #endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
@@ -1661,7 +1661,7 @@ static void events_block(uint32_t n)
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         if ((pr >> i) & 1u) {
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
             if (project_live_part(i) == LIVE_PART_RINGS)
                 ric_rings_event_request_release_all(&ric_rings_event_transaction_storage);
 #endif
@@ -1932,7 +1932,7 @@ static void events_block(uint32_t n)
             beat_n = (beat_n + 1u) & 3u;
         }
     }
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
     /* Never expose a partial producer block: overflow/malformed staging becomes
      * one release-only transaction for the downstream audio consumer. */
     if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {

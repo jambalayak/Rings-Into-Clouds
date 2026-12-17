@@ -74,6 +74,15 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
 #ifndef FELUCCA_RIC_RUNTIME
 #define FELUCCA_RIC_RUNTIME 0
 #endif
+/* The event transaction is shared by the diagnostic Rings-only link and the
+ * combined Rings/Clouds C ABI build. It is not diagnostic-only. */
+#ifndef FELUCCA_RIC
+#define FELUCCA_RIC 0
+#endif
+#ifndef FELUCCA_RIC_RINGS_ONLY
+#define FELUCCA_RIC_RINGS_ONLY 0
+#endif
+#define FELUCCA_RIC_EVENT_STAGING (FELUCCA_RIC || FELUCCA_RIC_RINGS_ONLY)
 
 /* CPU2 may render independent legacy parts, but the single global Rings DSP state
  * is CPU1-owned. Keep this mask as the final authority at every CPU2 boundary. */

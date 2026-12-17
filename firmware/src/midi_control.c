@@ -88,7 +88,7 @@ static int midi_local_held(const track_t *t, uint32_t note)
     return 0;
 }
 
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
 /* Preserve each physical MIDI press as one complete source-owned chord
  * transition, independently of legacy voice coalescing. */
 static void ric_rings_stage_midi(uint32_t ch, uint32_t source_note,
@@ -128,7 +128,7 @@ static void midi_release(uint32_t ch, uint32_t note, uint32_t sample_offset)
             for (i = 0; i < n; i++)
                 nn[i] = m->note[i];
         }
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
         if (project_live_part(id - 1u) == LIVE_PART_RINGS)
             ric_rings_stage_midi(ch, note, sample_offset, RIC_RINGS_NOTE_OFF,
                                  0u, nn, n);
@@ -154,7 +154,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel, uint
         n = 1;
         nn[0] = (uint8_t)note;
     }
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
     if (project_live_part(trk_index(t)) == LIVE_PART_RINGS)
         ric_rings_stage_midi(ch, note, sample_offset, RIC_RINGS_NOTE_ON,
                              (uint8_t)vel, nn, n);
@@ -231,7 +231,7 @@ static void midi_silence_track(uint32_t track, uint32_t sample_offset)
 {
     track_t *t = &trk[track];
     (void)sample_offset;
-#if FELUCCA_RIC_RINGS_ONLY
+#if FELUCCA_RIC_EVENT_STAGING
     if (project_live_part(track) == LIVE_PART_RINGS)
         ric_rings_event_request_release_all_at(
             &ric_rings_event_transaction_storage, sample_offset);
