@@ -122,3 +122,13 @@ The producer branch `feature/marbles-complete-generator` was rechecked at `0b862
 - The transaction is validated at the end of `events_block()`, but validation cannot compensate for producer lanes that were never populated.
 
 This confirms the consumer gate remains closed. The audio workstream must not patch these producer-owned call sites; the MIDI/ownership workstream should finish the sequencer, ARP, and Marbles adapters and their tests first. In particular, the existing transport timeline records MIDI clock/start/continue/stop timing; it must not be mistaken for Marbles-to-Rings note or T1/T2 trigger delivery.
+
+## Pinned DSP scratch-memory estimate (2026-12-18)
+
+The pinned `rings/dsp/dsp.h` sets `kMaxBlockSize = 24`; `part.h` currently allocates one 24-float array each for `resonator_input_`, `sympathetic_resonator_input_`, and `noise_burst_buffer_`. On the FM-1's 32-bit float ABI, these three shared scratch arrays occupy 288 bytes total.
+
+A straightforward fully voice-local replacement for the three arrays at `kMaxPolyphony = 4` would allocate three arrays per voice: `3 × 4 × 24 × 4 = 1,152` bytes, an increase of **864 bytes** over the existing scratch storage. This excludes the additional owner/pitch/event-cursor state and any alignment/padding. It is a bounded and relatively small RAM cost, but it must be measured in the target link map rather than assumed free.
+
+The existing `out_buffer_` and `aux_buffer_` can remain shared because voices are rendered serially and accumulated before the next voice; only the excitation, Plucker-noise, and within-voice sympathetic-coupling dataflows need isolation. This is the preferred first implementation shape to evaluate before attempting a more complex segment-buffer scheme. Do not use stack allocation for four full sets of these buffers; keep persistent scratch in the `Part` object so audio-stack usage remains bounded.
+
+Producer branch was also observed advancing during this audit: `a93f60f975eba3156b5b0aac20aa71203bec3ff5`. The source-call-site check at that head still found only keyboard and MIDI transaction staging; no production sequencer, ARP, or Marbles-to-Rings adapter calls were present in the inspected producer files.
