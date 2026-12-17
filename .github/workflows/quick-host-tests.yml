@@ -167,7 +167,8 @@ jobs:
       - name: Run live sequencer regression
         run: |
           mkdir -p build/host
-          cc -w -Ibuild/gen -Ifirmware/src -o build/host/seq155_test tests/seq155_test.c -lm
+          HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src -Ibuild/gen"
+          cc -O1 -w $HALI -o build/host/seq155_test tests/seq155_test.c -lm
           build/host/seq155_test
 
       - name: Run sequencer note-owner transition regression
