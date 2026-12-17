@@ -228,6 +228,23 @@ static inline void ric_rings_event_request_release_all(
     tx->release_all = 1u;
     tx->validated = 0u;
 }
+/* Convert any malformed/overflowed producer block into a valid release-only
+ * transaction. A consumer must never apply a partial set of note transitions. */
+static inline void ric_rings_event_transaction_fail_closed(
+    ric_rings_event_transaction_t *tx)
+{
+    if (!tx) return;
+    tx->midi.count = tx->midi.overflow = 0u;
+    tx->midi_bulk_count = tx->midi_bulk_overflow = 0u;
+    tx->midi_event_count = tx->midi_order_next = 0u;
+    tx->keyboard.count = tx->keyboard.overflow = 0u;
+    tx->sequencer.count = tx->sequencer.overflow = 0u;
+    tx->arp.count = tx->arp.overflow = 0u;
+    tx->strum.count = tx->strum.overflow = 0u;
+    tx->release_all = 1u;
+    tx->validated = 0u;
+}
+
 static inline int ric_rings_event_push_strum(
     ric_rings_event_transaction_t *tx, uint32_t sample_offset,
     uint8_t trigger)

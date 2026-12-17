@@ -1929,8 +1929,12 @@ static void events_block(uint32_t n)
         }
     }
 #if FELUCCA_RIC_RINGS_ONLY
-    /* A producer block is useful only as a complete, validated transaction. */
-    (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
+    /* Never expose a partial producer block: overflow/malformed staging becomes
+     * one release-only transaction for the downstream audio consumer. */
+    if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {
+        ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+        (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
+    }
 #endif
     if (song.playing)
         song.tick++;

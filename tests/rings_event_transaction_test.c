@@ -174,6 +174,23 @@ int main(void)
            action.group.owner_id == 0x1111u && action.group.notes[3] == 71u);
     assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
 
+    /* A producer overflow discards every lane and yields only RELEASE_ALL. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group(4u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 60u);
+    assert(ric_rings_event_push_midi(&tx, &g));
+    for (i = 0u; i < RIC_RINGS_SEQ_GROUP_CAPACITY + 1u; ++i) {
+        g = group(8u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 61u);
+        (void)ric_rings_event_push_sequencer(&tx, &g);
+    }
+    assert(!ric_rings_event_transaction_validate(&tx));
+    ric_rings_event_transaction_fail_closed(&tx);
+    assert(ric_rings_event_transaction_validate(&tx));
+    assert(tx.release_all && tx.midi.count == 0u && tx.sequencer.count == 0u);
+    ric_rings_event_cursor_init(&tx, &cursor);
+    assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+    assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL);
+    assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+
     printf("transaction: bytes=%u note_groups=%u strums=%u\n",
            (unsigned)sizeof(ric_rings_event_transaction_t), total,
            RIC_RINGS_STRUM_CAPACITY);
