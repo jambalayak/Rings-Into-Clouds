@@ -98,6 +98,32 @@ It is not a stack-usage report:
 The current code therefore has a bounded static scratch estimate and an
 individual-frame warning, but not a target stack high-water measurement.
 
+
+## Toolchain compatibility correction
+
+The repository's pinned installer explicitly identifies the production compiler
+as JieLi Clang 4.0.1 (`tools/get_toolchain.sh`). Do not add
+`-fstack-usage` to this compiler invocation on the assumption that it is
+supported. Upstream LLVM/Clang's implementation of the GCC-compatible
+`-fstack-usage` option was reviewed and landed in 2021, well after the Clang
+4.0.1 toolchain generation. The modern Clang command-line reference therefore
+does not establish support in this older vendor compiler.
+
+The earlier recommendation to add `-fstack-usage` directly to the PI32v2
+build is withdrawn pending an actual feature probe against the pinned binary.
+A probe should be isolated and non-fatal: compile a tiny target translation
+unit with the flag, verify that a nonempty `.su` file is produced, and only
+then enable report generation. Do not make the existing production compile
+depend on an unverified option.
+
+If the vendor compiler rejects the option, the next viable route is a
+compiler-specific disassembly/frame analysis for PI32v2, cross-checked against
+the emitted function prologues and call sites. That analysis must account for
+register saves, outgoing argument areas, inlining, tail calls, and nested
+interrupt/audio call chains; simply summing the largest `-Wframe-larger-than`
+warnings is not a valid call-chain bound. Runtime stack watermarking remains
+the strongest confirmation when safely instrumentable.
+
 ## CPU-cost bound and missing evidence
 
 For a block of N samples and E events, with E <= 2:
