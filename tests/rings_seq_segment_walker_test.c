@@ -106,6 +106,15 @@ int main(void)
             expect(&r, 0u, 25u, RIC_SEQ_WALK_NUDGE_LATE, 7u);
             expect(&r, 1u, 25u, RIC_SEQ_WALK_RATCHET, 7u);
         }
+        /* x1 is the legacy non-ratcheted step and is valid input. */
+        {
+            const ric_seq_walk_step_t single[] = {
+                {64u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 4u, 5u, 1u, 0u}
+            };
+            assert(ric_seq_segment_walk(single, 1u, 0u, 32u,
+                                        RIC_SEQ_WALK_NO_GATE, &r));
+            assert(r.count == 0u);
+        }
         /* A single block crosses three steps. Every ratchet from the first
          * two steps and the first threshold of the third must be retained. */
         const ric_seq_walk_step_t crossed[] = {

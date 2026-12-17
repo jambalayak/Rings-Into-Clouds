@@ -49,7 +49,7 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
  if(!steps||!step_count||step_count>RIC_SEQ_WALK_MAX_STEPS||!block_samples||block_samples>65535u||!steps[0].length||phase_in_step>=steps[0].length)return 0;
  for(step=0u;step<step_count;++step){
   uint32_t hits=steps[step].ratchet_hits,first=steps[step].ratchet_first;
-  if((hits&& (hits<2u||hits>4u||!first||first>=hits))||(!hits&&first))goto invalid;
+  if(hits>4u||(hits>=2u&&(!first||first>=hits))||(hits<2u&&first))goto invalid;
  }
  if(gate_remaining!=RIC_SEQ_WALK_NO_GATE&&gate_remaining<block_samples&&!ric_seq_walk_push(out,gate_remaining,block_samples,RIC_SEQ_WALK_GATE_RELEASE,0u,0u))goto invalid;
  phase=phase_in_step;
