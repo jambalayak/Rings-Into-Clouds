@@ -372,7 +372,8 @@ static int ownership_test(void)
 #if FELUCCA_RIC_RINGS_ONLY
     bad += check("Rings preset panic stages RELEASE_ALL",
                  ric_rings_event_transaction_storage.release_all &&
-                 ric_rings_event_transaction_storage.release_all_sample_offset == 0u);
+                 ric_rings_event_transaction_storage.release_all_count == 0u &&
+                 ric_rings_event_transaction_storage.validated);
 #endif
     queued(0x90, 67, 100, 1); queued(0xB4, 64, 0, 1);
     bad += check("preset panic forgets old pedal owners so later pedal-up preserves new notes", !midi_notes[4][67] && gate_note(&trk[0], 67));
