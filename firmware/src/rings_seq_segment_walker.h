@@ -1,6 +1,7 @@
 #ifndef RIC_RINGS_SEQ_SEGMENT_WALKER_H
 #define RIC_RINGS_SEQ_SEGMENT_WALKER_H
 #include <stdint.h>
+#include "rings_seq_sample_offset.h"
 #define RIC_SEQ_WALK_MAX_STEPS 16u
 #define RIC_SEQ_WALK_MAX_EVENTS 128u
 #define RIC_SEQ_WALK_NONE 0xFFFFu
@@ -24,6 +25,35 @@ static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,u
  }
  out->events[at]=e;++out->count;return 1;
 }
+/* Add a gate belonging to a note that starts inside this block. The
+ * countdown begins at onset_offset, not at block entry. A valid gate that
+ * expires at/past block end is carried by remaining_after and emits no event.
+ * Gate releases retain the walker's same-sample priority. */
+static inline int ric_seq_walk_add_gate_after_onset(
+    ric_seq_walk_result_t *out, uint32_t onset_offset,
+    uint32_t gate_samples, uint32_t block_samples,
+    uint8_t step_index, uint32_t *remaining_after)
+{
+    uint32_t offset = 0u, remaining = 0u;
+    if (!out || !remaining_after || !block_samples ||
+        block_samples > 65535u || onset_offset >= block_samples ||
+        gate_samples > UINT32_MAX - onset_offset)
+        return 0;
+    if (ric_seq_internal_gate_after_onset(onset_offset, gate_samples,
+            block_samples, &offset, &remaining)) {
+        if (!ric_seq_walk_push(out, offset, block_samples,
+                RIC_SEQ_WALK_GATE_RELEASE, step_index, 0u))
+            return 0;
+    } else {
+        uint32_t expiry = onset_offset + gate_samples;
+        if (expiry < block_samples)
+            return 0;
+        remaining = expiry - block_samples;
+    }
+    *remaining_after = remaining;
+    return 1;
+}
+
 /* Pure internal-clock planner. Caller supplies swung lengths and already-latched
  * NUDGE/TIME thresholds. It never rolls chance, changes tie/slide state, reads
  * patterns, or consumes external MIDI-grid units. A threshold at/past a step
