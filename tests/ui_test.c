@@ -747,6 +747,23 @@ static int test_rec(void)
         bad += check("ARP mode-off silences and releases the recorded ARP note", !t->arp_note && !t->rh_n);
         input_off(t, 60);
     }
+    /* CHORD mode records every generated pitch; silencing must release all of them. */
+    ui_power_on();
+    {
+        track_t *t = &trk[0];
+        const uint32_t chord[3] = {60u, 64u, 67u};
+        t->engine = t->eng_req;
+        t->p[P_AMODE] = 14; /* AM_CHORD */
+        t->p[P_AOCT] = 1;
+        song.rec = 1;
+        song.playing = 1;
+        arp_chord(t, chord, 3u);
+        bad += check("ARP CHORD records all generated pitches", t->rh_n == 3u &&
+                     t->rh_note[0] == 60u && t->rh_note[1] == 64u && t->rh_note[2] == 67u);
+        arp_silence(t);
+        bad += check("ARP CHORD silence releases every recorded pitch",
+                     !t->arp_note && !t->arp_ch[0] && !t->arp_ch[1] && !t->arp_ch[2] && !t->rh_n);
+    }
     return bad;
 }
 
