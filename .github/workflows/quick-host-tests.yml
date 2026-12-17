@@ -37,6 +37,8 @@ on:
       - 'tests/rings_seq_sample_offset_test.c'
       - 'tests/rings_seq_external_bound_test.c'
       - 'firmware/src/rings_arp_owner_transaction.h'
+      - 'firmware/src/rings_arp_owner_state.h'
+      - 'tests/rings_arp_owner_state_test.c'
       - 'tests/rings_arp_owner_transaction_test.c'
       - 'firmware/src/rings_seq_owner_transition.h'
       - 'tests/rings_seq_owner_transition_test.c'
