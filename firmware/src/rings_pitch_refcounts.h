@@ -20,7 +20,10 @@ enum {
     RIC_RINGS_PITCH_REFCOUNT_OK = 1,
     RIC_RINGS_PITCH_REFCOUNT_INVALID = 0,
     RIC_RINGS_PITCH_REFCOUNT_OVERFLOW = -1,
-    RIC_RINGS_PITCH_REFCOUNT_UNDERFLOW = -2
+    RIC_RINGS_PITCH_REFCOUNT_UNDERFLOW = -2,
+    RIC_RINGS_PITCH_TRANSITION_ACQUIRE = 1,
+    RIC_RINGS_PITCH_TRANSITION_RELEASE = 2,
+    RIC_RINGS_PITCH_TRANSITION_NO_CHANGE = 3
 };
 
 typedef struct {
@@ -47,7 +50,10 @@ static inline int ric_rings_pitch_refcounts_apply(
 {
     uint32_t i, j;
     if (!state || !notes || !note_count ||
-        note_count > RIC_RINGS_PITCH_REFCOUNT_MAX_GROUP || note_on > 1u)
+        note_count > RIC_RINGS_PITCH_REFCOUNT_MAX_GROUP ||
+        (transition != RIC_RINGS_PITCH_TRANSITION_ACQUIRE &&
+         transition != RIC_RINGS_PITCH_TRANSITION_RELEASE &&
+         transition != RIC_RINGS_PITCH_TRANSITION_NO_CHANGE))
         return RIC_RINGS_PITCH_REFCOUNT_INVALID;
 
     /* Validate the whole group before mutating any pitch count. */
@@ -57,16 +63,19 @@ static inline int ric_rings_pitch_refcounts_apply(
         for (j = 0u; j < i; ++j)
             if (notes[i] == notes[j])
                 return RIC_RINGS_PITCH_REFCOUNT_INVALID;
-        if (note_on) {
+        if (transition == RIC_RINGS_PITCH_TRANSITION_ACQUIRE) {
             if (state->count[notes[i]] == UINT16_MAX)
                 return RIC_RINGS_PITCH_REFCOUNT_OVERFLOW;
-        } else if (!state->count[notes[i]]) {
+        } else if (transition == RIC_RINGS_PITCH_TRANSITION_RELEASE &&
+                   !state->count[notes[i]]) {
             return RIC_RINGS_PITCH_REFCOUNT_UNDERFLOW;
         }
     }
 
+    if (transition == RIC_RINGS_PITCH_TRANSITION_NO_CHANGE)
+        return RIC_RINGS_PITCH_REFCOUNT_OK;
     for (i = 0u; i < note_count; ++i) {
-        if (note_on)
+        if (transition == RIC_RINGS_PITCH_TRANSITION_ACQUIRE)
             ++state->count[notes[i]];
         else
             --state->count[notes[i]];
