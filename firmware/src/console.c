@@ -6,6 +6,27 @@
  * does what the SysEx soft key does. */
 #define CON_LINE 64u
 
+#if FELUCCA_STACK_WATERMARK_DIAG
+#define FM1_CPU0_SSTACK_MARK 0x53304D4Bu /* S0MK */
+extern uint32_t _sstack_lo[], _sstack_top[];
+static void con_sstack_mark_init(void)
+{
+    volatile uint32_t *p = (volatile uint32_t *)_sstack_lo;
+    volatile uint32_t *end = (volatile uint32_t *)_sstack_top;
+    while (p < end)
+        *p++ = FM1_CPU0_SSTACK_MARK;
+    __asm__ volatile("csync" ::: "memory");
+}
+static uint32_t con_sstack_used(void)
+{
+    const volatile uint32_t *p = (const volatile uint32_t *)_sstack_lo;
+    const volatile uint32_t *end = (const volatile uint32_t *)_sstack_top;
+    while (p < end && *p == FM1_CPU0_SSTACK_MARK)
+        p++;
+    return (uint32_t)(end - p) * 4u;
+}
+#endif
+
 static struct {
     char line[CON_LINE];
     uint32_t len;
