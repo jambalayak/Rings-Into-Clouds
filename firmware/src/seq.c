@@ -1948,6 +1948,16 @@ static void events_block(uint32_t n)
             clock_segment_offset = n;
         }
     }
+    /* External MIDI events are consumed at this block's start. A clock
+     * crossing produced while replaying them belongs to this same renderable
+     * block, unlike internal-clock crossings accumulated by the previous
+     * block. Publish its beat/click now, before click_render(). */
+    if (clock_mode && song.playing && clk_pending) {
+        clk_display_step = clk_step;
+        if (clk_pending_beat)
+            click_req = clk_pending_beat;
+        clk_pending = clk_pending_beat = 0u;
+    }
     /* Follow the sequencer's actual RUN/STOP and selected clock source.
      * External MIDI is replayed in FIFO order so transport commands delimit
      * the pulses that advance Marbles, even when several share one block. */
