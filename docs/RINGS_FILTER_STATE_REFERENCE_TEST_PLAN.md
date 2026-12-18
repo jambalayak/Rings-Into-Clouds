@@ -220,3 +220,32 @@ tests may declare the Part quiescent; they validate that candidate state
 observables are not omitted.
 
 No implementation or test result is claimed by this source-inspection note.
+
+
+## Plucker counter-expiry host result — 2026-12-18
+
+The first adversarial test is now implemented and passed in the pinned
+Rings host workflow.
+
+- Workflow run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50275344954
+- Commit tested: `2ed054f6f1014c8d32e7c0957b2bc55e6ed53bbb`
+- Step 20, generated Rings/stmlib host tree preparation: passed.
+- Step 21, `Compile and run Plucker comb-state-after-counter-expiry test`: passed.
+- The test seeds the stmlib PRNG, initializes and triggers a real
+  `rings::Plucker`, renders blocks until its TEST-only
+  `HostRemainingSamples()` reports zero, and verifies that the full comb
+  delay buffer still has finite, nonzero sum-of-squares.
+- This is direct host evidence that `remaining_samples_ == 0` does not imply
+  an empty Plucker comb state. It does not establish a complete Plucker
+  quiescence metric: the SVF, other Part state, parameter changes and
+  future-output bound still need validation.
+
+The overall workflow later failed at step 36,
+`Compile and run sequencer owner transaction adapter tests`, which is
+producer-owned and outside this branch's audio-consumer scope. The Plucker
+test itself and all preceding listed host steps passed. No producer-owned
+source was changed to address that failure.
+
+Next: build the String main/stiffness delay-energy adversarial fixture using
+the same generated-copy isolation. Do not promote the comb sum-of-squares
+probe into production telemetry or a quiescence decision.
