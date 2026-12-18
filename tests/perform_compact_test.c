@@ -79,6 +79,61 @@ int main(void)
     bad += check("FLANGER output remains bounded on a high-level alternating signal", bounded);
     perf_press(PF_FLG, 0);
 
+    /* Native stereo mute must match the existing two-buffer ramp sample for sample. */
+    {
+        int32_t out[CTL], aux[CTL], ref_out[CTL], ref_aux[CTL];
+        int32_t saved_gain;
+        for (i = 0; i < CTL; i++) {
+            out[i] = ref_out[i] = (int32_t)(i * 997u) - 15000;
+            aux[i] = ref_aux[i] = 12000 - (int32_t)(i * 613u);
+        }
+        memset(&pf, 0, sizeof pf);
+        for (i = 0; i < NTRK; i++) pf.mg[i] = 32768;
+        perf_held = PF_BIT(PF_M1);
+        perf_latched = 0;
+        perf_kill = 0;
+        (void)perf_begin(CTL);
+        perf_mute_stereo(0, out, aux, CTL);
+        saved_gain = pf.mg[0];
+
+        memset(&pf, 0, sizeof pf);
+        for (i = 0; i < NTRK; i++) pf.mg[i] = 32768;
+        perf_held = PF_BIT(PF_M1);
+        (void)perf_begin(CTL);
+        perf_mute_sd(0, ref_out, ref_aux, CTL);
+        bad += check("stereo mute applies one exact legacy ramp to independent OUT/AUX signals",
+                     !memcmp(out, ref_out, sizeof out) && !memcmp(aux, ref_aux, sizeof aux) &&
+                     saved_gain == pf.mg[0] && saved_gain == 32768 - (int32_t)(CTL * PERF_SLOPE));
+
+        /* Release starts from the muted gain and advances once for each stereo frame. */
+        perf_held = 0;
+        (void)perf_begin(CTL);
+        perf_mute_stereo(0, out, aux, CTL);
+        saved_gain = pf.mg[0];
+        memset(&pf, 0, sizeof pf);
+        pf.mg[0] = 0;
+        perf_held = 0;
+        (void)perf_begin(CTL);
+        perf_mute_sd(0, ref_out, ref_aux, CTL);
+        bad += check("stereo unmute ramp matches legacy two-buffer progression",
+                     !memcmp(out, ref_out, sizeof out) && !memcmp(aux, ref_aux, sizeof aux) &&
+                     saved_gain == pf.mg[0]);
+
+        /* When perf_begin says the track is not ramping, the helper is a strict no-op. */
+        memset(&pf, 0, sizeof pf);
+        for (i = 0; i < NTRK; i++) pf.mg[i] = 32768;
+        for (i = 0; i < CTL; i++) {
+            out[i] = 1234 + (int32_t)i;
+            aux[i] = -4321 - (int32_t)i;
+        }
+        saved_gain = pf.mg[0];
+        perf_mute_stereo(0, out, aux, CTL);
+        bounded = saved_gain == pf.mg[0];
+        for (i = 0; i < CTL; i++)
+            bounded &= out[i] == 1234 + (int32_t)i && aux[i] == -4321 - (int32_t)i;
+        bad += check("inactive stereo mute leaves both channels and ramp state untouched", bounded);
+    }
+
     printf("perform-compact: %s\n", bad ? "FAILED" : "all ok");
     return bad ? 1 : 0;
 }
