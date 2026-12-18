@@ -261,6 +261,7 @@ jobs:
             "$RINGS_DRAIN_HOST_ROOT/rings/dsp/string.cc" \
             third_party/eurorack/rings/resources.cc \
             third_party/eurorack/stmlib/utils/random.cc \
+            third_party/eurorack/stmlib/dsp/units.cc \
             -o /tmp/rings_string_delay_state_test
           /tmp/rings_string_delay_state_test
 
