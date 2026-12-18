@@ -163,7 +163,7 @@ static void fm1_main(void)
     }
 #endif
 #if FELUCCA_STACK_WATERMARK_DIAG
-    /* Main runs on the user stack; mark the interrupt-only supervisor stack before enabling IRQs. */
+    /* Main runs on USP: mark SSP while IRQs are masked; status scans it later outside the ISR. */
     felucca_stack_watermark_init();
 #endif
     audio_init();
