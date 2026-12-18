@@ -66,7 +66,7 @@ jobs:
       - name: Verify opt-in sequencer and arpeggiator process only Rings and Drums
         run: |
           grep -Fq 'for (i = 0; i < NPART_LIVE; i++)' firmware/src/seq.c
-          grep -Fq 'seq_tick(&trk[live_project_track(i)], seq_n)' firmware/src/seq.c
+          grep -Fq 'seq_tick(&trk[live_project_track(i)], grid_n, gate_samples)' firmware/src/seq.c
           grep -Fq 'p = live_project_track(i)' firmware/src/seq.c
           grep -Fq 'midi_arp_grid[p]' firmware/src/seq.c
           grep -Fq 'arp_step(&trk[p], arp_n' firmware/src/seq.c
