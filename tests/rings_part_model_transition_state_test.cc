@@ -10,6 +10,8 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
 
+extern "C" double RingsHostModalPostConfigureState(int voice);
+
 namespace {
 const size_t kSamples = rings::kMaxBlockSize;
 
@@ -86,11 +88,14 @@ void TestModalToFmAndBack() {
   part->set_model(rings::RESONATOR_MODEL_MODAL);
   Render(part, false, out, aux);
   const double modal_reinitialized = part->HostResonatorVoiceStateSumSquares(0);
+  const double modal_post_init = RingsHostModalPostConfigureState(0);
   Require(std::isfinite(modal_reinitialized) && modal_reinitialized >= 0.0,
           "Modal post-reconfiguration state became non-finite");
+  Require(modal_post_init == 0.0,
+          "Modal Init did not clear captured per-mode SVF state before rendering");
 
-  std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; Modal post-Init block state %.9g\n",
-              modal_excited, fm_initial, fm_excited, modal_reinitialized);
+  std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; Modal post-Init snapshot %.9g, post-block %.9g\n",
+              modal_excited, fm_initial, fm_excited, modal_post_init, modal_reinitialized);
 }
 
 void TestPolyphonyReductionAndReExpansion() {
@@ -119,14 +124,17 @@ void TestPolyphonyReductionAndReExpansion() {
   Require(before_reconfigure == voice1_excited,
           "polyphony expansion setter changed retained voice before Process");
   Render(part, false, out, aux);
+  const double post_init_voice1 = RingsHostModalPostConfigureState(1);
   const double after_reconfigure = part->HostResonatorVoiceStateSumSquares(1);
+  Require(post_init_voice1 == 0.0,
+          "re-expanded Modal voice was not zero immediately after Init");
   Require(std::isfinite(after_reconfigure) && after_reconfigure >= 0.0,
           "re-expanded voice state became non-finite");
   Require(std::fabs(after_reconfigure - voice1_excited) > 1.0e-12,
           "re-expanded voice did not change during destination reconfiguration/render");
 
-  std::printf("PASS: Modal voice 1 %.9g retained through reduction/inactive block; expansion setter retained it, next configured block %.9g\\n",
-              voice1_excited, after_reconfigure);
+  std::printf("PASS: Modal voice 1 %.9g retained through reduction/inactive block; expansion setter retained it, next Init snapshot %.9g, post-block %.9g\n",
+              voice1_excited, post_init_voice1, after_reconfigure);
 }
 
 }
