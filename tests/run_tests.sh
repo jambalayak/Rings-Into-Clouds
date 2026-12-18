@@ -204,6 +204,11 @@ run "Marbles transport scheduler: RUN/STOP, internal timing and external-clock p
 $CC -o "$OUT/marbles_gate_test" tests/marbles_gate_test.c
 run "Marbles gate adapter: half-step duration, retrigger, skip, cancel and edge timing" "$OUT/marbles_gate_test"
 
+c++ -O1 -Wall -Wextra -std=c++11 -I. -Ifirmware/src -Ithird_party \
+    -o "$OUT/rings_stream_bridge_test" tests/rings_stream_bridge_test.cc
+run "Rings stream bridge: alias rejection, preflight, fault latch, rate conversion and event scheduling" \
+    "$OUT/rings_stream_bridge_test"
+
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
 
