@@ -363,6 +363,39 @@ path-sensitive stack analysis before changing event bounds or asserting
 hardware margin.
 
 
+### Enclosing String path subtotal correction
+
+The renderer-only 724-byte String subtotal above is not the complete nested
+Rings path. The linked disassembly confirms that
+`Part::ProcessInternal()` calls `Part::RenderStringVoice()`, which calls the
+`String::Process()` dispatcher, which calls the event-enabled
+`String::ProcessInternal<true>()` implementation. Including the already
+measured enclosing frames gives this directly visible path subtotal:
+
+| Active frame | Bytes |
+|---|---:|
+| `Part::ProcessWithStrumEvents` wrapper | 100 |
+| `Part::ProcessInternal` | 728 |
+| `Part::RenderStringVoice` | 168 |
+| `String::Process` dispatcher | 16 |
+| `String::ProcessInternal<true>`, including its later 404-byte allocation | 540 |
+| **Subtotal** | **1,552** |
+
+This is a path-specific lower bound from the observed prologues and the
+additional in-function stack adjustment. It excludes any deeper helper frames,
+architecture exception-entry state, and interrupt preemption. The
+`BuildVoiceTimeline()` 268-byte call occurs on a separate earlier path within
+`ProcessInternal()`; it is not added to this String-render subtotal because
+that call returns before the renderer branch is entered. The 1,552-byte figure
+must not be described as total Rings or system stack high-water.
+
+The TIMER5 nested subtotal remains 140 bytes (wrapper + handler + visible
+USB service frame). A theoretical preemption during the deepest String path
+would add the active TIMER5 frames at that point, but a complete bound still
+requires decoding all deeper callees and confirming the precise active
+interrupt path. No target stack watermark is available.
+
+
 ### Path-sensitive model renderer frames
 
 Following the renderer calls one level further gives these additional
