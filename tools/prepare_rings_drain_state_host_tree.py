@@ -166,9 +166,9 @@ add_accessor(
 
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
-    "  double HostResonatorVoiceStateSumSquares(int32_t voice) const { return resonator_[voice].HostModeStateSumSquares(); }\\n"
+    "  double HostResonatorVoiceStateSumSquares(int32_t voice) const { return resonator_[voice].HostModeStateSumSquares(); }\n"
     "  double HostFMVoiceStateSumSquares(int32_t voice) const { return fm_voice_[voice].HostStateSumSquares(); }",
-    "\\n private:", "Part model transition state")
+    "\n private:", "Part model transition state")
 
 add_accessor(
     DEST / "rings/dsp/follower.h", "Follower",
