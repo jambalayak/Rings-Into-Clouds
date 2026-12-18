@@ -82,7 +82,7 @@ int main(void)
     /* Native stereo mute must match the existing two-buffer ramp over repeated blocks. */
     {
         int32_t out[CTL], aux[CTL], ref_out[CTL], ref_aux[CTL];
-        int32_t mute_gain[4], release_gain[4], saved_gain;
+        int32_t mute_gain[4], ref_mute_gain[4], release_gain[4], saved_gain;
         uint32_t offset, block;
         int progression = 1;
         for (i = 0; i < CTL; i++) {
