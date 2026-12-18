@@ -114,6 +114,14 @@ static inline int32_t ric_rings_stream_process(
         event_count > RIC_RINGS_STREAM_MAX_EVENTS ||
         (event_count && !new_events) || output_capacity > RIC_RINGS_STREAM_MAX_OUTPUT)
         return -1;
+    /* Caller-owned inputs must not alias persistent bridge state: converter
+     * pushes and scratch writes happen while the input block is still read. */
+    if (ric_rings_buffer_ranges_overlap(input, (size_t)input_frames * sizeof(float),
+                                        s, sizeof(*s)) ||
+        ric_rings_buffer_ranges_overlap(performance, sizeof(*performance),
+                                        s, sizeof(*s)) ||
+        ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)))
+        return -1;
     if (ops->validate(performance, patch) != 0) return -1;
     if (UINT64_MAX - s->input_frames < input_frames) return -1;
     expected_rings = (input_frames * RIC_RATE_UP_L - s->to_rings.phase +
@@ -123,7 +131,19 @@ static inline int32_t ric_rings_stream_process(
                    RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
     if (expected_fm > output_capacity || expected_fm > RIC_RINGS_STREAM_MAX_OUTPUT ||
         ric_rings_buffer_ranges_overlap(out, (size_t)expected_fm * sizeof(float),
-                                        aux, (size_t)expected_fm * sizeof(float)))
+                                        aux, (size_t)expected_fm * sizeof(float)) ||
+        ric_rings_buffer_ranges_overlap(out, (size_t)expected_fm * sizeof(float),
+                                        s, sizeof(*s)) ||
+        ric_rings_buffer_ranges_overlap(aux, (size_t)expected_fm * sizeof(float),
+                                        s, sizeof(*s)) ||
+        ric_rings_buffer_ranges_overlap(out, (size_t)expected_fm * sizeof(float),
+                                        performance, sizeof(*performance)) ||
+        ric_rings_buffer_ranges_overlap(aux, (size_t)expected_fm * sizeof(float),
+                                        performance, sizeof(*performance)) ||
+        ric_rings_buffer_ranges_overlap(out, (size_t)expected_fm * sizeof(float),
+                                        patch, sizeof(*patch)) ||
+        ric_rings_buffer_ranges_overlap(aux, (size_t)expected_fm * sizeof(float),
+                                        patch, sizeof(*patch)))
         return -1;
     pending = s->events;
     for (i = 0u; i < event_count; ++i) {
