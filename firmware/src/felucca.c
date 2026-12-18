@@ -16,6 +16,9 @@
 #ifndef FELUCCA_RINGS_BENCH_PACKED24
 #define FELUCCA_RINGS_BENCH_PACKED24 0
 #endif
+#ifndef FELUCCA_STACK_WATERMARK_DIAG
+#define FELUCCA_STACK_WATERMARK_DIAG 0 /* diagnostic-only CPU0 supervisor-stack high-water mark */
+#endif
 #ifndef FELUCCA_RIC
 #define FELUCCA_RIC 0          /* link Rings/Clouds C ABI for memory diagnostics; no audio route */
 #endif
