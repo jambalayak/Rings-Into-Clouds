@@ -280,12 +280,12 @@ jobs:
 
       - name: Compile and run FMVoice state-after-zero-input test
         run: |
-          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \\
-            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack \\
-            tests/rings_fm_voice_drain_state_test.cc \\
-            "$RINGS_DRAIN_HOST_ROOT/rings/dsp/fm_voice.cc" \\
-            third_party/eurorack/stmlib/dsp/units.cc \\
-            third_party/eurorack/rings/resources.cc \\
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack \
+            tests/rings_fm_voice_drain_state_test.cc \
+            "$RINGS_DRAIN_HOST_ROOT/rings/dsp/fm_voice.cc" \
+            third_party/eurorack/stmlib/dsp/units.cc \
+            third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_fm_voice_drain_state_test
           /tmp/rings_fm_voice_drain_state_test
 
