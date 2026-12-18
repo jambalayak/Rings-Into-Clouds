@@ -1,6 +1,7 @@
 name: FM-1 targeted instruction-cost audit
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/marbles-complete-generator
