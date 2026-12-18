@@ -329,3 +329,31 @@ not equivalent to preserving the generic voice lifecycle. The Rings branch
 should implement only the host controls deliberately mapped to Rings, while
 leaving generic voice envelopes, voice allocation/stealing, engine callbacks,
 and mono voice fades out of the Rings DSP path.
+
+
+## Pitch-bend ownership and reset semantics
+
+The MIDI control source confirms that pitch bend is not part of the Rings
+note-event payload by implication:
+
+- `midi_expression()` writes the channel's RPN-configured bend range into
+  `midi_bend_target[track]`. Channels routed to the same track share one
+  live bend value; the last controller update wins.
+- `track_render()` advances `midi_bend_q8[track]` toward that target once
+  per rendered block, using a quarter-distance smoother with a minimum step
+  of one Q8 unit. It then converts the smoothed value into semitone and
+  residual fine-pitch terms.
+- Drum engine selection clears both current and target bend. MIDI track
+  ownership reset and MIDI route reassignment also clear the bend state.
+  These are live performance/controller semantics, not preset patch values.
+
+Consequently, if Rings is to honor MIDI pitch bend, the dedicated branch must
+consume the same per-track target/current state and preserve the once-per-block
+smoothing and reset behavior. The implementation should factor a shared
+per-track bend-advance helper or otherwise provide a single owner; it must not
+advance the smoother in both `track_render()` and the Rings branch during
+transitions. The final bend-to-Rings-pitch conversion needs a documented unit
+and range (the host currently stores Q8 semitones) and tests for center,
+positive/negative extremes, RPN range changes, route reassignment, and
+track panic/reset. The MIDI controller source is producer-owned in this
+workstream; this is an integration contract only, not a request to edit it.
