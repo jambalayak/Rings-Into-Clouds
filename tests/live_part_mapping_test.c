@@ -85,6 +85,7 @@ int main(void)
     assert(project_midi_block_track(4u, 3u) == NTRK);
 
     /* CPU2 dispatch is independently gated: Rings always stays on CPU0, Drums may move. */
+    /* The mask is tested for both valid slots, their union, and out-of-range request bits. */
 #if FELUCCA_RIC_RUNTIME && FELUCCA_CPU2
     assert(live_cpu2_part_mask(1u << LIVE_PART_RINGS) == 0u);
     assert(live_cpu2_part_mask(1u << LIVE_PART_DRUMS) == (1u << LIVE_PART_DRUMS));
