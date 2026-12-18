@@ -1637,14 +1637,15 @@ static void click_tick(uint32_t adv)
         clk_pos = 0;
         clk_step = 0;
         beat = 2;
-    } else {
-        clk_pos += adv;
-        while (clk_pos >= p) {                      /* (as seq_tick: the remainder kept) */
-            clk_pos -= p;
-            clk_step = (clk_step + 1u) & 15u;
-            if (!(clk_step & 3u))
-                beat = clk_step ? 1u : 2u;
-        }
+    }
+    /* Step zero consumes this whole block from offset zero; advance the
+     * metronome through the same samples so later beats stay aligned. */
+    clk_pos += adv;
+    while (clk_pos >= p) {                          /* (as seq_tick: the remainder kept) */
+        clk_pos -= p;
+        clk_step = (clk_step + 1u) & 15u;
+        if (!(clk_step & 3u))
+            beat = clk_step ? 1u : 2u;
     }
     if (beat && click_wanted())
         click_req = (uint8_t)beat;
