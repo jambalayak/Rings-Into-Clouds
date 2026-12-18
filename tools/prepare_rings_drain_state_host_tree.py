@@ -67,4 +67,33 @@ add_accessor(
     "  size_t HostRemainingSamples() const { return remaining_samples_; }\n"
     "  double HostCombSumSquares() const { return comb_filter_.HostSumSquares(); }",
     "\n private:", "Plucker")
-print("Generated isolated Rings/stmlib host tree with TEST-only Plucker drain probes.")
+
+# Add the same read-only filter-state seams used by the dedicated filter tests,
+# but only to this generated stmlib copy.
+env = os.environ.copy()
+env["STMLIB_DSP_ROOT"] = str(DEST / "stmlib/dsp")
+subprocess.run(["python3", str(ROOT / "tools/apply_rings_filter_state_test_accessors.py")],
+               check=True, env=env)
+
+add_accessor(
+    DEST / "rings/dsp/resonator.h", "Resonator",
+    "  double HostModeStateSumSquares() const {\\n"
+    "    double sum = 0.0;\\n"
+    "    for (int32_t i = 0; i < kMaxModes; ++i) {\\n"
+    "      const double a = f_[i].HostState1();\\n"
+    "      const double b = f_[i].HostState2();\\n"
+    "      sum += a * a + b * b;\\n"
+    "    }\\n"
+    "    return sum;\\n"
+    "  }\\n"
+    "  double HostModeStateMaxAbs() const {\\n"
+    "    double maximum = 0.0;\\n"
+    "    for (int32_t i = 0; i < kMaxModes; ++i) {\\n"
+    "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState1())));\\n"
+    "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState2())));\\n"
+    "    }\\n"
+    "    return maximum;\\n"
+    "  }",
+    "\\n private:", "Resonator")
+
+print("Generated isolated Rings/stmlib host tree with TEST-only Plucker/String/Modal drain probes.")
