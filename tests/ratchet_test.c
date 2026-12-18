@@ -109,12 +109,16 @@ static int play(void)
     t = one_step(4, 0);                               /* chance: one roll for all four parts */
     step_set_chance(&t->step[0], 50);
     {   /* a pass starts where the step's position wraps (seq_pos below a block) */
-        uint32_t heard = 0, p = 0, odd = 0, v0;
+        uint32_t heard = 0, p = 0, odd = 0, v0, loop_before;
         n = 0;
         while (p < 400u) {
             v0 = vage;
+            loop_before = t->cond_loop;
             seq_tick(t, CTL, CTL);
-            if (t->seq_pos < CTL) {                  /* (this block started a pass: count the one before) */
+            /* Internal-clock boundaries at an exact block end are deliberately
+             * deferred to the next block. Detect the completed pass from the
+             * sequencer's loop counter, not its post-block sample remainder. */
+            if (t->cond_loop != loop_before) {
                 odd += p && n != 0u && n != 4u;
                 heard += p ? n : 0u;
                 p++;
