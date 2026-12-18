@@ -548,3 +548,33 @@ The largest directly observed Rings subpath in this pass remains the
 largest among the newly decoded branches. This ranking is limited to the
 decoded direct call paths; the String internal outlined call and deeper
 math/library helpers still need path-sensitive inspection.
+
+
+### Outlined String body and FM/Plucker helper callees
+
+The outlined call at `String::ProcessInternal<true>() + 0x6D0` targets an
+internal code address within the same function body. The target has no
+independent saved-register prologue or local stack allocation; it reuses the
+already-active String frame and the 404-byte in-function allocation. The
+String internal function has no other external call instructions in its
+emitted body. This resolves the previously noted outlined-call uncertainty:
+no additional callee frame is visible at that internal call site, and the
+1,552-byte enclosing String path subtotal is unchanged by it.
+
+The FMVoice event helper calls `Follower::Process()` and `powf()` on
+separate paths. `Follower::Process()` has a 64-byte frame (52 saved-register
+bytes plus 12 local bytes) and no deeper calls. The `powf()` wrapper tail
+transfers to `__ieee754_powf()`; its frame is 24 bytes, and its nested
+`scalbnf()` path adds a 4-byte saved-register frame before a leaf
+`copysignf()`. Thus the deeper FM event path is bounded by the Follower
+branch at 100 + 728 + 56 + 148 + 64 = **1,096 bytes**, while the powf /
+scalbnf branch subtotal is at most 100 + 728 + 56 + 148 + 24 + 4 =
+**1,060 bytes**. These decoded FM paths remain below the 1,552-byte String
+processing path.
+
+The Plucker event helper's three `__fpclassifyf()` calls are leaf routines
+with no stack prologue. Its outlined span lambda has a 60-byte frame and its
+`Trigger()` call has a 20-byte saved-register frame; these are separate
+phases, not simultaneous nested calls. The event-helper + lambda subtotal
+remains 1,112 bytes, and the event-helper + Trigger subtotal remains
+1,072 bytes. The ordinary Plucker processing branch remains 1,048 bytes.
