@@ -516,3 +516,33 @@ Next inventory gap: add TEST-only generated-copy observation of the shared
 DCBlocker previous-input/output state and exercise it through a real String
 Part fixture. Keep DC-blocker memory separate from resonator delay/filter
 energy; do not combine it into a quiescence scalar yet.
+
+
+## Real String Part DCBlocker bypass/drain probe — 2026-12-18
+
+The generated-copy host overlay now exposes the shared stmlib
+`DCBlocker` previous-input/output state and a Part-level sum of squares for
+active voices. A real product-configured String Part fixture injects a
+transient at the end of a block, then compares bypassed and non-bypassed
+zero-input rendering.
+
+- Host workflow run:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50295627263
+- Commit tested: `df64c17a6996b09d3e407a5bf6d2721fa583cb62`
+- Test: `tests/rings_part_drain_shared_state_test.cc`
+
+Observed result:
+`PASS: String Part DCBlocker state excited 0.011720309, bypass froze 0.011720309, zero-input render advanced to 1.19474845e-08`
+
+Together with the Modal Part fixture in the same run, this establishes that
+both shared excitation-SVF state (Modal) and shared DCBlocker state (String)
+are frozen by bypass and advanced by non-bypassed zero-input rendering in
+these deterministic cases. It does not establish that either state class
+alone bounds all possible future output, and the values must not be combined
+into a quiescence scalar yet.
+
+The host workflow again reached the producer-owned sequencer owner transaction
+adapter test and failed at the existing
+`firmware/src/rings_seq_owner_transition.h:106` misleading-indentation
+warning. All component probes and the two Part shared-state tests completed
+successfully before that step. No producer-owned file was changed.
