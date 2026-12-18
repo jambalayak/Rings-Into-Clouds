@@ -138,6 +138,14 @@ int main()
         input,32u,nullptr,0u,stream_storage,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
     assert(stream.input_frames==before_alias_input &&
            stream.to_rings.input_frames==before_alias_converter && !stream.faulted);
+    union SharedInputs {
+        ric_rings_performance_t performance;
+        ric_rings_patch_t patch;
+    } shared_inputs = {};
+    assert(ric_rings_stream_process(&stream,&ops,&shared_inputs.performance,
+        &shared_inputs.patch,input,32u,nullptr,0u,out,aux,
+        RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(stream.input_frames==before_alias_input && !stream.faulted);
 
     /* Partially overlapping OUT/AUX ranges are rejected preflight. */
     float overlapping[RIC_RINGS_STREAM_MAX_OUTPUT + 1u] = {};
