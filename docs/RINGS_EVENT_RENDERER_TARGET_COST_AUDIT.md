@@ -712,3 +712,27 @@ unsupported compiler functionality is an expected non-fatal result. Per-function
 `.su` output is therefore unavailable from this compiler; continue with
 disassembly-derived frame analysis and pursue a runtime supervisor-stack
 watermark for actual high-water evidence.
+
+
+### Opt-in CPU0 supervisor-stack watermark implementation
+
+An opt-in diagnostic is now implemented behind
+`FELUCCA_STACK_WATERMARK_DIAG=1` (default 0). The existing console code
+fills the CPU0 supervisor stack from `_sstack_lo` up to, but not including,
+`_sstack_top` with a sentinel before `audio_init()`, USB/timer startup, and
+the later global interrupt enable. The main loop runs on the separate user
+stack, so this initialization does not overwrite its active C stack. It does
+not touch either 256-byte guard band.
+
+The read-only console `status` response then reports
+`cpu0_sstack_used` and `cpu0_sstack_free`. The scan runs in the main-loop
+console, never in an interrupt. The mark is monotonic: overwritten sentinel
+words remain overwritten, so repeated status reads retain the deepest observed
+stack use since boot. As with other stack-fill watermarks, it is a sampled
+high-water indicator; read it after representative worst-case audio, USB,
+MIDI, UI and TIMER5 activity. It does not by itself prove all future paths
+safe, and no hardware measurement has yet been made.
+
+The flag is passed through `tools/build.py`; ordinary firmware builds leave
+the diagnostic disabled. The source change does not increase the production
+audio call path or change event limits.
