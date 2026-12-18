@@ -117,3 +117,40 @@ Rings state allocation, stereo scratch ownership, mute ramp, and tail return
 contract still need to be implemented and tested. In particular, bypassing
 `track_render()` means the Rings branch must not assume that generic
 `engine_block()`, voice envelopes, or modulation bookkeeping has run for it.
+
+
+## Per-track branch lifecycle obligations (follow-up audit)
+
+The exact current `mix_part()` ordering adds several obligations to the
+dedicated Rings branch:
+
+1. Keep `mod_begin(t)` before reading the Rings parameter snapshot. It
+   materialises the modulation matrix into `t->p` for this block. The branch
+   must then take one coherent Rings patch/performance snapshot from those
+   values; it must not bypass modulation simply because it bypasses
+   `track_render()`.
+2. Do not run the generic `T_SPREAD` / `mix_spread()` path on Rings. Rings
+   already supplies two independent channels; generic spread assumes a mono
+   voice sum plus a side buffer.
+3. Implement a stereo equivalent of the performance mute ramp. The existing
+   `perf_mute()` is mono and `perf_mute_sd()` expects the generic spread side
+   signal. A Rings path must apply the same per-track ramp to both channels
+   using the same `pf.mg[track]` state, exactly once per sample.
+4. Finish with `mod_end(t)` on every exit path after `mod_begin(t)`. The
+   current mono function has an early return that performs this cleanup; a
+   new branch must not leak the temporary modulated values into stored track
+   parameters.
+5. `track_lfo_end()` is called for every live track after the core render
+   joins, outside `mix_part()`. Keep it there; do not advance the Rings
+   track's modulation/LFO block state a second time in the new branch.
+6. The existing `t->tail` countdown only accounts for the mono DIST/INSERT
+   effect tail after generic voices stop. It is not a Rings resonator-tail
+   indicator. The current C ABI process functions return success/failure, not
+   an activity/tail flag. A production route therefore needs an explicit
+   bounded tail/activity contract (or a deliberate always-render policy);
+   it cannot reuse `track_render()`'s voice count or assume `t->tail` keeps
+   the Rings DSP alive.
+
+These are integration requirements discovered by tracing the actual
+`mix_part()`, `mix_block()`, and `perf_mute()` implementations. No firmware
+source was changed.
