@@ -326,7 +326,7 @@ are compiler-emitted prologue figures, not runtime high-water measurements.
 | Function | Saved-register area | Fixed local allocation | Prologue total |
 |---|---:|---:|---:|
 | `Part::RenderModalVoice` | 52 B | 32 B | 84 B |
-| `Part::RenderFMVoice` | 36 B (`rets, r12-r4`) | 16 B | 52 B |
+| `Part::RenderFMVoice` | 40 B (`rets, r12-r4`) | 16 B | 56 B |
 | `Part::RenderStringVoice` | 52 B | 116 B | 168 B |
 | `String::ProcessInternal<true>` | 52 B | 84 B initial | 136 B initial |
 
