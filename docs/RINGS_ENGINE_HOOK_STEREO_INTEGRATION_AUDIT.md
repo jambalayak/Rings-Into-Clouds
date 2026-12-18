@@ -217,3 +217,37 @@ Do not add a guessed tail counter to the C ABI or mirror the generic
 DIST/INSERT countdown. The next implementation decision is driven by target
 CPU measurement: retain always-render if it fits; otherwise design and
 validate a DSP-owned quiescence detector as a separate DSP change.
+
+
+## Modulation ownership correction: per-track versus per-voice
+
+A follow-up read of `mod.c` makes the Rings branch's modulation contract more
+specific:
+
+- `mod_begin(t)` returns 1 only when an applicable modulation slot exists.
+  It sets `MOD(t).on`, computes per-block offsets, and temporarily writes
+  those destinations into `t->p`.
+- `mod_end(t)` restores the stored parameter values for the destinations
+  saved by `mod_begin()`. Pair it on every branch exit when
+  `MOD(t).on` is set; when no applicable slot exists, `mod_begin()` has
+  made no temporary parameter changes and `mod_end()` is unnecessary.
+- Per-track destinations include PAN, DIST, sends, RATE, VIB, and engine
+  parameters E1..E8. Those are materialised in `t->p` and can be included in
+  the Rings block snapshot, subject to the Rings parameter mapping.
+- PITCH, CUT, SHP, and AMP are per-voice destinations. `mod_begin()` stores
+  their terms in the modulation work record; the generic `track_render()`
+  loop consumes them through `mod_voice()` for each `voice_t`.
+
+Because the dedicated Rings branch intentionally bypasses
+`track_render()`, it also bypasses `mod_voice()`. It must not claim that
+all existing modulation destinations automatically work merely because it
+calls `mod_begin()`. The first Rings integration must either explicitly
+support and test a defined mapping for the per-voice destinations, or
+document them as unsupported for Rings and prevent silent parameter
+misinterpretation. The E1..E8 per-track path can remain supported through the
+single coherent snapshot. This distinction must be reflected in the UI and
+regression tests before engine ID 15 is exposed.
+
+This corrects the earlier shorthand “finish with mod_end on every exit”:
+the exact requirement is to restore modulation whenever `mod_begin()`
+activated temporary per-block modulation state.
