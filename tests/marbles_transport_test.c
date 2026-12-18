@@ -181,6 +181,31 @@ int main(void)
         CHECK(tq.overflow == 0u && tq.count == 0u);
     }
 
+    /* The internal adapter's generated offsets use the trusted append path;
+     * queue metadata and capacity remain fail-closed. */
+    {
+        marbles_timed_event_queue_t tq;
+        marbles_transport_t mt;
+        uint32_t offsets[8], at, due;
+        marbles_timed_event_queue_init(&tq);
+        marbles_transport_init(&mt);
+        marbles_transport_start(&mt);
+        due = marbles_transport_advance_internal_timed(&mt, 250u, 100u, offsets, 8u);
+        CHECK(due == 2u && offsets[0] == 99u && offsets[1] == 199u);
+        CHECK(marbles_timed_event_queue_push_generated_batch(&tq, offsets, due, 250u) == 1u);
+        CHECK(tq.count == 2u);
+        CHECK(marbles_timed_event_queue_take(&tq, 250u, &at) == 1u && at == 99u);
+        CHECK(marbles_timed_event_queue_take(&tq, 250u, &at) == 1u && at == 199u);
+
+        tq.count = MARBLES_TIMED_QUEUE_CAPACITY;
+        CHECK(marbles_timed_event_queue_push_generated_batch(&tq, offsets, 1u, 250u) == 0u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+        marbles_timed_event_queue_init(&tq);
+        tq.head = MARBLES_TIMED_QUEUE_CAPACITY;
+        CHECK(marbles_timed_event_queue_push_generated_batch(&tq, offsets, due, 250u) == 0u);
+        CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
+    }
+
     /* Invalid offsets reject the complete batch without retaining old work. */
     {
         marbles_timed_event_queue_t tq;
