@@ -75,6 +75,7 @@ on:
       - "tests/rings_string_delay_state_test.cc"
       - "tests/rings_modal_mode_state_test.cc"
       - "tests/rings_fm_voice_drain_state_test.cc"
+      - "tests/rings_part_shared_state_accessors_test.cc"
       - "tests/rings_filter_state_accessors_test.cc"
       - "tests/rings_plucker_event_cursor_test.cc"
       - "tests/rings_onset_block_test.cc"
@@ -288,6 +289,17 @@ jobs:
             third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_fm_voice_drain_state_test
           /tmp/rings_fm_voice_drain_state_test
+
+      - name: Compile and run generated NoteFilter/Limiter state accessor smoke test
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack \
+            tests/rings_part_shared_state_accessors_test.cc \
+            "${sources[@]}" -o /tmp/rings_part_shared_state_accessors_test
+          /tmp/rings_part_shared_state_accessors_test
 
       - name: Create isolated generated stmlib copy for filter-state host tests
         run: |
