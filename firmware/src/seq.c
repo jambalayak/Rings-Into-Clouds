@@ -433,7 +433,8 @@ static volatile uint32_t beat_pos, beat_n;      /* samples into the beat, the be
  * beat) is recorded onto step 1 when it starts (cin_keep, cin_flush), held on or let go as it was. An external clock
  * never counts in (its Start starts). STOP (seq_stop) cancels it. */
 #define CLK_START 0xFFFFFFFFu
-static uint32_t clk_pos = CLK_START, clk_step;  /* samples into the 1/16 step, the step of the bar (0..15) */
+static uint32_t clk_pos = CLK_START, clk_step, clk_display_step;
+static uint8_t clk_pending, clk_pending_beat; /* phase crossings wait for the next rendered block */
 static volatile uint8_t cin_left, cin_total;    /* the count-in's beats still to come (0: none), of how many */
 static volatile uint32_t cin_pos;               /* samples into its beat playing */
 static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
@@ -1014,6 +1015,9 @@ static void seq_start(void)
     song.tick = 0;
     beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
     clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
+    clk_step = clk_display_step = 0u;
+    clk_pending = clk_pending_beat = 0u;
+    click_req = 0u;
     song.playing = 1;
     perf_start();                                  /* perform.c: its 1/16 grid too */
 }
@@ -1032,6 +1036,9 @@ static void seq_stop(void)
 {
     uint32_t i;
     song.playing = 0;
+    clk_display_step = clk_step;
+    clk_pending = clk_pending_beat = 0u;
+    click_req = 0u;
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
@@ -1633,10 +1640,12 @@ static void click_tick(uint32_t adv)
 {
     if (song.g[G_CLOCK]) adv = midi_grid_advance(&midi_click_grid, adv, 2u);
     uint32_t p = div_samples(2), beat = 0;
+    uint8_t started = 0u;
     if (clk_pos == CLK_START) {
         clk_pos = 0;
-        clk_step = 0;
-        beat = 2;
+        clk_step = clk_display_step = 0u;
+        clk_pending = clk_pending_beat = 0u;
+        started = 1u;
     }
     /* Step zero consumes this whole block from offset zero; advance the
      * metronome through the same samples so later beats stay aligned. */
@@ -1644,11 +1653,14 @@ static void click_tick(uint32_t adv)
     while (clk_pos > p) {                           /* exact block-end boundaries fire at the next block start */
         clk_pos -= p;
         clk_step = (clk_step + 1u) & 15u;
+        clk_pending = 1u;
         if (!(clk_step & 3u))
             beat = clk_step ? 1u : 2u;
     }
     if (beat && click_wanted())
-        click_req = (uint8_t)beat;
+        clk_pending_beat = (uint8_t)beat;
+    if (started && click_wanted())
+        click_req = 2u;                              /* PLAY's first downbeat is immediate */
 }
 /* the beat of the bar the click is on (0..3: 0 the accented first), -1 stopped: the count-in's, else the playing
  * transport's (clk_step, internal or external clock). It moves in the block a beat clicks in (the header's metronome,
@@ -1659,7 +1671,7 @@ static int32_t click_beat_now(void)
         return (int32_t)((uint32_t)(cin_total - cin_left) % 4u);
     if (!song.playing)
         return -1;
-    return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);
+    return clk_pos == CLK_START ? 0 : (int32_t)(clk_display_step >> 2);
 }
 
 /* Marbles shares this transport but remains an independent event source. Its
@@ -1773,6 +1785,15 @@ static void events_block(uint32_t n)
             seq_start();
         }
         transport_req = 0;
+    }
+    /* A phase crossing inside the previous block becomes audible and visible
+     * now, at this block's sample zero. External MIDI may have split that
+     * previous block into several segments; click_tick accumulates them. */
+    if (song.playing && clk_pending) {
+        clk_display_step = clk_step;
+        if (clk_pending_beat)
+            click_req = clk_pending_beat;
+        clk_pending = clk_pending_beat = 0u;
     }
     midi_route_block();                              /* reconcile ROUT / selected part / TRACK channel ownership */
     pr = panic_req;
