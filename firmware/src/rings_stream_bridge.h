@@ -120,7 +120,9 @@ static inline int32_t ric_rings_stream_process(
                                         s, sizeof(*s)) ||
         ric_rings_buffer_ranges_overlap(performance, sizeof(*performance),
                                         s, sizeof(*s)) ||
-        ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)))
+        ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)) ||
+        ric_rings_buffer_ranges_overlap(performance, sizeof(*performance),
+                                        patch, sizeof(*patch)))
         return -1;
     if (ops->validate(performance, patch) != 0) return -1;
     if (UINT64_MAX - s->input_frames < input_frames) return -1;
