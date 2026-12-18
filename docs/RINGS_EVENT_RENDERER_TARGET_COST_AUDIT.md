@@ -361,3 +361,44 @@ No complete Rings model-path stack high-water or total preempted-audio stack
 high-water is claimed. Continue to require target watermarking or a validated
 path-sensitive stack analysis before changing event bounds or asserting
 hardware margin.
+
+
+### Path-sensitive model renderer frames
+
+Following the renderer calls one level further gives these additional
+compiler-emitted frames:
+
+| Callee | Saved-register area | Fixed local allocation | Prologue total |
+|---|---:|---:|---:|
+| `String::Process` dispatcher | 12 B | 4 B | 16 B |
+| `FMVoice::ProcessWithTriggerEvents` | 52 B | 96 B | 148 B |
+| `FMVoice::Process` | 52 B | 76 B | 128 B |
+| `Plucker::ProcessWithTriggerEvents` | 40 B (`rets, r13-r4`) | 12 B | 52 B |
+| `Plucker::Process` | 52 B | 0 B | 52 B |
+| `Resonator::ProcessWithFrequencyEvents` | 52 B | 56 B | 108 B |
+| `Resonator::Process` | 52 B | 32 B | 84 B |
+
+`String::Process` dispatches to exactly one of its two template
+implementations. On the event-enabled path, the observed nested entry/local
+subtotal is therefore 168 B (`Part::RenderStringVoice`) + 16 B
+(`String::Process`) + 540 B (the `String::ProcessInternal<true>`
+frame including its later 404-byte allocation) = 724 B, before any
+additional callee or interrupt context. The Plucker event helper is called
+earlier in the renderer and is a separate, sequential branch of work; its
+52-byte frame is not added to the String processing subtotal.
+
+The FM renderer's event-enabled branch has a directly visible subtotal of
+56 B (`Part::RenderFMVoice`) + 148 B
+(`FMVoice::ProcessWithTriggerEvents`) = 204 B. Its ordinary
+`FMVoice::Process` branch instead gives 56 + 128 = 184 B.
+The Modal renderer's frequency-event path has 84 B
+(`Part::RenderModalVoice`) + 108 B
+(`Resonator::ProcessWithFrequencyEvents`) = 192 B; its ordinary
+Resonator path gives 84 + 84 = 168 B. These figures stop at the
+listed callee boundary and exclude any deeper callees.
+
+These path subtotals are more informative than adding all model renderer
+frames together, but they still do not establish a complete Rings Part
+high-water: the enclosing `ProcessInternal` frame, other calls in that
+function, compiler-outlined code, and interrupt preemption must be included
+in a complete path-sensitive analysis.
