@@ -27,6 +27,8 @@ if revision(STMLIB) != EXPECTED_STMLIB:
 if DEST.exists() and any(DEST.iterdir()):
     raise SystemExit("RINGS_HOST_ROOT must be empty; refusing to overwrite generated files")
 DEST.mkdir(parents=True, exist_ok=True)
+(DEST / "rings").mkdir()
+(DEST / "stmlib").mkdir()
 shutil.copytree(EURORACK / "rings/dsp", DEST / "rings/dsp")
 shutil.copytree(STMLIB / "dsp", DEST / "stmlib/dsp")
 
