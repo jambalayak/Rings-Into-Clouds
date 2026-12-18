@@ -452,3 +452,35 @@ snapshot so model-switch and polyphony transitions can be tested without
 collapsing ownership.
 
 No production reset, drain, or telemetry API is proposed by this inventory.
+
+
+## FM-1 regression result for FM Voice probe commit — 2026-12-18
+
+The separate FM-1 build and regression workflow for commit
+`6cee35f83a6a0d6436a6014bbb0b1b4fc52eef0a` completed successfully:
+
+- Workflow run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50289562208
+- Result: success.
+- This is distinct from the pinned Rings C++ host harness, which passed the
+  four drain-state probes and then failed later in the unrelated producer-owned
+  sequencer owner-transition adapter compile. No producer-owned file was changed.
+
+### Shared-state fixture refinement
+
+The pinned source confirms that the limiter's dynamic memory is its single
+`peak_` envelope; its derived gain is applied to each subsequent output sample.
+The NoteFilter has distinct median history (`previous_values_[4]`), current and
+stable note values, adaptive coefficients, and a delayed stable-note buffer.
+These are control/transition memory, not resonator energy. A useful first
+fixture must report them independently from excitation SVF and DC-blocker
+signal memory. In particular, a nonzero NoteFilter or limiter snapshot must
+not be counted as an audible Rings tail without a separate output-consequence
+experiment.
+
+The next implementation should remain generated-copy-only. First add and
+smoke-test TEST-only read accessors for NoteFilter and Limiter alongside the
+existing generated stmlib filter accessors; then add a real Part fixture for
+excitation SVF/DC-blocker persistence and bypass freeze versus non-bypassed
+zero-input processing. Keep each state family separately reported. No
+production API, reset behavior, threshold, or target-cost claim follows from
+these host observations.
