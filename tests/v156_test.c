@@ -67,7 +67,7 @@ static uint32_t play(track_t *t, uint32_t blocks, uint32_t *at, uint32_t nat)
     seq_start();
     for (b = 0; b < blocks; b++) {
         uint32_t v0 = vage;
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
         for (; v0 < vage; v0++, n++)
             if (n < nat)
                 at[n] = b * CTL;
