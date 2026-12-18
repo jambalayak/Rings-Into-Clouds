@@ -251,3 +251,33 @@ regression tests before engine ID 15 is exposed.
 This corrects the earlier shorthand “finish with mod_end on every exit”:
 the exact requirement is to restore modulation whenever `mod_begin()`
 activated temporary per-block modulation state.
+
+
+## LFO advancement when bypassing the generic voice renderer
+
+A source trace through `voice.c` found a lifecycle dependency not covered by
+the mixer insertion notes above:
+
+- In the single-core build, `track_render()` calls `track_lfo_tick(t)`,
+  which advances phase, handles wrap/S&H/SLEW, updates the waveform and
+  advances fade once per block.
+- In the CPU2 build, `track_render()` calls `track_lfo_adv(t)` on the
+  part's rendering core. After the CPU join, `mix_block()` calls
+  `track_lfo_end(t)` once for each live track. This split preserves shared
+  random-number draw ordering and avoids doing the end phase before all part
+  renders have completed.
+- A Rings branch that skips `track_render()` skips the LFO phase advance.
+  The existing post-join `track_lfo_end()` does not advance phase by itself:
+  it only consumes wrap state and updates the derived LFO values.
+
+Therefore “leave `track_lfo_end()` in its existing once-per-block location”
+is necessary but not sufficient. The Rings integration must arrange exactly
+one LFO phase advance per audio block as well. On one core this means the
+same tick semantics as `track_lfo_tick()`. On CPU2 it means an advance on
+the correct part-render core, followed by the existing post-join end step.
+Do not call both the combined tick and the post-join end, or advance twice.
+
+This is particularly important because the modulation matrix's per-block
+LFO source, DEPTH, S&H and SLEW values depend on this lifecycle. The exact
+helper visibility/call seam must be designed before adding the Rings branch;
+do not duplicate the LFO algorithm in `fx.c`.
