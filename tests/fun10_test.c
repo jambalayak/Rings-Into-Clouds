@@ -202,7 +202,7 @@ static uint32_t play(track_t *t, uint32_t blocks, uint32_t *at, uint8_t *note, u
     seq_start();
     for (b = 0; b < blocks; b++) {
         uint32_t v0 = vage, i;
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
         for (; v0 < vage; v0++, n++)
             if (n < nat) {
                 at[n] = b * CTL;
@@ -233,7 +233,7 @@ static int nudge(void)
     song.sel = 0;
     song.rec = 1;
     seq_start();
-    seq_tick(t, CTL);                                /* step 1 has started */
+    seq_tick(t, CTL, CTL);                                /* step 1 has started */
     t->seq_pos = P16 * 3u / 16u;                     /* 3/16 into step 1 */
     input_on(t, 64, 100);
     input_off(t, 64);
@@ -258,7 +258,7 @@ static int nudge(void)
     song.sel = 0; song.rec = 1;
     t->p[P_SSWING] = 100;                            /* even steps 1.4 x: a note just before the middle */
     seq_start();
-    seq_tick(t, CTL);
+    seq_tick(t, CTL, CTL);
     t->seq_pos = step_samples(t, P16, 0) / 2u - 4u;
     input_on(t, 60, 100);
     input_off(t, 60);
@@ -268,7 +268,7 @@ static int nudge(void)
     song.sel = 0; song.rec = 1;
     t->p[P_AMODE] = 1;                               /* the ARP: what it plays, as it plays it */
     seq_start();
-    seq_tick(t, CTL);
+    seq_tick(t, CTL, CTL);
     t->seq_pos = P16 / 2u - 8u;
     input_on(t, 60, 100);
     arp_step(t, CTL, CTL);
@@ -316,7 +316,7 @@ static int nudge(void)
     P16 = div_samples(2);
     t->seq_idx = 0;
     t->seq_pos = P16 - 10u;
-    seq_tick(t, CTL);                                /* step 2 starts: its play latched at 6/16 */
+    seq_tick(t, CTL, CTL);                                /* step 2 starts: its play latched at 6/16 */
     ok = t->seq_idx == 1u && t->nd_late == 6u * P16 / 16u + 1u;
     for (i = 0; i < 13u; i++)
         midi_clock_pulse(2000u + 50u * i);           /* 50 BPM: the step twice as long */
@@ -363,11 +363,11 @@ static int nudge(void)
     seq_start();
     {
         uint32_t v0 = vage, b, ons;
-        seq_tick(t, CTL);                            /* step 1 starts; its play latched at 6/16 */
+        seq_tick(t, CTL, CTL);                            /* step 1 starts; its play latched at 6/16 */
         input_on(t, 67, 100);                        /* (at 0: into step 1, a chord with 60) */
         ons = vage - v0;
         for (b = 1; b < P16 / CTL; b++)
-            seq_tick(t, CTL);
+            seq_tick(t, CTL, CTL);
         ok = vage - v0 == 2u && ons == 1u && t->step[0].n == 2u;
         input_off(t, 67);
     }
@@ -462,7 +462,7 @@ static int motion128(void)
     ok &= !motion_set_event(t, 3, P_PAN, 63) && motion.count == MOTION_MAX && motion_set_event(t, 4, P_PAN, 1) == 2;
     seq_start();
     for (i = 0; i < 4u * P16 / CTL + 2u; i++)
-        seq_tick(t, CTL);
+        seq_tick(t, CTL, CTL);
     ok &= t->seq_idx == 4u && t->p[P_PAN] == 63;
     seq_stop();
     bad += check("MOTION: 128 records shared, the 128th (stored last) plays at its step; the 129th refused", ok);
