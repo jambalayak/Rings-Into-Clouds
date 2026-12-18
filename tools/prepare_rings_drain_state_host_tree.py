@@ -76,6 +76,23 @@ subprocess.run(["python3", str(ROOT / "tools/apply_rings_filter_state_test_acces
                check=True, env=env)
 
 add_accessor(
+    DEST / "rings/dsp/note_filter.h", "NoteFilter",
+    "  double HostStateSumSquares() const {\n"
+    "    double sum = delayed_stable_note_.HostSumSquares();\n"
+    "    const double values[] = { note_, stable_note_, coefficient_, stable_coefficient_ };\n"
+    "    for (size_t i = 0; i < N; ++i) sum += previous_values_[i] * previous_values_[i];\n"
+    "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\n"
+    "    return sum;\n"
+    "  }\n"
+    "  float HostCurrentNote() const { return note_; }\n"
+    "  float HostStableNote() const { return stable_note_; }",
+    "private:", "NoteFilter")
+add_accessor(
+    DEST / "rings/dsp/limiter.h", "Limiter",
+    "  float HostPeak() const { return peak_; }",
+    "private:", "Limiter")
+
+add_accessor(
     DEST / "rings/dsp/resonator.h", "Resonator",
     "  double HostModeStateSumSquares() const {\n"
     "    double sum = 0.0;\n"
