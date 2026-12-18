@@ -6,7 +6,6 @@ This compiles one isolated translation unit in a temporary directory. It does
 not alter firmware sources, production compiler flags, or build outputs.
 """
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
