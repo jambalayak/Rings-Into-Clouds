@@ -50,9 +50,44 @@ void Render(rings::Part* part, bool strum, float* out, float* aux) {
             "Part output became non-finite");
   }
 }
+
+void TestStringDcBlocker() {
+  PartFixture fixture;
+  rings::Part* part = fixture.get();
+  part->set_model(rings::RESONATOR_MODEL_STRING);
+  rings::PerformanceState state = {};
+  state.internal_exciter = false;
+  state.note = 60.0f;
+  state.chord = 4;
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float input[kSamples] = {};
+  float out[kSamples], aux[kSamples];
+  input[0] = 0.75f;
+  part->Process(state, patch, input, out, aux, kSamples);
+  const double excited = part->HostSharedDcBlockerStateSumSquares();
+  Require(std::isfinite(excited) && excited > 0.0,
+          "String Part DCBlocker did not retain transient state");
+
+  part->set_bypass(true);
+  std::memset(input, 0, sizeof(input));
+  part->Process(state, patch, input, out, aux, kSamples);
+  const double bypassed = part->HostSharedDcBlockerStateSumSquares();
+  Require(bypassed == excited,
+          "bypass unexpectedly advanced String DCBlocker state");
+
+  part->set_bypass(false);
+  part->Process(state, patch, input, out, aux, kSamples);
+  const double drained = part->HostSharedDcBlockerStateSumSquares();
+  Require(std::isfinite(drained) && drained >= 0.0 && drained != excited,
+          "non-bypassed zero-input render did not advance String DCBlocker state");
+  std::printf("PASS: String Part DCBlocker state excited %.9g, bypass froze %.9g, zero-input render advanced to %.9g\\n",
+              excited, bypassed, drained);
+}
+
 }
 
 int main() {
+  TestStringDcBlocker();
   PartFixture fixture;
   rings::Part* part = fixture.get();
   float out[kSamples], aux[kSamples];
