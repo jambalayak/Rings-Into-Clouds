@@ -484,3 +484,35 @@ excitation SVF/DC-blocker persistence and bypass freeze versus non-bypassed
 zero-input processing. Keep each state family separately reported. No
 production API, reset behavior, threshold, or target-cost claim follows from
 these host observations.
+
+
+## Real Part shared-state bypass/drain probe — 2026-12-18
+
+A generated-copy-only Part fixture now exercises the actual product-configured
+`rings::Part` rather than isolated DSP components.
+
+- Host workflow run:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50295068261
+- Commit tested: `eb3fae36c14528ce62138f94a456b8c6b8ad8f0e`
+- Test: `tests/rings_part_drain_shared_state_test.cc`
+- TEST-only generated-copy accessors report shared excitation SVF state,
+  NoteFilter state and limiter peak. No production DSP accessor was added.
+
+Observed result:
+`PASS: Part shared excitation state excited 0.0943502283, bypass froze 0.0943502283, zero-input render advanced to 0.00141296813; NoteFilter 25200.248 limiter 0.519915104`
+
+This confirms, for the tested Modal fixture, that bypass freezes the shared
+excitation-filter state exactly, while a non-bypassed zero-input block advances
+and reduces that state. It does not establish a quiescence threshold or bound
+future output. NoteFilter and limiter values are finite snapshots only; their
+contribution to an audible-tail decision remains unproven.
+
+The overall workflow still fails later at the existing producer-owned
+`rings_seq_owner_transition.h:106` misleading-indentation warning. The
+Part fixture and all five component drain probes completed successfully before
+that unrelated step. The producer-owned source was not changed.
+
+Next inventory gap: add TEST-only generated-copy observation of the shared
+DCBlocker previous-input/output state and exercise it through a real String
+Part fixture. Keep DC-blocker memory separate from resonator delay/filter
+energy; do not combine it into a quiescence scalar yet.
