@@ -222,7 +222,7 @@ static __attribute__((noinline)) void perf_mute_sd(uint32_t k, int32_t *b, int32
 
 /* x towards y by w (Q15, 32768 = y) */
 /* Native stereo track mute: one existing ramp advances once and gates OUT and AUX identically. */
-static __attribute__((noinline)) void perf_mute_stereo(uint32_t k, int32_t *out, int32_t *aux, uint32_t n)
+static __attribute__((noinline, unused)) void perf_mute_stereo(uint32_t k, int32_t *out, int32_t *aux, uint32_t n)
 {
     uint32_t i;
     int32_t g, t;
