@@ -381,9 +381,10 @@ visible Plucker subpaths are:
 |---|---:|
 | Wrapper + Part internal + String renderer + event helper + span lambda | 1,112 B |
 | Wrapper + Part internal + String renderer + event helper + Trigger | 1,072 B |
-| Wrapper + Part internal + String renderer + ordinary Plucker process | 1,048 B |
+| Wrapper + Part internal + String renderer + event helper + final Plucker process | 1,104 B |
+| Wrapper + Part internal + String renderer + direct ordinary Plucker process | 1,048 B |
 
-The ordinary-path subtotal is 100 + 728 + 168 + 52 = 1,048 bytes: the ordinary call bypasses the 56-byte event-helper frame. These subtotals exclude any deeper helper or interrupt frames. They are below
+The direct ordinary-path subtotal is 100 + 728 + 168 + 52 = 1,048 bytes: this call site bypasses the 56-byte event-helper frame. Inside the event helper, however, its final `Plucker::Process()` call is nested under the 56-byte helper frame, giving 100 + 728 + 168 + 56 + 52 = 1,104 bytes. These subtotals exclude any deeper helper or interrupt frames. They are below
 the 1,552-byte event-enabled String processing path measured above, so the
 String-processing path remains the larger directly observed branch in this
 renderer. This comparison does not prove a complete maximum: other calls in
@@ -576,6 +577,7 @@ processing path.
 The Plucker event helper's three `__fpclassifyf()` calls are leaf routines
 with no stack prologue. Its outlined span lambda has a 60-byte frame and its
 `Trigger()` call has a 20-byte saved-register frame; these are separate
-phases, not simultaneous nested calls. The event-helper + lambda subtotal
-remains 1,112 bytes, and the event-helper + Trigger subtotal remains
-1,072 bytes. The ordinary Plucker processing branch remains 1,048 bytes.
+sequential phases. The event helper's final `Plucker::Process()` call is
+nested under its 56-byte frame, giving 1,104 bytes. The event-helper + lambda
+path remains 1,112 bytes and the event-helper + Trigger path remains
+1,072 bytes. The separate direct ordinary Plucker branch remains 1,048 bytes.
