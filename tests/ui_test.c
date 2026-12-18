@@ -8905,6 +8905,7 @@ static int test_song_lanes(void)
     bad += check("SONG lanes: Rings A and Drums B use their own slots; retired tracks stay silent", ok);
     n = 1u + lanes_until(0, 4000);
     bad += check("  section 1 lasts Rings' loop (A: 4 x 1/16)", chain.row == 1u && lanes_near(n, 4u * div_samples(2)));
+    events_block(32);                              /* enter Drums A: its first step and automation run on this block */
     ok = chain.clk == PROJ_TRACK_DRUMS && !trk[PROJ_TRACK_RINGS].seq_n &&
          trk[PROJ_TRACK_DRUMS].seq_notes[0] == 63;
     for (k = 0; k < NTRK; k++) if (project_track_is_live(k)) ok &= trk[k].seq_idx == 0u;
@@ -8912,7 +8913,7 @@ static int test_song_lanes(void)
           trk[PROJ_TRACK_DRUMS].p[P_SLEN] == 4 && trk[PROJ_TRACK_DRUMS].p[P_SQNT] == 1;
     bad += check("SONG lanes: Rings silent; Drums plays A with its automation", ok);
     ok = 1;
-    n = 0;
+    n = 1u;                                      /* include the first Drums A block above */
     while (n < 8000u && chain.running && chain.row == 1u) {
         events_block(32);
         n++;
@@ -8929,11 +8930,12 @@ static int test_song_lanes(void)
     }
     bad += check("SONG lanes: both live lanes silent for a 4/4 bar; Drums automation back",
                  ok && chain.row == 3u && lanes_near(n, 16u * div_samples(2)));
+    events_block(32);                              /* enter Rings B / Drums B before inspecting their first notes */
     ok = trk[PROJ_TRACK_RINGS].seq_notes[0] == 72 && trk[PROJ_TRACK_DRUMS].seq_notes[0] == 75;
     ok &= trk[PROJ_TRACK_RINGS].p[P_SLEN] == 8 && trk[PROJ_TRACK_DRUMS].p[P_SLEN] == 2 &&
           trk[PROJ_TRACK_DRUMS].p[P_SDIV] == 1 && !trk[PROJ_TRACK_DRUMS].p[P_SQNT];
     bad += check("SONG lanes: Rings B and Drums B retain their own LEN, DIV and QUANTIZE", ok);
-    n = lanes_until(3, 8000);
+    n = 1u + lanes_until(3, 8000);                 /* include the first Rings B / Drums B block above */
     ok = !chain.running && !song.playing && lanes_near(n + 1u, 8u * div_samples(2));
     for (k = 0; k < NTRK; k++)
         ok &= trk[k].p[P_SLEN] == 3 && trk[k].p[P_SDIV] == 2 && trk[k].p[P_SQNT] == 1 &&
