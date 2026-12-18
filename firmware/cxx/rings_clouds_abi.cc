@@ -372,6 +372,7 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
 #endif
 }
 
+/* The stream POOL reservation above is a linker-only probe, never a runtime route. */
 /* Keep all exported entry points live if section garbage collection is enabled
  * by a later linker change. The C boot call reads this table through the anchor. */
 typedef void (*ric_root_fn)(void);
