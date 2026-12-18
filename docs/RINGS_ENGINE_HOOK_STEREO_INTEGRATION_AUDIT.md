@@ -82,3 +82,38 @@ Before enabling engine ID 15:
    target CPU cost must be measured in the real FM-1 link.
 
 No firmware source or DSP overlay was changed by this audit.
+
+
+## Refined mixer insertion point (source recheck)
+
+A second pass against the current `voice.c` and `fx.c` narrows the
+integration seam:
+
+- `track_render()` cannot be the stereo producer: its public result is the
+  mono scratch buffer `b`, and it owns the generic host-voice loop.
+- `mix_part()` is the point where the part is converted into the stereo dry
+  buses. It has access to the correct per-core accumulation buffers
+  (`SM(l)` / `SM(r)`) and is also where the legacy mono DIST, INSERT,
+  mute-ramp and LEVEL/PAN operations are applied.
+- Therefore the Rings route should be a dedicated per-track branch in
+  `mix_part()`, selected before calling `track_render()`. That branch must
+  call the persistent Rings renderer exactly once for the block, skip the
+  generic `voice_t` render loop and mono post-processing, and accumulate
+  OUT/AUX through the stereo bus path. It must not call Rings from
+  `engine_t.post`: that callback is still inside the mono `track_render()`
+  contract.
+- The renderer needs bounded track-owned scratch/output storage or a bounded
+  stereo callback contract. It must not allocate two 32-sample arrays or copy
+  an event transaction on the interrupt stack. For CPU2 builds, the same
+  route must write only to that core's private `mixsum_t` buffers; the
+  existing live CPU2 mask must continue to exclude the Rings track.
+- The branch must preserve the common master pipeline after the per-track
+  sums. Rings-specific LEVEL/MUTE/PAN handling must be explicit and tested;
+  do not run mono DIST/INSERT on either channel or silently map through
+  `mix_spread()`.
+
+This is a source-grounded integration recommendation, not a patch. The exact
+Rings state allocation, stereo scratch ownership, mute ramp, and tail return
+contract still need to be implemented and tested. In particular, bypassing
+`track_render()` means the Rings branch must not assume that generic
+`engine_block()`, voice envelopes, or modulation bookkeeping has run for it.
