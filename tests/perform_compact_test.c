@@ -79,10 +79,12 @@ int main(void)
     bad += check("FLANGER output remains bounded on a high-level alternating signal", bounded);
     perf_press(PF_FLG, 0);
 
-    /* Native stereo mute must match the existing two-buffer ramp sample for sample. */
+    /* Native stereo mute must match the existing two-buffer ramp over repeated blocks. */
     {
         int32_t out[CTL], aux[CTL], ref_out[CTL], ref_aux[CTL];
-        int32_t saved_gain;
+        int32_t mute_gain[4], release_gain[4], saved_gain;
+        uint32_t offset, block;
+        int progression = 1;
         for (i = 0; i < CTL; i++) {
             out[i] = ref_out[i] = (int32_t)(i * 997u) - 15000;
             aux[i] = ref_aux[i] = 12000 - (int32_t)(i * 613u);
@@ -93,31 +95,49 @@ int main(void)
         perf_latched = 0;
         perf_kill = 0;
         (void)perf_begin(CTL);
-        perf_mute_stereo(0, out, aux, CTL);
+        for (block = 0; block < 4u; block++) {
+            offset = block * (CTL / 4u);
+            perf_mute_stereo(0, out + offset, aux + offset, CTL / 4u);
+            mute_gain[block] = pf.mg[0];
+        }
         saved_gain = pf.mg[0];
 
         memset(&pf, 0, sizeof pf);
         for (i = 0; i < NTRK; i++) pf.mg[i] = 32768;
         perf_held = PF_BIT(PF_M1);
         (void)perf_begin(CTL);
-        perf_mute_sd(0, ref_out, ref_aux, CTL);
-        bad += check("stereo mute applies one exact legacy ramp to independent OUT/AUX signals",
-                     !memcmp(out, ref_out, sizeof out) && !memcmp(aux, ref_aux, sizeof aux) &&
-                     saved_gain == pf.mg[0] && saved_gain == 0);
+        for (block = 0; block < 4u; block++) {
+            offset = block * (CTL / 4u);
+            perf_mute_sd(0, ref_out + offset, ref_aux + offset, CTL / 4u);
+            ref_mute_gain[block] = pf.mg[0];
+            progression &= mute_gain[block] == ref_mute_gain[block];
+        }
+        bad += check("stereo mute matches the legacy ramp across repeated blocks and independent signals",
+                     progression && !memcmp(out, ref_out, sizeof out) &&
+                     !memcmp(aux, ref_aux, sizeof aux) && saved_gain == 0);
 
-        /* Release starts from the muted gain and advances once for each stereo frame. */
+        /* Release starts from the muted gain and advances once per sample across blocks. */
         perf_held = 0;
         (void)perf_begin(CTL);
-        perf_mute_stereo(0, out, aux, CTL);
+        for (block = 0; block < 4u; block++) {
+            offset = block * (CTL / 4u);
+            perf_mute_stereo(0, out + offset, aux + offset, CTL / 4u);
+            release_gain[block] = pf.mg[0];
+        }
         saved_gain = pf.mg[0];
         memset(&pf, 0, sizeof pf);
         pf.mg[0] = 0;
         perf_held = 0;
         (void)perf_begin(CTL);
-        perf_mute_sd(0, ref_out, ref_aux, CTL);
-        bad += check("stereo unmute ramp matches legacy two-buffer progression",
-                     !memcmp(out, ref_out, sizeof out) && !memcmp(aux, ref_aux, sizeof aux) &&
-                     saved_gain == pf.mg[0]);
+        progression = 1;
+        for (block = 0; block < 4u; block++) {
+            offset = block * (CTL / 4u);
+            perf_mute_sd(0, ref_out + offset, ref_aux + offset, CTL / 4u);
+            progression &= release_gain[block] == pf.mg[0];
+        }
+        bad += check("stereo unmute matches the legacy repeated-block ramp progression",
+                     progression && !memcmp(out, ref_out, sizeof out) &&
+                     !memcmp(aux, ref_aux, sizeof aux) && saved_gain == 32768);
 
         /* When perf_begin says the track is not ramping, the helper is a strict no-op. */
         memset(&pf, 0, sizeof pf);
