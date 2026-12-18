@@ -5,6 +5,7 @@
 #pragma once
 #include <stdint.h>
 
+/* Bounds must be 4-byte aligned; the caller must exclude both guard bands. */
 static inline void fm1_stack_watermark_fill(char *lo, char *top, uint32_t mark)
 {
     volatile uint32_t *p = (volatile uint32_t *)lo;
