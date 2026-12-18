@@ -268,9 +268,10 @@ figures. In particular, `Part::ProcessInternal` has a substantial 676-byte
 fixed local allocation before its saved-register area. The event wrapper
 also has a 48-byte local allocation. The wrapper calls the internal processing
 path, and that path calls `BuildVoiceTimeline` (whose 216-byte local frame
-contains no further calls). The directly visible nested prologue subtotal for
-that path is therefore 100 + 728 + 268 = 1,096 bytes, before any other
-callee frames on alternate render paths or interrupt context. This is a
+contains no further calls). The initial directly visible nested prologue subtotal for
+that path is 100 + 728 + 268 = 1,096 bytes. A later path-sensitive follow-up
+adds the nested `BuildVoiceSpans()` and `memcpy()` frames, refining the
+visible timeline path to 1,204 bytes (see the later follow-up section). This is a
 measured disassembly-derived subtotal for one nested path, not the complete
 Rings or system stack high-water.
 
