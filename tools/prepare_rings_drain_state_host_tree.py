@@ -83,7 +83,7 @@ add_accessor(
     "      const double a = f_[i].HostState1();\n"
     "      const double b = f_[i].HostState2();\n"
     "      sum += a * a + b * b;\n"
-    "    }\\n"
+    "    }\n"
     "    return sum;\n"
     "  }\n"
     "  double HostModeStateMaxAbs() const {\n"
@@ -91,7 +91,7 @@ add_accessor(
     "    for (int32_t i = 0; i < kMaxModes; ++i) {\n"
     "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState1())));\n"
     "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState2())));\n"
-    "    }\\n"
+    "    }\n"
     "    return maximum;\n"
     "  }",
     "private:", "Resonator")
