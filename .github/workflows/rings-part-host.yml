@@ -241,8 +241,7 @@ jobs:
       - name: Compile and run Plucker comb-state-after-counter-expiry test
         run: |
           mapfile -t sources < <(
-            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
-                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+            find "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
                  third_party/eurorack/stmlib/utils \
                  -type f -name '*.cc' | sort
           )
