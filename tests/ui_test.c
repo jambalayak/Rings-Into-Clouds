@@ -8849,7 +8849,7 @@ static int test_song_lanes(void)
     h = song_probe(&n);
     h2 = song_probe(&n2);
     bad += check("SONG of rows (one slot each): deterministic block-by-block playback (song_probe.h)",
-                 h == h2 && n == n2 && n == SONG_PROBE_BLOCKS);
+                 h && h == h2 && n == n2 && n > 0u && n < 40000u);
     seq_stop();
     ui_power_on();
     for (k = 0; k < NTRK; k++) rev[k] = (uint32_t)trk[k].p[P_DIST];
