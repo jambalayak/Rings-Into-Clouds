@@ -88,6 +88,20 @@ add_accessor(
     "  float HostStableNote() const { return stable_note_; }",
     "private:", "NoteFilter")
 add_accessor(
+    DEST / "rings/dsp/part.h", "Part",
+    "  double HostSharedExcitationFilterSumSquares() const {\n"
+    "    double sum = 0.0;\n"
+    "    for (int32_t i = 0; i < polyphony_; ++i) {\n"
+    "      const double a = excitation_filter_[i].HostState1();\n"
+    "      const double b = excitation_filter_[i].HostState2();\n"
+    "      sum += a * a + b * b;\n"
+    "    }\n"
+    "    return sum;\n"
+    "  }\n"
+    "  double HostNoteFilterStateSumSquares() const { return note_filter_.HostStateSumSquares(); }\n"
+    "  float HostLimiterPeak() const { return limiter_.HostPeak(); }",
+    "\\n private:", "Part shared state")
+add_accessor(
     DEST / "rings/dsp/limiter.h", "Limiter",
     "  float HostPeak() const { return peak_; }",
     "private:", "Limiter")
