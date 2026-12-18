@@ -11,9 +11,10 @@ EURORACK = ROOT / "third_party/eurorack"
 STMLIB = EURORACK / "stmlib"
 EXPECTED_EURORACK = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
 EXPECTED_STMLIB = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
-DEST = Path(os.environ.get("RINGS_HOST_ROOT", ""))
-if not str(DEST):
+DEST_VALUE = os.environ.get("RINGS_HOST_ROOT")
+if not DEST_VALUE:
     raise SystemExit("set RINGS_HOST_ROOT to a fresh generated host-test directory")
+DEST = Path(DEST_VALUE)
 
 def revision(path):
     return subprocess.check_output(["git", "-C", str(path), "rev-parse", "HEAD"],
@@ -47,7 +48,7 @@ add_accessor(
     DEST / "stmlib/dsp/delay_line.h", "DelayLine",
     "  double HostSumSquares() const {\n"
     "    double sum = 0.0;\n"
-    "    for (size_t i = 0; i < N; ++i) {\n"
+    "    for (size_t i = 0; i < max_delay; ++i) {\n"
     "      const double sample = static_cast<double>(line_[i]);\n"
     "      sum += sample * sample;\n"
     "    }\n"
