@@ -627,3 +627,23 @@ USB-service branch, its visible 140-byte nested subtotal would sit above the
 callback frame. This gives 496 bytes plus that callback frame, excluding
 architecture exception-entry state and any deeper callees. It is a conditional
 scenario, not a measured maximum stack watermark.
+
+
+### TIMER5 USB-service branch: final nested leaf accounting
+
+The TIMER5 call-site inspection confirms that `uac_service()` is reached on
+the USB service branch after the CDC OUT transfer handling. Within
+`uac_service()`, `sie_wr()` is a leaf with no stack prologue, while
+`sie_rd()` saves `rets,r4` for an 8-byte frame and has no deeper calls.
+Thus the deepest observed USB-service subpath is 80 bytes for
+`fm1_timer5_irq()` + 32 bytes for `uac_service()` + 8 bytes for
+`sie_rd()` + 28 bytes for the TIMER5 assembly wrapper = **148 bytes**.
+The previous 140-byte subtotal omitted the 8-byte `sie_rd()` frame.
+
+On the CPU0 mixer path, a TIMER5 preemption taking this deepest observed
+USB-service branch would therefore produce 356 + 148 = **504 bytes** of
+visible wrapper/handler/mixer/USB-service frames, before the selected engine
+callback frame. This remains conditional on the interrupt arriving at that
+point and taking the USB-service branch; it excludes architecture exception
+entry, other TIMER5 paths, and any unaccounted nested callees. It is not a
+runtime stack watermark.
