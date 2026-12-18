@@ -33,3 +33,24 @@ This is a source trace, not proof that no external/generated call path exists ou
 ## Scope
 
 Documentation only. No production audio code changed.
+
+
+## Correction from cross-file call-site search
+
+A subsequent repository-wide trace found the missing invocation in `firmware/src/seq.c`, inside `events_block()`. The call is in the per-track block loop, after panic processing:
+
+1. Read and clear `panic_req`.
+2. For each requested track, when RIC event staging is enabled and the project track maps to `LIVE_PART_RINGS`, call `ric_rings_event_request_release_all()`.
+3. Forget MIDI ownership and call generic `trk_all_off()`.
+4. Call `engine_block(t)` for every track.
+5. Continue ARP/HOLD reconciliation.
+
+Therefore, the previous statement that there was no invocation in the firmware C/C++ source was incorrect. The call-site is real and is at the intended audio block boundary.
+
+## Refined Rings-specific lifecycle gap
+
+The call-site does not, by itself, solve persistent Rings state retirement. The generic `engine_block()` fade decision scans `t->v[i].active`. Rings is a persistent Part renderer and its resonator state is not represented by those generic voice slots. Consequently, after the Rings event release request, the generic transition may see no active generic voices and switch `t->engine` immediately. The Rings release request is not evidence that the DSP resonators have drained, nor does this code show a wait for DSP-owned quiescence before the old Part storage can be reused.
+
+Project restore sets `panic_req` for all tracks before disabling the audio IRQ and rewriting project track requests. On the next `events_block()`, the panic/release sequence above runs before `engine_block()`. This ordering gives a reliable event-boundary hook, but still needs an explicit Rings drain/retire handshake before engine ownership changes.
+
+**Revised conclusion:** retain `events_block()` as the authoritative block-boundary transition point. Do not duplicate or replace the generic transition mechanism. Extend its Rings-specific transition contract so a Rings route cannot be considered retired merely because generic `voice_t.active` slots are empty. Require DSP-owned drain/quiescence or an explicit hard-reset/discard policy before switching away and reusing persistent state.
