@@ -480,3 +480,35 @@ supervisor stack.
 
 This is a memory-accounting finding only. No firmware source, allocation,
 diagnostic baseline, or build configuration was changed.
+
+### Refined stream-object and call-local accounting
+
+The bridge declaration confirms that the earlier 4,308-byte figure was only
+the converter state plus five audio arrays, not the complete stream object.
+On the current 32-bit FM-1 ABI, the remaining embedded scheduler state is
+expected to add approximately:
+
+- Event scheduler: 16 entries × 16 bytes (8-byte frame plus alignment and
+  source byte), 8-byte cursor, and padded count = 272 bytes.
+- Block scheduler: pointer plus four 32-bit counters and five byte flags,
+  padded to 32 bytes.
+
+That puts the declared stream object at approximately **4,612 bytes**
+(4,308 + 272 + 32), subject to confirmation with the target compiler's
+`sizeof(ric_rings_stream_t)`. The bridge currently has one stream object
+design, matching the single Rings track.
+
+The process function also declares a full local copy of the event scheduler
+(`pending`, approximately 272 bytes), two pairs of two-float converter
+outputs (16 bytes total), a copied performance state, and a one-event ABI
+record. These source-level locals are roughly another 324 bytes before
+callee frames, saved registers, alignment and compiler inlining decisions.
+They are not part of the persistent object-size figure and must be measured
+from target disassembly/stack watermark rather than inferred as a complete
+stack total.
+
+The 4,612-byte figure is therefore a source-layout estimate, not a target
+measurement. The required next check is to expose or record target
+`sizeof(ric_rings_stream_t)` and verify placement in the FM-1 RAM/POOL map;
+the stack watermark diagnostic remains necessary for the integrated call
+chain. No production allocation or mixer connection is implied.
