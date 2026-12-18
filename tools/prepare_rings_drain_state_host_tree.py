@@ -94,6 +94,17 @@ add_accessor(
     "  }",
     "\n private:", "DampingFilter")
 add_accessor(
+    DEST / "stmlib/dsp/cosine_oscillator.h", "CosineOscillator",
+    "  double HostStateSumSquares() const {\n"
+    "    const double a = y1_;\n"
+    "    const double b = y0_;\n"
+    "    const double c = iir_coefficient_;\n"
+    "    const double d = initial_amplitude_;\n"
+    "    return a * a + b * b + c * c + d * d;\n"
+    "  }",
+    "\n private:", "CosineOscillator")
+
+add_accessor(
     DEST / "rings/dsp/string.h", "String",
     "  double HostMainDelaySumSquares() const { return string_.HostSumSquares(); }\n"
     "  double HostStiffnessDelaySumSquares() const { return stretch_.HostSumSquares(); }\n"
@@ -183,6 +194,15 @@ add_accessor(
     "  }",
     "private:", "Resonator")
 
+
+add_accessor(
+    DEST / "rings/dsp/part.h", "Part",
+    "  double HostStringStateSumSquares() const {\n"
+    "    double sum = 0.0;\n"
+    "    for (int32_t i = 0; i < kNumStrings; ++i) sum += string_[i].HostControlStateSumSquares() + string_[i].HostMainDelaySumSquares() + string_[i].HostStiffnessDelaySumSquares() + lfo_[i].HostStateSumSquares();\n"
+    "    return sum;\n"
+    "  }",
+    "\n private:", "Part String/LFO state")
 
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
