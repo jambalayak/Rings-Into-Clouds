@@ -92,9 +92,47 @@ void TestModalToFmAndBack() {
   std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; Modal post-Init block state %.9g\\n",
               modal_excited, fm_initial, fm_excited, modal_reinitialized);
 }
+
+void TestPolyphonyReductionAndReExpansion() {
+  PartFixture fixture;
+  rings::Part* part = fixture.get();
+  float out[kSamples], aux[kSamples];
+
+  part->set_polyphony(2);
+  Render(part, true, out, aux);   // first strum selects voice 1
+  Render(part, true, out, aux);   // second strum selects voice 0
+  const double voice1_excited = part->HostResonatorVoiceStateSumSquares(1);
+  Require(std::isfinite(voice1_excited) && voice1_excited > 0.0,
+          "second Modal voice did not acquire resonator state");
+
+  part->set_polyphony(1);
+  const double after_reduce_setter = part->HostResonatorVoiceStateSumSquares(1);
+  Require(after_reduce_setter == voice1_excited,
+          "polyphony reduction setter changed inactive voice storage");
+  Render(part, false, out, aux);
+  const double while_inactive = part->HostResonatorVoiceStateSumSquares(1);
+  Require(while_inactive == voice1_excited,
+          "inactive voice storage changed while polyphony was reduced");
+
+  part->set_polyphony(2);
+  const double before_reconfigure = part->HostResonatorVoiceStateSumSquares(1);
+  Require(before_reconfigure == voice1_excited,
+          "polyphony expansion setter changed retained voice before Process");
+  Render(part, false, out, aux);
+  const double after_reconfigure = part->HostResonatorVoiceStateSumSquares(1);
+  Require(std::isfinite(after_reconfigure) && after_reconfigure >= 0.0,
+          "re-expanded voice state became non-finite");
+  Require(std::fabs(after_reconfigure - voice1_excited) > 1.0e-12,
+          "re-expanded voice did not change during destination reconfiguration/render");
+
+  std::printf("PASS: Modal voice 1 %.9g retained through reduction/inactive block; expansion setter retained it, next configured block %.9g\\n",
+              voice1_excited, after_reconfigure);
+}
+
 }
 
 int main() {
   TestModalToFmAndBack();
+  TestPolyphonyReductionAndReExpansion();
   return 0;
 }
