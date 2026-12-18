@@ -373,7 +373,7 @@ compiler-emitted frames:
 | `String::Process` dispatcher | 12 B | 4 B | 16 B |
 | `FMVoice::ProcessWithTriggerEvents` | 52 B | 96 B | 148 B |
 | `FMVoice::Process` | 52 B | 76 B | 128 B |
-| `Plucker::ProcessWithTriggerEvents` | 40 B (`rets, r13-r4`) | 12 B | 52 B |
+| `Plucker::ProcessWithTriggerEvents` | 44 B (`rets, r13-r4`) | 12 B | 56 B |
 | `Plucker::Process` | 52 B | 0 B | 52 B |
 | `Resonator::ProcessWithFrequencyEvents` | 52 B | 56 B | 108 B |
 | `Resonator::Process` | 52 B | 32 B | 84 B |
