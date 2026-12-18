@@ -77,6 +77,7 @@ on:
       - "tests/rings_fm_voice_drain_state_test.cc"
       - "tests/rings_part_shared_state_accessors_test.cc"
       - "tests/rings_part_drain_shared_state_test.cc"
+      - "tests/rings_part_model_transition_state_test.cc"
       - "tests/rings_filter_state_accessors_test.cc"
       - "tests/rings_plucker_event_cursor_test.cc"
       - "tests/rings_onset_block_test.cc"
@@ -316,6 +317,21 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_drain_shared_state_test
           /tmp/rings_part_drain_shared_state_test
+
+      - name: Compile and run real Part model-transition state test
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
+                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack -Ifirmware/src \
+            tests/rings_part_model_transition_state_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_model_transition_state_test
+          /tmp/rings_part_model_transition_state_test
 
       - name: Create isolated generated stmlib copy for filter-state host tests
         run: |
