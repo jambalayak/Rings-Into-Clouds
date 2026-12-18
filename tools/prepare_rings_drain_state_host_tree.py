@@ -100,7 +100,7 @@ add_accessor(
     "  }\n"
     "  double HostNoteFilterStateSumSquares() const { return note_filter_.HostStateSumSquares(); }\n"
     "  float HostLimiterPeak() const { return limiter_.HostPeak(); }",
-    "\\n private:", "Part shared state")
+    "\n private:", "Part shared state")
 add_accessor(
     DEST / "rings/dsp/limiter.h", "Limiter",
     "  float HostPeak() const { return peak_; }",
