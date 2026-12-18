@@ -89,8 +89,11 @@ _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains fo
  * is CPU1-owned. Keep this mask as the final authority at every CPU2 boundary. */
 static inline uint32_t live_cpu2_part_mask(uint32_t requested)
 {
-#if FELUCCA_RIC_RUNTIME
+#if FELUCCA_RIC_RUNTIME && FELUCCA_CPU2
     return requested & ((1u << NPART_LIVE) - 1u) & ~(1u << LIVE_PART_RINGS);
+#elif FELUCCA_RIC_RUNTIME
+    (void)requested;
+    return 0u;
 #else
     return requested & ((1u << NPART) - 1u);
 #endif
