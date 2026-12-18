@@ -565,8 +565,11 @@ the two delay lines:
 
 A generated-copy-only String probe now observes these fields separately from
 main/stiffness delay memory and changes frequency, dispersion, brightness,
-damping and position while delay energy remains. The assertions are awaiting
-the latest host run; do not claim the parameter-change test has passed yet.
+damping and position while delay energy remains. The host probe passed on
+2026-12-18 (run 50309241184): main delay sumsq `2.50489537e-05`, stiffness
+delay sumsq `2.58373297e-05`, and internal-state sumsq changed from
+`47607.7749` to `39347.7158` after parameter changes. The values establish
+finite state progression in this deterministic case, not a tail threshold.
 
 Pinned `Part` transition inspection adds these findings:
 
@@ -592,3 +595,23 @@ Next host experiment should capture old-model state, switch model, render one
 non-bypassed zero-input block, and inspect both old and destination model arrays;
 then repeat with polyphony reduction/increase. Keep each model's state distinct
 and do not convert these observations into a quiescence threshold.
+
+
+## String parameter-change probe result and FM-1 regression — 2026-12-18
+
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50309241184
+- FM-1 regression for the same corrected source revision: pending at the time
+  of this documentation update.
+- String parameter-change test passed, along with Plucker, Modal, FM Voice,
+  NoteFilter/Limiter, String Part DCBlocker, and Modal Part shared excitation
+  probes.
+- The host workflow subsequently failed at the existing producer-owned
+  `rings_seq_owner_transition.h:106` misleading-indentation warning. This
+  failure is independent of the completed DSP probes; no producer-owned file
+  was modified.
+
+The next experiment remains a generated-copy-only Part transition probe:
+record model-owned state before and after switching model, then separately
+reduce and restore polyphony to distinguish destination initialization from
+retained inactive-voice storage. Do not infer audibility from stored-state
+persistence alone.
