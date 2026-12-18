@@ -387,3 +387,34 @@ existing balance PAN law independently; accumulate into the core-private
 stereo sums. Keep the common master performance layer after the CPU join.
 Legacy mono DIST/INSERT remain bypassed unless a separately validated
 stereo-aware effect implementation is introduced.
+
+
+## CPU2 split cost accounting for a CPU0-only Rings renderer
+
+A final mixer-scheduling trace found that keeping Rings off CPU2 is necessary
+but not sufficient to keep the dual-core load estimate correct:
+
+- In CPU2 builds, `mix_part()` obtains `nr` from `track_render()` and writes
+  `part_cost[]` as the generic rendered-voice count multiplied by
+  `ENG_VCOST[]`, plus the generic DIST/INSERT allowance.
+- `mix_split()` sums `part_cost[]` for all live parts when estimating the
+  total CPU0 workload. Its candidate masks are filtered through
+  `live_cpu2_part_mask()`, so Rings remains fixed on CPU0, but its measured
+  or estimated work still contributes to the CPU0 side of each candidate
+  split.
+- A dedicated Rings branch that skips `track_render()` cannot use its return
+  count as a Rings cost. Leaving the Rings slot stale or zero would make the
+  splitter underestimate fixed CPU0 work and could assign too much of the
+  remaining work to CPU2.
+
+The production Rings branch must therefore update its live-slot
+`part_cost[]` with a conservative Rings-specific cost estimate, including
+the continuous-render policy and any stereo conversion/mix overhead. The
+estimate must be based on target measurements across all five models and
+supported polyphony settings; it must not be represented as a generic voice
+count. Keep the Rings bit excluded from every CPU2 dispatch mask regardless
+of the cost value. Until target measurements exist, do not claim the current
+dual-core balancing estimate remains valid after connecting the branch.
+
+This is an additional integration requirement only. No firmware source or
+diagnostic baseline was changed.
