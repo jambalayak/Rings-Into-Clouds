@@ -4,6 +4,7 @@
 #include "rings/dsp/string.h"
 #include "rings/dsp/strummer.h"
 #include "clouds/dsp/granular_processor.h"
+#include "rings_stream_bridge.h"
 
 static_assert(rings::RESONATOR_MODEL_LAST == 5, "RINGS INTO CLOUDS exposes exactly five original Rings models");
 static_assert(sizeof(rings::String) < 7000,
@@ -25,4 +26,5 @@ __attribute__((used)) unsigned char ric_five_size_rings_part[sizeof(rings::Part)
 __attribute__((used)) unsigned char ric_five_size_rings_string[sizeof(rings::String)];
 __attribute__((used)) unsigned char ric_five_size_rings_strummer[sizeof(rings::Strummer)];
 __attribute__((used)) unsigned char ric_five_size_clouds_processor[sizeof(clouds::GranularProcessor)];
+__attribute__((used)) unsigned char ric_five_size_rings_stream[sizeof(ric_rings_stream_t)];
 }
