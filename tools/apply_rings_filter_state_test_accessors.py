@@ -8,9 +8,10 @@ It never edits the pinned third_party submodule or target/production source tree
 from pathlib import Path
 import os
 
-repo_root = Path(__file__).resolve().parents[1]
-filter_header = Path(os.environ.get(
-    "STMLIB_DSP_ROOT", repo_root / "third_party/stmlib/dsp")) / "filter.h"
+stmlib_root = os.environ.get("STMLIB_DSP_ROOT")
+if not stmlib_root:
+    raise SystemExit("set STMLIB_DSP_ROOT to the generated host-test stmlib/dsp copy")
+filter_header = Path(stmlib_root) / "filter.h"
 if not filter_header.is_file():
     raise SystemExit("missing generated stmlib filter.h: " + str(filter_header))
 
