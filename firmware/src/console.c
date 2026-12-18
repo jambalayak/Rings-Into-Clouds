@@ -8,7 +8,6 @@
 
 #if FELUCCA_STACK_WATERMARK_DIAG
 #define FM1_CPU0_SSTACK_MARK 0x53304D4Bu /* S0MK */
-extern uint32_t _sstack_lo[], _sstack_top[];
 static void con_sstack_mark_init(void)
 {
     volatile uint32_t *p = (volatile uint32_t *)_sstack_lo;
