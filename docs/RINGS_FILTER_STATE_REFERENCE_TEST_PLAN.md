@@ -1,0 +1,143 @@
+# Rings Filter-State Reference and Adversarial Test Plan
+
+Status: audit and test design only. No production DSP, overlay or test code changed in this commit.
+
+Pinned source:
+- Rings: `pichenettes/eurorack` `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`
+- stmlib: `pichenettes/stmlib` `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`
+
+## Findings that change the test approach
+
+The pinned stmlib filter header already exposes read-only `lp()` and `bp()` accessors on `NaiveSvf`, so Follower's two filter states can be observed without changing its filter arithmetic if test-only accessors are added to Follower.
+
+The other relevant state is private:
+- `Svf`: `state_1_`, `state_2_` private; public getters expose coefficients only.
+- `OnePole`: `state_` private.
+- `DCBlocker`: previous input `x_` and output `y_` private.
+- Rings `DampingFilter`: two FIR history samples `x_`, `x__`, plus damping/brightness interpolation state.
+- `Resonator`: array of 64 SVFs private; `ComputeFilters()` determines active mode count.
+- `String`: private IIR damping SVF, DC blocker, DampingFilter, dispersion noise, source phase, interpolation samples and bridge curvature.
+- `Plucker`: private SVF, comb delay, remaining-noise count and comb parameters.
+- `FMVoice`: private envelopes, gain, FM amount, carrier/modulator phases, feedback sample and previous parameter values.
+- `Follower`: two NaiveSvfs, three detector envelopes and centroid are private, although the NaiveSvf itself has read-only lp/bp accessors.
+
+The current source already exposes enough read-only information for part of the reference harness; the missing accessors should be added only to generated host-test copies under `#ifdef TEST`. Do not add public production getters or per-sample telemetry yet.
+
+## Reference snapshot format
+
+The host-only test snapshot should record raw state, not prematurely compress it into one scalar. This lets the test harness evaluate alternative norms and detect an incomplete state inventory.
+
+Suggested test-only snapshots:
+
+| Component | Raw fields to capture |
+|---|---|
+| SVF | state_1, state_2 |
+| OnePole | state |
+| DCBlocker | previous input, previous output |
+| DampingFilter | x, x__, damping, brightness and increments |
+| Resonator | active mode count and both state values for each active mode |
+| String | main/stiffness delay arrays; FIR history; IIR SVF; DC blocker; dispersion noise; src phase; OUT/AUX interpolation samples; bridge curvature |
+| Plucker | comb delay array; SVF states; remaining_samples; comb period/gain |
+| FMVoice | envelopes, gain, fm amount, previous sample, phase words, previous/current parameter values |
+| Follower | both NaiveSvf lp/bp pairs; detector[3]; centroid |
+
+Capture at block boundaries before and after each Process call. Do not put snapshots on the target audio path. Test-only full delay scans and raw state copies are allowed in the host harness.
+
+## Adversarial test matrix
+
+### 1. Delay energy hidden from current output
+
+For String and Plucker:
+- excite the model, then render zero input;
+- select a read phase/delay where the current output is small while substantial samples remain elsewhere in the circular buffer;
+- confirm full-buffer energy remains nonzero;
+- continue rendering and verify that later output can exceed the current block's peak;
+- repeat across pointer wrap, fractional delay, Hermite reads where used, and Allpass writes.
+
+A state metric that only sees the current tap or current output must fail this test.
+
+### 2. Modal cancellation
+
+Excite multiple active resonator modes with a fixture that produces partial cancellation in the summed OUT/AUX signal.
+- Record per-mode SVF states and output peak/RMS.
+- Confirm that small summed output does not imply small individual mode state.
+- Continue with zero input and verify whether the modes later become observable as parameters/interference evolve.
+
+The test should search deterministic seeds and parameter combinations rather than assume a hand-picked phase arrangement always cancels.
+
+### 3. String filter memory
+
+For String-family models:
+- excite FIR damping history and IIR damping SVF state;
+- stop external input and capture state while output is momentarily small;
+- vary damping/brightness only through supported control changes and verify the metric remains conservative;
+- cover dispersion enabled and disabled, low-pitch source-ratio path, stiffness allpass activity, and bridge interpolation.
+
+The two delay buffers are not the whole String state.
+
+### 4. Plucker noise counter versus comb tail
+
+Trigger a Plucker and run until `remaining_samples_ == 0`.
+- Confirm comb-buffer energy and SVF state can remain nonzero.
+- Verify the test never treats the counter reaching zero as quiescence.
+- Trigger again during a tail and ensure all accumulated state remains represented.
+
+### 5. FM envelope, feedback and follower memory
+
+For FM Voice:
+- trigger, then remove all external excitation;
+- capture amplitude/brightness envelopes, gain, FM amount, previous feedback sample, follower filter state, detector envelopes and centroid;
+- find a block where OUT/AUX is very small but one or more state fields remain capable of influencing later output;
+- test high feedback settings and the full supported damping/brightness domain;
+- ensure phase-only activity with zero amplitude is not incorrectly treated as audible, but feedback/envelope state is not omitted.
+
+### 6. Part shared state and transitions
+
+Exercise:
+- excitation filter/DC-blocker residue;
+- note-filter state;
+- limiter gain follower after a loud transient;
+- rapid model switch and polyphony change;
+- disable during a tail, then continue rendering;
+- retrigger while draining;
+- route disable/re-enable and project reset.
+
+The limiter may not generate a tail, but a residual gain-control state can alter the first samples after route re-enable. Decide whether seamless handoff requires waiting for or explicitly resetting it; do not conflate that policy with resonator quiescence.
+
+## Norms to evaluate, not assume
+
+For each captured state class, evaluate:
+- max absolute state component;
+- sum of squares / Euclidean norm;
+- component-wise weighted norm using known coefficient/gain bounds.
+
+No single norm should be accepted because it is convenient. A valid metric must be shown to bound future output for the supported parameter range, including time-varying parameter updates. If a rigorous gain bound is unavailable, that state category remains a hard blocker and the Part cannot report quiescent.
+
+For delay lines, rolling sum-of-squares must match the full scan within a documented floating-point tolerance after every write in the host test. For filters, state snapshots provide the reference dataset; production accumulation should not begin until the relationship between state and future output has been validated.
+
+## Host harness placement
+
+Use the existing pinned-source Rings host harness and its generated overlay tree. The existing Part host test already constructs real `rings::Part` objects, configures the five retained models, renders deterministic blocks and checks no-event equivalence and sample-positioned events.
+
+The proposed work should be additive:
+1. Add `#ifdef TEST` snapshot accessors to generated copies of stmlib/Rings headers via a separate, narrowly scoped host-test overlay.
+2. Add a dedicated `tests/rings_drain_state_test.cc`; do not overload the sample-event regression test.
+3. Keep the test harness on the normal float delay-line type. Do not use the compact Q3.13 String substitution from the target size probe.
+4. Use fixed seeds and deterministic fixtures. Report peak output, RMS output, per-class state metrics and later-emergent output.
+5. Run sanitizers if the existing host harness supports them; no target benchmark is implied by a host test pass.
+
+The current Part host test includes the product overlay that removes String-and-Reverb and uses the no-reverb Part initialization signature. Reuse that exact source overlay sequence so the test covers the five-model product build, not unmodified sixth-model upstream code.
+
+## Acceptance gates before any production telemetry
+
+- Every active state field above is captured or explicitly justified as non-emitting.
+- Adversarial tests demonstrate at least one case where output peak/RMS under-reports stored state for each relevant family.
+- No test case produces output above the chosen audibility threshold after a proposed quiescent result.
+- Delay rolling sums agree with full scans through wrap, reset and long feedback runs.
+- Metrics remain conservative under supported parameter changes, not just fixed settings.
+- Target measurements establish added cycles and RAM independently of Harbour emulator ticks.
+- Until all gates pass, drain query must remain false / unavailable; continuous rendering remains the safe policy.
+
+## Scope guard
+
+This plan does not edit producer-owned MIDI/sequencer files, production DSP, audio routing, CPU dispatch, target budgets or baselines. It does not change track count, add the retired String-and-Reverb model, authorize CI threshold changes, merge, release, flash or install firmware.
