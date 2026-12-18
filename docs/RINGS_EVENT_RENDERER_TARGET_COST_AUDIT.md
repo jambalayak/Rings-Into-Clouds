@@ -351,9 +351,9 @@ The TIMER5 disassembly resolves an earlier uncertainty: `fm1_timer5_irq`
 does call `uac_service` at address `0x0200c11c`. The relevant entry frames
 are 80 bytes for `fm1_timer5_irq` and 32 bytes for `uac_service`; the BSP
 TIMER5 assembly wrapper adds its separately confirmed 28-byte save area.
-Thus the visible TIMER5-wrapper + C-body + USB-service subtotal is 140 bytes,
-excluding architecture exception-entry state and any additional nested
-callee frame. This is a nested-interrupt subtotal only; when TIMER5 preempts
+The initial wrapper + handler + USB-service subtotal is 140 bytes before
+accounting for the nested `sie_rd()` frame; the later path-sensitive follow-up
+refines the deepest observed branch to 148 bytes. This is a nested-interrupt subtotal only; when TIMER5 preempts
 audio, it must be added to the interrupted audio stack depth at that exact
 preemption point. The call to `uac_service` is not evidence that every
 TIMER5 path takes it.
@@ -621,12 +621,12 @@ second-core worker path. That is a separate CPU1 call chain; the Rings
 partition guard excludes Rings from that worker's part mask. The CPU0 call
 above is therefore the relevant production insertion path for Rings.
 
-If TIMER5 preempts the CPU0 path at this mixer point and takes the observed
-USB-service branch, its visible 140-byte nested subtotal would sit above the
-356-byte wrapper/handler/mixer subtotal, before the active indirect engine
-callback frame. This gives 496 bytes plus that callback frame, excluding
-architecture exception-entry state and any deeper callees. It is a conditional
-scenario, not a measured maximum stack watermark.
+If TIMER5 preempts the CPU0 path at this mixer point and takes the deepest
+observed USB-service branch, its visible 148-byte nested subtotal would sit
+above the 356-byte wrapper/handler/mixer subtotal, before the active indirect
+engine callback frame. This gives 504 bytes plus that callback frame,
+excluding architecture exception-entry state and any deeper callees. It is a
+conditional scenario, not a measured maximum stack watermark.
 
 
 ### TIMER5 USB-service branch: final nested leaf accounting
