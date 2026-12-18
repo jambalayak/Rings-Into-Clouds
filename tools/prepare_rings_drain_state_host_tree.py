@@ -77,22 +77,22 @@ subprocess.run(["python3", str(ROOT / "tools/apply_rings_filter_state_test_acces
 
 add_accessor(
     DEST / "rings/dsp/resonator.h", "Resonator",
-    "  double HostModeStateSumSquares() const {\\n"
-    "    double sum = 0.0;\\n"
-    "    for (int32_t i = 0; i < kMaxModes; ++i) {\\n"
-    "      const double a = f_[i].HostState1();\\n"
-    "      const double b = f_[i].HostState2();\\n"
-    "      sum += a * a + b * b;\\n"
+    "  double HostModeStateSumSquares() const {\n"
+    "    double sum = 0.0;\n"
+    "    for (int32_t i = 0; i < kMaxModes; ++i) {\n"
+    "      const double a = f_[i].HostState1();\n"
+    "      const double b = f_[i].HostState2();\n"
+    "      sum += a * a + b * b;\n"
     "    }\\n"
-    "    return sum;\\n"
-    "  }\\n"
-    "  double HostModeStateMaxAbs() const {\\n"
-    "    double maximum = 0.0;\\n"
-    "    for (int32_t i = 0; i < kMaxModes; ++i) {\\n"
-    "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState1())));\\n"
-    "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState2())));\\n"
+    "    return sum;\n"
+    "  }\n"
+    "  double HostModeStateMaxAbs() const {\n"
+    "    double maximum = 0.0;\n"
+    "    for (int32_t i = 0; i < kMaxModes; ++i) {\n"
+    "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState1())));\n"
+    "      maximum = std::max(maximum, std::fabs(static_cast<double>(f_[i].HostState2())));\n"
     "    }\\n"
-    "    return maximum;\\n"
+    "    return maximum;\n"
     "  }",
     "private:", "Resonator")
 
