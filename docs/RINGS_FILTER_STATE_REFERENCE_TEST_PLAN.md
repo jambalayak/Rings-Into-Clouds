@@ -249,3 +249,34 @@ source was changed to address that failure.
 Next: build the String main/stiffness delay-energy adversarial fixture using
 the same generated-copy isolation. Do not promote the comb sum-of-squares
 probe into production telemetry or a quiescence decision.
+
+
+## String delay-state host result — 2026-12-18
+
+The String delay-energy fixture now passes in the pinned Rings host workflow.
+
+- Workflow run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50276390606
+- Commit tested: `d6e353f6f24b798c84a7e29abc2ac64fea51ebf5`
+- Generated Rings/stmlib host tree preparation: passed.
+- Plucker comb-state-after-counter-expiry test: passed.
+- String delay-state-after-zero-input test: passed.
+- The String fixture initializes a real `rings::String` with dispersion enabled,
+  injects an impulse, then processes eight 64-sample zero-input blocks. Both
+  the full main delay and stiffness delay buffers retain finite, nonzero
+  sum-of-squares.
+- The first attempt failed at link time because the test omitted the pinned
+  `stmlib/dsp/units.cc` pitch-ratio lookup tables. The host workflow now links
+  that source; no DSP code was altered.
+
+The overall workflow later fails at
+`Compile and run sequencer owner transaction adapter tests`, a producer-owned
+step outside this branch's scope. Both drain-state tests passed before it.
+
+These results establish that neither delay buffer can be omitted from a
+String-family drain-state inventory. They do not prove that delay energy alone
+bounds future output or that the complete String/Part state is quiescent.
+
+Next: add a deterministic Modal test comparing per-mode SVF state with the
+summed output, searching reproducible fixtures for cancellation. Continue to
+keep all state probes in generated host copies and do not add production
+telemetry or a quiescence decision.
