@@ -315,3 +315,49 @@ missing renders, zero health failures, zero voice/routing failures, zero CPU
 entries over budget, and zero crashes. The one-core and second-core-disabled
 golden-render runs also passed. These are host/emulator regression results,
 not target audio-cycle measurements.
+
+
+## Deeper render and nested TIMER5 disassembly follow-up
+
+A second pass over the same linked PI32V2 diagnostic ELF decoded the model
+renderer entry frames and followed the String and interrupt call sites. These
+are compiler-emitted prologue figures, not runtime high-water measurements.
+
+| Function | Saved-register area | Fixed local allocation | Prologue total |
+|---|---:|---:|---:|
+| `Part::RenderModalVoice` | 52 B | 32 B | 84 B |
+| `Part::RenderFMVoice` | 36 B (`rets, r12-r4`) | 16 B | 52 B |
+| `Part::RenderStringVoice` | 52 B | 116 B | 168 B |
+| `String::ProcessInternal<true>` | 52 B | 84 B initial | 136 B initial |
+
+The String internal function then performs a further `sp += -404` adjustment
+on its processing path. This is an additional 404-byte dynamic stack allocation
+while its initial 136-byte frame is active, so the observed local peak for that
+function is at least 540 bytes before any nested helper frame. The function
+also contains a local outlined call site; its callee and exact active-path
+relationship need separate decoding before a complete String high-water can
+be stated. Do not simply add the String frame to every renderer path: it is
+reached through the String renderer, and path-sensitive call-chain analysis is
+still required.
+
+The visible Rings render dispatch in `Part::ProcessInternal` calls the
+FMVoice, String, and Modal renderers as separate model branches. Their entry
+frames are therefore alternatives, not three simultaneously nested frames.
+The directly measured renderer prologues are useful inputs to a path-specific
+stack model, but they are not yet a complete model subtotal.
+
+The TIMER5 disassembly resolves an earlier uncertainty: `fm1_timer5_irq`
+does call `uac_service` at address `0x0200c11c`. The relevant entry frames
+are 80 bytes for `fm1_timer5_irq` and 32 bytes for `uac_service`; the BSP
+TIMER5 assembly wrapper adds its separately confirmed 28-byte save area.
+Thus the visible TIMER5-wrapper + C-body + USB-service subtotal is 140 bytes,
+excluding architecture exception-entry state and any additional nested
+callee frame. This is a nested-interrupt subtotal only; when TIMER5 preempts
+audio, it must be added to the interrupted audio stack depth at that exact
+preemption point. The call to `uac_service` is not evidence that every
+TIMER5 path takes it.
+
+No complete Rings model-path stack high-water or total preempted-audio stack
+high-water is claimed. Continue to require target watermarking or a validated
+path-sensitive stack analysis before changing event bounds or asserting
+hardware margin.
