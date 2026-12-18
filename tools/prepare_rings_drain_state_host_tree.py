@@ -42,8 +42,12 @@ part_source = part_source.replace(
     '#include "rings/dsp/part.h"\n'
     '#ifdef TEST\n'
     'static double rings_host_modal_post_configure_state[8] = {};\n'
+    'static double rings_host_string_post_configure_state[7] = {};\n'
     'extern "C" double RingsHostModalPostConfigureState(int voice) {\n'
     '  return rings_host_modal_post_configure_state[voice];\n'
+    '}\n'
+    'extern "C" double RingsHostStringPostConfigureState(int voice) {\n'
+    '  return rings_host_string_post_configure_state[voice];\n'
     '}\n'
     '#endif')
 part_source = part_source.replace(
@@ -53,6 +57,11 @@ part_source = part_source.replace(
     '  if (model_ == RESONATOR_MODEL_MODAL) {\n'
     '    for (int32_t voice = 0; voice < polyphony_; ++voice) {\n'
     '      rings_host_modal_post_configure_state[voice] = resonator_[voice].HostModeStateSumSquares();\n'
+    '    }\n'
+    '  }\n'
+    '  if (model_ == RESONATOR_MODEL_STRING || model_ == RESONATOR_MODEL_SYMPATHETIC_STRING || model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {\n'
+    '    for (int32_t voice = 0; voice < kNumStrings; ++voice) {\n'
+    '      rings_host_string_post_configure_state[voice] = string_[voice].HostControlStateSumSquares() + string_[voice].HostMainDelaySumSquares() + string_[voice].HostStiffnessDelaySumSquares() + lfo_[voice].HostStateSumSquares();\n'
     '    }\n'
     '  }\n'
     '#endif')
