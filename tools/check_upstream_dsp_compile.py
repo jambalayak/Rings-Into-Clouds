@@ -357,6 +357,8 @@ def main():
         link_common = [x for x in common if x != "-DTEST"]
         if RINGS_ONLY:
             link_common.append("-DRIC_RINGS_ONLY=1")
+        if os.environ.get("FELUCCA_RINGS_STREAM_POOL_PROBE") == "1":
+            link_common.append("-DFELUCCA_RINGS_STREAM_POOL_PROBE=1")
         link_objects = []
         for src in sources:
             rel = src.relative_to(ROOT)
