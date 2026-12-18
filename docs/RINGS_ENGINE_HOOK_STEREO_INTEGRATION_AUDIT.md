@@ -154,3 +154,66 @@ dedicated Rings branch:
 These are integration requirements discovered by tracing the actual
 `mix_part()`, `mix_block()`, and `perf_mute()` implementations. No firmware
 source was changed.
+
+
+
+## Rings tail/activity contract decision
+
+The current C boundary makes the distinction explicit:
+
+- `ric_rings_process_events()` returns 0 when the request was accepted and
+  processed, and -1 when validation or processing failed.
+- `ric_rings_process()` forwards that same status.
+- Neither function reports signal activity, resonator energy, or whether a
+  future block is still needed to preserve a tail. The return value must not
+  be reinterpreted as a tail flag.
+
+### Safe first integration policy: render while Rings remains selected
+
+For the first production route, prefer a conservative always-render policy
+while Track 1 is configured for Rings and its audio route is enabled:
+
+1. Call the persistent Part once for every audio block, including blocks with
+   no new note or strum events.
+2. Treat the Rings branch as render-live for mixer scheduling while selected;
+   do not use `track_render()`'s voice count or `t->tail` to decide whether
+   to call it on the next block.
+3. Apply performance mute to the output only. Muting must not stop DSP
+   advancement, clear resonator state, or suppress tail rendering.
+4. A hard route disable or engine replacement is a separate lifecycle event.
+   It must have an explicit policy for draining, preserving, or resetting the
+   persistent Part; it must not be conflated with a quiet output block.
+5. Measure the continuous worst-case CPU cost for all five models and
+   supported polyphony settings before enabling this policy in a release.
+
+This is conservative about audio correctness: a resonator tail cannot be
+truncated merely because its current output falls below an arbitrary
+threshold. It is not yet a performance approval. Continuous processing may
+consume more CPU than the generic voice path when no notes are sounding, so
+the target-cycle budget is a release gate.
+
+### Possible later optimization: DSP-owned tail state
+
+If continuous processing proves too expensive, add a DSP-owned activity
+contract only after defining and testing its semantics. It must distinguish
+at least:
+
+- request accepted/rejected (API status);
+- new excitation or held-note activity;
+- resonator tail still requiring advancement;
+- safely quiescent state in which skipping a block cannot change future output
+  beyond a documented error bound.
+
+A simple instantaneous OUT/AUX amplitude threshold is not sufficient: a
+quiet resonator can still contain energy that becomes audible after later
+parameter changes, and a low-level tail may cross the threshold between
+blocks. Any energy-based detector needs per-model/per-voice coverage,
+hysteresis, a conservative decay hold, and tests for the quietest supported
+damping, long tails, model changes, and resumed excitation. The DSP must own
+that state because the mixer cannot infer internal resonator state from the
+success/failure C return.
+
+Do not add a guessed tail counter to the C ABI or mirror the generic
+DIST/INSERT countdown. The next implementation decision is driven by target
+CPU measurement: retain always-render if it fits; otherwise design and
+validate a DSP-owned quiescence detector as a separate DSP change.
