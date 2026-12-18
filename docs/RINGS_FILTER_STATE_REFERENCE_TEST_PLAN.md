@@ -410,6 +410,32 @@ eurorack revision. This is an inventory only; no production code was changed.
 - `note_filter_` and `limiter_` are shared across all voices and models.
   They are not represented by the four current component-level probes.
 
+### Shared-state field detail from pinned implementation
+
+The shared components' private state is now identified precisely:
+
+- Excitation `stmlib::Svf`: `state_1_` and `state_2_` per voice; coefficient
+  fields `g_`, `r_`, `h_` change with cutoff/Q and must be treated as
+  parameters rather than stored signal energy.
+- `stmlib::DCBlocker`: previous input `x_`, previous output `y_`, and
+  fixed pole `pole_`; only x/y are dynamic memory.
+- `NoteFilter`: four-sample `previous_values_` median history,
+  `note_`, `stable_note_`, delayed stable-note ring buffer,
+  adaptive `coefficient_` and `stable_coefficient_`; fast/slow/lag
+  coefficients are configuration.
+- `Limiter`: one dynamic `peak_` envelope, initialized to 0.5 and updated
+  with asymmetric attack/release slopes for each sample. Its derived gain
+  changes the level of subsequent output; it is not resonator energy.
+
+For the first shared-state fixture, separate state persistence from audible
+consequence: excite one active voice, then render non-bypassed zero input.
+Capture filter/DC-blocker state and limiter peak after each block. Separately
+drive the limiter with a loud transient followed by silence and verify its
+peak recovery. For NoteFilter, exercise a note transition and then stable
+input while capturing median/lag/delay state. Do not assume every nonzero
+control-state field produces a tail; classify it as event-selection,
+parameter-transition or output-gain memory.
+
 ### Next host-only Part probe
 
 Add TEST-only read-only accessors in the generated Rings tree for:
