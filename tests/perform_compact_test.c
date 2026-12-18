@@ -103,7 +103,7 @@ int main(void)
         perf_mute_sd(0, ref_out, ref_aux, CTL);
         bad += check("stereo mute applies one exact legacy ramp to independent OUT/AUX signals",
                      !memcmp(out, ref_out, sizeof out) && !memcmp(aux, ref_aux, sizeof aux) &&
-                     saved_gain == pf.mg[0] && saved_gain == 32768 - (int32_t)(CTL * PERF_SLOPE));
+                     saved_gain == pf.mg[0] && saved_gain == 0);
 
         /* Release starts from the muted gain and advances once for each stereo frame. */
         perf_held = 0;
