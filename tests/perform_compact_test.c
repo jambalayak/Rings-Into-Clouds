@@ -81,11 +81,11 @@ int main(void)
 
     /* Native stereo mute must match the existing two-buffer ramp over repeated blocks. */
     {
-        int32_t out[2u * CTL], aux[2u * CTL], ref_out[2u * CTL], ref_aux[2u * CTL];
-        int32_t mute_gain[8], ref_mute_gain[8], release_gain[8], saved_gain;
+        int32_t out[4u * CTL], aux[4u * CTL], ref_out[4u * CTL], ref_aux[4u * CTL];
+        int32_t mute_gain[16], ref_mute_gain[16], release_gain[16], saved_gain;
         uint32_t offset, block;
         int progression = 1;
-        for (i = 0; i < 2u * CTL; i++) {
+        for (i = 0; i < 4u * CTL; i++) {
             out[i] = ref_out[i] = (int32_t)(i * 997u) - 15000;
             aux[i] = ref_aux[i] = 12000 - (int32_t)(i * 613u);
         }
@@ -95,7 +95,7 @@ int main(void)
         perf_latched = 0;
         perf_kill = 0;
         (void)perf_begin(CTL);
-        for (block = 0; block < 8u; block++) {
+        for (block = 0; block < 16u; block++) {
             offset = block * (CTL / 4u);
             perf_mute_stereo(0, out + offset, aux + offset, CTL / 4u);
             mute_gain[block] = pf.mg[0];
