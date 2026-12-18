@@ -280,3 +280,51 @@ Next: add a deterministic Modal test comparing per-mode SVF state with the
 summed output, searching reproducible fixtures for cancellation. Continue to
 keep all state probes in generated host copies and do not add production
 telemetry or a quiescence decision.
+
+
+## Modal state-persistence host result — 2026-12-18
+
+The first Modal experiment tested whether a deterministic fixture could find a
+quiet summed-output block while material per-mode state remained. It did not:
+the measured maximum output peak was approximately 1.009, so no cancellation
+case met the quiet-output threshold. That experiment is not evidence of
+cancellation and the threshold was not weakened.
+
+The test was then narrowed to the claim supported by observation: persistence
+of Modal per-mode SVF state during zero-input rendering.
+
+- Workflow run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50281858324
+- Commit tested: `304e5bef56640c9709cce2574eb5e4f061b03a13`
+- Generated host-tree preparation: passed.
+- Plucker comb-state-after-counter-expiry test: passed.
+- String delay-state-after-zero-input test: passed.
+- Modal per-mode state-persistence test: passed.
+- Modal fixture: impulse excitation followed by 256 zero-input blocks.
+- Reported Modal state: maximum energy `0.573758328`, final energy
+  `0.000158859179`, maximum absolute state `0.150330245`.
+
+This proves that Modal per-mode SVF state persists through the tested
+zero-input interval. It does not prove that summed output cancellation hides
+that state, nor that the state can produce later audible output under changing
+parameters. The cancellation adversarial case remains open.
+
+The host workflow later failed at the separate sequencer owner transaction
+adapter compile because `-Werror=misleading-indentation` flagged
+`firmware/src/rings_seq_owner_transition.h:106-107`. That file/test is outside
+the current audio-consumer test scope; it was not modified.
+
+The FM-1 build and regression workflow for the same commit passed:
+https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50281858357
+
+## Current evidence boundary
+
+Three independent host probes now pass: Plucker comb state after its noise
+counter expires, String main/stiffness delay state after zero-input rendering,
+and Modal per-mode SVF state persistence. These are state-inventory findings,
+not a complete drain metric. No production quiescence API, telemetry,
+threshold, reset policy, or target performance claim is justified yet.
+
+Next work should extend the state inventory to FM Voice and shared Part state,
+then revisit adversarial future-output/cancellation tests. Keep all probes in
+generated host copies and preserve continuous rendering as the safe policy
+until every relevant state class and parameter-change path is covered.
