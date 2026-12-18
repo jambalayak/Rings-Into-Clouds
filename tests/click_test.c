@@ -178,8 +178,13 @@ static void timing(void)
         ok &= nc == 33u; okbeat &= beats_agree(nb);
         for (k = 0; k < nc; k++) {                     /* beat k: the first sample of block ceil(k B / CTL) */
             ok &= c_at[k] == ceil_div((uint64_t)k * B, CTL) * CTL;
-            if (k < 8u)                                /* .. the block the 1/16 track enters step 4k in */
-                okstep &= c_at[k] == step_block(0, (4u * k) % 16u) * CTL || k >= 4u;
+            if (k < 4u) {                              /* .. the block the 1/16 track enters step 4k in */
+                uint32_t sb = step_block(0, (4u * k) % 16u);
+                if (c_at[k] != sb * CTL)
+                    printf("click: INTERNAL ALIGN bpm=%d beat=%u click=%u step=%u block=%u\\n",
+                           BPM[t], k, c_at[k], (4u * k) % 16u, sb);
+                okstep &= c_at[k] == sb * CTL;
+            }
             okacc &= (k % 4u == 0u) == (c_hz[k] > 1600.0);
         }
         for (k = 0; k < nb * CTL; k++) okusb &= usbo[k] == 0;
@@ -491,6 +496,9 @@ static void ext_clock(void)
                 uint32_t b12 = step_block(0, 12u);
                 sb = step_block(b12 + 1u, (4u * k) % 16u);
             }
+            if (c_at[k] != sb * CTL)
+                printf("click: EXTERNAL ALIGN beat=%u click=%u step=%u block=%u\\n",
+                       k, c_at[k], (4u * k) % 16u, sb);
             ok &= c_at[k] == sb * CTL && (k % 4u == 0u) == (c_hz[k] > 1600.0);
         }
         printf("click: external clock: %u pulses, %u clicks, at samples %u %u %u %u ..\n", p, nc, c_at[0], c_at[1], c_at[2], c_at[3]);
