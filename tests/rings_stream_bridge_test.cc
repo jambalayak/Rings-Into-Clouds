@@ -128,6 +128,17 @@ int main()
     assert(stream.input_frames==before_input_frames && stream.to_rings.input_frames==before_converter_frames);
     assert(probe.strummer_calls==before_strummer && !stream.faulted);
 
+    /* Caller buffers may not alias the persistent bridge object. */
+    float *stream_storage = reinterpret_cast<float *>(&stream);
+    const uint64_t before_alias_input = stream.input_frames;
+    const uint32_t before_alias_converter = stream.to_rings.input_frames;
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&patch,
+        stream_storage,32u,nullptr,0u,out,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(ric_rings_stream_process(&stream,&ops,&performance,&patch,
+        input,32u,nullptr,0u,stream_storage,aux,RIC_RINGS_STREAM_MAX_OUTPUT)==-1);
+    assert(stream.input_frames==before_alias_input &&
+           stream.to_rings.input_frames==before_alias_converter && !stream.faulted);
+
     /* Partially overlapping OUT/AUX ranges are rejected preflight. */
     float overlapping[RIC_RINGS_STREAM_MAX_OUTPUT + 1u] = {};
     const uint64_t overlap_input_frames=stream.input_frames;
