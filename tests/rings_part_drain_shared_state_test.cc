@@ -62,7 +62,7 @@ void TestStringDcBlocker() {
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   float input[kSamples] = {};
   float out[kSamples], aux[kSamples];
-  input[0] = 0.75f;
+  input[kSamples - 1] = 0.75f;
   part->Process(state, patch, input, out, aux, kSamples);
   const double excited = part->HostSharedDcBlockerStateSumSquares();
   Require(std::isfinite(excited) && excited > 0.0,
