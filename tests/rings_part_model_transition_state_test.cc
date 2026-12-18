@@ -89,7 +89,7 @@ void TestModalToFmAndBack() {
   Require(std::isfinite(modal_reinitialized) && modal_reinitialized >= 0.0,
           "Modal post-reconfiguration state became non-finite");
 
-  std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; Modal post-Init block state %.9g\\n",
+  std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; Modal post-Init block state %.9g\n",
               modal_excited, fm_initial, fm_excited, modal_reinitialized);
 }
 
