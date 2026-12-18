@@ -37,6 +37,25 @@ part_source = part_cc.read_text()
 part_source = part_source.replace(
     '"../../../../firmware/src/rings_voice_event_scheduler.h"',
     '"rings_voice_event_scheduler.h"')
+part_source = part_source.replace(
+    '#include "rings/dsp/part.h"',
+    '#include "rings/dsp/part.h"\n'
+    '#ifdef TEST\n'
+    'static double rings_host_modal_post_configure_state[8] = {};\n'
+    'extern "C" double RingsHostModalPostConfigureState(int voice) {\n'
+    '  return rings_host_modal_post_configure_state[voice];\n'
+    '}\n'
+    '#endif')
+part_source = part_source.replace(
+    '  ConfigureResonators();',
+    '  ConfigureResonators();\n'
+    '#ifdef TEST\n'
+    '  if (model_ == RESONATOR_MODEL_MODAL) {\n'
+    '    for (int32_t voice = 0; voice < polyphony_; ++voice) {\n'
+    '      rings_host_modal_post_configure_state[voice] = resonator_[voice].HostModeStateSumSquares();\n'
+    '    }\n'
+    '  }\n'
+    '#endif')
 part_cc.write_text(part_source)
 shutil.copytree(STMLIB / "dsp", DEST / "stmlib/dsp")
 
