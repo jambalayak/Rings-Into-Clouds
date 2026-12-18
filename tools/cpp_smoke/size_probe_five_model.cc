@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Compile-time target sizeof measurements for the local five-model FM-1 overlay.
+// Compile-time target sizeof measurements for the five-model FM-1 overlay and stream state.
 #include "rings/dsp/part.h"
 #include "rings/dsp/string.h"
 #include "rings/dsp/strummer.h"
