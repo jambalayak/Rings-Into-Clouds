@@ -369,3 +369,60 @@ note-filter state, voice allocation and limiter gain follower), then
 Sympathetic and Quantized Sympathetic multi-string aggregation. Keep all
 instrumentation in generated host copies. Do not add production quiescence
 APIs or infer a target cost from host measurements.
+
+
+## Shared Part state inventory — source inspection — 2026-12-18
+
+Inspected the exact pinned `rings::Part` implementation at the configured
+eurorack revision. This is an inventory only; no production code was changed.
+
+| State / storage | Owner and behavior | Drain implication |
+|---|---|---|
+| Excitation SVF | `excitation_filter_[kMaxPolyphony]`; processed in Modal and String-family renderers. FMVoice currently receives `resonator_input_` directly and does not pass through this filter. | Must include filter residue for Modal/String-family voices. |
+| Excitation DC blocker | `dc_blocker_[kMaxPolyphony]`; processed by String-family rendering after excitation filtering and Plucker mix. | Its two-sample memory is independent of the String delay buffers and Plucker comb. |
+| Note filter | One shared `note_filter_`; `Process()` runs once per Part block before voice rendering. | Note/control transition state is shared across voices and model changes; decide whether its residual affects future excitation before excluding it. |
+| Limiter | One shared `limiter_`; always processes final OUT/AUX for non-bypassed blocks, across product models. | Gain follower/recovery state can affect output after a route resumes, even if it is not itself a resonator tail. |
+| Voice allocation | `active_voice_`, `num_voices_`, `step_counter_`, `note_[kMaxPolyphony]`, `polyphony_`. | These are control/allocation state, not directly audible energy; they determine which voice receives the next event and must be preserved by any reset policy. |
+| Scratch buffers | `resonator_input_`, `sympathetic_resonator_input_`, `noise_burst_buffer_`, `out_buffer_`, `aux_buffer_`. | Per-block input/output buffers are rewritten or cleared on relevant paths; verify all consumed ranges are initialized before use. They are not persistent resonator state by themselves. |
+| Model-owned arrays | `resonator_`, `string_`, `lfo_`, `fm_voice_`, `plucker_`. | ConfigureResonators initializes only the arrays associated with the newly selected model; other model arrays can retain old state while inactive. Do not assume a model switch globally clears all DSP state. |
+| Reverb | `reverb_`, only active for upstream String-and-Reverb model. | Product overlay removes this model; keep it outside the five-model product drain scope. |
+
+### Transition and bypass observations
+
+- `set_model()` and `set_polyphony()` set `dirty_`; the next non-bypassed
+  `Process()` calls `ConfigureResonators()`. Model-specific initialization
+  occurs there, not at the setter call.
+- Modal configuration calls `Resonator::Init()` for active polyphony.
+  String-family configuration initializes all eight Strings and LFOs and
+  initializes active Pluckers. FM configuration initializes active FM voices.
+- The shared excitation filters, DC blockers, note filter and limiter are
+  initialized in `Part::Init()`, not in `ConfigureResonators()`. Thus a
+  model switch does not itself reset these shared states.
+- `Part::Process()` returns immediately when `bypass_` is true, copying
+  input to both outputs and freezing all Rings DSP/control processing for
+  that block. A bypassed route therefore does not drain stored DSP state.
+  A disable policy that needs tails to finish must keep calling Process with
+  bypass false and silence/no new events, or explicitly choose discard/reset.
+- `set_polyphony()` changes the active count and seeds newly added notes;
+  it does not directly reinitialize shared state. The next configuration
+  initializes model-specific arrays for the new active count. State in
+  previously active but now inactive voices may remain stored.
+- `note_filter_` and `limiter_` are shared across all voices and models.
+  They are not represented by the four current component-level probes.
+
+### Next host-only Part probe
+
+Add TEST-only read-only accessors in the generated Rings tree for:
+1. excitation SVF state per active voice;
+2. DC-blocker previous input/output per active voice;
+3. note-filter internal state;
+4. limiter gain/follower state.
+
+Then construct real Part fixtures for a transient followed by continued
+zero-input rendering, and for bypass versus non-bypassed silence. Report
+which shared fields persist; do not infer audible output or quiescence solely
+from their magnitude. Keep model arrays and shared state separate in the
+snapshot so model-switch and polyphony transitions can be tested without
+collapsing ownership.
+
+No production reset, drain, or telemetry API is proposed by this inventory.
