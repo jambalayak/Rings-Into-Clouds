@@ -73,6 +73,7 @@ on:
       - "tools/prepare_rings_drain_state_host_tree.py"
       - "tests/rings_plucker_drain_state_test.cc"
       - "tests/rings_string_delay_state_test.cc"
+      - "tests/rings_modal_mode_state_test.cc"
       - "tests/rings_filter_state_accessors_test.cc"
       - "tests/rings_plucker_event_cursor_test.cc"
       - "tests/rings_onset_block_test.cc"
@@ -264,6 +265,17 @@ jobs:
             third_party/eurorack/stmlib/dsp/units.cc \
             -o /tmp/rings_string_delay_state_test
           /tmp/rings_string_delay_state_test
+
+
+      - name: Compile and run Modal quiet-output per-mode-state test
+        run: |
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \\
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack \\
+            tests/rings_modal_mode_state_test.cc \\
+            "$RINGS_DRAIN_HOST_ROOT/rings/dsp/resonator.cc" \\
+            third_party/eurorack/rings/resources.cc \\
+            -o /tmp/rings_modal_mode_state_test
+          /tmp/rings_modal_mode_state_test
 
       - name: Create isolated generated stmlib copy for filter-state host tests
         run: |
