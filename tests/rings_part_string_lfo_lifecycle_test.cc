@@ -52,7 +52,7 @@ int main() {
   float out[kSamples], aux[kSamples];
 
   Process(part, false, out, aux);
-  const double initial = RingsHostStringPostConfigureState(0);\n  const double initial_delay = RingsHostStringDelayPostConfigureState();
+  const double initial = RingsHostStringPostConfigureState(0);\n  const double initial_delay = RingsHostStringDelayPostConfigureState();\n  Require(std::isfinite(initial_delay) && initial_delay == 0.0,\n          "fresh String configuration did not clear main/stiffness delay buffers");
   Require(std::isfinite(initial) && initial > 0.0,
           "String/LFO post-configure state was not captured");
 
