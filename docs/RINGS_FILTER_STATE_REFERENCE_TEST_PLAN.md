@@ -546,3 +546,49 @@ adapter test and failed at the existing
 `firmware/src/rings_seq_owner_transition.h:106` misleading-indentation
 warning. All component probes and the two Part shared-state tests completed
 successfully before that step. No producer-owned file was changed.
+
+
+## String internal state and Part model/polyphony transition inventory — 2026-12-18
+
+Pinned-source inspection of `String` identifies additional dynamic memory beyond
+the two delay lines:
+
+- FIR damping history: `DampingFilter::x_` and `x__`.
+- IIR damping SVF state and dispersion DC-blocker memory.
+- Per-block interpolation history: delay, clamped position, dispersion and
+  damping-compensation values.
+- Low-frequency resampling phase and OUT/AUX interpolation samples.
+- Dispersion-noise and curved-bridge history.
+- Damping/brightness interpolation increments are transition state; target
+  coefficients and user parameters are configuration, not stored resonator
+  energy.
+
+A generated-copy-only String probe now observes these fields separately from
+main/stiffness delay memory and changes frequency, dispersion, brightness,
+damping and position while delay energy remains. The assertions are awaiting
+the latest host run; do not claim the parameter-change test has passed yet.
+
+Pinned `Part` transition inspection adds these findings:
+
+- `set_model()` changes the model and marks `dirty_`; it does not immediately
+  initialize the destination model. The next non-bypassed `Process()` calls
+  `ConfigureResonators()`.
+- That configuration initializes only the destination model's arrays:
+  Modal initializes active resonators; String-family models initialize all
+  string lines/LFOs and active Pluckers; FM initializes active FM voices.
+  Arrays owned by other models are not globally cleared.
+- Shared excitation SVFs, DC blockers, NoteFilter and Limiter are not reset
+  by `ConfigureResonators()`. Their state therefore crosses model changes.
+- `set_polyphony()` clamps the upper bound, seeds newly added notes, and marks
+  configuration dirty. The next render initializes destination model state
+  for the new active count. State in voices that become inactive is retained
+  in storage and is not explicitly cleared by this setter.
+- If bypass is set, `Process()` returns before configuration, NoteFilter,
+  voices or limiter run. A pending model/polyphony transition is therefore
+  deferred until the first non-bypassed block.
+
+These are source-level lifecycle observations, not proof of audible carryover.
+Next host experiment should capture old-model state, switch model, render one
+non-bypassed zero-input block, and inspect both old and destination model arrays;
+then repeat with polyphony reduction/increase. Keep each model's state distinct
+and do not convert these observations into a quiescence threshold.
