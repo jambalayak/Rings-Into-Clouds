@@ -344,6 +344,35 @@ static inline uint8_t marbles_timed_event_queue_push_batch(
     return 1u;
 }
 
+/* Internal-clock offsets are produced by marbles_transport_advance_internal_timed:
+ * that adapter guarantees every offset is in-block and monotonically ordered.
+ * Keep queue metadata/capacity checks here, but avoid re-validating each
+ * generated offset in the audio ISR's bounded append loop. */
+static inline uint8_t marbles_timed_event_queue_push_generated_batch(
+    marbles_timed_event_queue_t *q, const uint32_t *offsets,
+    uint32_t event_count, uint32_t block_samples)
+{
+    uint32_t i;
+    if (!q || (!offsets && event_count) || !block_samples) return 0u;
+    if (!marbles_timed_event_queue_valid(q)) {
+        marbles_timed_event_queue_fail_closed(q);
+        return 0u;
+    }
+    if (event_count > (uint32_t)MARBLES_TIMED_QUEUE_CAPACITY - q->count) {
+        q->overflow = 1u;
+        q->head = 0u;
+        q->count = 0u;
+        q->old_count = 0u;
+        return 0u;
+    }
+    for (i = 0u; i < event_count; ++i) {
+        uint8_t tail = (uint8_t)((q->head + q->count) % MARBLES_TIMED_QUEUE_CAPACITY);
+        q->age_samples[tail] = block_samples - 1u - offsets[i];
+        q->count++;
+    }
+    return 1u;
+}
+
 /* Every item already queued before a non-empty block is overdue at its
  * end. Track that FIFO prefix instead of touching up to 64 timestamps. */
 static inline void marbles_timed_event_queue_advance(
