@@ -446,3 +446,37 @@ mute, unmute, repeated blocks, and equality of the left/right gain sequence.
 This avoids exposing the private performance state or duplicating its
 transition logic. It is an implementation boundary clarification; no
 firmware source was changed.
+
+## Streaming bridge persistent-memory cost
+
+A source-level size audit of `rings_stream_bridge.h` found that the bridge's
+embedded converter histories and audio buffers are substantial persistent
+state, not negligible temporary scratch:
+
+- The two rate-converter histories contain
+  `2 converters × 2 channels × 96 floats × 4 bytes = 1,536 bytes`.
+- The three Rings-rate arrays (`exciter`, `rings_out`, `rings_aux`) contain
+  `3 × 141 floats × 4 bytes = 1,692 bytes`.
+- The two FM-rate return arrays (`fm_out`, `fm_aux`) contain
+  `2 × 130 floats × 4 bytes = 1,040 bytes`.
+- Converter phase/cursor/count/direction fields add a further 40 bytes on the
+  current field layout.
+
+That is **4,308 bytes per bridge instance** before the event queue, block
+scheduler, stream counters, alignment, or enclosing track state. The event
+queue itself reserves 16 entries; its exact padded size is ABI-dependent.
+A direct per-track instance therefore needs an explicit RAM/POOL allocation
+and budget review before production connection. Do not assume these arrays can
+be placed on the interrupt stack, and do not multiply the bridge by additional
+tracks: the current product scope has only one Rings track.
+
+The bridge also uses small bounded locals while processing (including a
+copied event scheduler and converter output pairs); those must be included in
+the target call-chain stack audit separately from its persistent object size.
+The host tests establish stream continuity and exact 32-frame return counts,
+but they do not establish that this persistent footprint fits the FM-1
+production memory budget or that the complete bridge call chain fits the
+supervisor stack.
+
+This is a memory-accounting finding only. No firmware source, allocation,
+diagnostic baseline, or build configuration was changed.
