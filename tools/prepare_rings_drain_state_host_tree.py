@@ -94,6 +94,6 @@ add_accessor(
     "    }\\n"
     "    return maximum;\\n"
     "  }",
-    "\\n private:", "Resonator")
+    "private:", "Resonator")
 
 print("Generated isolated Rings/stmlib host tree with TEST-only Plucker/String/Modal drain probes.")
