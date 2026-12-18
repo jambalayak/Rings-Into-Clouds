@@ -318,9 +318,10 @@ https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50281858357
 
 ## Current evidence boundary
 
-Three independent host probes now pass: Plucker comb state after its noise
+Four independent host probes now pass: Plucker comb state after its noise
 counter expires, String main/stiffness delay state after zero-input rendering,
-and Modal per-mode SVF state persistence. These are state-inventory findings,
+Modal per-mode SVF state persistence, and FM Voice envelope/feedback/follower
+state persistence. These are state-inventory findings,
 not a complete drain metric. No production quiescence API, telemetry,
 threshold, reset policy, or target performance claim is justified yet.
 
@@ -328,3 +329,43 @@ Next work should extend the state inventory to FM Voice and shared Part state,
 then revisit adversarial future-output/cancellation tests. Keep all probes in
 generated host copies and preserve continuous rendering as the safe policy
 until every relevant state class and parameter-change path is covered.
+
+
+## FM Voice state-persistence host result — 2026-12-18
+
+The generated-copy FM Voice probe now compiles and passes.
+
+- Workflow run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50289562187
+- Commit tested: `6cee35f83a6a0d6436a6014bbb0b1b4fc52eef0a`
+- Plucker, String and Modal probes: passed.
+- FM Voice probe: passed.
+- Fixture: trigger a real `rings::FMVoice`, inject an impulse, then render
+  256 zero-input blocks while observing TEST-only amplitude/brightness
+  envelopes, gain, FM amount, previous feedback sample and Follower state.
+- Maximum internal state energy: `14.9733408`.
+- Final internal state energy: `2.38511681`.
+- Maximum output peak: `1.45311487`.
+
+This establishes persistence of the observed FM Voice state through the tested
+zero-input interval. It does not establish a quiet-output cancellation case,
+a bound on future output under parameter changes, or a complete FM Voice/Part
+quiescence metric. Oscillator phase alone is not included as audible tail
+energy.
+
+The host workflow overall failed later at the separate producer-owned
+sequencer owner transaction adapter compile:
+`firmware/src/rings_seq_owner_transition.h:106`, flagged by
+`-Werror=misleading-indentation`. This audit did not modify that file.
+The FM-1 build/regression run for this commit is separate and must be checked
+independently.
+
+The initial FM Voice host attempt exposed literal backslash-n sequences in
+the generated accessor strings. The generator was corrected in commit
+`6cee35f83a6a0d6436a6014bbb0b1b4fc52eef0a`; the successful probe above
+confirms the generated accessors now compile and execute.
+
+Next: inventory and probe shared `Part` state (excitation filtering,
+note-filter state, voice allocation and limiter gain follower), then
+Sympathetic and Quantized Sympathetic multi-string aggregation. Keep all
+instrumentation in generated host copies. Do not add production quiescence
+APIs or infer a target cost from host measurements.
