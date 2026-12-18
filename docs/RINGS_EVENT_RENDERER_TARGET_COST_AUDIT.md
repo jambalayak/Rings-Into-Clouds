@@ -462,3 +462,39 @@ frames together, but they still do not establish a complete Rings Part
 high-water: the enclosing `ProcessInternal` frame, other calls in that
 function, compiler-outlined code, and interrupt preemption must be included
 in a complete path-sensitive analysis.
+
+
+### Follow-up: corrected Plucker branch and deeper Modal/timeline callees
+
+A branch-by-branch recheck of `Part::RenderStringVoice()` confirms that
+the ordinary Plucker call at `0x2048798` is reached by the `else` branch
+after the event-helper call at `0x204877c`. The ordinary call does not sit
+below `Plucker::ProcessWithTriggerEvents()`. Its corrected visible nested
+subtotal is therefore 100 + 728 + 168 + 52 = **1,048 bytes**. The
+event-helper paths remain 1,112 bytes (helper + outlined span lambda) and
+1,072 bytes (helper + Trigger), before deeper callees. This corrects the
+previous 1,104-byte ordinary-path figure.
+
+The Modal renderer's event-enabled branch calls
+`Resonator::ProcessWithFrequencyEvents()`; the ordinary branch calls
+`Resonator::Process()`. The event-enabled Resonator function has a 108-byte
+entry/local frame and calls `Resonator::ComputeFilters()` on its coefficient
+update paths. `ComputeFilters()` has a 56-byte entry/local frame. Where that
+call is active, the visible nested subtotal including the enclosing Part
+wrapper, Part internal frame, and Modal renderer is 100 + 728 + 84 + 108 +
+56 = **1,076 bytes**. This is a branch-specific subtotal only; it excludes
+any deeper math/library callees and interrupt context.
+
+The timeline path also has a deeper call than the earlier 1,096-byte direct
+subtotal showed. `BuildVoiceTimeline()` (268 bytes) calls
+`BuildVoiceSpans()`, whose entry frame is 80 bytes (44 saved-register bytes
+plus 36 local bytes). Including the enclosing 100-byte event wrapper and
+728-byte `ProcessInternal()` frame gives a visible timeline-path subtotal of
+100 + 728 + 268 + 80 = **1,176 bytes**. This call occurs before the model
+renderer branch; it must not be added to the String or Modal renderer
+subtotals as though all those frames overlap.
+
+The target stack analysis remains incomplete. These figures are
+disassembly-derived active-path subtotals, not runtime high-water marks;
+deeper callees, compiler-outlined paths, architecture exception entry, and
+TIMER5 preemption still require path-sensitive analysis or target watermarking.
