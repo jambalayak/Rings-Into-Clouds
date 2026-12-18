@@ -109,7 +109,7 @@ add_accessor(
     "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\\n"
     "    return sum;\\n"
     "  }",
-    "\\n private:", "Follower")
+    "private:", "Follower")
 add_accessor(
     DEST / "rings/dsp/fm_voice.h", "FMVoice",
     "  double HostStateSumSquares() const {\\n"
@@ -118,5 +118,5 @@ add_accessor(
     "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\\n"
     "    return sum;\\n"
     "  }",
-    "\\n private:", "FMVoice")
+    "private:", "FMVoice")
 print("Generated isolated Rings/stmlib host tree with TEST-only Plucker/String/Modal/FMVoice drain probes.")
