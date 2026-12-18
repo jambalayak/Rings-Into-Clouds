@@ -1641,7 +1641,7 @@ static void click_tick(uint32_t adv)
     /* Step zero consumes this whole block from offset zero; advance the
      * metronome through the same samples so later beats stay aligned. */
     clk_pos += adv;
-    while (clk_pos >= p) {                          /* (as seq_tick: the remainder kept) */
+    while (clk_pos > p) {                           /* exact block-end boundaries fire at the next block start */
         clk_pos -= p;
         clk_step = (clk_step + 1u) & 15u;
         if (!(clk_step & 3u))
