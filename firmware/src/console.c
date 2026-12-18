@@ -219,6 +219,10 @@ static void con_status(void)
     con_kv("uptime_ms", (int32_t)fm1_ms);
     con_kv("cpu_pct", (int32_t)(song.cpu_q8 * 100u / 256u));
     con_kv("audio_max_us", (int32_t)felucca_dbg.max_us);
+#if FELUCCA_STACK_WATERMARK_DIAG
+    con_kv("cpu0_sstack_used", (int32_t)con_sstack_used());
+    con_kv("cpu0_sstack_free", (int32_t)((uint32_t)((uintptr_t)_sstack_top - (uintptr_t)_sstack_lo) - con_sstack_used()));
+#endif
     con_kv("audio_late", (int32_t)felucca_dbg.late);
     con_kv("voices_shed", (int32_t)shed_count);
 #if FELUCCA_CPU2
