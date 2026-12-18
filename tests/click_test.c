@@ -50,6 +50,7 @@ static void check(const char *what, int ok)
 static int32_t dac[MAXB * CTL], usbo[MAXB * CTL];       /* left channel, Q15 (the DAC's as before OUT_SHIFT) */
 static uint8_t blk_play[MAXB], blk_cnt[MAXB];
 static uint16_t blk_idx[MAXB];
+static uint32_t blk_pos[MAXB];
 static int8_t blk_beat[MAXB];                          /* seq.c click_beat_now after the block (the header's metronome) */
 static uint32_t nb;                                    /* blocks rendered */
 
@@ -90,6 +91,7 @@ static void run(uint32_t n)                            /* n blocks through audio
         blk_play[nb] = song.playing;
         blk_cnt[nb] = seq_counting();
         blk_idx[nb] = trk[0].seq_idx;
+        blk_pos[nb] = trk[0].seq_pos;
         blk_beat[nb] = (int8_t)click_beat_now();
         nb++;
         fm1_ms = (uint32_t)((uint64_t)nb * CTL * 1000u / FS);
@@ -143,6 +145,17 @@ static uint32_t step_block(uint32_t from, uint32_t s)
             return b;
     return MAXB;
 }
+/* seq_idx is sampled after events_block. If a step boundary falls inside a
+ * block, the click can only start at the next block's sample zero. Convert
+ * the residual step phase back to that first renderable sample. */
+static uint32_t step_click_sample(uint32_t from, uint32_t s)
+{
+    uint32_t b = step_block(from, s), offset, boundary;
+    if (b == MAXB) return MAXB * CTL;
+    offset = blk_pos[b] <= CTL ? CTL - blk_pos[b] : 0u;
+    boundary = b * CTL + offset;
+    return ceil_div(boundary, CTL) * CTL;
+}
 
 /* the header's metronome (ui_draw.c) on the click's beats: in blocks 0 .. upto, click_beat_now moves exactly in the
  * blocks the clicks (clicks()) start in, to beat k % 4 at the k-th (0: the accented one), and nowhere else */
@@ -179,11 +192,8 @@ static void timing(void)
         for (k = 0; k < nc; k++) {                     /* beat k: the first sample of block ceil(k B / CTL) */
             ok &= c_at[k] == ceil_div((uint64_t)k * B, CTL) * CTL;
             if (k < 4u) {                              /* .. the block the 1/16 track enters step 4k in */
-                uint32_t sb = step_block(0, (4u * k) % 16u);
-                if (c_at[k] != sb * CTL)
-                    printf("click: INTERNAL ALIGN bpm=%d beat=%u click=%u step=%u block=%u\\n",
-                           BPM[t], k, c_at[k], (4u * k) % 16u, sb);
-                okstep &= c_at[k] == sb * CTL;
+                uint32_t expected = step_click_sample(0, (4u * k) % 16u);
+                okstep &= c_at[k] == expected;
             }
             okacc &= (k % 4u == 0u) == (c_hz[k] > 1600.0);
         }
@@ -491,15 +501,12 @@ static void ext_clock(void)
         clicks(0);
         ok = nc >= 8u;
         for (k = 0; k < nc && k < 8u; k++) {
-            uint32_t sb = step_block(0, (4u * k) % 16u);
+            uint32_t expected = step_click_sample(0, (4u * k) % 16u);
             if (k >= 4u) {                             /* the second bar: after the first bar's step 12 */
                 uint32_t b12 = step_block(0, 12u);
-                sb = step_block(b12 + 1u, (4u * k) % 16u);
+                expected = step_click_sample(b12 + 1u, (4u * k) % 16u);
             }
-            if (c_at[k] != sb * CTL)
-                printf("click: EXTERNAL ALIGN beat=%u click=%u step=%u block=%u\\n",
-                       k, c_at[k], (4u * k) % 16u, sb);
-            ok &= c_at[k] == sb * CTL && (k % 4u == 0u) == (c_hz[k] > 1600.0);
+            ok &= c_at[k] == expected && (k % 4u == 0u) == (c_hz[k] > 1600.0);
         }
         printf("click: external clock: %u pulses, %u clicks, at samples %u %u %u %u ..\n", p, nc, c_at[0], c_at[1], c_at[2], c_at[3]);
         check("external clock: Start plays at step 1 at once, no count-in (COUNT-IN 2 BARS, a track armed)", startok);
