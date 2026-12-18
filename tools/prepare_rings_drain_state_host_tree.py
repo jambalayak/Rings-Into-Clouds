@@ -61,7 +61,7 @@ part_source = part_source.replace(
     '  }\n'
     '  if (model_ == RESONATOR_MODEL_STRING || model_ == RESONATOR_MODEL_SYMPATHETIC_STRING || model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {\n'
     '    for (int32_t voice = 0; voice < kNumStrings; ++voice) {\n'
-    '      rings_host_string_post_configure_state[voice] = string_[voice].HostControlStateSumSquares() + string_[voice].HostMainDelaySumSquares() + string_[voice].HostStiffnessDelaySumSquares() + lfo_[voice].HostStateSumSquares();\n'
+    '      rings_host_string_post_configure_state[voice] = lfo_[voice].HostPhaseStateSumSquares();\n'
     '    }\n'
     '  }\n'
     '#endif')
@@ -110,6 +110,11 @@ add_accessor(
     "    const double c = iir_coefficient_;\n"
     "    const double d = initial_amplitude_;\n"
     "    return a * a + b * b + c * c + d * d;\n"
+    "  }\n"
+    "  double HostPhaseStateSumSquares() const {\n"
+    "    const double a = y1_;\n"
+    "    const double b = y0_;\n"
+    "    return a * a + b * b;\n"
     "  }",
     "\n private:", "CosineOscillator")
 
