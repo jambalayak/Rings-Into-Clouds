@@ -59,7 +59,5 @@ int main() {
     std::fprintf(stderr, "FAIL: String parameter-change state did not advance finitely\\n");
     return 1;
   }
-  std::printf("PASS: String main delay sumsq=%.9g stiffness sumsq=%.9g after zero-input rendering\n",
-              main_energy, stiffness_energy);
-  return 0;
+  std::printf("PASS: String delays main=%.9g stiffness=%.9g; internal state %.9g -> %.9g after parameter changes\\n",\n              main_after, stiffness_after, internal_before, internal_after);\n  return 0;
 }
