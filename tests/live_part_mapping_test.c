@@ -93,7 +93,7 @@ int main(void)
            (1u << LIVE_PART_DRUMS));
     assert(live_cpu2_part_mask(0xFFFFFFFFu) == (1u << LIVE_PART_DRUMS));
 #elif FELUCCA_RIC_RUNTIME
-    assert(live_cpu2_part_mask(0xFFFFFFFFu) == 0u);
+    assert(live_cpu2_part_mask(0xFFFFFFFFu) == 0u); /* no CPU2 dispatch exists in this build */
 #else
     assert(live_cpu2_part_mask(0xFFFFFFFFu) == ((1u << NPART) - 1u));
 #endif
