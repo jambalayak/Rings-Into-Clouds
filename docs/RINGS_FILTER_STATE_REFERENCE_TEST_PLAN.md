@@ -703,3 +703,37 @@ the unrelated producer-owned `rings_seq_owner_transition.h:106`
 misleading-indentation warning. FM-1 regression run
 https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50396975359
 was still in progress at the time of this update.
+
+
+
+## String/LFO lifecycle host result — 2026-12-19
+
+The generated-copy real Part lifecycle fixture now passes in the corrected
+host workflow.
+
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50401384271
+- Commit tested: `7e9f53b280a138c03cc4e0e31fa21dabb026d1dd`
+- Test: `tests/rings_part_string_lfo_lifecycle_test.cc`
+- TEST-only generated-copy accessors separate the six cosine LFO phase values
+  from String delay/filter/control state. A post-`ConfigureResonators()`
+  snapshot is captured before the same Process block advances the oscillators.
+
+Observed result:
+
+`PASS: String/LFO state initial 0.499999464; render 366938.828; bypass froze 366938.828; zero-input render 366940.074; inactive retained 366940.074; String re-Init snapshot 0.499999464`
+
+This confirms for the tested String model fixture that LFO phase advances
+during rendering, is frozen exactly by bypass, continues to advance during
+non-bypassed zero-input rendering, remains stored while Modal is selected,
+and returns to the deterministic post-initialization snapshot when String
+is configured again. The aggregate String/LFO state value includes more than
+phase and is not a quiescence measure. LFO phase is modulation/control state,
+not resonator energy by itself.
+
+The DSP test step passed. The overall host workflow later failed at the
+existing producer-owned sequencer owner transaction adapter compile:
+`firmware/src/rings_seq_owner_transition.h:106`, flagged by
+`-Werror=misleading-indentation`. That source remains outside the audio
+consumer scope and was not modified. No production DSP code, quiescence
+metric, threshold, reset policy, or target performance claim was added.
+
