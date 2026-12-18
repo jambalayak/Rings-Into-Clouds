@@ -357,3 +357,33 @@ and range (the host currently stores Q8 semitones) and tests for center,
 positive/negative extremes, RPN range changes, route reassignment, and
 track panic/reset. The MIDI controller source is producer-owned in this
 workstream; this is an integration contract only, not a request to edit it.
+
+
+## Performance mute: the existing stereo helper is not yet behavior-compatible
+
+The source review found a concrete gap between the tested Rings stereo hand-off
+helpers and the host's live performance mute semantics:
+
+- `perform.c:perf_mute()` advances `pf.mg[track]` toward zero or unity by
+  `PERF_SLOPE` for every sample, then applies that gain to the mono part
+  buffer. This gives a short ramp on mute and unmute.
+- `perf_mute_sd()` applies the same per-sample gain to both the mono sum and
+  SPREAD side buffer, advancing `pf.mg[track]` only once.
+- The current `rings_stereo_mix.h` / `rings_stereo_render.h` helpers accept
+  a boolean `muted` and hard-zero both channels. They do not consume or
+  advance `pf.mg[]`; using them directly in `mix_part()` would bypass the
+  existing ramp and can click on performance-key transitions.
+
+The production stereo path therefore needs a stereo-aware performance-mute
+helper that uses one track gain state and advances it once per sample, applying
+the identical gain to OUT and AUX. It must be called once for the track block,
+not once per channel, and must run while the mute is ramping back to unity as
+well as while the key is held. The current boolean helper remains useful for
+isolated mix tests but is not a drop-in replacement for `perf_mute()`.
+
+The expected ordering remains: convert OUT/AUX to the FM-1 part-buffer scale;
+apply the shared performance-mute ramp to both channels; apply LEVEL and the
+existing balance PAN law independently; accumulate into the core-private
+stereo sums. Keep the common master performance layer after the CPU join.
+Legacy mono DIST/INSERT remain bypassed unless a separately validated
+stereo-aware effect implementation is introduced.
