@@ -33,6 +33,32 @@ int main() {
     std::fprintf(stderr, "FAIL: String stiffness delay has no finite stored energy\n");
     return 1;
   }
+  const double internal_before = string.HostControlStateSumSquares();
+  if (!std::isfinite(internal_before) || internal_before <= 0.0) {
+    std::fprintf(stderr, "FAIL: String internal filter/interpolation state is invalid\\n");
+    return 1;
+  }
+
+  // Change several live parameters while retained delay energy is present.
+  // The next render should interpolate/control the state, not reinitialize it.
+  string.set_frequency(330.0f / 48000.0f, 0.2f);
+  string.set_dispersion(0.65f);
+  string.set_brightness(0.82f);
+  string.set_damping(0.91f);
+  string.set_position(0.35f);
+  for (size_t i = 0; i < 64; ++i) {
+    in[i] = out[i] = aux[i] = 0.0f;
+  }
+  string.Process(in, out, aux, 64);
+  const double internal_after = string.HostControlStateSumSquares();
+  const double main_after = string.HostMainDelaySumSquares();
+  const double stiffness_after = string.HostStiffnessDelaySumSquares();
+  if (!std::isfinite(internal_after) || !std::isfinite(main_after) ||
+      !std::isfinite(stiffness_after) || main_after <= 0.0 ||
+      stiffness_after <= 0.0 || internal_after == internal_before) {
+    std::fprintf(stderr, "FAIL: String parameter-change state did not advance finitely\\n");
+    return 1;
+  }
   std::printf("PASS: String main delay sumsq=%.9g stiffness sumsq=%.9g after zero-input rendering\n",
               main_energy, stiffness_energy);
   return 0;
