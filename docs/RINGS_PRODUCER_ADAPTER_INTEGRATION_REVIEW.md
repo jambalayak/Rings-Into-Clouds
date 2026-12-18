@@ -110,3 +110,33 @@ The CPU1 consumer must remain disconnected until:
 
 No CI run was started: this review changed no producer code and no production
 audio code.
+
+
+## Addendum: producer branch recheck
+
+Date: 2026-12-18
+
+A follow-up read-only check was made after the producer branch advanced to
+`484a305e9da2b5ab66f3d31491f3f55d57496a31` (31 commits beyond the previously
+reviewed `a93f60f975eba3156b5b0aac20aa71203bec3ff5`). The audio branch was not
+rebased or merged.
+
+The newer `seq.c` does contain event-transaction staging, but the inspected
+call sites still stage physical keyboard groups only. It contains no calls to
+`ric_rings_seq_owner_plan()` or
+`ric_rings_seq_owner_stage_plan()`. The sequencer-owner transaction helper
+therefore remains unwired to the live sequencer step path.
+
+The rechecked `fx.c` contains no references to
+`marbles_rings_adapter`, `marbles_rings_trigger_bridge`, or the event
+transaction. The Marbles producer lane is still not connected there.
+
+The rechecked `midi_control.c` contains event-transaction references, but no
+sequencer/ARP owner adapter calls. The ARP owner-state adapter is therefore
+still not wired by this file.
+
+This confirms the original integration blocker remains. These observations are
+read-only; no producer-owned source was edited. The producer branch remains
+31 commits ahead of the previously reviewed point, so the earlier helper
+atomicity and stack-cost findings should be revalidated against any later
+changes before integration.
