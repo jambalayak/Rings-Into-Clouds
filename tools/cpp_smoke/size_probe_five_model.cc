@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compile-time target sizeof measurements for the five-model FM-1 overlay and stream state.
+// The separate POOL probe uses this exact stream sizeof for linker placement validation.
 #include "rings/dsp/part.h"
 #include "rings/dsp/string.h"
 #include "rings/dsp/strummer.h"
