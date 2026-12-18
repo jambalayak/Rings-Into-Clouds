@@ -66,9 +66,24 @@ add_accessor(
     "  }",
     "\n private:", "DelayLine")
 add_accessor(
+    DEST / "rings/dsp/string.h", "DampingFilter",
+    "  double HostStateSumSquares() const {\n"
+    "    const double values[] = { x_, x__, brightness_, brightness_increment_, damping_, damping_increment_ };\n"
+    "    double sum = 0.0;\n"
+    "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\n"
+    "    return sum;\n"
+    "  }",
+    "\\n private:", "DampingFilter")
+add_accessor(
     DEST / "rings/dsp/string.h", "String",
     "  double HostMainDelaySumSquares() const { return string_.HostSumSquares(); }\n"
-    "  double HostStiffnessDelaySumSquares() const { return stretch_.HostSumSquares(); }",
+    "  double HostStiffnessDelaySumSquares() const { return stretch_.HostSumSquares(); }\n"
+    "  double HostControlStateSumSquares() const {\n"
+    "    const double values[] = { frequency_, dispersion_, brightness_, damping_, position_, delay_, clamped_position_, previous_dispersion_, previous_damping_compensation_, dispersion_noise_, src_phase_, out_sample_[0], out_sample_[1], aux_sample_[0], aux_sample_[1], curved_bridge_ };\n"
+    "    double sum = fir_damping_filter_.HostStateSumSquares() + iir_damping_filter_.HostState1() * iir_damping_filter_.HostState1() + iir_damping_filter_.HostState2() * iir_damping_filter_.HostState2() + dc_blocker_.HostStateSumSquares();\n"
+    "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\n"
+    "    return sum;\n"
+    "  }",
     "\n private:", "String")
 add_accessor(
     DEST / "rings/dsp/plucker.h", "Plucker",
