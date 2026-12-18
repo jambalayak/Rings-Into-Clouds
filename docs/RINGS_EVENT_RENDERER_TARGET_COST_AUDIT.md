@@ -363,6 +363,33 @@ path-sensitive stack analysis before changing event bounds or asserting
 hardware margin.
 
 
+### Plucker event branch and String-path comparison
+
+The same linked disassembly also confirms the Plucker branch call structure
+inside `Part::RenderStringVoice()`. The event helper has a 56-byte entry
+frame (44-byte saved-register area plus 12 local bytes); its outlined span
+lambda has a 60-byte frame (52 + 8); `Plucker::Trigger()` saves 20 bytes;
+and the ordinary `Plucker::Process()` frame is 52 bytes. The event helper's
+lambda, trigger, and ordinary Plucker processing calls occur in separate
+phases/branches, so their frames are not all simultaneous.
+
+Using the already measured enclosing wrapper/internal/renderer frames, the
+visible Plucker subpaths are:
+
+| Nested path | Subtotal |
+|---|---:|
+| Wrapper + Part internal + String renderer + event helper + span lambda | 1,112 B |
+| Wrapper + Part internal + String renderer + event helper + Trigger | 1,072 B |
+| Wrapper + Part internal + String renderer + ordinary Plucker process | 1,104 B |
+
+These subtotals exclude any deeper helper or interrupt frames. They are below
+the 1,552-byte event-enabled String processing path measured above, so the
+String-processing path remains the larger directly observed branch in this
+renderer. This comparison does not prove a complete maximum: other calls in
+`ProcessInternal()`, outlined compiler paths, and asynchronous interrupt
+preemption still require full path-sensitive analysis.
+
+
 ### Enclosing String path subtotal correction
 
 The renderer-only 724-byte String subtotal above is not the complete nested
