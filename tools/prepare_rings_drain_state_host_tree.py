@@ -107,7 +107,8 @@ add_accessor(
 add_accessor(
     DEST / "rings/dsp/plucker.h", "Plucker",
     "  size_t HostRemainingSamples() const { return remaining_samples_; }\n"
-    "  double HostCombSumSquares() const { return comb_filter_.HostSumSquares(); }",
+    "  double HostCombSumSquares() const { return comb_filter_.HostSumSquares(); }\n"
+    "  double HostStateSumSquares() const { return comb_filter_.HostSumSquares() + svf_.HostState1() * svf_.HostState1() + svf_.HostState2() * svf_.HostState2(); }",
     "\n private:", "Plucker")
 
 # Add the same read-only filter-state seams used by the dedicated filter tests,
@@ -186,7 +187,9 @@ add_accessor(
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
     "  double HostResonatorVoiceStateSumSquares(int32_t voice) const { return resonator_[voice].HostModeStateSumSquares(); }\n"
-    "  double HostFMVoiceStateSumSquares(int32_t voice) const { return fm_voice_[voice].HostStateSumSquares(); }",
+    "  double HostFMVoiceStateSumSquares(int32_t voice) const { return fm_voice_[voice].HostStateSumSquares(); }\n"
+    "  double HostPluckerVoiceStateSumSquares(int32_t voice) const { return plucker_[voice].HostStateSumSquares(); }\n"
+    "  size_t HostPluckerVoiceRemainingSamples(int32_t voice) const { return plucker_[voice].HostRemainingSamples(); }",
     "\n private:", "Part model transition state")
 
 add_accessor(
