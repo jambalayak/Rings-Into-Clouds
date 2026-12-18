@@ -84,6 +84,14 @@ subprocess.run(["python3", str(ROOT / "tools/apply_rings_filter_state_test_acces
                check=True, env=env)
 
 add_accessor(
+    DEST / "stmlib/dsp/filter.h", "DCBlocker",
+    "  double HostStateSumSquares() const {\n"
+    "    const double x = x_;\n"
+    "    const double y = y_;\n"
+    "    return x * x + y * y;\n"
+    "  }",
+    "\n private:", "DCBlocker")
+add_accessor(
     DEST / "rings/dsp/note_filter.h", "NoteFilter",
     "  double HostStateSumSquares() const {\n"
     "    double sum = delayed_stable_note_.HostSumSquares();\n"
@@ -104,6 +112,11 @@ add_accessor(
     "      const double b = excitation_filter_[i].HostState2();\n"
     "      sum += a * a + b * b;\n"
     "    }\n"
+    "    return sum;\n"
+    "  }\n"
+    "  double HostSharedDcBlockerStateSumSquares() const {\n"
+    "    double sum = 0.0;\n"
+    "    for (int32_t i = 0; i < polyphony_; ++i) sum += dc_blocker_[i].HostStateSumSquares();\n"
     "    return sum;\n"
     "  }\n"
     "  double HostNoteFilterStateSumSquares() const { return note_filter_.HostStateSumSquares(); }\n"
