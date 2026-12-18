@@ -120,9 +120,6 @@ jobs:
       - name: Build FM-1 firmware for regression tests
         run: ./build.sh
 
-      - name: Compile opt-in CPU0 supervisor stack watermark diagnostic
-        run: FELUCCA_STACK_WATERMARK_DIAG=1 ./build.sh
-
       - name: Upload Harbor firmware package
         uses: actions/upload-artifact@v7
         with:
@@ -130,6 +127,9 @@ jobs:
           path: build/felucca.fwsc
           if-no-files-found: error
           retention-days: 7
+
+      - name: Compile opt-in CPU0 supervisor stack watermark diagnostic
+        run: FELUCCA_STACK_WATERMARK_DIAG=1 ./build.sh
 
       - name: Run host regression suite
         run: tests/run_tests.sh
