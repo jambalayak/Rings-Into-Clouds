@@ -221,6 +221,25 @@ static __attribute__((noinline)) void perf_mute_sd(uint32_t k, int32_t *b, int32
 }
 
 /* x towards y by w (Q15, 32768 = y) */
+/* Native stereo track mute: one existing ramp advances once and gates OUT and AUX identically. */
+static __attribute__((noinline)) void perf_mute_stereo(uint32_t k, int32_t *out, int32_t *aux, uint32_t n)
+{
+    uint32_t i;
+    int32_t g, t;
+    if (!((pf.mute >> k) & 1u))
+        return;
+    g = pf.mg[k];
+    t = (pf.act >> (PF_M1 + k)) & 1u ? 0 : 32768;
+    for (i = 0; i < n; i++) {
+        uint32_t gain;
+        g += clamp(t - g, -PERF_SLOPE, PERF_SLOPE);
+        gain = (uint32_t)g << 1;
+        out[i] = mulq16(out[i], gain);
+        aux[i] = mulq16(aux[i], gain);
+    }
+    pf.mg[k] = g;
+}
+
 static inline int32_t pf_mix(int32_t x, int32_t y, int32_t w)
 {
     return w == 32768 ? y : x + mulq16(y - x, (uint32_t)w << 1);
