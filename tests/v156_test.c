@@ -151,6 +151,7 @@ static int humanize(void)
     ok &= n == 16u && h > MOD_TIME_MAX * 9u / 10u && h <= MOD_TIME_MAX && MOD_TIME_MAX == FS * 30u / 1000u;
     for (i = 0; i < 16u; i++)
         ok &= at2[i] == blk(i, h);
+    if (!ok) { printf("TIME MODW TRACE: P16=%u h=%u n=%u\n", P16, h, n); for (i = 0; i < 16u; i++) printf("  step %u expected=%u actual=%u\n", i, blk(i, h), at2[i]); }
     bad += check("  TIME: none: on the step; MODW full AMT 63: every step late by ~30 ms (QUANTIZE ON)", ok);
 
     /* RAND -> TIME: each step its own delay, 0 .. 30 ms, never early, all played once */
@@ -173,6 +174,7 @@ static int humanize(void)
     mslot(t, 0, MS_MODW, MD_TIME, -64);
     n = play(t, (15u * P16 + 2000u) / CTL, at2, 32);
     ok &= n == 16u && at2[5] == blk(5, (32767u * MOD_TIME_MAX) >> 15);
+    if (!ok) { printf("TIME RAND TRACE: P16=%u n=%u\n", P16, n); for (i = 0; i < 16u; i++) printf("  step %u base=%u actual=%u\n", i, blk(i, 0), at2[i]); }
     bad += check("  TIME: RAND: each step its own delay (0..30 ms, never early); a ratchet on time; AMT -64 at 0 the most", ok);
 
     /* QUANTIZE OFF: a step's NUDGE and TIME add; a fast step: no more than 7/16 of it */
@@ -188,6 +190,7 @@ static int humanize(void)
     n = play(t, (15u * P16 + 2000u) / CTL, at2, 32);
     ok &= n == 16u && at2[6] == blk(6, P16 * 7u / NUDGE_DIV) && P16 * 7u / NUDGE_DIV < h;
     t->mw = 0;
+    if (!ok) { printf("TIME NUDGE TRACE: P16=%u h=%u n=%u\n", P16, h, n); for (i = 0; i < 16u; i++) printf("  step %u actual=%u\n", i, at2[i]); }
     bad += check("  TIME: QUANTIZE OFF adds to the step's NUDGE; a short step: at most 7/16 of it (as NUDGE)", ok);
 
     /* saved: a project keeps the slots */
