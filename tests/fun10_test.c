@@ -230,7 +230,7 @@ static void dump_play(const char *label, uint32_t n, const uint32_t *at, const u
 static uint32_t blk(uint32_t i, int32_t off)
 {
     uint32_t s = (uint32_t)((int32_t)(i * P16) + off);
-    return (s + CTL - 1u) / CTL * CTL;
+    return s / CTL * CTL;
 }
 
 static int nudge(void)
