@@ -11,9 +11,13 @@
 #include "rings_clouds_abi.h"
 #include "rings_product_config.h"
 #include "rings_event_transaction.h"
+#include "rings_stream_bridge.h"
 
 #ifndef RIC_RINGS_ONLY
 #define RIC_RINGS_ONLY 0
+#endif
+#ifndef FELUCCA_RINGS_STREAM_POOL_PROBE
+#define FELUCCA_RINGS_STREAM_POOL_PROBE 0
 #endif
 
 #include "rings/dsp/part.h"
@@ -34,6 +38,12 @@ __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_part_storage[sizeof(rings::Part)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
+#if FELUCCA_RINGS_STREAM_POOL_PROBE
+/* Diagnostic-only placement: reserve the exact stream state in POOL without
+ * connecting it to the mixer or constructing/processing DSP. */
+__attribute__((used, section(".pool"), aligned(16)))
+unsigned char ric_rings_stream_pool_probe[sizeof(ric_rings_stream_t)];
+#endif
 #if RIC_RINGS_ONLY
 /* Reserved, zero-initialised RAM for the bounded event transaction. This is a
  * link/memory checkpoint only; producers and the audio consumer are not wired. */
@@ -388,6 +398,9 @@ extern "C" uint32_t ric_dsp_link_anchor(void)
     uintptr_t roots = reinterpret_cast<uintptr_t>(&ric_dsp_code_roots[0]);
     uintptr_t part = reinterpret_cast<uintptr_t>(ric_rings_part_storage);
     uintptr_t strummer = reinterpret_cast<uintptr_t>(ric_rings_strummer_storage);
+#if FELUCCA_RINGS_STREAM_POOL_PROBE
+    uintptr_t stream_probe = reinterpret_cast<uintptr_t>(ric_rings_stream_pool_probe);
+#endif
 #if RIC_RINGS_ONLY
     uintptr_t transaction = reinterpret_cast<uintptr_t>(&ric_rings_event_transaction_storage);
     return static_cast<uint32_t>(roots ^ part ^ strummer ^ transaction ^
@@ -397,7 +410,11 @@ extern "C" uint32_t ric_dsp_link_anchor(void)
     uintptr_t processor = reinterpret_cast<uintptr_t>(ric_clouds_processor_storage);
     uintptr_t large = reinterpret_cast<uintptr_t>(ric_clouds_large_buffer);
     uintptr_t small = reinterpret_cast<uintptr_t>(ric_clouds_small_buffer);
-    return static_cast<uint32_t>(roots ^ part ^ strummer ^ processor ^ large ^ small ^
+    return static_cast<uint32_t>(roots ^ part ^ strummer ^ processor ^ large ^ small
+#if FELUCCA_RINGS_STREAM_POOL_PROBE
+        ^ stream_probe
+#endif
+        ^
         sizeof(rings::Part) ^ sizeof(rings::Strummer) ^ sizeof(clouds::GranularProcessor));
 #endif
 }
