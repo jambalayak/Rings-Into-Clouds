@@ -19,6 +19,80 @@ FUNCS = ESTIMATOR["FUNCS"]
 OPTIONAL = ESTIMATOR["OPTIONAL"]
 
 
+def dominators(graph, entry):
+    """Return classic iterative dominator sets for a small, explicit CFG."""
+    nodes = set(graph)
+    for successors in graph.values():
+        nodes.update(successors)
+    predecessors = {node: set() for node in nodes}
+    for source, successors in graph.items():
+        for target in successors:
+            predecessors[target].add(source)
+    dom = {node: ({node} if node == entry else set(nodes)) for node in nodes}
+    changed = True
+    while changed:
+        changed = False
+        for node in nodes - {entry}:
+            incoming = predecessors[node]
+            common = set.intersection(*(dom[p] for p in incoming)) if incoming else set()
+            updated = {node} | common
+            if updated != dom[node]:
+                dom[node] = updated
+                changed = True
+    return dom
+
+
+def natural_backedges(graph, entry):
+    """Edges whose target dominates their source; excludes address-only backward gotos."""
+    dom = dominators(graph, entry)
+    return {(source, target) for source, successors in graph.items()
+            for target in successors if target in dom[source]}
+
+
+class ControlFlowFixtures(unittest.TestCase):
+    def test_nested_natural_loops(self):
+        # 0 -> outer header 10 -> inner header 20; both latches return
+        # to headers that dominate them.
+        graph = {
+            0: [10], 10: [20, 40], 20: [30, 40],
+            30: [20], 40: [10, 50], 50: [],
+        }
+        self.assertEqual(natural_backedges(graph, 0), {(30, 20), (40, 10)})
+
+    def test_multi_entry_region_has_only_its_real_inner_loop(self):
+        # Two paths enter the shared region. The event-loop header 0x9fde
+        # still dominates its latch 0xa08a, but the alternate-entry
+        # preamble 0x927a does not dominate chain-control source 0xa482.
+        graph = {
+            0x9000: [0x927a, 0x9400],
+            0x927a: [0x9500],
+            0x9400: [0x9500, 0xa482],
+            0x9500: [0x9fde],
+            0x9fde: [0xa020],
+            0xa020: [0xa08a],
+            0xa08a: [0x9fde, 0xa482],
+            0xa482: [0x927a, 0xa500],
+            0xa500: [],
+        }
+        dom = dominators(graph, 0x9000)
+        backs = natural_backedges(graph, 0x9000)
+        self.assertIn(0x9fde, dom[0xa08a])
+        self.assertNotIn(0x927a, dom[0xa482])
+        self.assertIn((0xa08a, 0x9fde), backs)
+        self.assertNotIn((0xa482, 0x927a), backs)
+
+    def test_chain_backward_address_is_not_a_loop_without_dominance(self):
+        graph = {
+            0x100: [0x120, 0x140],
+            0x120: [0x160],
+            0x140: [0x160, 0x180],
+            0x160: [0x180],
+            0x180: [0x120, 0x1a0],
+            0x1a0: [],
+        }
+        self.assertNotIn((0x180, 0x120), natural_backedges(graph, 0x100))
+
+
 class SpanFixtures(unittest.TestCase):
     def test_real_pi32v2_listing(self):
         fns = ESTIMATOR["functions"](HERE / "target_budget_fixtures" / "real_pi32v2.dis")
