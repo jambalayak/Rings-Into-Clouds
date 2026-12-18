@@ -485,12 +485,13 @@ wrapper, Part internal frame, and Modal renderer is 100 + 728 + 84 + 108 +
 56 = **1,076 bytes**. This is a branch-specific subtotal only; it excludes
 any deeper math/library callees and interrupt context.
 
-The timeline path also has a deeper call than the earlier 1,096-byte direct
+The timeline path also has deeper calls than the earlier 1,096-byte direct
 subtotal showed. `BuildVoiceTimeline()` (268 bytes) calls
 `BuildVoiceSpans()`, whose entry frame is 80 bytes (44 saved-register bytes
-plus 36 local bytes). Including the enclosing 100-byte event wrapper and
+plus 36 local bytes); that helper calls `memcpy()`, which adds a 28-byte
+saved-register frame. Including the enclosing 100-byte event wrapper and
 728-byte `ProcessInternal()` frame gives a visible timeline-path subtotal of
-100 + 728 + 268 + 80 = **1,176 bytes**. This call occurs before the model
+100 + 728 + 268 + 80 + 28 = **1,204 bytes**. This call occurs before the model
 renderer branch; it must not be added to the String or Modal renderer
 subtotals as though all those frames overlap.
 
@@ -506,12 +507,44 @@ The `ProcessInternal()` disassembly also has a conditional call to
 `Part::ConfigureResonators()`. Its entry saves 52 bytes and has no fixed
 local allocation. On its String initialization branch it calls
 `String::Init()`, whose entry saves 24 bytes and has no local allocation.
-The visible nested subtotal for that branch is therefore 52 + 24 = 76 bytes
-below the still-active `ProcessInternal()` frame. Including the event wrapper
-and enclosing Part frame gives 100 + 728 + 76 = **904 bytes**.
+The visible nested subtotal for that branch is 52 + 28 + 24 = 104 bytes
+(`ConfigureResonators` + `String::Init` + `memset`). Including the event wrapper
+and enclosing Part frame gives 100 + 728 + 104 = **932 bytes**.
 
 The other observed initialization calls are smaller at their entry boundary:
 `Resonator::Init()` saves 16 bytes and `FMVoice::Init()` tail-transfers to
 its initialization helper. The 904-byte figure is a reconfiguration-path
 subtotal, not an addition to the normal event-renderer subtotals. It excludes
 any deeper memset/library implementation frames and interrupt preemption.
+
+
+### Further nested callees: limiter and String-render preparation
+
+The full `ProcessInternal()` call-site scan confirms that the limiter is
+called after the selected model renderer returns. `Limiter::Process()` has
+a 428-byte entry/local frame (52 saved-register bytes plus 376 local bytes)
+and no further calls in its body. Including the event wrapper and enclosing
+Part frame gives a visible limiter path subtotal of 100 + 728 + 428 =
+**1,256 bytes**. This is a distinct post-render path; it is not added to the
+String renderer subtotal.
+
+The String renderer also calls `Part::ComputeSympatheticStringsNotes()`,
+whose frame is 88 bytes (52 saved-register bytes plus 36 local bytes) and
+contains no further calls. Including the enclosing wrapper, Part internal,
+and String renderer frames gives 100 + 728 + 168 + 88 = **1,084 bytes**.
+The subsequent `sqrtf()` call tail-transfers to `__ieee754_sqrtf()`, whose
+visible save area is 12 bytes; that separate path subtotal is 1,008 bytes.
+Neither preparation call is nested under the later `String::Process()`
+call, so neither is added to the 1,552-byte String-processing path.
+
+`NoteFilter::Process()` has a 40-byte frame (24 saved-register bytes plus
+16 local bytes), giving 100 + 728 + 40 = 868 bytes on its direct call path.
+The event `ProcessBlock()` helper has a 56-byte frame (52 + 4) and no
+further calls. Its enclosing direct subtotal is 884 bytes. These are below
+the timeline and renderer paths above.
+
+The largest directly observed Rings subpath in this pass remains the
+1,552-byte String-processing path. The 1,256-byte limiter path is the next
+largest among the newly decoded branches. This ranking is limited to the
+decoded direct call paths; the String internal outlined call and deeper
+math/library helpers still need path-sensitive inspection.
