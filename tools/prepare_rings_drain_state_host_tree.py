@@ -73,7 +73,7 @@ add_accessor(
     "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\n"
     "    return sum;\n"
     "  }",
-    "\\n private:", "DampingFilter")
+    "\n private:", "DampingFilter")
 add_accessor(
     DEST / "rings/dsp/string.h", "String",
     "  double HostMainDelaySumSquares() const { return string_.HostSumSquares(); }\n"
