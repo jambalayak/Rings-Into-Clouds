@@ -703,3 +703,12 @@ available yet. Until the pinned compiler actually produces a report, treat
 disassembly audit plus the proposed runtime watermark. Even a successful
 `.su` probe would provide per-function usage only; it would not by itself
 resolve nested call paths or interrupt preemption.
+
+
+The CI capability probe completed against the pinned production toolchain:
+`STACK_USAGE_PROBE: unsupported`; Clang reports
+`unknown argument: '-fstack-usage'`. The probe step itself passed because
+unsupported compiler functionality is an expected non-fatal result. Per-function
+`.su` output is therefore unavailable from this compiler; continue with
+disassembly-derived frame analysis and pursue a runtime supervisor-stack
+watermark for actual high-water evidence.
