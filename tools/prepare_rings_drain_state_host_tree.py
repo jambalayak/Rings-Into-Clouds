@@ -96,4 +96,27 @@ add_accessor(
     "  }",
     "private:", "Resonator")
 
-print("Generated isolated Rings/stmlib host tree with TEST-only Plucker/String/Modal drain probes.")
+
+add_accessor(
+    DEST / "rings/dsp/follower.h", "Follower",
+    "  double HostStateSumSquares() const {\\n"
+    "    double sum = 0.0;\\n"
+    "    const double values[] = {\\n"
+    "      low_mid_filter_.HostLowPassState(), low_mid_filter_.HostBandPassState(),\\n"
+    "      mid_high_filter_.HostLowPassState(), mid_high_filter_.HostBandPassState(),\\n"
+    "      detector_[0], detector_[1], detector_[2], centroid_\\n"
+    "    };\\n"
+    "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\\n"
+    "    return sum;\\n"
+    "  }",
+    "\\n private:", "Follower")
+add_accessor(
+    DEST / "rings/dsp/fm_voice.h", "FMVoice",
+    "  double HostStateSumSquares() const {\\n"
+    "    const double values[] = { amplitude_envelope_, brightness_envelope_, gain_, fm_amount_, previous_sample_ };\\n"
+    "    double sum = follower_.HostStateSumSquares();\\n"
+    "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\\n"
+    "    return sum;\\n"
+    "  }",
+    "\\n private:", "FMVoice")
+print("Generated isolated Rings/stmlib host tree with TEST-only Plucker/String/Modal/FMVoice drain probes.")
