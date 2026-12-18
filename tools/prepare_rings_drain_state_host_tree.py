@@ -43,6 +43,10 @@ part_source = part_source.replace(
     '#ifdef TEST\n'
     'static double rings_host_modal_post_configure_state[8] = {};\n'
     'static double rings_host_string_post_configure_state[7] = {};\n'
+    'static double rings_host_string_delay_post_configure_state = 0.0;\n'
+    'extern "C" double RingsHostStringDelayPostConfigureState() {\n'
+    '  return rings_host_string_delay_post_configure_state;\n'
+    '}\n'
     'extern "C" double RingsHostModalPostConfigureState(int voice) {\n'
     '  return rings_host_modal_post_configure_state[voice];\n'
     '}\n'
@@ -63,6 +67,7 @@ part_source = part_source.replace(
     '    for (int32_t voice = 0; voice < kNumStrings; ++voice) {\n'
     '      rings_host_string_post_configure_state[voice] = lfo_[voice].HostPhaseStateSumSquares();\n'
     '    }\n'
+    '    rings_host_string_delay_post_configure_state = HostStringDelayStateSumSquares();\n'
     '  }\n'
     '#endif')
 part_cc.write_text(part_source)
@@ -208,6 +213,15 @@ add_accessor(
     "  }",
     "private:", "Resonator")
 
+
+add_accessor(
+    DEST / "rings/dsp/part.h", "Part",
+    "  double HostStringDelayStateSumSquares() const {\n"
+    "    double sum = 0.0;\n"
+    "    for (int32_t i = 0; i < kNumStrings; ++i) sum += string_[i].HostMainDelaySumSquares() + string_[i].HostStiffnessDelaySumSquares();\n"
+    "    return sum;\n"
+    "  }",
+    "\\n private:", "Part String delay state")
 
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
