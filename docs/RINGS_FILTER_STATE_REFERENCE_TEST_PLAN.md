@@ -141,3 +141,34 @@ The current Part host test includes the product overlay that removes String-and-
 ## Scope guard
 
 This plan does not edit producer-owned MIDI/sequencer files, production DSP, audio routing, CPU dispatch, target budgets or baselines. It does not change track count, add the retired String-and-Reverb model, authorize CI threshold changes, merge, release, flash or install firmware.
+
+## Host integration checkpoint — 2026-12-18
+
+The generated-copy filter-state accessor overlay is now wired into
+`.github/workflows/rings-part-host.yml` on the audio-consumer branch.
+
+Run:
+- Workflow run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50272225632
+- Commit: `ccbcd170af6abba46331a6edbf77a78b176e8971`
+- Overall result: failed at the later producer-owned sequencer owner transaction test.
+
+Verified successful steps before that unrelated failure:
+- Created a temporary copy of pinned `stmlib/dsp` and applied the TEST-only
+  accessors to that copy.
+- Compiled and ran `rings_filter_state_accessors_test.cc`.
+- Compiled the real Rings DSP with the generated stmlib include root.
+- Ran the pinned Rings equivalence tests successfully.
+
+The failure occurred at workflow step 34,
+`Compile and run sequencer owner transaction adapter tests`. The subsequent
+ARP/Marbles and later test steps were skipped. This checkpoint does not establish
+that those skipped tests pass, and it does not validate any Part-level drain
+metric. The producer-owned test and its source files remain outside the audio
+consumer change scope.
+
+Next acceptance work remains the dedicated Part-level adversarial suite:
+delay energy hidden from current output, Modal per-mode cancellation, and the
+Plucker comb tail after `remaining_samples_` reaches zero. These require
+read-only snapshots of Rings-owned private state in a generated host-test copy;
+the current overlay exposes only stmlib filter state. No production telemetry,
+quiescence decision, or target performance claim is justified by this run.
