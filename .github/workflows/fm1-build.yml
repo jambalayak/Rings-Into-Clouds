@@ -103,6 +103,9 @@ jobs:
           echo "JIELI_TOOLCHAIN=${HOME}/.jieli/toolchain" >> "${GITHUB_ENV}"
           echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
 
+      - name: Probe PI32V2 stack-usage report support (non-fatal)
+        run: python3 tools/probe_pi32v2_stack_usage.py
+
       - name: Verify target C/C++ ABI smoke probe
         run: python3 tools/check_cpp_toolchain.py
       - name: Compile pinned Rings and Clouds DSP for FM-1 (compile-only)
