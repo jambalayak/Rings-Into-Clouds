@@ -140,3 +140,34 @@ read-only; no producer-owned source was edited. The producer branch remains
 31 commits ahead of the previously reviewed point, so the earlier helper
 atomicity and stack-cost findings should be revalidated against any later
 changes before integration.
+
+
+## Addendum: helper failure-path revalidation
+
+The current producer HEAD was rechecked at
+`484a305e9da2b5ab66f3d31491f3f55d57496a31`.
+
+The earlier helper-level concerns remain present in the current headers:
+
+- `ric_rings_seq_owner_stage_plan()` still appends each operation separately
+  and has no preflight of remaining sequencer-lane capacity. A later push can
+  fail after earlier operations were appended.
+- `ric_rings_arp_owner_fire()` still appends the previous owner's OFF before
+  appending the replacement owner's ON. It commits the owner state only after
+  both, but the transaction lane can contain the first append if the second
+  fails.
+- `marbles_rings_trigger_plan_append()` still copies the entire
+  `ric_rings_event_transaction_t` into the local variable `pending` before
+  staging. This preserves rollback but retains the large automatic stack
+  object; it must not be called from an interrupt path without a measured
+  stack budget or a redesign.
+
+The current tests still do not cover the sequencer lane case where an earlier
+operation fits and a later one exhausts capacity, nor the ARP replacement case
+where OFF fits but ON cannot be appended. The Marbles test does cover full
+strum-lane rejection without modifying the original lane, but it does not
+measure the helper's stack use.
+
+No source or test changes were made on the producer branch. These are
+integration-readiness findings, not a request to merge or alter producer-owned
+work from this branch.
