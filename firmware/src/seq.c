@@ -2046,7 +2046,7 @@ static void events_block(uint32_t n)
             due = marbles_transport_advance_internal_timed(
                 &marbles_transport, n, marbles_interval_samples,
                 marbles_event_offsets, 64u);
-            if (!marbles_timed_event_queue_push_batch(
+            if (!marbles_timed_event_queue_push_generated_batch(
                     &marbles_due_queue, marbles_event_offsets, due, n))
                 marbles_generator_reset();
             if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
