@@ -647,3 +647,41 @@ callback frame. This remains conditional on the interrupt arriving at that
 point and taking the USB-service branch; it excludes architecture exception
 entry, other TIMER5 paths, and any unaccounted nested callees. It is not a
 runtime stack watermark.
+
+
+## Confirmed CPU0 supervisor-stack reservation and watermark feasibility
+
+The linked FM-1 application linker script reserves two CPU0 stack regions,
+separated by 256-byte write-protected guard bands:
+
+| Region | Address range | Capacity |
+|---|---|---:|
+| User stack | `_ustack_lo` through `_ustack_top` | 24,320 bytes |
+| Supervisor stack | `_sstack_lo` through `_sstack_top` | 7,936 bytes |
+
+The exact linker symbols are in `firmware/app.ld`. The pinned BSP startup
+assembly `chip/crt0.S` sets `sp = _ustack_top` and
+`ssp = _sstack_top`. The BSP guard header
+`chip/fm1_guard.h` explicitly documents that the main loop/tasks run on the
+user stack and interrupts run on the system/supervisor stack. Its stack-limit
+guard already covers both stack-pointer windows, while the linker write guards
+protect the 256-byte gaps.
+
+Therefore the relevant runtime watermark for the CPU0 audio/TIMER5 nesting
+audit is the **7,936-byte supervisor stack**, not the 24,320-byte user stack.
+This is reserved capacity only; it is not a measured free-space margin.
+
+A low-risk diagnostic watermark is feasible in principle: while interrupts
+are still disabled, after ordinary boot initialization but before
+`fm1_irq_enable_all()`, fill only
+`[_sstack_lo, _sstack_top)` with a sentinel. The BSP confirms this stack is
+used by interrupts, while the main boot code runs on the user stack. A
+main-loop/console diagnostic can later scan from the low end to find the
+first overwritten word and report the minimum observed supervisor SP / peak
+use. The scan must not run in the audio ISR, and the guard bands must remain
+untouched. This proposal has not been implemented or tested on hardware.
+
+The existing exception path records the interrupted `ssp` in
+`fm1_crash_ctx`, but that is crash-only evidence and does not replace a
+normal-operation watermark. No runtime instrumentation, firmware source
+change, flash, or hardware test was performed in this audit step.
