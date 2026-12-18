@@ -172,3 +172,51 @@ Plucker comb tail after `remaining_samples_` reaches zero. These require
 read-only snapshots of Rings-owned private state in a generated host-test copy;
 the current overlay exposes only stmlib filter state. No production telemetry,
 quiescence decision, or target performance claim is justified by this run.
+
+## Follow-on source inspection — generated Rings-owned snapshots
+
+Inspection of the exact pinned upstream headers clarifies the smallest safe
+host-only seams. The current stmlib overlay is not sufficient for the planned
+adversarial cases, but the required private fields are reachable through
+narrow read-only accessors inserted into generated copies:
+
+- `stmlib::DelayLine<T, N>` (`stmlib/dsp/delay_line.h`): expose a TEST-only
+  full-buffer sum-of-squares, maximum absolute sample, and optionally indexed
+  sample read. This is the reference oracle only; it must not be used on the
+  target audio path. Keep the line and pointer private.
+- `rings::String` (`rings/dsp/string.h`): expose TEST-only main and stiffness
+  delay-line references or their full-buffer sum-of-squares; expose the
+  existing filter snapshots and scalar/interpolation residue separately.
+  `mutable_string()` already exposes the main line, but not stiffness.
+- `rings::Plucker` (`rings/dsp/plucker.h`): expose comb full-buffer energy,
+  `remaining_samples_`, and the SVF state through TEST-only accessors.
+- `rings::Resonator` (`rings/dsp/resonator.h`): expose active mode count and
+  per-mode SVF state. `resolution_` is not necessarily the active count;
+  the authoritative count is the value returned by `ComputeFilters()`, so
+  the overlay should add a TEST-only cached last-computed count only if source
+  inspection proves no existing stable count can be queried. Do not infer it
+  from resolution.
+- `rings::Part` (`rings/dsp/part.h`): expose only the active model's
+  relevant arrays and shared excitation/DC-blocker/note-filter/limiter state.
+  Avoid a broad raw object dump or changing member layout.
+
+Important implementation constraint: these headers are included by pinned
+Rings translation units. Merely putting copied headers first on the include
+path is not enough if their quoted includes resolve against a mismatched tree.
+The next overlay should therefore copy the complete
+`third_party/eurorack/rings/dsp` header/source directory into a temporary
+generated Rings tree, apply narrowly scoped edits there, and compile the host
+tests against that generated tree plus the existing pinned resources. The
+pinned checkout remains the reference and is never edited by the overlay.
+The overlay must verify the exact pinned submodule revisions before copying.
+
+The first adversarial test should be deliberately narrow and deterministic:
+Plucker counter expiry. Trigger one Plucker, process until
+`remaining_samples_ == 0`, then assert that the comb buffer or SVF still
+contains nonzero state. This directly falsifies the tempting but invalid
+counter-only quiescence rule. Follow with a String main/stiffness delay-energy
+fixture, then Modal per-mode versus summed-output cancellation. None of these
+tests may declare the Part quiescent; they validate that candidate state
+observables are not omitted.
+
+No implementation or test result is claimed by this source-inspection note.
