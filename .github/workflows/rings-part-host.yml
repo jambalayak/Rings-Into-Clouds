@@ -69,6 +69,8 @@ on:
       - "tools/apply_rings_fm_event_cursor.py"
       - "tests/rings_fm_event_cursor_test.cc"
       - "tools/apply_rings_plucker_event_cursor.py"
+      - "tools/apply_rings_filter_state_test_accessors.py"
+      - "tests/rings_filter_state_accessors_test.cc"
       - "tests/rings_plucker_event_cursor_test.cc"
       - "tests/rings_onset_block_test.cc"
       - "third_party/eurorack/rings/dsp/onset_detector.h"
@@ -226,6 +228,23 @@ jobs:
               if "active_voice_" in source[i] and "=" in source[i]:
                   print(f"{i + 1:04d}: {source[i].strip()}")
           PY
+      - name: Create isolated generated stmlib copy for filter-state host tests
+        run: |
+          overlay_root="$RUNNER_TEMP/rings-stmlib-host-overlay"
+          rm -rf "$overlay_root"
+          mkdir -p "$overlay_root/stmlib"
+          cp -a third_party/eurorack/stmlib/dsp "$overlay_root/stmlib/dsp"
+          STMLIB_DSP_ROOT="$overlay_root/stmlib/dsp" python3 tools/apply_rings_filter_state_test_accessors.py
+          echo "RINGS_STMLIB_HOST_ROOT=$overlay_root" >> "$GITHUB_ENV"
+
+      - name: Compile and run TEST-only stmlib filter-state accessor smoke test
+        run: |
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+            -I"$RINGS_STMLIB_HOST_ROOT" -Ithird_party/eurorack \
+            tests/rings_filter_state_accessors_test.cc \
+            -o /tmp/rings_filter_state_accessors_test
+          /tmp/rings_filter_state_accessors_test
+
       - name: Compile the real Rings DSP and its pinned stmlib sources
         run: |
           mapfile -t sources < <(
@@ -235,7 +254,7 @@ jobs:
                  -type f -name '*.cc' | sort
           )
           c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
-            -Ithird_party/eurorack \
+            -I"$RINGS_STMLIB_HOST_ROOT" -Ithird_party/eurorack \
             tests/rings_part_host_test.cc \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_host_test
