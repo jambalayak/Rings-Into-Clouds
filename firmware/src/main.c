@@ -159,6 +159,10 @@ static void fm1_main(void)
         fm1_cpu1_start();
     }
 #endif
+#if FELUCCA_STACK_WATERMARK_DIAG
+    /* Main runs on the user stack; mark the interrupt-only supervisor stack before enabling IRQs. */
+    con_sstack_mark_init();
+#endif
     audio_init();
     usb_start();
 #if FELUCCA_UART
