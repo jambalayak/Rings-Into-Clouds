@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - feature/rings-audio-consumer
     paths:
       - "firmware/src/core.h"
       - "firmware/src/fx.c"
