@@ -4,25 +4,19 @@
  * diagnostics. Runs in the main loop (cdc_task); usb_poll moves the bytes.
  * The baud rate is ignored. Nothing here writes memory or flash; `uboot`
  * does what the SysEx soft key does. */
+#include "../hal/fm1_stack_watermark.h"
+
 #define CON_LINE 64u
 
 #if FELUCCA_STACK_WATERMARK_DIAG
 #define FM1_CPU0_SSTACK_MARK 0x53304D4Bu /* S0MK */
 void felucca_stack_watermark_init(void)
 {
-    volatile uint32_t *p = (volatile uint32_t *)_sstack_lo;
-    volatile uint32_t *end = (volatile uint32_t *)_sstack_top;
-    while (p < end)
-        *p++ = FM1_CPU0_SSTACK_MARK;
-    __asm__ volatile("csync" ::: "memory");
+    fm1_stack_watermark_fill(_sstack_lo, _sstack_top, FM1_CPU0_SSTACK_MARK);
 }
 static uint32_t con_sstack_used(void)
 {
-    const volatile uint32_t *p = (const volatile uint32_t *)_sstack_lo;
-    const volatile uint32_t *end = (const volatile uint32_t *)_sstack_top;
-    while (p < end && *p == FM1_CPU0_SSTACK_MARK)
-        p++;
-    return (uint32_t)(end - p) * 4u;
+    return fm1_stack_watermark_used(_sstack_lo, _sstack_top, FM1_CPU0_SSTACK_MARK);
 }
 #endif
 
