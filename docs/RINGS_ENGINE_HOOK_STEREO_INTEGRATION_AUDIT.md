@@ -418,3 +418,31 @@ dual-core balancing estimate remains valid after connecting the branch.
 
 This is an additional integration requirement only. No firmware source or
 diagnostic baseline was changed.
+
+## Performance-mute state ownership and stereo helper boundary
+
+The mute-ramp implementation is private to `perform.c`:
+
+- The gain array `pf.mg[NTRK]`, the current performance activity mask
+  `pf.act`, and the per-block `pf.mute` mask are members of a file-local
+  state object.
+- Both `perf_mute()` and `perf_mute_sd()` are file-local functions. The
+  mixer in `fx.c` does not own or directly access the ramp gain.
+- `perf_begin(n)` updates `pf.act` and `pf.mute` before track rendering.
+  The mute bit remains set while the key is held or while that track's gain
+  is still returning to unity. The existing mono mixer calls its helper only
+  when the corresponding bit is set.
+
+Consequently, adding a stereo helper beside the Rings mixer in `fx.c` and
+trying to reproduce the ramp from a copied gain variable would create a
+second, unsynchronised mute state. The correct seam is a new file-local or
+declared `perform.c` stereo operation that accepts both channel buffers and
+advances the one existing `pf.mg[track]` state once per sample, applying
+the same gain to both. Keep `pf.act` and `pf.mute` authoritative in
+`perform.c`; expose only the narrow operation needed by `fx.c`, and call
+it once for the Rings track when its mute/ramp bit is set. Add tests for
+mute, unmute, repeated blocks, and equality of the left/right gain sequence.
+
+This avoids exposing the private performance state or duplicating its
+transition logic. It is an implementation boundary clarification; no
+firmware source was changed.
