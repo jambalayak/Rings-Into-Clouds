@@ -582,3 +582,48 @@ sequential phases. The event helper's final `Plucker::Process()` call is
 nested under its 56-byte frame, giving 1,104 bytes. The event-helper + lambda
 path remains 1,112 bytes and the event-helper + Trigger path remains
 1,072 bytes. The separate direct ordinary Plucker branch remains 1,048 bytes.
+
+
+### Current CPU0 mixer call site and indirect engine callbacks
+
+The linked diagnostic disassembly resolves the live CPU0 mixer entry more
+precisely. Inside `fm1_alnk0_irq()`, the CPU0 track loop calls
+`mix_part()` at `0x0200a3c2`. The active explicit prologue subtotal at
+that point is:
+
+| Active frame | Bytes |
+|---|---:|
+| ALNK0 assembly wrapper | 28 |
+| `fm1_alnk0_irq()` | 144 |
+| `mix_part()` | 184 |
+| **Visible subtotal before engine callback** | **356** |
+
+The optimized ELF does not emit separate labels for `audio_block()`,
+`mix_block()`, or `track_render()`; their work is folded into the linked
+audio path. The `mix_part()` body contains five indirect engine callback
+sites. Matching the emitted offsets and argument setup to `voice.c` identifies
+them as:
+- `e->block(t)` at `0x02007948`, once per track block;
+- `e->done(t, v)` at `0x020079f2`, on the active-voice path;
+- `e->amp(t, v, env)` at `0x02007a58`, when supplied by the engine;
+- `e->render(t, v, out, n, &m)` at `0x02007c1a`, per active voice;
+- `e->post(t, out, n)` at `0x02007c54`, once after the voice loop.
+
+The 356-byte figure stops before whichever indirect callback is active. Its
+callee frame depends on the selected engine and callback implementation, so
+it is not a complete live audio stack subtotal. A future Rings integration
+must account for the new callback/consumer frame at the actual insertion
+point, and must not assume that the current mono per-voice callback frame is
+the same as a once-per-track stereo Rings call.
+
+The same `mix_part()` symbol is also called from `c1_parts()` on the
+second-core worker path. That is a separate CPU1 call chain; the Rings
+partition guard excludes Rings from that worker's part mask. The CPU0 call
+above is therefore the relevant production insertion path for Rings.
+
+If TIMER5 preempts the CPU0 path at this mixer point and takes the observed
+USB-service branch, its visible 140-byte nested subtotal would sit above the
+356-byte wrapper/handler/mixer subtotal, before the active indirect engine
+callback frame. This gives 496 bytes plus that callback frame, excluding
+architecture exception-entry state and any deeper callees. It is a conditional
+scenario, not a measured maximum stack watermark.
