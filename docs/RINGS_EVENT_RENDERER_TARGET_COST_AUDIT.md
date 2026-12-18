@@ -685,3 +685,21 @@ The existing exception path records the interrupted `ssp` in
 `fm1_crash_ctx`, but that is crash-only evidence and does not replace a
 normal-operation watermark. No runtime instrumentation, firmware source
 change, flash, or hardware test was performed in this audit step.
+
+
+### Compiler capability probe added
+
+A non-fatal, isolated probe now lives at
+`tools/probe_pi32v2_stack_usage.py` and is included in
+`.github/workflows/fm1-build.yml` immediately after toolchain setup. It
+compiles a temporary PI32V2 C translation unit with `-fstack-usage`, checks
+for a nonempty `.su` report, and distinguishes supported, unsupported, and
+inconclusive outcomes without failing the firmware build. It does not change
+production compiler flags or firmware sources.
+
+The probe has been committed, but no workflow result for that commit is
+available yet. Until the pinned compiler actually produces a report, treat
+`-fstack-usage` support as unknown and continue to rely on the existing
+disassembly audit plus the proposed runtime watermark. Even a successful
+`.su` probe would provide per-function usage only; it would not by itself
+resolve nested call paths or interrupt preemption.
