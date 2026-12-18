@@ -615,3 +615,37 @@ record model-owned state before and after switching model, then separately
 reduce and restore polyphony to distinguish destination initialization from
 retained inactive-voice storage. Do not infer audibility from stored-state
 persistence alone.
+
+
+## Part model and polyphony transition probe — 2026-12-19
+
+Generated-copy-only real Part tests now cover both model switching and Modal
+polyphony reduction/re-expansion.
+
+- Test commit: `7d28e81272c5c90ae6f5f8ff819368bbdfed8ac7`
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50395915646
+- FM-1 regression for that commit: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50395915683
+- The host test step completed both transition fixtures successfully. The
+  overall host workflow later failed at the unrelated producer-owned
+  `rings_seq_owner_transition.h:106` misleading-indentation warning.
+
+Observed model-switch result:
+`PASS: Modal state 0.48529425 retained while FM configured; FM 0.209905627 -> 2.45599136; Modal post-Init block state 0.0513137671`
+
+Observed polyphony result:
+`PASS: Modal voice 1 0.451326031 retained through reduction/inactive block; expansion setter retained it, next configured block 0.0428013766`
+
+The test verifies that reducing polyphony does not clear the now-inactive
+Modal voice storage, that an inactive render leaves that storage unchanged,
+and that the expansion setter itself leaves it unchanged until the next
+non-bypassed Process() configures and renders the reactivated voice. The
+post-block value is not a direct measurement of the exact Init() state:
+the same block advances the newly initialized resonator. Likewise, the
+model-switch probe demonstrates retention of the inactive Modal array while
+FM is configured, but does not yet independently prove a zero-state reset
+of Modal on return. No audible-tail or quiescence conclusion follows.
+
+All instrumentation remains in an isolated generated host tree. No production
+DSP state accessors, reset behavior, drain policy, threshold or telemetry
+were added. The FM-1 regression result should be recorded separately once
+run 50395915683 completes.
