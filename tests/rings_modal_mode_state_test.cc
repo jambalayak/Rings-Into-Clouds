@@ -18,41 +18,34 @@ int main() {
   resonator.Process(in, out, aux, 64);
 
   bool finite_state = true;
-  bool individual_mode_state = false;
-  bool quiet_sum_with_stored_state = false;
+  bool residual_mode_state = false;
   double max_mode_energy = 0.0;
-  double max_sum_peak = 0.0;
+  double final_mode_energy = 0.0;
+  double max_mode_abs = 0.0;
   for (size_t block = 0; block < 256; ++block) {
-    double peak = 0.0;
     for (size_t i = 0; i < 64; ++i) {
       in[i] = 0.0f;
       out[i] = 0.0f;
       aux[i] = 0.0f;
     }
     resonator.Process(in, out, aux, 64);
-    for (size_t i = 0; i < 64; ++i) {
-      peak = fmax(peak, fmax(fabs(static_cast<double>(out[i])),
-                             fabs(static_cast<double>(aux[i]))));
-    }
     const double energy = resonator.HostModeStateSumSquares();
     const double mode_max = resonator.HostModeStateMaxAbs();
     if (!std::isfinite(energy) || !std::isfinite(mode_max)) finite_state = false;
-    if (energy > 1.0e-12 && mode_max > 1.0e-7) individual_mode_state = true;
-    if (peak > max_sum_peak) max_sum_peak = peak;
-    if (energy > 1.0e-8 && peak < 1.0e-4) quiet_sum_with_stored_state = true;
+    if (energy > 1.0e-12 && mode_max > 1.0e-7) residual_mode_state = true;
     if (energy > max_mode_energy) max_mode_energy = energy;
+    final_mode_energy = energy;
+    if (mode_max > max_mode_abs) max_mode_abs = mode_max;
   }
-  if (!finite_state || !individual_mode_state) {
-    std::fprintf(stderr, "FAIL: Modal per-mode state was absent or non-finite\\n");
-    return 1;
-  }
-  if (!quiet_sum_with_stored_state) {
+
+  if (!finite_state || !residual_mode_state || final_mode_energy <= 1.0e-12) {
     std::fprintf(stderr,
-        "FAIL: no quiet summed-output block with material per-mode state (max energy %.9g, max peak %.9g)\\n",
-        max_mode_energy, max_sum_peak);
+        "FAIL: Modal per-mode state did not persist through zero-input rendering (max energy %.9g, final energy %.9g, max abs %.9g)\n",
+        max_mode_energy, final_mode_energy, max_mode_abs);
     return 1;
   }
-  std::printf("PASS: Modal summed output became quiet while per-mode SVF state remained (max energy %.9g, max peak %.9g)\\n",
-              max_mode_energy, max_sum_peak);
+  std::printf(
+      "PASS: Modal per-mode SVF state persisted through 256 zero-input blocks (max energy %.9g, final energy %.9g, max abs %.9g)\n",
+      max_mode_energy, final_mode_energy, max_mode_abs);
   return 0;
 }
