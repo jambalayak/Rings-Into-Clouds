@@ -506,6 +506,11 @@ static void ext_clock(void)
                 uint32_t b12 = step_block(0, 12u);
                 expected = step_click_sample(b12 + 1u, (4u * k) % 16u);
             }
+            if (c_at[k] != expected)
+                printf("click: EXTERNAL ALIGN beat=%u click=%u expected=%u step=%u block=%u pos=%u\\n",
+                       k, c_at[k], expected, (4u * k) % 16u,
+                       step_block(k >= 4u ? step_block(0, 12u) + 1u : 0u, (4u * k) % 16u),
+                       blk_pos[step_block(k >= 4u ? step_block(0, 12u) + 1u : 0u, (4u * k) % 16u)]);
             ok &= c_at[k] == expected && (k % 4u == 0u) == (c_hz[k] > 1600.0);
         }
         printf("click: external clock: %u pulses, %u clicks, at samples %u %u %u %u ..\n", p, nc, c_at[0], c_at[1], c_at[2], c_at[3]);
