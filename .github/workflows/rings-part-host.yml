@@ -78,6 +78,7 @@ on:
       - "tests/rings_part_shared_state_accessors_test.cc"
       - "tests/rings_part_drain_shared_state_test.cc"
       - "tests/rings_part_model_transition_state_test.cc"
+      - "tests/rings_part_plucker_lifecycle_test.cc"
       - "tests/rings_filter_state_accessors_test.cc"
       - "tests/rings_plucker_event_cursor_test.cc"
       - "tests/rings_onset_block_test.cc"
