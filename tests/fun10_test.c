@@ -206,6 +206,7 @@ static uint32_t play(track_t *t, uint32_t blocks, uint32_t *at, uint8_t *note, u
         for (; v0 < vage; v0++, n++)
             if (n < nat) {
                 at[n] = b * CTL;
+                note[n] = 0xFFu;
                 for (i = 0; i < NVOICE; i++)
                     if (t->v[i].age == v0 + 1u)
                         note[n] = t->v[i].note;
@@ -215,6 +216,17 @@ static uint32_t play(track_t *t, uint32_t blocks, uint32_t *at, uint8_t *note, u
     return n;
 }
 /* the block step i (from PLAY, no swing) plus `off` samples falls in, as a sample */
+/* Print captured events while isolating FUN10 playback regressions. */
+static void dump_play(const char *label, uint32_t n, const uint32_t *at, const uint8_t *note)
+{
+    uint32_t i, count = n < 16u ? n : 16u;
+    printf("ui: FUN10 %s n=%u", label, n);
+    for (i = 0; i < count; i++)
+        printf(" [%u:%u/%u]", i, at[i], note[i]);
+    if (n > count) printf(" ...");
+    printf("\n");
+}
+
 static uint32_t blk(uint32_t i, int32_t off)
 {
     uint32_t s = (uint32_t)((int32_t)(i * P16) + off);
@@ -284,10 +296,12 @@ static int nudge(void)
     note_step(t, 8, 68, -8);
     note_step(t, 12, 72, 7);
     n = play(t, 16u * P16 / CTL, at, nt, 64);
+    dump_play("QUANTIZE ON", n, at, nt);
     ok = n == 5u && at[0] == 0 && at[1] == blk(2, 0) && at[2] == blk(5, 0) && at[3] == blk(8, 0) && at[4] == blk(12, 0);
     bad += check("QUANTIZE ON (the default): every step on its start, whatever its nudge (as before 1.2)", ok);
     t->p[P_SQNT] = 0;
     n = play(t, 16u * P16 / CTL, at, nt, 64);
+    dump_play("QUANTIZE OFF", n, at, nt);
     ok = n == 5u && at[0] == 0 && nt[1] == 62 && at[1] == blk(2, (int32_t)(5u * P16 / 16u)) && nt[2] == 65 &&
          at[2] == blk(5, -(int32_t)(3u * P16 / 16u)) && nt[3] == 68 && at[3] == blk(8, -(int32_t)(8u * P16 / 16u)) &&
          nt[4] == 72 && at[4] == blk(12, (int32_t)(7u * P16 / 16u));
@@ -296,11 +310,13 @@ static int nudge(void)
     bad += check("QUANTIZE OFF: +5/16, -3/16, -8/16 (the step before), +7/16, to the block; each once a pass", ok);
     note_step(t, 0, 60, -2);                         /* step 1 early: at the end of the pass before */
     n = play(t, 32u * P16 / CTL, at, nt, 64);
+    dump_play("STEP 1 EARLY", n, at, nt);
     ok = n == 11u && at[0] == 0 && nt[5] == 60 && at[5] == blk(16, -(int32_t)(2u * P16 / 16u));
     bad += check("  step 1 early: on PLAY at once, then 2/16 before each pass (the third's in the second)", ok);
     t->p[P_SLEN] = 1;                                /* a one-step loop, early: once a pass */
     note_step(t, 0, 60, -4);
     n = play(t, 8u * P16 / CTL, at, nt, 64);
+    dump_play("ONE-STEP LOOP", n, at, nt);
     bad += check("  a one-step loop with -4/16: one note a pass (8 passes: 9, the ninth's early)", n == 9u && at[1] == blk(1, -(int32_t)(P16 / 4u)));
     t->p[P_SLEN] = 16;
 
@@ -354,6 +370,7 @@ static int nudge(void)
     note_step(t, 2, 62, 6);
     step_set_ratchet(&t->step[2], 2);
     n = play(t, 4u * P16 / CTL, at, nt, 64);
+    dump_play("RATCH x2", n, at, nt);
     bad += check("a RATCH x2 step with a nudge: its parts on its start (the nudge ignored)", n == 2u && at[0] == blk(2, 0));
 
     /* live recording into a step whose nudged play is still to come: not played twice */
