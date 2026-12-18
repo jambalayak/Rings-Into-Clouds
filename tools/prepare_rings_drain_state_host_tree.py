@@ -58,6 +58,11 @@ add_accessor(
     "  }",
     "\n private:", "DelayLine")
 add_accessor(
+    DEST / "rings/dsp/string.h", "String",
+    "  double HostMainDelaySumSquares() const { return string_.HostSumSquares(); }\\n"
+    "  double HostStiffnessDelaySumSquares() const { return stretch_.HostSumSquares(); }",
+    "\\n private:", "String")
+add_accessor(
     DEST / "rings/dsp/plucker.h", "Plucker",
     "  size_t HostRemainingSamples() const { return remaining_samples_; }\n"
     "  double HostCombSumSquares() const { return comb_filter_.HostSumSquares(); }",
