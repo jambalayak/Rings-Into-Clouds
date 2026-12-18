@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Add read-only filter-state accessors to a generated Rings host-test checkout.
 
-This intentionally patches only the copied stmlib filter.h under RINGS_DSP_ROOT.
+This intentionally patches only the copied stmlib filter.h under STMLIB_DSP_ROOT.
 It never edits the pinned third_party submodule or target/production source tree.
 """
 from pathlib import Path
@@ -16,8 +16,22 @@ if not filter_header.is_file():
     raise SystemExit("missing generated stmlib filter.h: " + str(filter_header))
 
 source = filter_header.read_text()
-if "HostState1" in source or "HostPreviousInput" in source:
-    raise SystemExit("filter-state test accessors already applied")
+accessors = (
+    "HostPreviousInput",
+    "HostPreviousOutput",
+    "HostState",
+    "HostState1",
+    "HostState2",
+    "HostLowPassState",
+    "HostBandPassState",
+)
+present = [name for name in accessors if name in source]
+if len(present) == len(accessors):
+    print("TEST-only filter-state accessors already present in generated host-test copy.")
+    raise SystemExit(0)
+if present:
+    missing = [name for name in accessors if name not in source]
+    raise SystemExit("partial filter-state accessor overlay detected; missing: " + ", ".join(missing))
 
 def insert_before_private(text, class_name, accessor, label):
     start = text.find("class " + class_name + " {")
