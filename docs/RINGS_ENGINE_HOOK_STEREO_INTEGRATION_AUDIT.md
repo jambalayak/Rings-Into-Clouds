@@ -281,3 +281,51 @@ This is particularly important because the modulation matrix's per-block
 LFO source, DEPTH, S&H and SLEW values depend on this lifecycle. The exact
 helper visibility/call seam must be designed before adding the Rings branch;
 do not duplicate the LFO algorithm in `fx.c`.
+
+
+## Generic voice lifecycle that a Rings-owned Part must not inherit by accident
+
+A further trace through `voice.c` separates the remaining `track_render()`
+work into generic-host-voice behavior and per-track behavior:
+
+- `esync_coef(t)` computes the block's ATK/DEC/REL coefficients from
+  `P_ESYNC`, tempo, and the track's ATK/DEC/REL parameters. Its only consumer
+  in this path is `env_tick(t, v)`, which advances each generic `voice_t`
+  envelope. Rings has its own DSP envelope/excitation lifecycle; bypassing
+  `track_render()` also bypasses this host ADSR. Do not run `esync_coef()`
+  merely to make the Rings path look like the generic path. If Rings is meant
+  to respond to the host ATK/DEC/REL controls, define an explicit mapping into
+  Rings parameters and test it; otherwise expose/document those controls as
+  unsupported for Rings.
+- The generic voice loop owns pitch glide (`pitch_cur` / `gstep`),
+  velocity scaling, host envelope amplitude, host LFO-to-AMP/PITCH/FLT/SHP
+  modulation, engine-specific `amp` / `ownenv` / `done` callbacks, and
+  per-voice `mod_voice()`. None of these are automatically applied to the
+  persistent Rings Part. Rings must use its own event/parameter semantics or
+  receive an explicit, tested translation; do not emulate them by allocating
+  dummy `voice_t` instances.
+- `track_render()` also smooths the per-track MIDI pitch-bend state
+  (`midi_bend_q8[]` toward `midi_bend_target[]`), then combines it with
+  global tune and LFO/envelope pitch terms for each host voice. A dedicated
+  Rings branch skips that smoothing and pitch calculation. Decide explicitly
+  whether global tune and MIDI bend are applied to Rings pitch, and if so
+  provide a once-per-block/once-per-track mapping that preserves the existing
+  smoothing cadence. Do not assume the Rings note-event adapter already
+  includes these host pitch terms.
+- `e->block(t)` is called once per track by `track_render()` when the
+  selected generic engine descriptor supplies it (the source comment cites
+  WHEEL/rotor work). Rings' persistent Part processing is itself its per-block
+  DSP work; do not call a generic engine block callback for a Rings Part.
+- `engine_block(t)` contains generic host-engine switch/fade handling,
+  waiting-note replay, engine-memory claiming, and old engine parameter
+  snapshots. In the current `voice.c` revision it has a definition but no
+  call site in that translation unit, so this audit does not assume that it
+  currently runs on every block. Regardless, the Rings route must define its
+  own safe Part reset/drain/preserve behavior when the selected engine changes;
+  generic voice fade fields and `t->tail` do not manage Rings resonator state.
+
+The distinction is important: preserving `mod_begin/end` and the LFO tick is
+not equivalent to preserving the generic voice lifecycle. The Rings branch
+should implement only the host controls deliberately mapped to Rings, while
+leaving generic voice envelopes, voice allocation/stealing, engine callbacks,
+and mono voice fades out of the Rings DSP path.
