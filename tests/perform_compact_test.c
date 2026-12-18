@@ -119,7 +119,7 @@ int main(void)
         /* Release starts from the muted gain and advances once per sample across blocks. */
         perf_held = 0;
         (void)perf_begin(CTL);
-        for (block = 0; block < 4u; block++) {
+        for (block = 0; block < 8u; block++) {
             offset = block * (CTL / 4u);
             perf_mute_stereo(0, out + offset, aux + offset, CTL / 4u);
             release_gain[block] = pf.mg[0];
@@ -130,7 +130,7 @@ int main(void)
         perf_held = 0;
         (void)perf_begin(CTL);
         progression = 1;
-        for (block = 0; block < 4u; block++) {
+        for (block = 0; block < 8u; block++) {
             offset = block * (CTL / 4u);
             perf_mute_sd(0, ref_out + offset, ref_aux + offset, CTL / 4u);
             progression &= release_gain[block] == pf.mg[0];
