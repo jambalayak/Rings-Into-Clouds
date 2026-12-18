@@ -498,3 +498,20 @@ The target stack analysis remains incomplete. These figures are
 disassembly-derived active-path subtotals, not runtime high-water marks;
 deeper callees, compiler-outlined paths, architecture exception entry, and
 TIMER5 preemption still require path-sensitive analysis or target watermarking.
+
+
+### Resonator reconfiguration path
+
+The `ProcessInternal()` disassembly also has a conditional call to
+`Part::ConfigureResonators()`. Its entry saves 52 bytes and has no fixed
+local allocation. On its String initialization branch it calls
+`String::Init()`, whose entry saves 24 bytes and has no local allocation.
+The visible nested subtotal for that branch is therefore 52 + 24 = 76 bytes
+below the still-active `ProcessInternal()` frame. Including the event wrapper
+and enclosing Part frame gives 100 + 728 + 76 = **904 bytes**.
+
+The other observed initialization calls are smaller at their entry boundary:
+`Resonator::Init()` saves 16 bytes and `FMVoice::Init()` tail-transfers to
+its initialization helper. The 904-byte figure is a reconfiguration-path
+subtotal, not an addition to the normal event-renderer subtotals. It excludes
+any deeper memset/library implementation frames and interrupt preemption.
