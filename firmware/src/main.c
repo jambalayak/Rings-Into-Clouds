@@ -1,3 +1,6 @@
+#if FELUCCA_STACK_WATERMARK_DIAG
+extern void felucca_stack_watermark_init(void);
+#endif
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* FELUCCA boot and main loop. Boot order: WDT first, boot-loop guard, fatal vectors,
@@ -161,7 +164,7 @@ static void fm1_main(void)
 #endif
 #if FELUCCA_STACK_WATERMARK_DIAG
     /* Main runs on the user stack; mark the interrupt-only supervisor stack before enabling IRQs. */
-    con_sstack_mark_init();
+    felucca_stack_watermark_init();
 #endif
     audio_init();
     usb_start();
