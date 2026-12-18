@@ -501,11 +501,16 @@ static void ext_clock(void)
         clicks(0);
         ok = nc >= 8u;
         for (k = 0; k < nc && k < 8u; k++) {
-            uint32_t expected = step_click_sample(0, (4u * k) % 16u);
+            uint32_t from = 0u;
+            uint32_t step = (4u * k) % 16u;
             if (k >= 4u) {                             /* the second bar: after the first bar's step 12 */
-                uint32_t b12 = step_block(0, 12u);
-                expected = step_click_sample(b12 + 1u, (4u * k) % 16u);
+                from = step_block(0, 12u) + 1u;
             }
+            /* External MIDI events are applied at events_block's block start.
+             * Compare the click with the block in which the track enters its step;
+             * the internal-clock residual-phase helper does not apply here. */
+            uint32_t sb = step_block(from, step);
+            uint32_t expected = sb == MAXB ? MAXB * CTL : sb * CTL;
             if (c_at[k] != expected)
                 printf("click: EXTERNAL ALIGN beat=%u click=%u expected=%u step=%u block=%u pos=%u\\n",
                        k, c_at[k], expected, (4u * k) % 16u,
