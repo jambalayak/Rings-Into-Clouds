@@ -370,9 +370,10 @@ The same linked disassembly also confirms the Plucker branch call structure
 inside `Part::RenderStringVoice()`. The event helper has a 56-byte entry
 frame (44-byte saved-register area plus 12 local bytes); its outlined span
 lambda has a 60-byte frame (52 + 8); `Plucker::Trigger()` saves 20 bytes;
-and the ordinary `Plucker::Process()` frame is 52 bytes. The event helper's
-lambda, trigger, and ordinary Plucker processing calls occur in separate
-phases/branches, so their frames are not all simultaneous.
+and the `Plucker::Process()` frame is 52 bytes. The event helper's lambda
+and `Trigger()` calls are sequential phases. Its final `Plucker::Process()`
+call is nested under the event-helper frame; the separate direct ordinary
+`Plucker::Process()` call in `RenderStringVoice()` is an alternative branch.
 
 Using the already measured enclosing wrapper/internal/renderer frames, the
 visible Plucker subpaths are:
