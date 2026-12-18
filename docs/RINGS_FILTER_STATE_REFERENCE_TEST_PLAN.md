@@ -649,3 +649,57 @@ All instrumentation remains in an isolated generated host tree. No production
 DSP state accessors, reset behavior, drain policy, threshold or telemetry
 were added. The FM-1 regression result should be recorded separately once
 run 50395915683 completes.
+
+
+## Exact Modal Init snapshot and String-family state inventory — 2026-12-19
+
+The generated host tree now captures Modal per-mode SVF state immediately after
+`Part::ConfigureResonators()` and before the same `Process()` block renders
+voices. This is a test-only seam; pinned production source remains unchanged.
+
+Host run:
+https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50396975408
+
+Observed results:
+`PASS: Modal state 0.48529425 retained while FM configured; FM 0.209905627 -> 2.45599136; Modal post-Init snapshot 0, post-block 0.0513137671`
+
+`PASS: Modal voice 1 0.451326031 retained through reduction/inactive block; expansion setter retained it, next Init snapshot 0, post-block 0.0428013766`
+
+For the tested Modal per-mode SVF state, this directly confirms that
+`Resonator::Init()` clears the captured state on model return and on
+polyphony re-expansion before rendering advances it. It does not prove that
+every field in every model is reset, nor that all audible tails are bounded.
+
+Additional source-level String-family inventory:
+
+- Each `Part` owns six `String` instances and six cosine LFOs, regardless of
+  active polyphony. String-family configuration initializes all six String
+  instances and all six LFOs.
+- The LFO is advanced once for each rendered string. Its value modulates the
+  position/glide of sympathetic strings when the internal exciter is active.
+  It is modulation phase/state, not resonator energy by itself.
+- Each voice owns a Plucker with an SVF and 256-sample comb delay. Its
+  `remaining_samples_` counter controls the finite noise burst; expiry does
+  not itself imply the comb delay has become empty. The existing Plucker probe
+  confirms counter expiry while comb-buffer energy remains nonzero.
+- Sympathetic and quantized-sympathetic modes distribute strings across voices
+  using `i = voice + string * polyphony`. Their string state is therefore
+  per-string, not one resonator per logical voice. Changing polyphony changes
+  the mapping and the number of strings rendered per voice; configuration
+  currently reinitializes all String/LFO instances on the next non-bypassed
+  block.
+- Plucker instances are initialized only for active voices during
+  String-family configuration. Inactive voice Plucker storage is not covered
+  by the current Modal polyphony test.
+
+These source observations identify the next probe targets: capture String/LFO
+state across bypass and model/polyphony transitions, and inspect Plucker comb
+state separately from its finite burst counter. Do not treat LFO phase,
+control history, or any individual delay/filter sum as a universal audible-tail
+metric.
+
+The host workflow's DSP test step passed, but the overall run later failed at
+the unrelated producer-owned `rings_seq_owner_transition.h:106`
+misleading-indentation warning. FM-1 regression run
+https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50396975359
+was still in progress at the time of this update.
