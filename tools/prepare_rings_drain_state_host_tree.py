@@ -30,6 +30,14 @@ DEST.mkdir(parents=True, exist_ok=True)
 (DEST / "rings").mkdir()
 (DEST / "stmlib").mkdir()
 shutil.copytree(EURORACK / "rings/dsp", DEST / "rings/dsp")
+# The project event overlay uses a checkout-relative include. Re-root it
+# for the isolated generated copy while keeping the source tree untouched.
+part_cc = DEST / "rings/dsp/part.cc"
+part_source = part_cc.read_text()
+part_source = part_source.replace(
+    '"../../../../firmware/src/rings_voice_event_scheduler.h"',
+    '"rings_voice_event_scheduler.h"')
+part_cc.write_text(part_source)
 shutil.copytree(STMLIB / "dsp", DEST / "stmlib/dsp")
 
 def add_accessor(path, class_name, accessor, required_anchor, label):
