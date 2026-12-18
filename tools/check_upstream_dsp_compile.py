@@ -302,8 +302,8 @@ def main():
         obj = BUILD / (str(rel).replace("/", "__") + ".o")
         obj.parent.mkdir(parents=True, exist_ok=True)
         invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
-    # Measure both the untouched six-model upstream class and the five-model FM-1 overlay.
-    # Each probe is compile-time symbol extent only; neither constructs a DSP object.
+    # Measure untouched upstream classes, the five-model FM-1 overlay, and the persistent
+    # stream bridge. Each probe is compile-time symbol extent only; no DSP object is constructed.
     upstream_size_src = ROOT / "tools" / "cpp_smoke" / "size_probe.cc"
     upstream_size_obj = BUILD / "size_probe_upstream.o"
     upstream_common = [x for x in common if x != "-Ibuild/upstream-dsp-compile/source-patches"]
@@ -331,6 +331,7 @@ def main():
         "ric_upstream_size_rings_strummer", "ric_upstream_size_clouds_processor",
         "ric_five_size_rings_part", "ric_five_size_rings_string",
         "ric_five_size_rings_strummer", "ric_five_size_clouds_processor",
+        "ric_five_size_rings_stream",
     }
     for obj in (upstream_size_obj, five_size_obj):
         dumped = subprocess.run([*dump_prefix, str(obj.relative_to(ROOT))],
