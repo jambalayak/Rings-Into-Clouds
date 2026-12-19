@@ -318,8 +318,20 @@ def analyze(insns, graph):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dis", nargs="?", default="build/felucca.dis")
+    parser.add_argument("--compare-budget", metavar="PATH",
+                        help="report-only comparison against a target_budget.py budget file")
     args = parser.parse_args(argv)
     try:
+        budgets = {}
+        if args.compare_budget:
+            with open(args.compare_budget, encoding="utf-8") as budget_file:
+                for line_no, line in enumerate(budget_file, 1):
+                    row = line.split("#", 1)[0].split()
+                    if not row:
+                        continue
+                    if len(row) != 2 or not row[1].isdigit():
+                        raise ValueError(f"{args.compare_budget}:{line_no}: malformed budget row")
+                    budgets[row[0]] = int(row[1])
         functions = parse_functions(args.dis)
         tables, table_counts = decode_jump_tables(args.dis)
         missing = [name for name in FUNCS if name not in functions and name not in OPTIONAL]
@@ -335,9 +347,23 @@ def main(argv=None):
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
-            print(f"cfg: {name:18s} {result['insns']:5d} instructions, {result['loop']:4d} in loops, "
-                  f"{result['div']} divides, {result['call']:2d} calls there: cost {result['cost']:5d}; "
-                  f"{result['backedges']} backedges, {result['loops']} loop heads, irreducible {irr}")
+            detail = (f"{result['backedges']} backedges, {result['loops']} loop heads, "
+                      f"irreducible {irr}")
+            if args.compare_budget:
+                budget = budgets.get(name)
+                if budget is None:
+                    comparison = "budget MISSING"
+                else:
+                    limit = budget * 1.10
+                    delta = result["cost"] - budget
+                    status = "PASS" if result["cost"] <= limit else "OVER"
+                    comparison = (f"budget {budget:5d}, delta {delta:+6d} "
+                                  f"({delta / budget:+.1%}), {status}")
+                print(f"cfg: {name:18s} cost {result['cost']:5d}; {comparison}; {detail}")
+            else:
+                print(f"cfg: {name:18s} {result['insns']:5d} instructions, {result['loop']:4d} in loops, "
+                      f"{result['div']} divides, {result['call']:2d} calls there: cost {result['cost']:5d}; "
+                      f"{detail}")
     except (OSError, ValueError, KeyError) as error:
         print(f"cfg: FAIL {error}", file=sys.stderr)
         return 1
