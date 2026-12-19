@@ -1,0 +1,50 @@
+name: Rings String slot-mapping host probe
+
+on:
+  push:
+    branches:
+      - feature/rings-audio-consumer
+    paths:
+      - "tools/apply_rings_string_mapping_test_instrumentation.py"
+      - "tests/rings_string_slot_mapping_test.cc"
+      - "tools/prepare_rings_drain_state_host_tree.py"
+      - ".github/workflows/rings-string-mapping-host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  string-mapping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out feature branch and pinned DSP submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify exact upstream source revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+      - name: Prepare isolated generated Rings tree
+        run: |
+          drain_root="$RUNNER_TEMP/rings-drain-host-overlay"
+          mkdir -p "$drain_root"
+          RINGS_HOST_ROOT="$drain_root" python3 tools/prepare_rings_drain_state_host_tree.py
+          RINGS_HOST_ROOT="$drain_root" python3 tools/apply_rings_string_mapping_test_instrumentation.py
+          echo "RINGS_DRAIN_HOST_ROOT=$drain_root" >> "$GITHUB_ENV"
+      - name: Compile and run String-family slot-mapping tests
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
+                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack -Ifirmware/src \
+            tests/rings_string_slot_mapping_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_string_slot_mapping_test
+          /tmp/rings_string_slot_mapping_test
