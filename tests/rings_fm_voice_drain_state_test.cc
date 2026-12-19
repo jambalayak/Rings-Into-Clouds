@@ -17,8 +17,8 @@ struct Result {
 static Result Run(float damping) {
   rings::FMVoice voice;
   voice.Init();
-  // The pinned Init() does not assign previous_sample_. Seed it explicitly
-  // through a generated-copy TEST-only seam to make this fixture repeatable.
+  // Seed after Init() so the damping sweep starts from a known feedback
+  // value; the separate reset fixture checks the generated Init() overlay.
   voice.HostSetPreviousSample(0.25f);
   voice.set_frequency(220.0f / rings::kSampleRate);
   voice.set_ratio(0.5f);
