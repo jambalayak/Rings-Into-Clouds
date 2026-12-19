@@ -78,13 +78,12 @@ static FirstBlockResults FirstBlockDifference(float feedback,
   baseline.Init();
   retained.HostSetPreviousSample(retained_sample);
   cleared.HostSetPreviousSample(retained_sample);
-  baseline.HostSetPreviousSample(retained_sample);
+  baseline.HostSetPreviousSample(0.0f);
+  // Exercise the real generated Init() implementation: it must clear feedback
+  // memory that was seeded before the fresh initialization.
   retained.Init();
   cleared.Init();
   baseline.Init();
-  // Simulate the proposed explicit reset in the generated host copy only.
-  cleared.HostSetPreviousSample(0.0f);
-  baseline.HostSetPreviousSample(0.0f);
   rings::FMVoice* voices[] = {&retained, &cleared, &baseline};
   for (size_t i = 0; i < 3; ++i) {
     rings::FMVoice* voice = voices[i];
@@ -96,10 +95,10 @@ static FirstBlockResults FirstBlockDifference(float feedback,
     voice->set_feedback_amount(feedback);
     voice->TriggerInternalEnvelope();
   }
-  if (retained.HostPreviousSample() != retained_sample ||
+  if (retained.HostPreviousSample() != 0.0f ||
       cleared.HostPreviousSample() != 0.0f ||
       baseline.HostPreviousSample() != 0.0f) {
-    std::fprintf(stderr, "FAIL: FMVoice retained/cleared previous_sample fixture mismatch\\n");
+    std::fprintf(stderr, "FAIL: FMVoice::Init() did not clear previous_sample\\n");
     return {-1.0, -1.0};
   }
   float in[64] = {};
@@ -134,12 +133,12 @@ int main() {
       feedback.cleared_difference < 0.0 ||
       neutral.retained_difference < 0.0 ||
       neutral.cleared_difference < 0.0 ||
-      !(feedback.retained_difference > feedback.cleared_difference) ||
+      !(feedback.retained_difference == 0.0) ||
       !(feedback.cleared_difference == 0.0) ||
       !(neutral.retained_difference == 0.0) ||
       !(neutral.cleared_difference == 0.0)) {
     std::fprintf(stderr,
-        "FAIL: expected retained-sample effect and explicit-clear control: positive feedback retained/cleared %.9g/%.9g, neutral %.9g/%.9g\\n",
+        "FAIL: expected FMVoice::Init() to clear retained feedback state: positive feedback retained/cleared %.9g/%.9g, neutral %.9g/%.9g\\n",
         feedback.retained_difference, feedback.cleared_difference,
         neutral.retained_difference, neutral.cleared_difference);
     return 1;
@@ -164,13 +163,13 @@ int main() {
     return 1;
   }
   std::printf(
-      "PASS: FMVoice 21.8 s zero-input damping sweep (0.30/0.90/0.95): final gain %.7g/%.7g/%.7g, late RMS %.7g/%.7g/%.7g, late peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded\\n",
+      "PASS: FMVoice 21.8 s zero-input damping sweep (0.30/0.90/0.95): final gain %.7g/%.7g/%.7g, late RMS %.7g/%.7g/%.7g, late peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded before Init\\n",
       below.gain, boundary.gain, above.gain,
       below.late_rms, boundary.late_rms, above.late_rms,
       below.late_peak, boundary.late_peak, above.late_peak,
       below.amplitude, boundary.amplitude, above.amplitude);
   std::printf(
-      "PASS: first-block max OUT/AUX difference after Init (retained/explicitly cleared previous_sample=0.75): positive feedback 0.95 => %.9g/%.9g, neutral feedback 0.50 => %.9g/%.9g\\n",
+      "PASS: FMVoice::Init() clears seeded previous_sample=0.75; first-block max OUT/AUX difference (reinitialized/control): positive feedback 0.95 => %.9g/%.9g, neutral feedback 0.50 => %.9g/%.9g\\n",
       feedback.retained_difference, feedback.cleared_difference,
       neutral.retained_difference, neutral.cleared_difference);
   return 0;
