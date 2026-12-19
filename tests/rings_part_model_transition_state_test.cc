@@ -11,6 +11,7 @@
 #include "rings/dsp/patch.h"
 
 extern "C" double RingsHostModalPostConfigureState(int voice);
+extern "C" float RingsHostFMVoicePostConfigurePreviousSample(int voice);
 
 namespace {
 const size_t kSamples = rings::kMaxBlockSize;
@@ -69,6 +70,8 @@ void TestModalToFmAndBack() {
   Render(part, false, out, aux);
   const double modal_retained = part->HostResonatorVoiceStateSumSquares(0);
   const double fm_initial = part->HostFMVoiceStateSumSquares(0);
+  const float fm_previous_sample_post_init =
+      RingsHostFMVoicePostConfigurePreviousSample(0);
   Require(std::isfinite(modal_retained) && modal_retained == modal_excited,
           "inactive Modal state changed during FM configuration");
   // FMVoice::Init() zeros dynamic state, but the first Process() in the
@@ -76,6 +79,8 @@ void TestModalToFmAndBack() {
   // zero after that block; require a finite, non-negative post-init state.
   Require(std::isfinite(fm_initial) && fm_initial >= 0.0,
           "FMVoice post-configuration state became non-finite");
+  Require(fm_previous_sample_post_init == 0.0f,
+          "FMVoice Part configuration did not clear previous_sample before processing");
 
   Render(part, true, out, aux);
   const double fm_excited = part->HostFMVoiceStateSumSquares(0);
@@ -94,8 +99,10 @@ void TestModalToFmAndBack() {
   Require(modal_post_init == 0.0,
           "Modal Init did not clear captured per-mode SVF state before rendering");
 
-  std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; Modal post-Init snapshot %.9g, post-block %.9g\n",
-              modal_excited, fm_initial, fm_excited, modal_post_init, modal_reinitialized);
+  std::printf("PASS: Modal state %.9g retained while FM configured; FM %.9g -> %.9g; FM previous_sample post-Init %.9g; Modal post-Init snapshot %.9g, post-block %.9g\n",
+              modal_excited, fm_initial, fm_excited,
+              static_cast<double>(fm_previous_sample_post_init),
+              modal_post_init, modal_reinitialized);
 }
 
 void TestPolyphonyReductionAndReExpansion() {
