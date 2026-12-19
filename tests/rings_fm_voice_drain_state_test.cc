@@ -63,7 +63,6 @@ static Result Run(float damping) {
           voice.HostPreviousSample()};
 }
 
-
 static double FirstBlockDifference(float feedback, float retained_sample) {
   rings::FMVoice retained;
   rings::FMVoice clean;
@@ -72,9 +71,9 @@ static double FirstBlockDifference(float feedback, float retained_sample) {
   retained.HostSetPreviousSample(retained_sample);
   retained.Init();
   clean.HostSetPreviousSample(0.0f);
-  const rings::FMVoice* voices[] = {&retained, &clean};
+  rings::FMVoice* voices[] = {&retained, &clean};
   for (size_t i = 0; i < 2; ++i) {
-    rings::FMVoice* voice = const_cast<rings::FMVoice*>(voices[i]);
+    rings::FMVoice* voice = voices[i];
     voice->set_frequency(220.0f / rings::kSampleRate);
     voice->set_ratio(0.5f);
     voice->set_brightness(0.92f);
@@ -125,7 +124,7 @@ int main() {
         !std::isfinite(r.late_peak) || !std::isfinite(r.state) ||
         !std::isfinite(r.amplitude) || !std::isfinite(r.brightness) ||
         !std::isfinite(r.gain) || !std::isfinite(r.previous_sample)) {
-      std::fprintf(stderr, "FAIL: non-finite FMVoice result for damping case %zu\n", i);
+      std::fprintf(stderr, "FAIL: non-finite FMVoice result for damping case %zu\\n", i);
       return 1;
     }
   }
@@ -133,16 +132,19 @@ int main() {
       !(boundary.gain < above.gain) ||
       !(below.late_rms < above.late_rms)) {
     std::fprintf(stderr,
-        "FAIL: expected damping-dependent decay distinction absent: gain %.9g/%.9g/%.9g, late RMS %.9g/%.9g/%.9g\n",
+        "FAIL: expected damping-dependent decay distinction absent: gain %.9g/%.9g/%.9g, late RMS %.9g/%.9g/%.9g\\n",
         below.gain, boundary.gain, above.gain,
         below.late_rms, boundary.late_rms, above.late_rms);
     return 1;
   }
   std::printf(
-      "PASS: FMVoice 21.8 s zero-input damping sweep (0.30/0.90/0.95): final gain %.7g/%.7g/%.7g, late RMS %.7g/%.7g/%.7g, late peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded\n",
+      "PASS: FMVoice 21.8 s zero-input damping sweep (0.30/0.90/0.95): final gain %.7g/%.7g/%.7g, late RMS %.7g/%.7g/%.7g, late peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded\\n",
       below.gain, boundary.gain, above.gain,
       below.late_rms, boundary.late_rms, above.late_rms,
       below.late_peak, boundary.late_peak, above.late_peak,
       below.amplitude, boundary.amplitude, above.amplitude);
+  std::printf(
+      "PASS: first-block max OUT/AUX difference after Init with retained previous_sample=0.75: positive feedback 0.95 => %.9g, neutral feedback 0.50 => %.9g\\n",
+      feedback_difference, neutral_feedback_difference);
   return 0;
 }
