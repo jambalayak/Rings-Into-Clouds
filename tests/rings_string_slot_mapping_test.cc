@@ -22,7 +22,7 @@ class Fixture {
   Fixture() {
     std::memset(storage_, 0, sizeof(storage_));
     part_ = new (storage_) rings::Part();
-    part_->Init(nullptr);
+    part_->Init();
   }
   ~Fixture() { part_->~Part(); }
   rings::Part* get() { return part_; }
