@@ -221,7 +221,7 @@ add_accessor(
     "    for (int32_t i = 0; i < kNumStrings; ++i) sum += string_[i].HostMainDelaySumSquares() + string_[i].HostStiffnessDelaySumSquares();\n"
     "    return sum;\n"
     "  }",
-    "\\n private:", "Part String delay state")
+    "\n private:", "Part String delay state")
 
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
