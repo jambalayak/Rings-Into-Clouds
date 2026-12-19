@@ -95,6 +95,41 @@ int main() {
   ok &= CheckTracker("post-reset drained", &tracker, 1e-12, 1e-12);
   ok &= CheckUpstream("upstream post-reset drained", &tracker, &upstream);
 
+  // Exercise the upstream compound write paths. ReadHermite is read-only;
+  // WriteRead writes its input; Allpass writes input + coefficient * delayed.
+  uint32_t op_rng = 0xA17E5u;
+  for (uint32_t i = 0; i < 200000u; ++i) {
+    op_rng = op_rng * 1664525u + 1013904223u;
+    const float input = (static_cast<float>(op_rng >> 8) / 16777216.0f - 0.5f) * 0.08f;
+    const size_t delay = 1u + (op_rng % 240u);
+    const float hermite_delay = 1.25f + static_cast<float>(op_rng % 230u) * 0.731f;
+    const float hermite = upstream.ReadHermite(hermite_delay);
+    if (!std::isfinite(hermite)) {
+      std::puts("FAIL: upstream Hermite read became non-finite");
+      ok = false;
+      break;
+    }
+    if ((i % 3u) == 0u) {
+      tracker.Write(input);
+      upstream.WriteRead(input, static_cast<float>(delay) + 0.375f);
+    } else {
+      const float coefficient = (i & 1u) ? 0.37f : -0.61f;
+      const float delayed = upstream.Read(delay);
+      const float written = input + coefficient * delayed;
+      tracker.Write(written);
+      const float output = upstream.Allpass(input, delay, coefficient);
+      if (!std::isfinite(output)) {
+        std::puts("FAIL: upstream allpass output became non-finite");
+        ok = false;
+        break;
+      }
+    }
+    if ((i % 997u) == 0u) {
+      ok &= CheckUpstream("compound WriteRead/Allpass", &tracker, &upstream);
+    }
+  }
+  ok &= CheckUpstream("compound operations final", &tracker, &upstream);
+
   // The tracker separately defines non-finite sanitization; the real upstream
   // DelayLine stores non-finite samples unchanged, so this parity test is finite-only.
   RollingDelayEnergy finite_policy(3u);
