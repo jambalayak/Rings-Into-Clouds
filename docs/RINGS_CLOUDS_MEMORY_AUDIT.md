@@ -2,9 +2,27 @@
 
 Status: linker-map analysis only. This is not a DSP runtime test and does not claim the audio path is integrated.
 
-## Measured target layout
+## Latest aggregate target measurements
 
-Source: GitHub Actions run `46193599721`, linker diagnostics for the `FELUCCA_RIC=1` memory-diagnostic build.
+Source: GitHub Actions run `50423368011` (workflow #1399), commit `8feed5d55f73f8344af8ea8ac68b6c5c31bddd28`. The workflow ran the Rings/Clouds linked diagnostic build (`FELUCCA_RIC=1`, Slicer excluded) and then a lean non-Rings comparison build.
+
+| Measurement | Rings/Clouds linked diagnostic | Lean non-Rings build |
+|---|---:|---:|
+| Image size | 612,428 B | 483,076 B |
+| Ordinary RAM `.data + .bss` | 59,416 / 73,728 B | 57,340 / 73,728 B |
+| Ordinary RAM free | 14,312 B | 16,388 B |
+| POOL used | 336,464 / 368,640 B | 145,720 / 368,640 B |
+| POOL free | 32,176 B | 222,920 B |
+
+The linked diagnostic image exceeds the application slot; this is expected for the memory-audit build and is not a firmware release image. The measured linked configuration retains 14,312 bytes of ordinary RAM and 32,176 bytes of POOL. Both exceed the project guardrails of 4 KiB ordinary RAM and 8 KiB POOL free.
+
+The lean build is a comparison, not evidence that the linked Rings/Clouds DSP is executed or audible. The map and symbol/section reports were uploaded as the `rings-into-clouds-linker-diagnostics-8feed5d55f73f8344af8ea8ac68b6c5c31bddd28` artifact in the workflow.
+
+These are aggregate measurements from the latest build. Do not treat them as a component-by-component reconciliation of the older allocation table below: that table came from a different workflow run/configuration. Use the uploaded linker map and symbol report for any per-object attribution.
+
+## Earlier component allocation snapshot
+
+Source: GitHub Actions run `46193599721`, linker diagnostics for the earlier `FELUCCA_RIC=1` memory-diagnostic build.
 
 | Allocation | Measured bytes | Region |
 |---|---:|---|
@@ -17,13 +35,11 @@ Source: GitHub Actions run `46193599721`, linker diagnostics for the `FELUCCA_RI
 | Combined POOL use | 351,472 / 368,640 | POOL |
 | Combined `.data + .bss` | 90,868 / 73,728 | ordinary RAM |
 
-The combined diagnostic exceeds XIP by 15,188 bytes and ordinary RAM by 17,140 bytes. POOL has 17,168 bytes free, which is above the 8 KiB minimum but leaves little room for a further allocation.
-
-The lean non-Rings build in the same workflow passed at 508,164 bytes of image, 61,220 bytes of ordinary RAM and 145,720 bytes of POOL.
+The older combined diagnostic exceeded ordinary RAM by 17,140 bytes and had 17,168 bytes of POOL free. Those figures are historical and should not be mixed with the latest aggregate snapshot.
 
 ## What the map tells us
 
-- The Clouds small buffer is the main isolated ordinary-BSS allocation (32,768 bytes). Moving it to POOL would reduce ordinary RAM use to about 58,100 bytes, but would raise POOL use to about 384,240 bytes, exceeding the 368,640-byte region by about 15,600 bytes.
+- The Clouds small buffer was the main isolated ordinary-BSS allocation in the earlier map (32,768 bytes). Moving it to POOL would reduce ordinary RAM use, but must not be done without checking current map totals and POOL headroom.
 - The current engine-memory arena is `ENG_MEM_PART * NPART`: 12,888 bytes x 4 parts = 51,552 bytes in POOL. It is shared by memory-heavy legacy engines and is not four independent engine copies.
 - The intended live instrument mapping is project Track 1 -> Rings and project Track 4 -> Drums. However, `NPART` and `NTRK` are deliberately still four in the runtime. The existing engine-memory claim/render paths have not yet been fully migrated to a two-live-part runtime.
 - Therefore, shrinking the four-part engine-memory arena now would be unsafe: legacy runtime tracks 2 and 3 can still reach engine state paths. First complete and test the runtime part mapping and make inactive legacy tracks non-rendering, while preserving the frozen four-track project/protocol layout.
@@ -33,8 +49,8 @@ The lean non-Rings build in the same workflow passed at 508,164 bytes of image, 
 1. Complete the runtime two-part mapping (Rings at live part 1, Drums at live part 2 / legacy project Track 4) without changing FUN1..FUN10 serialization.
 2. Add host tests proving the two live parts render and inactive legacy parts cannot claim or access engine memory, including engine-switch and project-migration cases.
 3. Only then size the engine-memory arena for the two actual live parts and verify all engine state users are bounded to those slots.
-4. Move the Clouds small buffer into POOL only after the measured engine-memory saving creates sufficient POOL headroom; retain the 32 kHz / 16-bit buffer layout and do not shorten its recording duration as a workaround.
-5. Re-run the target linker checks and require at least 4 KiB ordinary-RAM and 8 KiB POOL headroom. Address the separate 15,188-byte XIP overflow with measured size optimization, not reduced DSP fidelity.
+4. Re-evaluate the Clouds small buffer placement against the latest map; retain the 32 kHz / 16-bit buffer layout and do not shorten its recording duration as a workaround.
+5. Re-run the target linker checks and require at least 4 KiB ordinary-RAM and 8 KiB POOL headroom. Address XIP overflow with measured size optimization, not reduced DSP fidelity.
 
 ## Important limitations
 
