@@ -30,6 +30,11 @@ DEST.mkdir(parents=True, exist_ok=True)
 (DEST / "rings").mkdir()
 (DEST / "stmlib").mkdir()
 shutil.copytree(EURORACK / "rings/dsp", DEST / "rings/dsp")
+# Apply the same production FMVoice Init overlay to this isolated generated copy.
+fm_overlay_env = os.environ.copy()
+fm_overlay_env["RINGS_DSP_ROOT"] = str(DEST / "rings/dsp")
+subprocess.run(["python3", str(ROOT / "tools/apply_rings_fm_voice_init_reset.py")],
+               check=True, env=fm_overlay_env)
 # The project event overlay uses a checkout-relative include. Re-root it
 # for the isolated generated copy while keeping the source tree untouched.
 part_cc = DEST / "rings/dsp/part.cc"
