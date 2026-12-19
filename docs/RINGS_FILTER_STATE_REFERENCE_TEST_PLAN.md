@@ -797,3 +797,39 @@ Next test: exercise the low-frequency `src_phase_` path across String
 reconfiguration, and independently snapshot FIR history, IIR SVF state and
 dispersion DC-blocker state around bypass, zero-input rendering and model
 re-entry. Keep all accessors in the generated host copy.
+
+
+## String damping/filter reset host result — 2026-12-19
+
+The generated-copy String state test now verifies the reset behaviour identified
+in the pinned-source audit.
+
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50418422170
+- Test commit: `05def0e52c8cbf6d6cff2d880e942b76014b3476`
+- Test: `tests/rings_string_delay_state_test.cc`
+- TEST-only generated-copy accessors expose the two FIR damping history
+  samples, IIR damping SVF state, dispersion DC-blocker state and
+  `src_phase_`. No pinned production source was changed.
+
+The test first excites the String state and verifies that FIR, IIR and
+DC-blocker snapshots are finite and nonzero. It then establishes the
+low-frequency resampling path, captures `src_phase_`, calls
+`String::Init()`, and checks that the FIR, IIR and DC-blocker state are
+cleared while `src_phase_` remains exactly unchanged.
+
+The String delay-state test and this expanded damping/filter/phase test step
+passed. This confirms the tested fields and fixture only; it does not prove
+that every String field, model, or Part transition is covered, nor does it
+establish an audible-tail bound or quiescence metric.
+
+The overall host workflow later failed at the separate producer-owned
+sequencer owner transaction adapter compile:
+`firmware/src/rings_seq_owner_transition.h:106-107`, flagged by
+`-Werror=misleading-indentation`. That file remains outside the audio
+consumer scope and was not modified. No production reset behaviour,
+quiescence threshold, telemetry, or target performance claim was added.
+
+Next inventory work should continue with the remaining String-family
+parameter/transition state and Quantized/Sympathetic String mapping. Keep
+all observations in generated host copies; do not promote any individual
+state sum or control phase into a quiescence decision.
