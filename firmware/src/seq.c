@@ -1962,18 +1962,23 @@ static void events_block(uint32_t n)
      * External MIDI is replayed in FIFO order so transport commands delimit
      * the pulses that advance Marbles, even when several share one block. */
     marbles_runtime_init();
-    /* Clock-source changes flush stale queued events and reset transport
-     * phase; keep the pending random event so the sequence itself continues. */
-    (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
-                                         (uint8_t)(clock_mode != 0u));
-    marbles_timed_event_queue_advance(&marbles_due_queue, n);
     if (!marbles_ui.enabled) {
+        /* Disabled Marbles has no consumer for clock/timed-queue housekeeping.
+         * Stop and flush once on the active-to-disabled transition, then skip
+         * this work on every subsequent audio block. Clock selection is
+         * reconciled when Marbles is enabled again. */
         if (marbles_runtime_playing || marbles_transport.running) {
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
             marbles_runtime_playing = 0u;
         }
-    } else if (clock_mode) {
+    } else {
+        /* Clock-source changes flush stale queued events and reset transport
+         * phase; keep the pending random event so the sequence itself continues. */
+        (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
+                                             (uint8_t)(clock_mode != 0u));
+        marbles_timed_event_queue_advance(&marbles_due_queue, n);
+        if (clock_mode) {
         uint8_t timeline_starts = 0u, timeline_flags;
         for (i = 0u; i < marbles_midi_timeline.count; ++i) {
             uint8_t kind = marbles_midi_timeline.events[i].kind;
@@ -2060,6 +2065,7 @@ static void events_block(uint32_t n)
                 marbles_interval_samples = marbles_pending_event.interval_samples;
             }
         }
+    }
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
