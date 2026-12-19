@@ -111,12 +111,12 @@ int main() {
   const Result above = Run(0.95f);
   const Result* results[] = {&below, &boundary, &above};
   const double feedback_difference = FirstBlockDifference(0.95f, 0.75f);
-  const double zero_feedback_difference = FirstBlockDifference(0.0f, 0.75f);
-  if (feedback_difference < 0.0 || zero_feedback_difference < 0.0 ||
-      !(feedback_difference > zero_feedback_difference)) {
+  const double neutral_feedback_difference = FirstBlockDifference(0.5f, 0.75f);
+  if (feedback_difference < 0.0 || neutral_feedback_difference < 0.0 ||
+      !(feedback_difference > neutral_feedback_difference)) {
     std::fprintf(stderr,
-        "FAIL: retained previous_sample did not produce the expected feedback-dependent first-block distinction: feedback %.9g, zero-feedback %.9g\\n",
-        feedback_difference, zero_feedback_difference);
+        "FAIL: retained previous_sample did not produce the expected feedback-dependent first-block distinction: feedback %.9g, neutral %.9g\\n",
+        feedback_difference, neutral_feedback_difference);
     return 1;
   }
   for (size_t i = 0; i < 3; ++i) {
