@@ -6,6 +6,7 @@ on:
     branches:
       - feature/marbles-complete-generator
       - diagnostic/marbles-disabled-fast-path
+      - diagnostic/target-cost-cfg-audit
     paths:
       - "firmware/src/audio.c"
       - "firmware/src/fx.c"
@@ -15,6 +16,8 @@ on:
       - "firmware/src/voice.c"
       - "tests/target_budget.py"
       - "tests/target_budget_test.py"
+      - "tests/target_budget_cfg.py"
+      - "tests/target_budget_cfg_test.py"
       - "tests/target_budget_fixtures/**"
       - "tests/target_budget.txt"
       - "tests/target_budget_cpu2.txt"
@@ -39,6 +42,11 @@ jobs:
 
       - name: Test target-cost loop detection and CLI
         run: python3 tests/target_budget_test.py
+
+      - name: Test CFG target-cost diagnostic and budget comparison
+        run: |
+          python3 -m py_compile tests/target_budget_cfg.py tests/target_budget_cfg_test.py
+          python3 tests/target_budget_cfg_test.py
 
       - name: Prepare Python build dependencies
         run: |
@@ -79,6 +87,9 @@ jobs:
 
       - name: Check CPU2 target instruction-cost budget
         run: python3 tests/target_budget.py build/felucca.dis tests/target_budget_cpu2.txt
+
+      - name: Compare CFG candidate against CPU2 budget (report only)
+        run: python3 tests/target_budget_cfg.py build/felucca.dis --compare-budget tests/target_budget_cpu2.txt
 
       - name: Preserve target audit evidence
         if: always()
