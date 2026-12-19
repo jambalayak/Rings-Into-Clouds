@@ -1,36 +1,24 @@
 name: FM-1 target-cost build variant diagnostic
 
 on:
+  push:
+    branches:
+      - diagnostic/target-cost-build-variants
+    paths:
+      - ".github/workflows/target-cost-variant-diagnostic.yml"
   workflow_dispatch:
-    inputs:
-      slice:
-        description: "Compile the legacy SLICE engine (1) or exclude it (0)"
-        required: true
-        type: choice
-        default: "1"
-        options:
-          - "1"
-          - "0"
-      code_opt:
-        description: "Target compiler size optimisation"
-        required: true
-        type: choice
-        default: "-Os"
-        options:
-          - "-Os"
-          - "-Oz"
 
 permissions:
   contents: read
 
 concurrency:
-  group: target-cost-variant-${{ github.ref }}-${{ inputs.slice }}-${{ inputs.code_opt }}
+  group: target-cost-variant-diagnostic
   cancel-in-progress: false
 
 jobs:
   target-cost:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out firmware and submodules
         uses: actions/checkout@v7
@@ -74,24 +62,38 @@ jobs:
           echo "JIELI_TOOLCHAIN=${HOME}/.jieli/toolchain" >> "${GITHUB_ENV}"
           echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
 
-      - name: Build FM-1 target disassembly (CPU2 enabled)
-        env:
-          FELUCCA_CPU2: "1"
-          FELUCCA_SLICE: ${{ inputs.slice }}
-          FELUCCA_CODE_OPT: ${{ inputs.code_opt }}
-        run: ./build.sh
-
-      - name: Check CPU2 target instruction-cost budget
-        run: python3 tests/target_budget.py build/felucca.dis tests/target_budget_cpu2.txt
+      - name: Build and audit all three configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          while read -r slice opt label; do
+            echo "::group::${label} (SLICE=${slice}, OPT=${opt})"
+            FELUCCA_CPU2=1 FELUCCA_SLICE="${slice}" FELUCCA_CODE_OPT="${opt}" ./build.sh
+            mkdir -p "diagnostics/${label}"
+            cp build/felucca.dis build/felucca.symbols.txt build/felucca.sections.txt "diagnostics/${label}/"
+            if python3 tests/target_budget.py build/felucca.dis tests/target_budget_cpu2.txt > "diagnostics/${label}/audit.txt" 2>&1; then
+              audit_status=0
+            else
+              audit_status=$?
+            fi
+            cat "diagnostics/${label}/audit.txt"
+            irq_line="$(grep 'target: fm1_alnk0_irq ' "diagnostics/${label}/audit.txt" || true)"
+            echo "${label}: audit_exit=${audit_status}; ${irq_line}" >> diagnostics/summary.txt
+            echo "::endgroup::"
+          done <<'CONFIGS'
+          1 -Os slice-on-os
+          0 -Os slice-off-os
+          0 -Oz slice-off-oz
+          CONFIGS
+          cat diagnostics/summary.txt >> "${GITHUB_STEP_SUMMARY}"
+          echo "All configurations built. Budget failures, if any, are recorded for comparison; no budget was changed."
 
       - name: Preserve target audit evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fm1-target-cost-slice-${{ inputs.slice }}-${{ inputs.code_opt }}
-          path: |
-            build/felucca.dis
-            build/felucca.symbols.txt
-            build/felucca.sections.txt
+          name: fm1-target-cost-build-variants-${{ github.sha }}
+          path: diagnostics/
           if-no-files-found: warn
           retention-days: 14
