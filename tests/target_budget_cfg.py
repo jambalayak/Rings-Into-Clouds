@@ -357,8 +357,9 @@ def main(argv=None):
                     limit = budget * 1.10
                     delta = result["cost"] - budget
                     status = "PASS" if result["cost"] <= limit else "OVER"
+                    percent = f"({delta / budget:+.1%})" if budget else "(n/a)"
                     comparison = (f"budget {budget:5d}, delta {delta:+6d} "
-                                  f"({delta / budget:+.1%}), {status}")
+                                  f"{percent}, {status}")
                 print(f"cfg: {name:18s} cost {result['cost']:5d}; {comparison}; {detail}")
             else:
                 print(f"cfg: {name:18s} {result['insns']:5d} instructions, {result['loop']:4d} in loops, "
