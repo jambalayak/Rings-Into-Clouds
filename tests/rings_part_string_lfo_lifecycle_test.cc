@@ -10,7 +10,8 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
 
-extern "C" double RingsHostStringPostConfigureState(int voice);\nextern "C" double RingsHostStringDelayPostConfigureState();
+extern "C" double RingsHostStringPostConfigureState(int voice);
+extern "C" double RingsHostStringDelayPostConfigureState();
 
 namespace {
 const size_t kSamples = rings::kMaxBlockSize;
@@ -30,7 +31,8 @@ class Fixture {
   rings::Part* part_;
 };
 void Require(bool ok, const char* message) {
-  if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
+  if (!ok) { std::fprintf(stderr, "FAIL: %s
+", message); std::exit(1); }
 }
 void Process(rings::Part* part, bool strum, float* out, float* aux) {
   rings::PerformanceState state = {};
@@ -52,38 +54,51 @@ int main() {
   float out[kSamples], aux[kSamples];
 
   Process(part, false, out, aux);
-  const double initial = RingsHostStringPostConfigureState(0);\n  const double initial_delay = RingsHostStringDelayPostConfigureState();\n  Require(std::isfinite(initial_delay) && initial_delay == 0.0,\n          "fresh String configuration did not clear main/stiffness delay buffers");
+  const double initial = RingsHostStringPostConfigureState(0);
+  const double initial_delay = RingsHostStringDelayPostConfigureState();
+  Require(std::isfinite(initial_delay) && initial_delay == 0.0,
+          "fresh String configuration did not clear main/stiffness delay buffers");
   Require(std::isfinite(initial) && initial > 0.0,
           "String/LFO post-configure state was not captured");
 
   Process(part, true, out, aux);
-  const double excited = part->HostStringStateSumSquares();\n  const double excited_delay = part->HostStringDelayStateSumSquares();\n  Require(std::isfinite(excited_delay) && excited_delay > initial_delay,\n          "String strum did not excite main/stiffness delay storage");
+  const double excited = part->HostStringStateSumSquares();
+  const double excited_delay = part->HostStringDelayStateSumSquares();
+  Require(std::isfinite(excited_delay) && excited_delay > initial_delay,
+          "String strum did not excite main/stiffness delay storage");
   Require(std::isfinite(excited) && excited > 0.0,
           "String-family render did not retain finite state");
 
   part->set_bypass(true);
   Process(part, false, out, aux);
-  const double bypassed = part->HostStringStateSumSquares();\n  const double bypassed_delay = part->HostStringDelayStateSumSquares();
-  Require(bypassed == excited, "bypass advanced String/LFO state");\n  Require(bypassed_delay == excited_delay, "bypass advanced String delay storage");
+  const double bypassed = part->HostStringStateSumSquares();
+  const double bypassed_delay = part->HostStringDelayStateSumSquares();
+  Require(bypassed == excited, "bypass advanced String/LFO state");
+  Require(bypassed_delay == excited_delay, "bypass advanced String delay storage");
 
   part->set_bypass(false);
   Process(part, false, out, aux);
-  const double rendered = part->HostStringStateSumSquares();\n  const double rendered_delay = part->HostStringDelayStateSumSquares();
+  const double rendered = part->HostStringStateSumSquares();
+  const double rendered_delay = part->HostStringDelayStateSumSquares();
   Require(std::isfinite(rendered) && rendered != excited,
           "non-bypassed zero-input render did not advance String/LFO state");
 
   part->set_model(rings::RESONATOR_MODEL_MODAL);
   Process(part, false, out, aux);
-  const double inactive = part->HostStringStateSumSquares();\n  const double inactive_delay = part->HostStringDelayStateSumSquares();
-  Require(inactive == rendered, "inactive String/LFO state changed in Modal mode");\n  Require(inactive_delay == rendered_delay, "inactive String delay state changed in Modal mode");
+  const double inactive = part->HostStringStateSumSquares();
+  const double inactive_delay = part->HostStringDelayStateSumSquares();
+  Require(inactive == rendered, "inactive String/LFO state changed in Modal mode");
+  Require(inactive_delay == rendered_delay, "inactive String delay state changed in Modal mode");
 
   part->set_model(rings::RESONATOR_MODEL_STRING);
   Process(part, false, out, aux);
-  const double reinitialized = RingsHostStringPostConfigureState(0);\n  const double reinitialized_delay = RingsHostStringDelayPostConfigureState();
+  const double reinitialized = RingsHostStringPostConfigureState(0);
+  const double reinitialized_delay = RingsHostStringDelayPostConfigureState();
   Require(std::isfinite(reinitialized) && reinitialized == initial,
           "String/LFO state did not return to deterministic post-Init snapshot");
 
-  std::printf("PASS: String/LFO state initial %.9g; render %.9g; bypass froze %.9g; zero-input render %.9g; inactive retained %.9g; String re-Init snapshot %.9g\n",
+  std::printf("PASS: String/LFO state initial %.9g; render %.9g; bypass froze %.9g; zero-input render %.9g; inactive retained %.9g; String re-Init snapshot %.9g
+",
               initial, excited, bypassed, rendered, inactive, reinitialized);
   return 0;
 }
