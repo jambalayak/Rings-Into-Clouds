@@ -888,3 +888,40 @@ Across all active voices, the rendered indices cover all eight slots at
 polyphony 1, 2 and 4. Ordinary Inharmonic String renders one String/LFO slot
 per voice. A follow-up mapping fixture should check these distinct cases
 without asserting that the zero-frequency eighth oscillator advances.
+
+
+
+## String-family slot-mapping host result — 2026-12-19
+
+The generated-copy String-family slot-mapping probe passed on the corrected
+fixture.
+
+- Host workflow: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50423368101
+- Job: `string-mapping` (job ID `155580982271`), successful
+- Tested commit: `8feed5d55f73f8344af8ea8ac68b6c5c31bddd28`
+- Test: `tests/rings_string_slot_mapping_test.cc`
+- Instrumentation: `tools/apply_rings_string_mapping_test_instrumentation.py`
+  adds TEST-only per-voice render masks and per-slot frequency snapshots to
+  the generated host copy. No production DSP source was modified.
+
+Observed test output:
+
+`PASS: String, Sympathetic and Quantized Sympathetic mappings cover all eight slots at 1/2/4 voices; per-voice masks and live pitch controls verified.`
+
+The test confirms for its fixture that ordinary String renders one slot per
+active voice, while Sympathetic and Quantized Sympathetic distribute rendering
+across all eight slots at 1-, 2- and 4-voice polyphony. It also verifies
+per-voice masks and changes in the rendered pitch snapshots under the tested
+live controls, including Sympathetic structure/tonic/FM inputs and
+Quantized-Sympathetic chord selection.
+
+The initial retry failure was a GitHub Actions submodule checkout timeout;
+the successful retry checked out the exact pinned DSP revisions and completed
+the compile/run step. This successful job is specifically the host mapping
+probe, not a hardware benchmark or a complete firmware release validation.
+
+Scope limits: this confirms the tested slot indices and frequency-control
+observations only. It does not prove every String state field is cleared or
+retained identically, establish an audible-tail bound, provide a scalar
+quiescence metric or threshold, or measure FM-1 target CPU cost. All
+instrumentation remains confined to the generated host-test copy.
