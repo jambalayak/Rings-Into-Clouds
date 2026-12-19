@@ -172,7 +172,7 @@ add_accessor(
 add_accessor(
     DEST / "rings/dsp/plucker.h", "Plucker",
     "  size_t HostRemainingSamples() const { return remaining_samples_; }\n"
-    "  double HostCombSumSquares() const { return comb_filter_.HostSumSquares(); }\n"
+    "  double HostCombSumSquares() const { return comb_filter_.HostSumSquares(); }\n  double HostCombRollingEnergy() const { return comb_filter_.HostRollingEnergy(); }\n"
     "  double HostStateSumSquares() const { return comb_filter_.HostSumSquares() + svf_.HostState1() * svf_.HostState1() + svf_.HostState2() * svf_.HostState2(); }",
     "\n private:", "Plucker")
 
