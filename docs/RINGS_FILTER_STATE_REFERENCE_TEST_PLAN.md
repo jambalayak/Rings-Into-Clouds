@@ -833,3 +833,38 @@ Next inventory work should continue with the remaining String-family
 parameter/transition state and Quantized/Sympathetic String mapping. Keep
 all observations in generated host copies; do not promote any individual
 state sum or control phase into a quiescence decision.
+
+
+## Correction: String/LFO inventory is eight slots — 2026-12-19
+
+A re-read of the pinned `rings/dsp/part.h` and `part.cc` corrected an
+earlier inventory statement: `kMaxPolyphony` is 4 and
+`kNumStrings = kMaxPolyphony * 2`, so the Part owns **eight** String
+instances and eight cosine LFOs, not six. `ConfigureResonators()`
+initializes all eight String/LFO slots for String-family models. The
+sympathetic and quantized-sympathetic render mapping is
+`i = voice + string * polyphony_`; the number of strings rendered per
+voice is `2 * kMaxPolyphony / polyphony_` (8, 4, or 2 for 1, 2, or 4
+voices). Thus polyphony changes both the slot-to-voice mapping and the
+number of strings rendered for each voice.
+
+The generated host overlay's post-configuration LFO snapshot array was
+also found to have seven entries despite the eight-slot capture loop. The
+test-only array is now sized to eight, and
+`tests/rings_part_string_lfo_lifecycle_test.cc` checks all eight
+post-configuration snapshots against their corresponding reinitialised
+snapshots. No pinned production source or DSP behaviour was changed.
+
+- Bounds-fix commit: `96e92b650af44dbf8507da368c649e8ba9f98e63`
+- Eight-slot test commit: `8211b3053121b716bece71a3b95c7b40624772cd`
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50418789620
+- Verification status at this documentation update: queued.
+
+The same source inspection confirms that sympathetic-string pitch mapping is
+recomputed from current note, tonic, FM offset, structure/chord selection and
+polyphony on each render. These are current control/voice-mapping inputs;
+they are not stored resonator energy. The String delay/filter/LFO instances
+remain the persistent per-slot DSP state. The next test result must establish
+that all eight slots' LFO initialisation snapshots are covered; it does not
+by itself prove every String field or every polyphony mapping is reset or
+audibly equivalent.
