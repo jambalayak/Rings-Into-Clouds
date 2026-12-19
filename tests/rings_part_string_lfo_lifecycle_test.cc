@@ -31,8 +31,7 @@ class Fixture {
   rings::Part* part_;
 };
 void Require(bool ok, const char* message) {
-  if (!ok) { std::fprintf(stderr, "FAIL: %s
-", message); std::exit(1); }
+  if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
 void Process(rings::Part* part, bool strum, float* out, float* aux) {
   rings::PerformanceState state = {};
@@ -97,8 +96,7 @@ int main() {
   Require(std::isfinite(reinitialized) && reinitialized == initial,
           "String/LFO state did not return to deterministic post-Init snapshot");
 
-  std::printf("PASS: String/LFO state initial %.9g; render %.9g; bypass froze %.9g; zero-input render %.9g; inactive retained %.9g; String re-Init snapshot %.9g
-",
+  std::printf("PASS: String/LFO state initial %.9g; render %.9g; bypass froze %.9g; zero-input render %.9g; inactive retained %.9g; String re-Init snapshot %.9g\n",
               initial, excited, bypassed, rendered, inactive, reinitialized);
   return 0;
 }
