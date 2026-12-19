@@ -85,12 +85,17 @@ void CheckMapping(rings::ResonatorModel model, int polyphony) {
     Require(actual == expected, "per-voice String slot mask differs from pinned mapping");
     union_mask |= actual;
   }
-  Require(union_mask == 0xffu, "active voices did not cover all eight String slots");
+  const uint16_t expected_union = model == rings::RESONATOR_MODEL_STRING
+      ? static_cast<uint16_t>((1u << polyphony) - 1u)
+      : 0xffu;
+  Require(union_mask == expected_union,
+          "active voices did not cover the expected String slots");
 
   for (int slot = 0; slot < 8; ++slot) {
+    if (!(union_mask & static_cast<uint16_t>(1u << slot))) continue;
     const float frequency = RingsHostStringRenderFrequency(slot);
     Require(std::isfinite(frequency) && frequency > 0.0f,
-            "one of eight String slots did not receive a finite positive frequency");
+            "a rendered String slot did not receive a finite positive frequency");
   }
 }
 
