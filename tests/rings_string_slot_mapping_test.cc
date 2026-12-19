@@ -22,13 +22,14 @@ class Fixture {
   Fixture() {
     std::memset(storage_, 0, sizeof(storage_));
     part_ = new (storage_) rings::Part();
-    part_->Init();
+    part_->Init(reverb_buffer_);
   }
   ~Fixture() { part_->~Part(); }
   rings::Part* get() { return part_; }
  private:
   alignas(rings::Part) unsigned char storage_[sizeof(rings::Part)];
   rings::Part* part_;
+  uint16_t reverb_buffer_[32768] = {};
 };
 
 void Require(bool ok, const char* message) {
