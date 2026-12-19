@@ -1963,15 +1963,8 @@ static void events_block(uint32_t n)
      * the pulses that advance Marbles, even when several share one block. */
     marbles_runtime_init();
     if (!marbles_ui.enabled) {
-        /* Disabled Marbles has no consumer for clock/timed-queue housekeeping.
-         * Stop and flush once on the active-to-disabled transition, then skip
-         * this work on every subsequent audio block. Clock selection is
-         * reconciled when Marbles is enabled again. */
-        if (marbles_runtime_playing || marbles_transport.running) {
-            marbles_transport_stop(&marbles_transport);
-            marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_runtime_playing = 0u;
-        }
+        (void)marbles_transport_disable(&marbles_transport, &marbles_due_queue,
+                                        &marbles_runtime_playing);
     } else {
         /* Clock-source changes flush stale queued events and reset transport
          * phase; keep the pending random event so the sequence itself continues. */
