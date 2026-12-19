@@ -338,6 +338,8 @@ def main(argv=None):
         if missing:
             raise ValueError("missing required target functions: " + ", ".join(missing))
         print(f"cfg: jump tables {table_counts['tbb']} TBB + {table_counts['tbh']} TBH; all destinations resolved")
+        totals = {"PASS": 0, "OVER": 0, "MISSING": 0}
+        compared = set()
         for name in FUNCS:
             if name not in functions:
                 continue
@@ -351,12 +353,15 @@ def main(argv=None):
                       f"irreducible {irr}")
             if args.compare_budget:
                 budget = budgets.get(name)
+                compared.add(name)
                 if budget is None:
+                    totals["MISSING"] += 1
                     comparison = "budget MISSING"
                 else:
                     limit = budget * 1.10
                     delta = result["cost"] - budget
                     status = "PASS" if result["cost"] <= limit else "OVER"
+                    totals[status] += 1
                     percent = f"({delta / budget:+.1%})" if budget else "(n/a)"
                     comparison = (f"budget {budget:5d}, delta {delta:+6d} "
                                   f"{percent}, {status}")
@@ -365,6 +370,14 @@ def main(argv=None):
                 print(f"cfg: {name:18s} {result['insns']:5d} instructions, {result['loop']:4d} in loops, "
                       f"{result['div']} divides, {result['call']:2d} calls there: cost {result['cost']:5d}; "
                       f"{detail}")
+        if args.compare_budget:
+            unused = sorted(set(budgets) - compared)
+            print("cfg: comparison summary: "
+                  f"{totals['PASS']} PASS, {totals['OVER']} OVER, "
+                  f"{totals['MISSING']} without budget; "
+                  f"{len(unused)} budget entries without parsed function")
+            if unused:
+                print("cfg: budget-only entries: " + ", ".join(unused))
     except (OSError, ValueError, KeyError) as error:
         print(f"cfg: FAIL {error}", file=sys.stderr)
         return 1
