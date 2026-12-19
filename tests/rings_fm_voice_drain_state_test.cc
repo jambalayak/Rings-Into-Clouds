@@ -63,16 +63,30 @@ static Result Run(float damping) {
           voice.HostPreviousSample()};
 }
 
-static double FirstBlockDifference(float feedback, float retained_sample) {
+struct FirstBlockResults {
+  double retained_difference;
+  double cleared_difference;
+};
+
+static FirstBlockResults FirstBlockDifference(float feedback,
+                                               float retained_sample) {
   rings::FMVoice retained;
-  rings::FMVoice clean;
+  rings::FMVoice cleared;
+  rings::FMVoice baseline;
   retained.Init();
-  clean.Init();
+  cleared.Init();
+  baseline.Init();
   retained.HostSetPreviousSample(retained_sample);
+  cleared.HostSetPreviousSample(retained_sample);
+  baseline.HostSetPreviousSample(retained_sample);
   retained.Init();
-  clean.HostSetPreviousSample(0.0f);
-  rings::FMVoice* voices[] = {&retained, &clean};
-  for (size_t i = 0; i < 2; ++i) {
+  cleared.Init();
+  baseline.Init();
+  // Simulate the proposed explicit reset in the generated host copy only.
+  cleared.HostSetPreviousSample(0.0f);
+  baseline.HostSetPreviousSample(0.0f);
+  rings::FMVoice* voices[] = {&retained, &cleared, &baseline};
+  for (size_t i = 0; i < 3; ++i) {
     rings::FMVoice* voice = voices[i];
     voice->set_frequency(220.0f / rings::kSampleRate);
     voice->set_ratio(0.5f);
@@ -83,25 +97,30 @@ static double FirstBlockDifference(float feedback, float retained_sample) {
     voice->TriggerInternalEnvelope();
   }
   if (retained.HostPreviousSample() != retained_sample ||
-      clean.HostPreviousSample() != 0.0f) {
-    std::fprintf(stderr, "FAIL: FMVoice Init previous_sample retention fixture mismatch\\n");
-    return -1.0;
+      cleared.HostPreviousSample() != 0.0f ||
+      baseline.HostPreviousSample() != 0.0f) {
+    std::fprintf(stderr, "FAIL: FMVoice retained/cleared previous_sample fixture mismatch\\n");
+    return {-1.0, -1.0};
   }
   float in[64] = {};
-  float retained_out[64] = {};
-  float retained_aux[64] = {};
-  float clean_out[64] = {};
-  float clean_aux[64] = {};
-  retained.Process(in, retained_out, retained_aux, 64);
-  clean.Process(in, clean_out, clean_aux, 64);
-  double difference = 0.0;
-  for (size_t i = 0; i < 64; ++i) {
-    difference = std::max(difference,
-        std::fabs(static_cast<double>(retained_out[i] - clean_out[i])));
-    difference = std::max(difference,
-        std::fabs(static_cast<double>(retained_aux[i] - clean_aux[i])));
+  float out[3][64] = {};
+  float aux[3][64] = {};
+  for (size_t v = 0; v < 3; ++v) {
+    voices[v]->Process(in, out[v], aux[v], 64);
   }
-  return difference;
+  double retained_difference = 0.0;
+  double cleared_difference = 0.0;
+  for (size_t i = 0; i < 64; ++i) {
+    retained_difference = std::max(retained_difference,
+        std::fabs(static_cast<double>(out[0][i] - out[2][i])));
+    retained_difference = std::max(retained_difference,
+        std::fabs(static_cast<double>(aux[0][i] - aux[2][i])));
+    cleared_difference = std::max(cleared_difference,
+        std::fabs(static_cast<double>(out[1][i] - out[2][i])));
+    cleared_difference = std::max(cleared_difference,
+        std::fabs(static_cast<double>(aux[1][i] - aux[2][i])));
+  }
+  return {retained_difference, cleared_difference};
 }
 
 int main() {
@@ -109,13 +128,20 @@ int main() {
   const Result boundary = Run(0.90f);
   const Result above = Run(0.95f);
   const Result* results[] = {&below, &boundary, &above};
-  const double feedback_difference = FirstBlockDifference(0.95f, 0.75f);
-  const double neutral_feedback_difference = FirstBlockDifference(0.5f, 0.75f);
-  if (feedback_difference < 0.0 || neutral_feedback_difference < 0.0 ||
-      !(feedback_difference > neutral_feedback_difference)) {
+  const FirstBlockResults feedback = FirstBlockDifference(0.95f, 0.75f);
+  const FirstBlockResults neutral = FirstBlockDifference(0.5f, 0.75f);
+  if (feedback.retained_difference < 0.0 ||
+      feedback.cleared_difference < 0.0 ||
+      neutral.retained_difference < 0.0 ||
+      neutral.cleared_difference < 0.0 ||
+      !(feedback.retained_difference > feedback.cleared_difference) ||
+      !(feedback.cleared_difference == 0.0) ||
+      !(neutral.retained_difference == 0.0) ||
+      !(neutral.cleared_difference == 0.0)) {
     std::fprintf(stderr,
-        "FAIL: retained previous_sample did not produce the expected feedback-dependent first-block distinction: feedback %.9g, neutral %.9g\\n",
-        feedback_difference, neutral_feedback_difference);
+        "FAIL: expected retained-sample effect and explicit-clear control: positive feedback retained/cleared %.9g/%.9g, neutral %.9g/%.9g\\n",
+        feedback.retained_difference, feedback.cleared_difference,
+        neutral.retained_difference, neutral.cleared_difference);
     return 1;
   }
   for (size_t i = 0; i < 3; ++i) {
@@ -144,7 +170,8 @@ int main() {
       below.late_peak, boundary.late_peak, above.late_peak,
       below.amplitude, boundary.amplitude, above.amplitude);
   std::printf(
-      "PASS: first-block max OUT/AUX difference after Init with retained previous_sample=0.75: positive feedback 0.95 => %.9g, neutral feedback 0.50 => %.9g\\n",
-      feedback_difference, neutral_feedback_difference);
+      "PASS: first-block max OUT/AUX difference after Init (retained/explicitly cleared previous_sample=0.75): positive feedback 0.95 => %.9g/%.9g, neutral feedback 0.50 => %.9g/%.9g\\n",
+      feedback.retained_difference, feedback.cleared_difference,
+      neutral.retained_difference, neutral.cleared_difference);
   return 0;
 }
