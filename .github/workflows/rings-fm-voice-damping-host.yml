@@ -1,0 +1,42 @@
+name: Rings FM Voice damping host probe
+
+on:
+  push:
+    branches:
+      - feature/rings-audio-consumer
+    paths:
+      - tests/rings_fm_voice_drain_state_test.cc
+      - tools/prepare_rings_drain_state_host_tree.py
+      - .github/workflows/rings-fm-voice-damping-host.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fm-voice-damping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch and pinned DSP submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Verify pinned upstream revisions and prepare generated test copy
+        env:
+          RINGS_HOST_ROOT: ${{ runner.temp }}/rings-fm-damping-host
+        run: |
+          python3 tools/prepare_rings_drain_state_host_tree.py
+
+      - name: Compile and run FM Voice zero-input damping sweep
+        env:
+          RINGS_HOST_ROOT: ${{ runner.temp }}/rings-fm-damping-host
+        run: |
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+            -I"$RINGS_HOST_ROOT" -Ithird_party/eurorack \
+            tests/rings_fm_voice_drain_state_test.cc \
+            "$RINGS_HOST_ROOT/rings/dsp/fm_voice.cc" \
+            third_party/eurorack/stmlib/dsp/units.cc \
+            third_party/eurorack/rings/resources.cc \
+            -o "$RUNNER_TEMP/rings_fm_voice_damping_test"
+          "$RUNNER_TEMP/rings_fm_voice_damping_test"
