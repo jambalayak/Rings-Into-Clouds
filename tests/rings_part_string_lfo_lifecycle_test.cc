@@ -31,7 +31,7 @@ class Fixture {
   rings::Part* part_;
 };
 void Require(bool ok, const char* message) {
-  if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
+  if (!ok) { std::fprintf(stderr, "FAIL: %s\\n", message); std::exit(1); }
 }
 void Process(rings::Part* part, bool strum, float* out, float* aux) {
   rings::PerformanceState state = {};
@@ -53,12 +53,16 @@ int main() {
   float out[kSamples], aux[kSamples];
 
   Process(part, false, out, aux);
-  double initial_lfo[8];\n  for (int i = 0; i < 8; ++i) {\n    initial_lfo[i] = RingsHostStringPostConfigureState(i);\n    Require(std::isfinite(initial_lfo[i]) && initial_lfo[i] > 0.0,\n            "String/LFO post-configure snapshot missing for one of eight slots");\n  }\n  const double initial = initial_lfo[0];
+  double initial_lfo[8];
+  for (int i = 0; i < 8; ++i) {
+    initial_lfo[i] = RingsHostStringPostConfigureState(i);
+    Require(std::isfinite(initial_lfo[i]) && initial_lfo[i] > 0.0,
+            "String/LFO post-configure snapshot missing for one of eight slots");
+  }
+  const double initial = initial_lfo[0];
   const double initial_delay = RingsHostStringDelayPostConfigureState();
   Require(std::isfinite(initial_delay) && initial_delay == 0.0,
           "fresh String configuration did not clear main/stiffness delay buffers");
-  Require(std::isfinite(initial) && initial > 0.0,
-          "String/LFO post-configure state was not captured");
 
   Process(part, true, out, aux);
   const double excited = part->HostStringStateSumSquares();
@@ -93,10 +97,17 @@ int main() {
   Process(part, false, out, aux);
   const double reinitialized = RingsHostStringPostConfigureState(0);
   const double reinitialized_delay = RingsHostStringDelayPostConfigureState();
+  for (int i = 0; i < 8; ++i) {
+    const double value = RingsHostStringPostConfigureState(i);
+    Require(std::isfinite(value) && value == initial_lfo[i],
+            "one of eight String/LFO slots did not return to its post-Init snapshot");
+  }
   Require(std::isfinite(reinitialized) && reinitialized == initial,
           "String/LFO state did not return to deterministic post-Init snapshot");
+  Require(std::isfinite(reinitialized_delay) && reinitialized_delay == 0.0,
+          "String reconfiguration did not clear all eight slots' delay buffers");
 
-  std::printf("PASS: String/LFO state initial %.9g; render %.9g; bypass froze %.9g; zero-input render %.9g; inactive retained %.9g; String re-Init snapshot %.9g\n",
-              initial, excited, bypassed, rendered, inactive, reinitialized);
+  std::printf("PASS: eight String/LFO slots captured and reinitialised; String state %.9g -> %.9g; bypass froze %.9g; inactive retained %.9g; delay state reset to %.9g\\n",
+              excited, rendered, bypassed, inactive, reinitialized_delay);
   return 0;
 }
