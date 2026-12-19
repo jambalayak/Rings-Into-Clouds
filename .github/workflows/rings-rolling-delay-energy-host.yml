@@ -17,7 +17,9 @@ jobs:
   rolling-energy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7\n        with:\n          submodules: recursive
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - name: Compile and run rolling-energy oracle test
         run: |
           mkdir -p build/host
