@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Opt-in CFG-based target-cost diagnostic. Does not update or replace target_budget.py."""
+from __future__ import annotations
+import argparse
+import collections
+import re
+import runpy
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PRODUCTION = runpy.run_path(str(ROOT / "target_budget.py"))
+FUNCS = PRODUCTION["FUNCS"]
+OPTIONAL = PRODUCTION["OPTIONAL"]
+LABEL = re.compile(r"^([A-Za-z_][A-Za-z_0-9.]*):$")
+INSN = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
+ADDRESS = re.compile(r"^\s*[0-9a-f]+:")
+UNDECODED = re.compile(r"^(?:\.\w+|\(bad\)|unknown\b|unknown_instruction\b)", re.I)
+STRUCT_CLOSE = re.compile(r"^\s*}\s*(else\s*\{)?\s*(?:<.*>)?\s*$")
+STRUCT_OPEN = re.compile(r"^(?:if|ifs)\s*\(.*\)\s*\{$")
+BRANCH_TARGET = re.compile(r"goto\s+[-+]?\d+\s+<[^>]*:\s*([0-9a-f]+)\s*>")
+GUARD = re.compile(r"\bif(?:s)?\s*\([^)]*>\s*(\d+)\)\s*goto")
+RETURN = re.compile(r"^(?:rts\b|ret\b)|\{[^}]*\bpc\b[^}]*\}\s*=\s*\[sp\+\+\]")
+DIVIDE = re.compile(r"= r\d+ / r\d+")
+
+
+def parse_functions(path):
+    """Read target functions and structured if/else ranges; reject malformed source rows."""
+    result = {}
+    name = None
+    insns = []
+    blocks = []
+    stack = []
+
+    def finish(line_no):
+        if name is None or not insns:
+            return
+        if stack:
+            raise ValueError(f"{path}:{line_no}: {name}: unclosed structured if at line {stack[-1]['line']}")
+        result[name] = (insns.copy(), blocks.copy())
+
+    with open(path, encoding="utf-8") as source:
+        for line_no, line in enumerate(source, 1):
+            label = LABEL.match(line.strip())
+            if label:
+                new_name = label.group(1)
+                if not new_name.startswith("."):
+                    finish(line_no)
+                    name = new_name if new_name in FUNCS else None
+                    insns, blocks, stack = [], [], []
+                continue
+
+            if name is None:
+                continue
+            match = INSN.match(line)
+            if match:
+                text = match.group(3).strip()
+                if text.startswith("<"):
+                    continue
+                if not text or UNDECODED.match(text):
+                    raise ValueError(f"{path}:{line_no}: {name}: undecoded instruction: {text or '(empty)'}")
+                index = len(insns)
+                insns.append((int(match.group(1), 16), text, line_no))
+                if STRUCT_OPEN.match(text):
+                    stack.append({"header": index, "then_start": index + 1,
+                                  "else": None, "line": line_no})
+                continue
+
+            marker = STRUCT_CLOSE.match(line.rstrip("\n"))
+            if marker:
+                if marker.group(1):
+                    if not stack:
+                        raise ValueError(f"{path}:{line_no}: {name}: else without if")
+                    block = stack[-1]
+                    if block["else"] is not None:
+                        raise ValueError(f"{path}:{line_no}: {name}: duplicate else")
+                    block["then_end"] = len(insns)
+                    block["else"] = len(insns)
+                else:
+                    if not stack:
+                        raise ValueError(f"{path}:{line_no}: {name}: unmatched structured close")
+                    block = stack.pop()
+                    block["end"] = len(insns)
+                    blocks.append(block)
+                continue
+
+            if ADDRESS.match(line):
+                raise ValueError(f"{path}:{line_no}: {name}: unparsed instruction row: {line.strip()}")
+    finish(line_no if 'line_no' in locals() else 0)
+    return result
+
+
+def decode_jump_tables(path):
+    """Decode bounded TBB/TBH tables and validate every target against instruction starts."""
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    rows = []
+    instruction_addresses = set()
+    for line_no, line in enumerate(lines):
+        match = INSN.match(line)
+        if not match:
+            continue
+        text = match.group(3).strip()
+        address = int(match.group(1), 16)
+        if not text.startswith("<"):
+            instruction_addresses.add(address)
+            rows.append((line_no, address, text))
+
+    tables = {}
+    counts = collections.Counter()
+    for line_no, dispatch, text in rows:
+        if not re.match(r"tb[bh]\b", text):
+            continue
+        kind = text[:3]
+        upper_bound = None
+        for prior in range(line_no - 1, max(-1, line_no - 33), -1):
+            match = INSN.match(lines[prior])
+            if match:
+                guard = GUARD.search(match.group(3).strip())
+                if guard:
+                    upper_bound = int(guard.group(1))
+                    break
+        if upper_bound is None:
+            raise ValueError(f"{dispatch:x}: {kind} dispatch has no bounded guard in preceding 32 lines")
+        expected = upper_bound + 1
+        values = []
+        for row in lines[line_no + 1:]:
+            if len(values) == expected:
+                break
+            match = INSN.match(row)
+            if not match or not match.group(3).strip().startswith("<"):
+                continue
+            octets = [int(value, 16) for value in match.group(2).split()]
+            if kind == "tbb":
+                if len(octets) < 1:
+                    raise ValueError(f"{dispatch:x}: malformed TBB entry")
+                values.append(octets[0])
+            else:
+                if len(octets) < 2:
+                    raise ValueError(f"{dispatch:x}: malformed TBH entry")
+                values.append(octets[0] | (octets[1] << 8))
+        if len(values) != expected:
+            raise ValueError(f"{dispatch:x}: expected {expected} {kind} entries, found {len(values)}")
+        targets = [dispatch + 2 + 2 * value for value in values]
+        missing = [target for target in targets if target not in instruction_addresses]
+        if missing:
+            raise ValueError(f"{dispatch:x}: {kind} targets do not resolve: {', '.join(hex(x) for x in missing)}")
+        tables[dispatch] = targets
+        counts[kind] += 1
+    return tables, counts
+
+
+def build_cfg(insns, blocks, tables):
+    """Build instruction-index CFG, including compiler-structured if/else and TBB/TBH."""
+    positions = {address: index for index, (address, _, _) in enumerate(insns)}
+    graph = {index: set() for index in range(len(insns))}
+    for index, (address, text, _) in enumerate(insns):
+        is_return = bool(RETURN.search(text))
+        if index + 1 < len(insns) and not is_return:
+            graph[index].add(index + 1)
+        if re.match(r"tb[bh]\b", text):
+            graph[index].clear()
+            if address not in tables:
+                raise ValueError(f"{address:x}: undecoded {text[:3]} dispatch")
+            for target in tables[address]:
+                if target not in positions:
+                    raise ValueError(f"{address:x}: jump-table target {target:x} is outside function")
+                graph[index].add(positions[target])
+        if "goto" in text:
+            match = BRANCH_TARGET.search(text)
+            if not match:
+                raise ValueError(f"{address:x}: cannot decode branch target: {text}")
+            target = int(match.group(1), 16)
+            if target not in positions:
+                raise ValueError(f"{address:x}: branch target {target:x} is outside function")
+            graph[index].add(positions[target])
+            if text.startswith("goto "):
+                graph[index].discard(index + 1)
+
+    for block in blocks:
+        header = block["header"]
+        then_start = block["then_start"]
+        end = block["end"]
+        else_start = block["else"]
+        graph[header].clear()
+        then_limit = else_start if else_start is not None else end
+        if then_start < then_limit:
+            graph[header].add(then_start)
+        elif end < len(insns):
+            graph[header].add(end)
+        if else_start is not None:
+            if else_start < end:
+                graph[header].add(else_start)
+            elif end < len(insns):
+                graph[header].add(end)
+            if block["then_end"] > then_start:
+                then_latch = block["then_end"] - 1
+                then_text = insns[then_latch][1]
+                has_fallthrough = not (then_text.startswith("goto ") or
+                                       re.match(r"tb[bh]\b", then_text) or RETURN.search(then_text))
+                if has_fallthrough:
+                    graph[then_latch].discard(then_latch + 1)
+                    if end < len(insns):
+                        graph[then_latch].add(end)
+        elif end < len(insns):
+            graph[header].add(end)
+    return graph, positions
+
+
+def dominators(graph, entry=0):
+    predecessors = {node: set() for node in graph}
+    for source, successors in graph.items():
+        for target in successors:
+            predecessors[target].add(source)
+    reachable = {entry}
+    work = [entry]
+    while work:
+        for target in graph[work.pop()]:
+            if target not in reachable:
+                reachable.add(target)
+                work.append(target)
+    dom = {node: ({node} if node == entry else set(reachable)) for node in reachable}
+    changed = True
+    while changed:
+        changed = False
+        for node in reachable - {entry}:
+            incoming = predecessors[node] & reachable
+            common = set.intersection(*(dom[pred] for pred in incoming)) if incoming else set()
+            updated = {node} | common
+            if updated != dom[node]:
+                dom[node] = updated
+                changed = True
+    return dom, reachable, predecessors
+
+
+def strongly_connected_components(graph, reachable, entry=0):
+    """Tarjan SCCs; report cyclic components with multiple external entry nodes."""
+    index = 0
+    indices, low, stack, on_stack, components = {}, {}, [], set(), []
+
+    def visit(node):
+        nonlocal index
+        indices[node] = low[node] = index
+        index += 1
+        stack.append(node)
+        on_stack.add(node)
+        for target in graph[node] & reachable:
+            if target not in indices:
+                visit(target)
+                low[node] = min(low[node], low[target])
+            elif target in on_stack:
+                low[node] = min(low[node], indices[target])
+        if low[node] == indices[node]:
+            component = set()
+            while True:
+                item = stack.pop()
+                on_stack.remove(item)
+                component.add(item)
+                if item == node:
+                    break
+            components.append(component)
+
+    for node in reachable:
+        if node not in indices:
+            visit(node)
+    pred = {node: set() for node in graph}
+    for source, targets in graph.items():
+        for target in targets:
+            pred[target].add(source)
+    irreducible = []
+    for component in components:
+        cyclic = len(component) > 1 or any(node in graph[node] for node in component)
+        entries = {node for node in component if pred[node] - component}
+        if entry in component:
+            entries.add(entry)
+        if cyclic and len(entries) > 1:
+            irreducible.append((component, entries))
+    return components, irreducible
+
+
+def analyze(insns, graph):
+    dom, reachable, predecessors = dominators(graph)
+    loops_by_head = {}
+    backedges = []
+    for tail, successors in graph.items():
+        for head in successors:
+            if head in dom.get(tail, set()):
+                backedges.append((tail, head))
+                body = {head, tail}
+                work = [tail]
+                while work:
+                    node = work.pop()
+                    for pred in predecessors[node]:
+                        if pred in reachable and pred not in body:
+                            body.add(pred)
+                            work.append(pred)
+                loops_by_head.setdefault(head, set()).update(body)
+    depth = {node: sum(node in body for body in loops_by_head.values()) for node in reachable}
+    loop_instructions = sum(value > 0 for value in depth.values())
+    cost = 0
+    divides = calls = 0
+    for node, nesting in depth.items():
+        if not nesting:
+            continue
+        weight = 4 ** min(nesting - 1, 3)
+        cost += weight
+        text = insns[node][1]
+        if DIVIDE.search(text):
+            divides += 1
+            cost += 8 * weight
+        calls += text.startswith("call")
+    _, irreducible = strongly_connected_components(graph, reachable, entry=0)
+    return {"insns": len(insns), "reachable": len(reachable), "backedges": len(backedges),
+            "loops": len(loops_by_head), "loop": loop_instructions, "div": divides,
+            "call": calls, "cost": cost, "irreducible": irreducible}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dis", nargs="?", default="build/felucca.dis")
+    args = parser.parse_args(argv)
+    try:
+        functions = parse_functions(args.dis)
+        tables, table_counts = decode_jump_tables(args.dis)
+        missing = [name for name in FUNCS if name not in functions and name not in OPTIONAL]
+        if missing:
+            raise ValueError("missing required target functions: " + ", ".join(missing))
+        print(f"cfg: jump tables {table_counts['tbb']} TBB + {table_counts['tbh']} TBH; all destinations resolved")
+        for name in FUNCS:
+            if name not in functions:
+                continue
+            insns, blocks = functions[name]
+            graph, _ = build_cfg(insns, blocks, tables)
+            result = analyze(insns, graph)
+            if result["reachable"] != result["insns"]:
+                raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
+            irr = sum(len(component) for component, _ in result["irreducible"])
+            print(f"cfg: {name:18s} {result['insns']:5d} instructions, {result['loop']:4d} in loops, "
+                  f"{result['div']} divides, {result['call']:2d} calls there: cost {result['cost']:5d}; "
+                  f"{result['backedges']} backedges, {result['loops']} loop heads, irreducible {irr}")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"cfg: FAIL {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
