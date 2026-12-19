@@ -156,6 +156,8 @@ add_accessor(
     DEST / "rings/dsp/string.h", "String",
     "  double HostMainDelaySumSquares() const { return string_.HostSumSquares(); }\n"
     "  double HostStiffnessDelaySumSquares() const { return stretch_.HostSumSquares(); }\n"
+    "  double HostMainDelayRollingEnergy() const { return string_.HostRollingEnergy(); }\n"
+    "  double HostStiffnessDelayRollingEnergy() const { return stretch_.HostRollingEnergy(); }\n"
     "  double HostDampingFirHistorySumSquares() const { return fir_damping_filter_.HostHistorySumSquares(); }\n"
     "  double HostIirDampingStateSumSquares() const { return iir_damping_filter_.HostState1() * iir_damping_filter_.HostState1() + iir_damping_filter_.HostState2() * iir_damping_filter_.HostState2(); }\n"
     "  double HostDispersionDcBlockerStateSumSquares() const { return dc_blocker_.HostStateSumSquares(); }\n"
