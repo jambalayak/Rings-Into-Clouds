@@ -263,6 +263,7 @@ def main():
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
+        ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
     ]
     # build.py and the target-link workflow may already have expanded this
