@@ -737,3 +737,25 @@ existing producer-owned sequencer owner transaction adapter compile:
 consumer scope and was not modified. No production DSP code, quiescence
 metric, threshold, reset policy, or target performance claim was added.
 
+
+## String main/stiffness delay lifecycle host result — 2026-12-19
+
+The corrected generated-copy Part String/LFO lifecycle test now also checks the
+six String instances' main and stiffness delay buffers independently of the
+aggregate String/LFO state. The assertions passed in host run
+https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50417796790
+(commit `bde64c52ed52028f438c30e22893f9cdd8736214`).
+
+The test verifies that the delay buffers are empty in the immediate
+post-configuration snapshot, become nonzero after a String strum, remain
+unchanged while Part is bypassed, change during non-bypassed zero-input
+rendering, remain stored while Modal is selected, and are empty again in the
+immediate post-String-configuration snapshot before the same block renders.
+The existing LFO lifecycle assertions in the same test also passed.
+
+This is a scoped lifecycle result for the tested String fixture and the
+main/stiffness delay storage only. It does not inventory every String state
+field, prove all voices/models reset identically, or establish a scalar
+quiescence metric or threshold. The overall host workflow later failed at the
+unrelated producer-owned `firmware/src/rings_seq_owner_transition.h:106`
+`-Werror=misleading-indentation` compile. That file was not changed.
