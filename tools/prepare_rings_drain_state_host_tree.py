@@ -93,7 +93,7 @@ def add_accessor(path, class_name, accessor, required_anchor, label):
 delay_path = DEST / "stmlib/dsp/delay_line.h"
 delay_source = delay_path.read_text()
 delay_source = delay_source.replace(
-    "  void Reset() {\n    std::fill(&line_[0], &line_[max_delay], T(0));",
+    "  void Reset() {\n    host_energy_ = 0.0;\n    std::fill(&line_[0], &line_[max_delay], T(0));",
     "  void Reset() {\n    host_energy_ = 0.0;\n    std::fill(&line_[0], &line_[max_delay], T(0));")
 delay_source = delay_source.replace(
     "  inline void Write(const T sample) {\n    line_[write_ptr_] = sample;",
