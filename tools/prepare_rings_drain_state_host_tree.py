@@ -49,6 +49,10 @@ part_source = part_source.replace(
     'static double rings_host_modal_post_configure_state[8] = {};\n'
     'static double rings_host_string_post_configure_state[8] = {};\n'
     'static double rings_host_string_delay_post_configure_state = 0.0;\n'
+    'static float rings_host_fm_voice_post_configure_previous_sample[8] = {};\n'
+    'extern "C" float RingsHostFMVoicePostConfigurePreviousSample(int voice) {\n'
+    '  return rings_host_fm_voice_post_configure_previous_sample[voice];\n'
+    '}\n'
     'extern "C" double RingsHostStringDelayPostConfigureState() {\n'
     '  return rings_host_string_delay_post_configure_state;\n'
     '}\n'
@@ -73,6 +77,11 @@ part_source = part_source.replace(
     '      rings_host_string_post_configure_state[voice] = lfo_[voice].HostPhaseStateSumSquares();\n'
     '    }\n'
     '    rings_host_string_delay_post_configure_state = HostStringDelayStateSumSquares();\n'
+    '  }\n'
+    '  if (model_ == RESONATOR_MODEL_FM_VOICE) {\n'
+    '    for (int32_t voice = 0; voice < polyphony_; ++voice) {\n'
+    '      rings_host_fm_voice_post_configure_previous_sample[voice] = fm_voice_[voice].HostPreviousSample();\n'
+    '    }\n'
     '  }\n'
     '#endif')
 part_cc.write_text(part_source)
