@@ -81,6 +81,7 @@ static double FirstBlockDifference(float feedback, float retained_sample) {
     voice->set_damping(0.30f);
     voice->set_position(0.5f);
     voice->set_feedback_amount(feedback);
+    voice->TriggerInternalEnvelope();
   }
   if (retained.HostPreviousSample() != retained_sample ||
       clean.HostPreviousSample() != 0.0f) {
