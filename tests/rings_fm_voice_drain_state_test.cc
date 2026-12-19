@@ -5,6 +5,8 @@
 
 struct Result {
   double peak;
+  double late_rms;
+  double late_peak;
   double state;
   float amplitude;
   float brightness;
@@ -32,18 +34,31 @@ static Result Run(float damping) {
   in[0] = 1.0f;
   voice.Process(in, out, aux, 64);
 
+  const size_t kBlocks = 16384;
+  const size_t kLateBlocks = 1024;
   double peak = 0.0;
-  for (size_t block = 0; block < 4096; ++block) {
+  double late_energy = 0.0;
+  double late_peak = 0.0;
+  size_t late_samples = 0;
+  for (size_t block = 0; block < kBlocks; ++block) {
     std::fill(in, in + 64, 0.0f);
     std::fill(out, out + 64, 0.0f);
     std::fill(aux, aux + 64, 0.0f);
     voice.Process(in, out, aux, 64);
     for (size_t i = 0; i < 64; ++i) {
-      peak = std::max(peak, std::fabs(static_cast<double>(out[i])));
-      peak = std::max(peak, std::fabs(static_cast<double>(aux[i])));
+      const double sample = std::max(
+          std::fabs(static_cast<double>(out[i])),
+          std::fabs(static_cast<double>(aux[i])));
+      peak = std::max(peak, sample);
+      if (block >= kBlocks - kLateBlocks) {
+        late_energy += sample * sample;
+        late_peak = std::max(late_peak, sample);
+        ++late_samples;
+      }
     }
   }
-  return {peak, voice.HostStateSumSquares(), voice.HostAmplitudeEnvelope(),
+  return {peak, std::sqrt(late_energy / late_samples), late_peak,
+          voice.HostStateSumSquares(), voice.HostAmplitudeEnvelope(),
           voice.HostBrightnessEnvelope(), voice.HostGain(),
           voice.HostPreviousSample()};
 }
@@ -55,23 +70,28 @@ int main() {
   const Result* results[] = {&below, &boundary, &above};
   for (size_t i = 0; i < 3; ++i) {
     const Result& r = *results[i];
-    if (!std::isfinite(r.peak) || !std::isfinite(r.state) ||
+    if (!std::isfinite(r.peak) || !std::isfinite(r.late_rms) ||
+        !std::isfinite(r.late_peak) || !std::isfinite(r.state) ||
         !std::isfinite(r.amplitude) || !std::isfinite(r.brightness) ||
         !std::isfinite(r.gain) || !std::isfinite(r.previous_sample)) {
       std::fprintf(stderr, "FAIL: non-finite FMVoice result for damping case %zu\n", i);
       return 1;
     }
   }
-  if (!(below.gain < above.gain) || !(below.peak < above.peak)) {
+  if (!(below.gain < boundary.gain) ||
+      !(boundary.gain < above.gain) ||
+      !(below.late_rms < above.late_rms)) {
     std::fprintf(stderr,
-        "FAIL: damping-dependent gain/output distinction absent: below gain %.9g peak %.9g; above gain %.9g peak %.9g\n",
-        below.gain, below.peak, above.gain, above.peak);
+        "FAIL: expected damping-dependent decay distinction absent: gain %.9g/%.9g/%.9g, late RMS %.9g/%.9g/%.9g\n",
+        below.gain, boundary.gain, above.gain,
+        below.late_rms, boundary.late_rms, above.late_rms);
     return 1;
   }
   std::printf(
-      "PASS: FMVoice zero-input damping sweep (0.30/0.90/0.95): gain %.7g/%.7g/%.7g, peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded\n",
+      "PASS: FMVoice 21.8 s zero-input damping sweep (0.30/0.90/0.95): final gain %.7g/%.7g/%.7g, late RMS %.7g/%.7g/%.7g, late peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded\n",
       below.gain, boundary.gain, above.gain,
-      below.peak, boundary.peak, above.peak,
+      below.late_rms, boundary.late_rms, above.late_rms,
+      below.late_peak, boundary.late_peak, above.late_peak,
       below.amplitude, boundary.amplitude, above.amplitude);
   return 0;
 }
