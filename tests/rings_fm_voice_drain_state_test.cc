@@ -63,11 +63,61 @@ static Result Run(float damping) {
           voice.HostPreviousSample()};
 }
 
+
+static double FirstBlockDifference(float feedback, float retained_sample) {
+  rings::FMVoice retained;
+  rings::FMVoice clean;
+  retained.Init();
+  clean.Init();
+  retained.HostSetPreviousSample(retained_sample);
+  retained.Init();
+  clean.HostSetPreviousSample(0.0f);
+  const rings::FMVoice* voices[] = {&retained, &clean};
+  for (size_t i = 0; i < 2; ++i) {
+    rings::FMVoice* voice = const_cast<rings::FMVoice*>(voices[i]);
+    voice->set_frequency(220.0f / rings::kSampleRate);
+    voice->set_ratio(0.5f);
+    voice->set_brightness(0.92f);
+    voice->set_damping(0.30f);
+    voice->set_position(0.5f);
+    voice->set_feedback_amount(feedback);
+  }
+  if (retained.HostPreviousSample() != retained_sample ||
+      clean.HostPreviousSample() != 0.0f) {
+    std::fprintf(stderr, "FAIL: FMVoice Init previous_sample retention fixture mismatch\\n");
+    return -1.0;
+  }
+  float in[64] = {};
+  float retained_out[64] = {};
+  float retained_aux[64] = {};
+  float clean_out[64] = {};
+  float clean_aux[64] = {};
+  retained.Process(in, retained_out, retained_aux, 64);
+  clean.Process(in, clean_out, clean_aux, 64);
+  double difference = 0.0;
+  for (size_t i = 0; i < 64; ++i) {
+    difference = std::max(difference,
+        std::fabs(static_cast<double>(retained_out[i] - clean_out[i])));
+    difference = std::max(difference,
+        std::fabs(static_cast<double>(retained_aux[i] - clean_aux[i])));
+  }
+  return difference;
+}
+
 int main() {
   const Result below = Run(0.30f);
   const Result boundary = Run(0.90f);
   const Result above = Run(0.95f);
   const Result* results[] = {&below, &boundary, &above};
+  const double feedback_difference = FirstBlockDifference(0.95f, 0.75f);
+  const double zero_feedback_difference = FirstBlockDifference(0.0f, 0.75f);
+  if (feedback_difference < 0.0 || zero_feedback_difference < 0.0 ||
+      !(feedback_difference > zero_feedback_difference)) {
+    std::fprintf(stderr,
+        "FAIL: retained previous_sample did not produce the expected feedback-dependent first-block distinction: feedback %.9g, zero-feedback %.9g\\n",
+        feedback_difference, zero_feedback_difference);
+    return 1;
+  }
   for (size_t i = 0; i < 3; ++i) {
     const Result& r = *results[i];
     if (!std::isfinite(r.peak) || !std::isfinite(r.late_rms) ||
