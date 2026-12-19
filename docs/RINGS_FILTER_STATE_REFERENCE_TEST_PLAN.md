@@ -868,3 +868,23 @@ remain the persistent per-slot DSP state. The next test result must establish
 that all eight slots' LFO initialisation snapshots are covered; it does not
 by itself prove every String field or every polyphony mapping is reset or
 audibly equivalent.
+
+
+### Eight-slot LFO frequency detail
+
+The pinned `Part::ConfigureResonators()` LFO-frequency initializer contains
+seven explicit frequencies for the eight-element `kNumStrings` array; the
+eighth entry is value-initialized to zero. With the pinned approximate cosine
+oscillator, zero frequency produces a fixed recurrence state
+(`y0_ = y1_ = 0.5`), so slot 7's LFO output is constant rather than a
+time-varying modulation. This is not a reset failure and must not be counted
+as a moving phase state. The other seven configured LFOs have nonzero
+frequencies.
+
+For Sympathetic and Quantized Sympathetic models, each active voice renders
+`2 * kMaxPolyphony / polyphony_` strings, and the index
+`voice + string * polyphony_` distributes the work across the eight slots.
+Across all active voices, the rendered indices cover all eight slots at
+polyphony 1, 2 and 4. Ordinary Inharmonic String renders one String/LFO slot
+per voice. A follow-up mapping fixture should check these distinct cases
+without asserting that the zero-frequency eighth oscillator advances.
