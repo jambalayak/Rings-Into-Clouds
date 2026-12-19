@@ -1,0 +1,25 @@
+name: Rings rolling delay energy host test
+
+on:
+  push:
+    paths:
+      - 'tests/rolling_delay_energy.h'
+      - 'tests/rings_rolling_delay_energy_test.cpp'
+      - '.github/workflows/rings-rolling-delay-energy-host.yml'
+    branches:
+      - feature/rings-audio-consumer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rolling-energy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run rolling-energy oracle test
+        run: |
+          mkdir -p build/host
+          c++ -O2 -std=c++11 -I. -o build/host/rings_rolling_delay_energy_test tests/rings_rolling_delay_energy_test.cpp
+          build/host/rings_rolling_delay_energy_test
