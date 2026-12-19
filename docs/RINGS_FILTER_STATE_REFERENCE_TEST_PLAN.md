@@ -965,3 +965,72 @@ Interpretation and limits:
 - The probes do not establish a safe threshold, audible-tail bound, target
   CPU cost, or production suitability. Keep the tracker TEST-only until all
   relevant state classes and target overhead are evaluated.
+
+## FM Voice zero-input behaviour and reset audit — 2026-12-19
+
+Inspected the exact pinned `rings/dsp/fm_voice.h`, `fm_voice.cc`,
+`follower.h`, and the Part model-configuration path at eurorack revision
+`08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`.
+
+### Dynamic state and reset behaviour
+
+`FMVoice::Init()` explicitly resets:
+- amplitude and brightness envelopes;
+- carrier and modulator phase accumulators;
+- gain and FM amount;
+- previous carrier/modulator frequency, brightness, damping and feedback
+  interpolation values;
+- Follower filter state, detector values and centroid through
+  `Follower::Init()`.
+
+It does **not** explicitly assign `previous_sample_`, although
+`Process()` reads it into its local feedback sample before updating it and
+writes it back after processing. This is a reset/reproducibility gap in the
+pinned source. It is not proof of a particular audible fault: the field's
+initial value depends on object storage/lifetime and prior processing history.
+Do not silently treat it as zero in a drain-state model.
+
+The dynamic FM state includes both phase accumulators, previous-sample
+feedback, the two internal envelopes, gain, FM amount, and Follower filter,
+detector and centroid state. Some are oscillator/control state rather than
+decaying resonator energy.
+
+### Zero-input output is damping-dependent
+
+With no input, Follower detector values decay according to their configured
+decay coefficients, and the amplitude/brightness envelopes follow the
+resulting envelope targets. However, the gain target is computed as
+`1 + envelope_amount * (amplitude_envelope_ - 1)`.
+
+For damping below 0.9, `envelope_amount` is 1, so the gain target tends
+toward zero as the amplitude envelope decays. For damping at or above 0.9,
+`envelope_amount = (1 - damping) * 10`; at exactly 0.9 it is 1, and
+above 0.9 it is less than 1. As the amplitude envelope tends to zero, the
+gain target therefore tends to a positive value for damping above 0.9.
+The carrier and modulator phases continue advancing, and the oscillators
+continue generating samples. Thus zero input does not universally imply
+that FM Voice output will become silent.
+
+This is an intentional operating-mode distinction to account for, not
+evidence that the implementation should be changed. A future drain policy
+must not classify sustained FM oscillator output as an unexpired excitation
+tail without considering the model's intended behaviour and parameter state.
+
+### Modal comparison
+
+`Resonator::Init()` calls `Init()` on every mode SVF. Modal processing
+feeds each active mode filter and sums its band-pass outputs. The tested
+mode SVF state is therefore directly in the signal path; its residual
+state after zero-input rendering is relevant to the Modal tail. The existing
+host probe establishes persistence for its fixture, but not a complete
+audible-tail bound or a safe threshold.
+
+### Scope
+
+This is a read-only audit of pinned upstream source. No production DSP,
+generated test instrumentation, reset behaviour, quiescence metric, threshold
+or drain policy was changed. The next useful host probe is to initialise an
+FM Voice, explicitly seed its previously omitted `previous_sample_` only
+inside a generated test copy, and compare zero-input output and state
+trajectories at damping below, equal to, and above 0.9. Keep that probe
+separate from any proposed production reset fix.
