@@ -12,9 +12,20 @@ int main() {
 
   float block[64] = {};
   size_t rendered = 0;
+  size_t blocks = 0;
   while (plucker.HostRemainingSamples() != 0 && rendered < 100000u) {
     plucker.Process(block, sizeof(block) / sizeof(block[0]));
     rendered += sizeof(block) / sizeof(block[0]);
+    ++blocks;
+    const double rolling = plucker.HostCombRollingEnergy();
+    const double scanned = plucker.HostCombSumSquares();
+    const double tolerance = 1.0e-9 + 2.0e-10 * std::fabs(scanned);
+    if (!std::isfinite(rolling) || std::fabs(rolling - scanned) > tolerance) {
+      std::fprintf(stderr,
+                   "FAIL: Plucker rolling comb energy %.12g differs from scan %.12g at block %lu\\n",
+                   rolling, scanned, static_cast<unsigned long>(blocks));
+      return 1;
+    }
   }
   if (plucker.HostRemainingSamples() != 0) {
     std::fprintf(stderr, "FAIL: Plucker noise counter did not expire\n");
