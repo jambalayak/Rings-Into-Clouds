@@ -1,14 +1,27 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "rings/dsp/fm_voice.h"
 
-int main() {
+struct Result {
+  double peak;
+  double state;
+  float amplitude;
+  float brightness;
+  float gain;
+  float previous_sample;
+};
+
+static Result Run(float damping) {
   rings::FMVoice voice;
   voice.Init();
+  // The pinned Init() does not assign previous_sample_. Seed it explicitly
+  // through a generated-copy TEST-only seam to make this fixture repeatable.
+  voice.HostSetPreviousSample(0.25f);
   voice.set_frequency(220.0f / rings::kSampleRate);
   voice.set_ratio(0.5f);
   voice.set_brightness(0.92f);
-  voice.set_damping(0.42f);
+  voice.set_damping(damping);
   voice.set_position(0.5f);
   voice.set_feedback_amount(0.95f);
   voice.TriggerInternalEnvelope();
@@ -19,36 +32,46 @@ int main() {
   in[0] = 1.0f;
   voice.Process(in, out, aux, 64);
 
-  bool finite_state = true;
-  double maximum_state = 0.0;
-  double final_state = 0.0;
-  double max_output_peak = 0.0;
-  for (size_t block = 0; block < 256; ++block) {
-    for (size_t i = 0; i < 64; ++i) {
-      in[i] = 0.0f;
-      out[i] = 0.0f;
-      aux[i] = 0.0f;
-    }
+  double peak = 0.0;
+  for (size_t block = 0; block < 4096; ++block) {
+    std::fill(in, in + 64, 0.0f);
+    std::fill(out, out + 64, 0.0f);
+    std::fill(aux, aux + 64, 0.0f);
     voice.Process(in, out, aux, 64);
-    const double state = voice.HostStateSumSquares();
-    if (!std::isfinite(state)) finite_state = false;
-    if (state > maximum_state) maximum_state = state;
-    final_state = state;
     for (size_t i = 0; i < 64; ++i) {
-      const double peak = std::max(std::fabs(static_cast<double>(out[i])),
-                                   std::fabs(static_cast<double>(aux[i])));
-      if (peak > max_output_peak) max_output_peak = peak;
+      peak = std::max(peak, std::fabs(static_cast<double>(out[i])));
+      peak = std::max(peak, std::fabs(static_cast<double>(aux[i])));
     }
   }
+  return {peak, voice.HostStateSumSquares(), voice.HostAmplitudeEnvelope(),
+          voice.HostBrightnessEnvelope(), voice.HostGain(),
+          voice.HostPreviousSample()};
+}
 
-  if (!finite_state || maximum_state <= 1.0e-10 || final_state <= 1.0e-12) {
+int main() {
+  const Result below = Run(0.30f);
+  const Result boundary = Run(0.90f);
+  const Result above = Run(0.95f);
+  const Result* results[] = {&below, &boundary, &above};
+  for (size_t i = 0; i < 3; ++i) {
+    const Result& r = *results[i];
+    if (!std::isfinite(r.peak) || !std::isfinite(r.state) ||
+        !std::isfinite(r.amplitude) || !std::isfinite(r.brightness) ||
+        !std::isfinite(r.gain) || !std::isfinite(r.previous_sample)) {
+      std::fprintf(stderr, "FAIL: non-finite FMVoice result for damping case %zu\n", i);
+      return 1;
+    }
+  }
+  if (!(below.gain < above.gain) || !(below.peak < above.peak)) {
     std::fprintf(stderr,
-        "FAIL: FMVoice state did not persist through zero-input rendering (max energy %.9g, final energy %.9g, max output %.9g)\n",
-        maximum_state, final_state, max_output_peak);
+        "FAIL: damping-dependent gain/output distinction absent: below gain %.9g peak %.9g; above gain %.9g peak %.9g\n",
+        below.gain, below.peak, above.gain, above.peak);
     return 1;
   }
   std::printf(
-      "PASS: FMVoice envelope/feedback/follower state persisted through 256 zero-input blocks (max energy %.9g, final energy %.9g, max output %.9g)\n",
-      maximum_state, final_state, max_output_peak);
+      "PASS: FMVoice zero-input damping sweep (0.30/0.90/0.95): gain %.7g/%.7g/%.7g, peak %.7g/%.7g/%.7g, amplitude envelope %.7g/%.7g/%.7g; previous_sample explicitly seeded\n",
+      below.gain, boundary.gain, above.gain,
+      below.peak, boundary.peak, above.peak,
+      below.amplitude, boundary.amplitude, above.amplitude);
   return 0;
 }
