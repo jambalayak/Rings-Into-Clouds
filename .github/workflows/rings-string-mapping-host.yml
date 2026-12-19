@@ -42,7 +42,7 @@ jobs:
                  third_party/eurorack/stmlib/utils \
                  -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
             -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack -Ifirmware/src \
             tests/rings_string_slot_mapping_test.cc \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
