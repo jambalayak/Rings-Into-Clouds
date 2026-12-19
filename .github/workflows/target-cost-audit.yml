@@ -89,6 +89,7 @@ jobs:
         run: python3 tests/target_budget.py build/felucca.dis tests/target_budget_cpu2.txt
 
       - name: Compare CFG candidate against CPU2 budget (report only)
+        if: always()
         run: python3 tests/target_budget_cfg.py build/felucca.dis --compare-budget tests/target_budget_cpu2.txt
 
       - name: Preserve target audit evidence
