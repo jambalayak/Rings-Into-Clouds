@@ -759,3 +759,41 @@ field, prove all voices/models reset identically, or establish a scalar
 quiescence metric or threshold. The overall host workflow later failed at the
 unrelated producer-owned `firmware/src/rings_seq_owner_transition.h:106`
 `-Werror=misleading-indentation` compile. That file was not changed.
+
+
+## String damping/filter reset source audit — 2026-12-19
+
+Inspected the exact pinned `rings/dsp/string.h` and `rings/dsp/string.cc`
+at eurorack revision `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`.
+
+Confirmed dynamic state and reset behavior:
+
+- `DampingFilter::Init()` clears both FIR history samples (`x_`, `x__`)
+  and resets damping/brightness interpolation values and increments.
+- `String::Init()` clears both delay lines, the FIR damping filter, the IIR
+  damping SVF, dispersion-noise and bridge history, delay/position/
+  dispersion/damping-compensation interpolation history, and OUT/AUX
+  interpolation samples.
+- `String::Init()` reinitializes the dispersion DC blocker with its fixed
+  pole, which clears its previous input/output state.
+- The current `String::Init()` does **not** explicitly assign
+  `src_phase_`. In the normal-frequency path,
+  `ProcessInternal()` sets it to `1.0f` before use. At the low-frequency
+  resampling path (`src_ratio < 0.9999f`, corresponding to the sub-11.7 Hz
+  corner case described in source comments), the phase is carried between
+  calls and is not explicitly reset by `Init()`.
+
+Interpretation:
+- The damping FIR/IIR, dispersion DC blocker and listed interpolation samples
+  are reset on String reconfiguration according to source inspection.
+- `src_phase_` is a separate interpolation/control-phase field, not stored
+  resonator energy. Its omission from `Init()` is a reproducibility/reset
+  detail worth covering in a dedicated low-frequency fixture, but is not
+  evidence of an audible residual by itself.
+- No production source was changed. No quiescence metric, threshold, reset
+  policy, or target performance claim is introduced by this source audit.
+
+Next test: exercise the low-frequency `src_phase_` path across String
+reconfiguration, and independently snapshot FIR history, IIR SVF state and
+dispersion DC-blocker state around bypass, zero-input rendering and model
+re-entry. Keep all accessors in the generated host copy.
