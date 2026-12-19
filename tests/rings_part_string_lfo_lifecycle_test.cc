@@ -53,7 +53,7 @@ int main() {
   float out[kSamples], aux[kSamples];
 
   Process(part, false, out, aux);
-  const double initial = RingsHostStringPostConfigureState(0);
+  double initial_lfo[8];\n  for (int i = 0; i < 8; ++i) {\n    initial_lfo[i] = RingsHostStringPostConfigureState(i);\n    Require(std::isfinite(initial_lfo[i]) && initial_lfo[i] > 0.0,\n            "String/LFO post-configure snapshot missing for one of eight slots");\n  }\n  const double initial = initial_lfo[0];
   const double initial_delay = RingsHostStringDelayPostConfigureState();
   Require(std::isfinite(initial_delay) && initial_delay == 0.0,
           "fresh String configuration did not clear main/stiffness delay buffers");
