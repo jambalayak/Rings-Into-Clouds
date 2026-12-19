@@ -295,6 +295,11 @@ add_accessor(
     "    double sum = follower_.HostStateSumSquares();\n"
     "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\n"
     "    return sum;\n"
-    "  }",
+    "  }\n"
+    "  void HostSetPreviousSample(float value) { previous_sample_ = value; }\n"
+    "  float HostAmplitudeEnvelope() const { return amplitude_envelope_; }\n"
+    "  float HostBrightnessEnvelope() const { return brightness_envelope_; }\n"
+    "  float HostGain() const { return gain_; }\n"
+    "  float HostPreviousSample() const { return previous_sample_; }",
     "private:", "FMVoice")
 print("Generated isolated Rings/stmlib host tree with TEST-only Plucker/String/Modal/FMVoice drain probes.")
