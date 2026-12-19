@@ -265,6 +265,24 @@ static inline uint8_t marbles_transport_select_clock(
     return 1u;
 }
 
+/* Disabled Marbles has no consumer for transport or timed-queue work.
+ * Stop and flush only on the active-to-disabled transition; repeated disabled
+ * blocks then take the constant-time no-op path. Clock selection is reconciled
+ * by the caller when Marbles is enabled again. */
+static inline uint8_t marbles_transport_disable(
+    marbles_transport_t *t, marbles_timed_event_queue_t *q,
+    uint8_t *runtime_playing)
+{
+    if (!t || !q || !runtime_playing) return 0u;
+    if (*runtime_playing || t->running) {
+        marbles_transport_stop(t);
+        marbles_timed_event_queue_init(q);
+        *runtime_playing = 0u;
+        return 1u;
+    }
+    return 0u;
+}
+
 /* Validate public queue state before using its FIFO invariants. */
 static inline uint8_t marbles_timed_event_queue_valid(
     const marbles_timed_event_queue_t *q)
