@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Tests for the opt-in CFG target-cost diagnostic."""
+from pathlib import Path
+import tempfile
+import unittest
+import target_budget_cfg as cfg
+
+
+class GraphTests(unittest.TestCase):
+    def test_dominance_excludes_backward_address_without_dominance(self):
+        graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
+        dom, reachable, _ = cfg.dominators(graph)
+        self.assertIn(4, reachable)
+        self.assertNotIn(1, dom[4])
+
+    def test_unconditional_backward_goto_is_natural_loop(self):
+        graph = {0: {1}, 1: {2}, 2: {1, 3}, 3: set()}
+        dom, _, _ = cfg.dominators(graph)
+        self.assertIn(1, dom[2])
+
+    def test_multi_entry_region_is_not_a_natural_loop(self):
+        graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
+        dom, _, _ = cfg.dominators(graph)
+        self.assertNotIn(1, dom[4])
+
+
+class StructuredBlockTests(unittest.TestCase):
+    def write_listing(self, text):
+        temp = tempfile.NamedTemporaryFile("w", suffix=".dis", delete=False)
+        self.addCleanup(lambda: Path(temp.name).unlink(missing_ok=True))
+        temp.write(text)
+        temp.close()
+        return temp.name
+
+    def test_nested_if_else_and_annotated_closes(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 100: 00 00  if (r0 != 0) {
+ 102: 00 00  if (r1 != 0) {
+ 104: 00 00  r2 = 1
+                                } <INNER : 200 >
+ 106: 00 00  r2 = 2
+                                } else { <OUTER_ELSE : 204 >
+ 108: 00 00  r2 = 3
+                                } <OUTER_END : 208 >
+ 10a: 00 00  {pc, r15-r4} = [sp++]
+""")
+        functions = cfg.parse_functions(listing)
+        insns, blocks = functions["fm1_alnk0_irq"]
+        self.assertEqual(len(blocks), 2)
+        graph, _ = cfg.build_cfg(insns, blocks, {})
+        self.assertEqual(graph[0], {1, 4})
+        self.assertEqual(graph[1], {2, 3})
+        self.assertEqual(graph[3], {5})
+        self.assertEqual(graph[4], {5})
+        self.assertEqual(graph[5], set())
+
+    def test_register_list_braces_are_not_structural_blocks(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 100: 00 00  {pc, r15-r4} = [sp++]
+""")
+        insns, blocks = cfg.parse_functions(listing)["fm1_alnk0_irq"]
+        self.assertEqual(len(insns), 1)
+        self.assertEqual(blocks, [])
+
+    def test_unbalanced_if_is_rejected(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 100: 00 00  if (r0 != 0) {
+ 102: 00 00  r1 = 1
+""")
+        with self.assertRaisesRegex(ValueError, "unclosed structured if"):
+            cfg.parse_functions(listing)
+
+
+class JumpTableTests(unittest.TestCase):
+    def write_listing(self, text):
+        temp = tempfile.NamedTemporaryFile("w", suffix=".dis", delete=False)
+        self.addCleanup(lambda: Path(temp.name).unlink(missing_ok=True))
+        temp.write(text)
+        temp.close()
+        return temp.name
+
+    def test_tbb_alignment_byte_is_not_an_entry(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 100: 00 00  if (r0 > 2) goto 10 <fm1_alnk0_irq+0x10 : 110 >
+ 102: 00 00  tbb [r0]
+.GJTIS:
+ 104: 02     < 2 : 0x2 >
+ 105: 03     < 3 : 0x3 >
+ 106: 04     < 4 : 0x4 >
+ 107: ff
+ 108: 00 00  ret
+ 10a: 00 00  ret
+ 10c: 00 00  ret
+""")
+        tables, counts = cfg.decode_jump_tables(listing)
+        self.assertEqual(counts["tbb"], 1)
+        self.assertEqual(tables[0x102], [0x108, 0x10a, 0x10c])
+
+    def test_tbh_entries_are_little_endian(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 200: 00 00  if (r0 > 1) goto 8 <fm1_alnk0_irq+0x8 : 20a >
+ 202: 00 00  tbh [r0]
+.GJTIS:
+ 204: 02 00 < 2 : 0x2 >
+ 206: 03 00 < 3 : 0x3 >
+ 208: 00 00  ret
+ 20a: 00 00  ret
+""")
+        tables, counts = cfg.decode_jump_tables(listing)
+        self.assertEqual(counts["tbh"], 1)
+        self.assertEqual(tables[0x202], [0x208, 0x20a])
+
+    def test_missing_table_guard_is_rejected(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 100: 00 00  tbb [r0]
+.GJTIS:
+ 102: 02     < 2 : 0x2 >
+ 103: 03     < 3 : 0x3 >
+ 104: 00 00  ret
+""")
+        with self.assertRaisesRegex(ValueError, "no bounded guard"):
+            cfg.decode_jump_tables(listing)
+
+
+if __name__ == "__main__":
+    unittest.main()
