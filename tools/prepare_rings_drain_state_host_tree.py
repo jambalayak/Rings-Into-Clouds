@@ -42,7 +42,7 @@ part_source = part_source.replace(
     '#include "rings/dsp/part.h"\n'
     '#ifdef TEST\n'
     'static double rings_host_modal_post_configure_state[8] = {};\n'
-    'static double rings_host_string_post_configure_state[7] = {};\n'
+    'static double rings_host_string_post_configure_state[8] = {};\n'
     'static double rings_host_string_delay_post_configure_state = 0.0;\n'
     'extern "C" double RingsHostStringDelayPostConfigureState() {\n'
     '  return rings_host_string_delay_post_configure_state;\n'
