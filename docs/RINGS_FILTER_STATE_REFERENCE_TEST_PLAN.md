@@ -925,3 +925,43 @@ observations only. It does not prove every String state field is cleared or
 retained identically, establish an audible-tail bound, provide a scalar
 quiescence metric or threshold, or measure FM-1 target CPU cost. All
 instrumentation remains confined to the generated host-test copy.
+
+## Rolling delay-energy parity against real Rings String and Plucker — 2026-12-19
+
+The generated host copy now instruments the pinned stmlib DelayLine write
+operation with a TEST-only incremental energy accumulator. The independent
+full-buffer sum-of-squares accessor remains the oracle. The generated-copy
+Reset() also clears the accumulator whenever it clears the delay buffer.
+No pinned production DSP source is modified.
+
+Real String parity test:
+- Test: `tests/rings_string_rolling_energy_test.cc`
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50448185720
+- Commit tested: `011a5c18814fbe8ba7de7671752fa66c1186428c`
+- Result: passed step 23. Both main and stiffness delay rolling counters
+  matched independent full scans through direct writes, stiffness Allpass
+  writes, dispersion enabled/disabled fixtures, wraparound, zero-input tails,
+  and live parameter changes.
+
+Real Plucker parity test:
+- Test: `tests/rings_plucker_drain_state_test.cc`
+- Host run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50450786106
+- Commit tested: `fcf7686b321891bfef71c748659cd564b1838c50`
+- Result: passed step 21. The comb-delay rolling counter matched full scans
+  during the excitation burst and for 32 additional zero-input blocks after
+  `remaining_samples_` expired.
+
+The host workflow as a whole still fails later at the unrelated
+producer-owned `firmware/src/rings_seq_owner_transition.h:106-107`
+`-Werror=misleading-indentation` compile. That file was not changed.
+
+Interpretation and limits:
+- The incremental update is validated against the real pinned String and
+  Plucker delay write patterns exercised by these fixtures.
+- This does not establish that delay-buffer energy alone detects whole-engine
+  quiescence. Modal SVF state, FM Voice envelopes/feedback/follower state,
+  String damping/filter state, LFO/control state, and shared Part filters/
+  limiter remain distinct state classes.
+- The probes do not establish a safe threshold, audible-tail bound, target
+  CPU cost, or production suitability. Keep the tracker TEST-only until all
+  relevant state classes and target overhead are evaluated.
