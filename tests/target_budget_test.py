@@ -81,6 +81,43 @@ class ControlFlowFixtures(unittest.TestCase):
         self.assertIn((0xa08a, 0x9fde), backs)
         self.assertNotIn((0xa482, 0x927a), backs)
 
+    def test_unconditional_backward_goto_is_a_natural_loop(self):
+        # grain_render's 0x203b002 goto returns to 0x203af5e.
+        # The target dominates the source, so this is a natural loop.
+        graph = {
+            0x203af38: [0x203af5e],
+            0x203af5e: [0x203af62, 0x203b004],
+            0x203af62: [0x203b002],
+            0x203b002: [0x203af5e],
+            0x203b004: [],
+        }
+        self.assertIn((0x203b002, 0x203af5e), natural_backedges(graph, 0x203af38))
+
+    def test_forward_layout_fallthrough_is_a_natural_loop_latch(self):
+        # Timer5 enters the condition at 0x200bbde, branches into the
+        # body at 0x200bae4, then falls through from 0x200bbda to
+        # the condition. Address order alone would miss this latch.
+        graph = {
+            0x200bae2: [0x200bbde],
+            0x200bbde: [0x200bae4, 0x200bbe0],
+            0x200bae4: [0x200bbda],
+            0x200bbda: [0x200bbde],
+            0x200bbe0: [],
+        }
+        self.assertIn((0x200bbda, 0x200bbde), natural_backedges(graph, 0x200bae2))
+
+    def test_formant_shared_continuation_backward_goto_is_not_a_loop(self):
+        # The formant fixture has an alternate entry at 0x506 -> 0x508.
+        # Thus 0x502 does not dominate the backward-goto source 0x508.
+        graph = {
+            0x500: [0x506, 0x502],
+            0x502: [0x50a],
+            0x506: [0x508],
+            0x508: [0x502],
+            0x50a: [],
+        }
+        self.assertNotIn((0x508, 0x502), natural_backedges(graph, 0x500))
+
     def test_chain_backward_address_is_not_a_loop_without_dominance(self):
         graph = {
             0x100: [0x120, 0x140],
