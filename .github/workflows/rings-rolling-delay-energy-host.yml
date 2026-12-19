@@ -17,9 +17,9 @@ jobs:
   rolling-energy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7\n        with:\n          submodules: recursive
       - name: Compile and run rolling-energy oracle test
         run: |
           mkdir -p build/host
-          c++ -O2 -std=c++11 -I. -o build/host/rings_rolling_delay_energy_test tests/rings_rolling_delay_energy_test.cpp
+          c++ -O2 -std=c++11 -Ithird_party/stmlib -Ithird_party/eurorack -I. -o build/host/rings_rolling_delay_energy_test tests/rings_rolling_delay_energy_test.cpp
           build/host/rings_rolling_delay_energy_test
