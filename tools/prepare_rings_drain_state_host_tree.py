@@ -87,9 +87,9 @@ def add_accessor(path, class_name, accessor, required_anchor, label):
     source = source[:pos] + "\n#ifdef TEST\n" + accessor + "\n#endif\n" + source[pos:]
     path.write_text(source)
 
-// Instrument the generated DelayLine copy with an incremental energy
-// accumulator. This mirrors every real Write(), including Allpass writes,
-// while the independent HostSumSquares() remains the full-scan oracle.
+# Instrument the generated DelayLine copy with an incremental energy
+# accumulator. This mirrors every real Write(), including Allpass writes,
+# while the independent HostSumSquares() remains the full-scan oracle.
 delay_path = DEST / "stmlib/dsp/delay_line.h"
 delay_source = delay_path.read_text()
 delay_source = delay_source.replace(
