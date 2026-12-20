@@ -173,7 +173,7 @@ int main(void)
         assert(count == 0xA5u && memcmp(groups, saved, sizeof(saved)) == 0);
 
         assert(!ric_rings_note_group_build_transition(groups, &count, 64u, 1u,
-            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 9u, 100u,
+            RIC_RINGS_NOTE_SOURCE_MIDI, 9u, 100u,
             old_chord, 3u, old_chord, 3u, 1u));
         assert(count == 0xA5u && memcmp(groups, saved, sizeof(saved)) == 0);
     }
