@@ -146,7 +146,7 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
 {
     /* Rings DSP constants are fixed at 48 kHz (rings/dsp/dsp.h). The caller must
      * resample the FM-1 44.1176 kHz stream before entering this ABI. */
-    if (ric_dsp_construct() != 0 || sample_rate_hz != 48000u)
+    if (sample_rate_hz != 48000u || ric_dsp_construct() != 0)
         return -1;
     rings_part()->Init(); /* product overlay removes the legacy reverb member and model */
     rings_strummer()->Init(static_cast<float>(inter_onset_us) * 0.000001f,
