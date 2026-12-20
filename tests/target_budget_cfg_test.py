@@ -136,6 +136,21 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["cyclic_rejected"], 1)
         self.assertEqual(result["noncyclic_rejected"], 0)
 
+    def test_conditional_backward_branch_keeps_fallthrough(self):
+        listing = self.write_listing("""fm1_alnk0_irq:
+ 100: 00 00  if (r0 != 0) goto -4 <fn+0x0 : 100 >
+ 102: 00 00  r1 = 1
+ 104: 00 00  ret
+""")
+        insns, blocks = cfg.parse_functions(listing)["fm1_alnk0_irq"]
+        graph, _ = cfg.build_cfg(insns, blocks, {})
+        # A conditional branch must retain both its taken edge and its
+        # sequential edge; otherwise the exit path disappears from the CFG.
+        self.assertEqual(graph[0], {0, 1})
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["backedges"], 1)
+        self.assertEqual(result["loops"], 1)
+
     def test_unconditional_backward_goto_is_natural_loop(self):
         insns = [(0x100, "entry", 1), (0x102, "body", 2),
                  (0x104, "goto -2 <fn+0x2 : 102 >", 3),
