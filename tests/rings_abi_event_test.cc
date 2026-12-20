@@ -77,6 +77,15 @@ void TestCloudsLifecycle() {
             "Clouds Prepare accepted before DSP init");
 
     InitModel(0u);
+    ric_clouds_params_t defaults = {};
+    Require(ric_clouds_get_params(&defaults) == 0,
+            "default Clouds parameter snapshot unavailable");
+    Require(defaults.position == 0.5f && defaults.size == 0.5f &&
+            defaults.pitch == 0.5f && defaults.density == 0.5f &&
+            defaults.texture == 0.5f && defaults.dry_wet == 0.5f &&
+            defaults.stereo_spread == 0.5f && defaults.feedback == 0.0f &&
+            defaults.reverb == 0.0f && defaults.freeze == 0u,
+            "Clouds default parameter mailbox was not initialised");
     Require(ric_clouds_set_mode(4u) == -1,
             "invalid Clouds mode was accepted");
     for (uint32_t mode = 0u; mode < 4u; ++mode) {
