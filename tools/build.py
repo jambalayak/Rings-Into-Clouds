@@ -411,8 +411,8 @@ def check(img, syms, dis, rt):
         required = (
             "ric_dsp_link_anchor", "ric_dsp_construct", "ric_dsp_init",
             "ric_rings_part_storage", "ric_rings_strummer_storage", "ric_rings_strummer_process",
-            "ric_clouds_processor_storage", "ric_clouds_large_buffer",
-            "ric_clouds_small_buffer", "ric_rings_process", "ric_rings_process_events",
+            "ric_clouds_processor_storage", "ric_clouds_buffer_pool",
+            "ric_rings_process", "ric_rings_process_events",
             "ric_clouds_process",
         )
         missing = [name for name in required if not symv_in(syms, name)]
@@ -432,15 +432,14 @@ def check(img, syms, dis, rt):
                 "Rings Part": symbol_size("ric_rings_part_storage"),
                 "Rings Strummer": symbol_size("ric_rings_strummer_storage"),
                 "Clouds processor": symbol_size("ric_clouds_processor_storage"),
-                "Clouds large buffer": symbol_size("ric_clouds_large_buffer"),
-                "Clouds small buffer": symbol_size("ric_clouds_small_buffer"),
+                "Clouds mode-shared buffer pool": symbol_size("ric_clouds_buffer_pool"),
             }
             notes.append("Rings/Clouds C ABI retained symbols: " + ", ".join(f"{k} {v} B" for k, v in measured.items()))
             # Five-model product overlay, measured with the same non-TEST
             # target flags as rings_clouds_abi.cc (not upstream six-model sizes).
             expected = {
                 "Rings Part": 61296, "Rings Strummer": 1832, "Clouds processor": 8684,
-                "Clouds large buffer": 86144, "Clouds small buffer": 32768,
+                "Clouds mode-shared buffer pool": 118912,
             }
             for name, size in expected.items():
                 if measured[name] != size:
