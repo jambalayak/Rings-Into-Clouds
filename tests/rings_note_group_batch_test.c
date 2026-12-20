@@ -72,6 +72,24 @@ int main(void)
     bad.notes[2] = bad.notes[1];
     assert(!ric_rings_note_group_batch_push(&batch, &bad));
 
+    /* Out-of-order insertion sorts by sample offset while preserving
+     * producer order for every event sharing that offset. */
+    ric_rings_note_group_batch_init(&batch, 64u);
+    release = group(20u, RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 0u, 60u);
+    onset = group(20u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 100u, 62u);
+    bad = group(8u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 90u, 64u);
+    assert(ric_rings_note_group_batch_push(&batch, &release));
+    assert(ric_rings_note_group_batch_push(&batch, &bad));
+    assert(ric_rings_note_group_batch_push(&batch, &onset));
+    assert(batch.count == 3u);
+    assert(batch.groups[0].sample_offset == 8u);
+    assert(batch.groups[1].sample_offset == 20u);
+    assert(batch.groups[2].sample_offset == 20u);
+    assert(batch.groups[1].kind == RIC_RINGS_NOTE_OFF);
+    assert(batch.groups[2].kind == RIC_RINGS_NOTE_ON);
+    assert(batch.groups[1].owner_id == release.owner_id);
+    assert(batch.groups[2].owner_id == onset.owner_id);
+
     puts("Rings grouped note-event batch tests passed");
     return 0;
 }
