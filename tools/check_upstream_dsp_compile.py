@@ -321,10 +321,14 @@ def main():
                          ", ".join(str(p.relative_to(ROOT)) for p in missing_marbles))
     marbles_build = BUILD / "marbles"
     marbles_build.mkdir(parents=True, exist_ok=True)
+    # The existing Rings/Clouds compile pass uses -DTEST for its portable
+    # compatibility overlays. Marbles must be checked in production mode:
+    # the stmlib overlay above already replaces target-incompatible ARM asm.
+    marbles_common = [arg for arg in common if arg != "-DTEST"]
     for src in marbles_sources:
         rel = src.relative_to(ROOT)
         obj = marbles_build / (str(rel).replace("/", "__") + ".o")
-        invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
+        invoke([*marbles_common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
     print(f"PASS: compiled {len(marbles_sources)} pinned Marbles algorithm/resource translation units for pi32v2 (compile-only; not linked).")
 
     # Measure both the untouched six-model upstream class and the five-model FM-1 overlay.
