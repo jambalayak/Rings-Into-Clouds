@@ -352,6 +352,7 @@ def legacy_branch_classification(insns, graph, positions):
         for target in targets:
             predecessors[target].add(source)
     candidates = []
+    rejected_details = []
     cyclic_rejected = 0
     cyclic_scc_edges = collections.defaultdict(list)
     for index, (address, text, _) in enumerate(insns):
@@ -363,11 +364,14 @@ def legacy_branch_classification(insns, graph, positions):
             continue
         head = positions[target]
         natural = head in dom.get(index, set()) and head in graph.get(index, set())
+        cyclic = False
         if not natural:
             component = component_for.get(index, set())
-            if head in component and (len(component) > 1 or index in graph.get(index, set())):
+            cyclic = head in component and (len(component) > 1 or index in graph.get(index, set()))
+            if cyclic:
                 cyclic_rejected += 1
                 cyclic_scc_edges[frozenset(component)].append((address, target))
+            rejected_details.append((address, target, cyclic))
         candidates.append((address, target, natural))
     rejected = sum(1 for _, _, natural in candidates if not natural)
     natural_targets = {target for _, target, natural in candidates if natural}
@@ -388,6 +392,7 @@ def legacy_branch_classification(insns, graph, positions):
         "cyclic_rejected": cyclic_rejected,
         "noncyclic_rejected": rejected - cyclic_rejected,
         "rejected_only_targets": rejected_only_targets,
+        "rejected_details": rejected_details,
         "cyclic_rejected_sccs": cyclic_sccs,
         "residual_irreducible_sccs": residual_irreducible,
         "rejected_examples": [(address, target, natural) for address, target, natural in candidates
@@ -567,10 +572,12 @@ def main(argv=None):
                       f"{branch_class['rejected']} rejected by CFG dominance "
                       f"({branch_class['cyclic_rejected']} in cycles, "
                       f"{branch_class['noncyclic_rejected']} not in a cycle)")
-                if branch_class["rejected_examples"]:
-                    examples = ", ".join(f"{source:x}->{target:x}"
-                                          for source, target, _ in branch_class["rejected_examples"])
-                    print(f"cfg: {name}: rejected branch examples {examples}")
+                if branch_class["rejected_details"]:
+                    print(f"cfg: {name}: all rejected backward branches "
+                          "(source -> target; cyclic-SCC membership):")
+                    for source, target, cyclic in branch_class["rejected_details"]:
+                        print(f"cfg: {name}:   {source:08x} -> {target:08x}; "
+                              f"{'inside cyclic SCC' if cyclic else 'not in a cycle'}")
                 for component, entries in branch_class["residual_irreducible_sccs"]:
                     component_addresses = sorted(insns[node][0] for node in component)
                     entry_addresses = sorted(insns[node][0] for node in entries)
