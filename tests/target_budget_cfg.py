@@ -317,10 +317,15 @@ def analyze(insns, graph):
             cost += 8 * weight
         calls += text.startswith("call")
     _, irreducible = strongly_connected_components(graph, reachable, entry=0)
+    loop_headers = {
+        node: sorted(insns[head][0] for head, body in loops_by_head.items() if node in body)
+        for node in range(len(insns))
+    }
     return {"insns": len(insns), "reachable": len(reachable), "backedges": len(backedges),
             "loops": len(loops_by_head), "loop": loop_instructions, "div": divides,
             "call": calls, "cost": cost, "irreducible": irreducible,
-            "depths": [depth.get(node, 0) for node in range(len(insns))]}
+            "depths": [depth.get(node, 0) for node in range(len(insns))],
+            "loop_headers": loop_headers}
 
 
 
@@ -514,6 +519,10 @@ def main(argv=None):
                             sample = ", ".join(f"{start:x}-{end:x}" for start, _, end in ranges[:8])
                             print(f"cfg: {name}: depth {pair[0]}->{pair[1]} mismatch ranges "
                                   f"({len(ranges)}): {sample}")
+                            for start, start_index, end in ranges[:8]:
+                                headers = result["loop_headers"][start_index]
+                                rendered = ", ".join(f"{head:x}" for head in headers) or "none"
+                                print(f"cfg: {name}: range {start:x}-{end:x} CFG natural-loop headers: {rendered}")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
