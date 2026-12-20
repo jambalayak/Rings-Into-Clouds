@@ -236,15 +236,17 @@ The host test now verifies all four mode preparations and calls the actual
 Spectral processor. It passed in the pinned host harness.
 
 This does **not** yet establish the final product audio chain. Spectral's
-internal Clouds reverb is bypassed, and the separate retained master stereo
-reverb is still required in the production path. The pinned host harness passed
-all 51 steps, including the real Rings/Clouds C ABI and streaming bridge
-(workflow run 50691810632). The pi32v2 target diagnostic linked far enough to
-produce a map and measured 14,260 B free RAM and 32,176 B free POOL. Its
-613,440-byte diagnostic image exceeded the XIP/app slot by 31,876 B; this
-additive memory audit is not a package or release. The first audit also exposed
-a stale symbol assertion for the former separate Clouds buffers; the checker
-now expects the 118,912-byte shared pool and is being re-run. These results
-verify host behaviour and target memory placement only. The production audio
-route, master reverb, complete mode-transition/freeze/stereo regressions,
-Harbour package validation and hardware performance remain outstanding.
+internal Clouds reverb is bypassed. A separate fixed-point stereo master reverb
+is now connected after master protection in `fx.c`, with its 8,728-byte state
+allocated in `.pool` and initialised before the audio ISR starts. Its isolated
+DSP regression passed in host workflow run 50695496520. Target placement,
+remaining POOL headroom and worst-case CPU cost are being checked in the new
+target link run. The pinned host harness also passed all 53 steps, including
+the real Rings/Clouds C ABI, streaming bridge and Spectral-to-Granular
+workspace restoration (workflow run 50692882227). The earlier pi32v2 target
+diagnostic measured 14,260 B free RAM and 32,176 B free POOL before the reverb
+was added; its 613,440-byte diagnostic image exceeded the XIP/app slot by
+31,876 B. This additive memory audit is not a package or release. The
+production Rings/Clouds audio route, reverb target-cost and mixer-tail
+verification, full mode/freeze/stereo regressions, Harbour package validation
+and hardware performance remain outstanding.
