@@ -54,8 +54,13 @@ the app XIP slot by 32,452 bytes, as expected for the additive Rings/Clouds
 memory audit rather than a release build.
 
 This is the first audible-path integration, not final acceptance: no user
-control or patch persistence is wired yet. Worst-case CPU cost is being added
-to the report-only target audit; decay quality, tail/bypass behaviour in the
-actual mixer, and audio-deadline safety still need verification. The reverb
-core supports tail-preserving bypass, but the current master route leaves it
-enabled. Do not describe the reverb as release-ready until those gates pass.
+control or patch persistence is wired yet. The report-only pi32v2 target hot-loop audit now reports a static cost
+estimate of **280** for `master_reverb_block` (no baseline was added or
+changed). The same diagnostic profile reports `fm1_alnk0_irq` at 10,063
+against its existing 4,196 budget (+140%). This is a static instruction-loop
+heuristic, **not CPU cycles**; the diagnostic still includes the broad legacy
+firmware and does not isolate the reverb's contribution to the ISR total.
+Decay quality, tail/bypass behaviour in the actual mixer, and audio-deadline
+safety still need verification. The reverb core supports tail-preserving
+bypass, but the current master route leaves it enabled. Do not describe the
+reverb as release-ready until those gates pass.
