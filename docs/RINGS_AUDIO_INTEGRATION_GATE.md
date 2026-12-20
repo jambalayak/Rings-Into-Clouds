@@ -237,5 +237,14 @@ Spectral processor. It passed in the pinned host harness.
 
 This does **not** yet establish the final product audio chain. Spectral's
 internal Clouds reverb is bypassed, and the separate retained master stereo
-reverb is still required in the production path. The pi32v2 compiler has successfully compiled the overlaid sources and C ABI (Clouds processor 8,684 B; Rings Part 61,296 B; String 6,292 B; Strummer 1,832 B). The target firmware linker must still confirm POOL/RAM/XIP headroom. Mode transitions, freeze, stereo separation, persistent-state interactions and longer processing runs need broader regression coverage. Do not claim target performance or final audio
-integration from the host result alone.
+reverb is still required in the production path. The pinned host harness passed
+all 51 steps, including the real Rings/Clouds C ABI and streaming bridge
+(workflow run 50691810632). The pi32v2 target diagnostic linked far enough to
+produce a map and measured 14,260 B free RAM and 32,176 B free POOL. Its
+613,440-byte diagnostic image exceeded the XIP/app slot by 31,876 B; this
+additive memory audit is not a package or release. The first audit also exposed
+a stale symbol assertion for the former separate Clouds buffers; the checker
+now expects the 118,912-byte shared pool and is being re-run. These results
+verify host behaviour and target memory placement only. The production audio
+route, master reverb, complete mode-transition/freeze/stereo regressions,
+Harbour package validation and hardware performance remain outstanding.
