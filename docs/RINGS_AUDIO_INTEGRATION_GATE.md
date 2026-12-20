@@ -138,10 +138,11 @@ selected through a checked mode setter; changing mode invalidates the prepared
 state until `ric_clouds_prepare()` is called again outside the audio interrupt.
 The process entry point is now guarded until both DSP initialisation and
 preparation have succeeded. The host lifecycle test verifies pre-init and
-post-mode-change calls are inert and that all four modes can be prepared. It
-does not yet establish safe audio processing with the current experimental
-workspace sizes; that requires a separate buffer/memory audit and real
-processing test.
+post-mode-change calls are inert and that Granular, Stretch and Looping Delay
+can be prepared. Spectral is currently rejected before preparation because its
+phase-vocoder workspace requirement exceeds the present per-channel slice.
+No actual Clouds audio processing is yet established; that requires a separate
+buffer/memory audit and real processing test.
 
 This resolves the Clouds buffer contract, but not the converter design. The
 missing stage must convert Rings' two float output lanes into stereo 32 kHz
@@ -200,3 +201,25 @@ The present C ABI is a useful DSP boundary but not an audio integration. The nex
 implementation must add a dedicated stereo part path and explicit rate/block
 bridging; routing Rings through the existing mono `track_render()` path would
 discard the stereo contract and mix it with legacy per-track effects.
+
+## Spectral workspace blocker
+
+The failed host run is now isolated to `PLAYBACK_MODE_SPECTRAL` preparation.
+The pinned phase-vocoder path allocates a 4096-float FFT buffer (16,384 B), a
+6,144-short analysis/synthesis buffer (12,288 B), and then texture storage. Its
+texture width is `(4096 / 2) - 16 = 2,032` floats, or 8,128 B per texture slot.
+`FrameTransformation::Init()` uses the final slot for phase history and needs
+at least two magnitude slots as well, so each channel requires at least
+16,384 + 12,288 + 3 * 8,128 = **53,056 B**. The current `Prepare()` path gives
+both spectral channel allocators only the 32,768 B small-buffer size, leaving
+4,096 B after FFT and analysis/synthesis allocations; integer division yields
+zero texture slots. Upstream then indexes `textures_[-1]`, causing the observed
+segmentation fault.
+
+The C ABI now rejects Spectral mode while the per-channel buffer is below that
+minimum. This is a safety guard, not completion of Spectral support. The memory
+layout must be redesigned so Spectral gets adequate per-channel workspace while
+Granular/Stretch/Looping Delay retain their recording buffers and shared FX
+workspace; then add a real spectral processing regression and re-check target
+POOL/RAM margins. Do not simply enlarge the small buffer without re-auditing
+the full pool budget.
