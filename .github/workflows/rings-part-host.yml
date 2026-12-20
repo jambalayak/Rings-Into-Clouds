@@ -51,6 +51,8 @@ on:
       - "firmware/src/rings_note_ownership.h"
       - "firmware/src/rings_note_group_expand.h"
       - "tests/rings_note_group_expand_test.c"
+      - "firmware/src/rings_note_group_allocator.h"
+      - "tests/rings_note_group_allocator_test.cc"
       - "tests/rings_note_event_batch_test.c"
       - "tests/rings_seq_sample_offset_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
@@ -242,6 +244,11 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_event_transaction_test.c -o /tmp/rings_event_transaction_test
           /tmp/rings_event_transaction_test
+      - name: Compile and run atomic Rings note-group voice allocator tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_note_group_allocator_test.cc -o /tmp/rings_note_group_allocator_test
+          /tmp/rings_note_group_allocator_test
       - name: Compile and run bounded Rings note-event batch tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_event_batch_test.c -o /tmp/rings_note_event_batch_test
