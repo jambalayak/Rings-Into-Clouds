@@ -166,3 +166,24 @@ The next consumer-side implementation must introduce a separate group-aware allo
 - the existing isolated scheduler tests remain compatibility tests and are not treated as evidence that the group allocator or DSP consumer is complete.
 
 This boundary is intentionally documented before implementation so a later adapter cannot accidentally make a chord sound arpeggiated or erase note ownership while reusing the simpler scheduler.
+
+
+## Allocator / sequencer adapter compatibility gate
+
+The bounded note-group allocator accepts one complete owner/pitch group per
+NOTE_ON, NOTE_OFF, or RETRIGGER. The current sequencer owner-plan adapter
+(`ric_rings_seq_owner_stage_plan`) expands a plan into one-note groups, even
+when several consecutive operations share one owner ID. These shapes are not
+compatible with the allocator's atomic-owner contract: the second one-note
+NOTE_ON for the same owner is rejected as a duplicate owner, and a one-note
+NOTE_OFF cannot release an owner that currently owns a multi-note chord.
+
+Do not connect this adapter directly to the allocator. Before integration,
+the producer-side staging boundary must coalesce each contiguous operation
+run with the same kind and owner into a single note-group event, preserving
+the plan's operation ordering (for example, slide ON-new-pitches then
+OFF-old-only-pitches; ordinary note OFF-old-chord then ON-new-chord). The
+consumer must still apply each group atomically at its original sample offset.
+A producer adapter change and its transition tests belong in the producer
+workstream; this consumer branch documents the gate and does not alter the
+producer-owned transition or adapter files.
