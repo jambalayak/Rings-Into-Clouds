@@ -71,17 +71,6 @@ inline bool GroupAllocatorMarkTailDrained(GroupAllocatorState* state,
   return true;
 }
 
-// Mark a voice's current resonator/exciter output as audible. This is a
-// DSP-to-allocator observation, not a guessed consequence of NOTE_OFF.
-inline bool GroupAllocatorSetTailActive(GroupAllocatorState* state,
-                                        uint8_t voice_index, bool active) {
-  if (!state || !GroupAllocatorValid(*state) ||
-      voice_index >= state->polyphony) return false;
-  if (!active && state->voices[voice_index].owned) return false;
-  state->voices[voice_index].tail_active = active ? 1u : 0u;
-  return true;
-}
-
 inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
                                      const ric_rings_note_group_t& group,
                                      GroupAllocation* allocation) {
