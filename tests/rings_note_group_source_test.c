@@ -94,6 +94,39 @@ int main(void)
         same_pitch, 1u));
     unchanged_on_failure(&key_a, &before);
 
+    /* Sequencer and ARP keep explicit owner identity across ON/OFF and
+     * can independently use the same numeric ID in their own source lanes. */
+    {
+        ric_rings_note_group_t seq_on, seq_off, arp_on, arp_off;
+        assert(ric_rings_note_group_build_sequencer(&seq_on, 64u, 3u,
+            RIC_RINGS_NOTE_ON, 41u, 100u, chord, 3u));
+        assert(ric_rings_note_group_build_sequencer(&seq_off, 64u, 29u,
+            RIC_RINGS_NOTE_OFF, 41u, 0u, chord, 3u));
+        assert(seq_on.source == RIC_RINGS_NOTE_SOURCE_SEQUENCER);
+        assert(seq_off.source == seq_on.source);
+        assert(seq_off.owner_id == seq_on.owner_id);
+        assert(seq_off.note_count == seq_on.note_count);
+        assert(memcmp(seq_off.notes, seq_on.notes, 3u) == 0);
+
+        assert(ric_rings_note_group_build_arp(&arp_on, 64u, 5u,
+            RIC_RINGS_NOTE_ON, 41u, 96u, chord, 2u));
+        assert(ric_rings_note_group_build_arp(&arp_off, 64u, 23u,
+            RIC_RINGS_NOTE_OFF, 41u, 0u, chord, 2u));
+        assert(arp_on.source == RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR);
+        assert(arp_off.source == arp_on.source);
+        assert(arp_off.owner_id == arp_on.owner_id);
+        assert(arp_off.note_count == arp_on.note_count);
+        assert(memcmp(arp_off.notes, arp_on.notes, 2u) == 0);
+        assert(arp_on.source != seq_on.source);
+
+        before = arp_off;
+        assert(!ric_rings_note_group_build_arp(&arp_off, 64u, 64u,
+            RIC_RINGS_NOTE_ON, 41u, 96u, chord, 2u));
+        unchanged_on_failure(&arp_off, &before);
+        assert(!ric_rings_note_group_build_sequencer(&seq_off, 64u, 0u,
+            RIC_RINGS_NOTE_OFF, 0u, 0u, chord, 2u));
+    }
+
     puts("Rings source-aware note-group construction: PASS");
     return 0;
 }
