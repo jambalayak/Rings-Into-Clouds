@@ -256,14 +256,14 @@ extern "C" int32_t ric_rings_process_events(
 {
     if (!ric_dsp_initialised || !ric_rings_valid_performance(performance_state) ||
         !ric_rings_valid_patch(patch) || !input || !out || !aux ||
-        frames > rings::kMaxBlockSize || event_count > 2u ||
+        frames == 0u || frames > rings::kMaxBlockSize || event_count > 2u ||
         (event_count && !events))
         return -1;
     rings::StrumEvent native_events[2] = {};
     for (uint32_t i = 0; i < event_count; ++i) {
         if (events[i].reserved || !events[i].source_mask ||
             (events[i].source_mask & ~3u) || events[i].sample_offset >= frames ||
-            (i && events[i].sample_offset < events[i - 1u].sample_offset))
+            (i && events[i].sample_offset <= events[i - 1u].sample_offset))
             return -1;
         native_events[i].sample_offset = events[i].sample_offset;
         native_events[i].source_mask = events[i].source_mask;
