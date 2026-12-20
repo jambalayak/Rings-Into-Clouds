@@ -482,8 +482,16 @@ class CostAnalysisTests(unittest.TestCase):
                  4: {1}, 5: {6}, 6: {2}}
         result = cfg.analyze(insns, graph)
         self.assertEqual(result["loops"], 1)
-        self.assertEqual(result["depths"][1], 1)
+        self.assertEqual(result["backedges"], 1)
+        self.assertEqual(result["depths"][1:], [1, 1, 1, 1, 1, 1])
         self.assertEqual(result["loop_headers"][1], [0x104])
+        # The natural loop's body is not a contiguous address interval:
+        # node 1 (0x102) is reached from the loop body, despite preceding
+        # the header (0x104) in the disassembly.
+        self.assertEqual(result["loop_details"][2]["latches"], [6])
+        self.assertEqual(result["loop_details"][2]["body"], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(result["loop"], 6)
+        self.assertEqual(result["cost"], 6)
 
     def test_divide_inside_loop_adds_nine_weighted_units(self):
         insns = self.make_insns("entry", "r0 = r1 + r2", "r0 = r1 / r2", "exit")
