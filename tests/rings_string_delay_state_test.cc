@@ -93,7 +93,7 @@ int main() {
   }
 
   // Establish a known phase in the normal-pitch path, then enter the
-  // sub-11.7 Hz resampling path and inspect the phase across Init().
+  // sub-11.7 Hz resampling path, then verify Init() restores a known phase.
   for (size_t i = 0; i < 64; ++i) in[i] = out[i] = aux[i] = 0.0f;
   string.set_frequency(220.0f / 48000.0f);
   string.Process(in, out, aux, 64);
@@ -112,8 +112,8 @@ int main() {
     std::fprintf(stderr, "FAIL: String Init did not clear FIR/IIR/DC-blocker dynamic state\\n");
     return 1;
   }
-  if (phase_after_init != low_frequency_phase) {
-    std::fprintf(stderr, "FAIL: String Init unexpectedly changed low-frequency src_phase_\\n");
+  if (phase_after_init != 1.0f) {
+    std::fprintf(stderr, "FAIL: String Init did not restore deterministic src_phase_\\n");
     return 1;
   }
   std::printf("PASS: String zero-input tail %lu output samples RMS=%.9g peak=%.9g energy=%.9g; stored main delay=%.9g stiffness delay=%.9g; internal state %.9g -> %.9g after parameter changes\\n",
