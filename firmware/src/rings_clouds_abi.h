@@ -88,7 +88,11 @@ int32_t ric_rings_process_events(const ric_rings_performance_t *performance_stat
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
-void ric_clouds_prepare(void);
+/* Select one of the four pinned Clouds modes (0..3); Prepare must then run
+ * outside the audio interrupt before Process is allowed to advance DSP state. */
+int32_t ric_clouds_set_mode(uint32_t mode);
+int32_t ric_clouds_prepare(void);
+/* No-op until DSP init and a successful Prepare; maximum 32 stereo frames. */
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
 /* Single UI/main-loop writer; audio-block reader applies a coherent snapshot.
  * Returns 0 on acceptance, -1 for a null pointer or invalid value. */
