@@ -44,17 +44,19 @@ ric_rings_event_transaction_t ric_rings_event_transaction_storage;
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
-/* User-approved experimental full-quality stereo layout: 86,144 B large
- * buffer = 32,768 B recording + unchanged 53,376 B workspace; 32,768 B
- * small buffer = the second 32,768 B recording channel. This preserves 32 kHz
- * processing and 16-bit samples, with an approximately 0.512 s recording
- * window per channel. Experimental sizing only, not the final quality choice. */
+/* One contiguous 118,912-byte pool supports mutually exclusive layouts.
+ * Granular/Stretch/Looping Delay: 32,768 B recording + 53,376 B FX workspace,
+ * followed by a second 32,768 B recording channel.
+ * Spectral: two 59,456 B phase-vocoder channel workspaces; Spectral skips the
+ * unused Clouds FX/correlator workspace and internal reverb. */
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_large_buffer[86144];
-/* Memory-diagnostic layout only: compact Rings storage makes room for the second
- * full-quality Clouds recording buffer in the shared pool. This is not the audio graph. */
-__attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_small_buffer[32768];
+unsigned char ric_clouds_buffer_pool[118912];
+static const size_t ric_clouds_normal_large_bytes = 86144u;
+static const size_t ric_clouds_normal_small_bytes = 32768u;
+static const size_t ric_clouds_spectral_channel_bytes =
+    sizeof ric_clouds_buffer_pool / 2u;
+static_assert(ric_clouds_spectral_channel_bytes >= 53056u,
+              "Spectral phase-vocoder channel workspace is undersized");
 #endif
 }
 
@@ -158,8 +160,10 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
     rings_strummer()->Init(static_cast<float>(inter_onset_us) * 0.000001f,
                            static_cast<float>(sample_rate_hz));
 #if !RIC_RINGS_ONLY
-    clouds_processor()->Init(ric_clouds_large_buffer, sizeof ric_clouds_large_buffer,
-                             ric_clouds_small_buffer, sizeof ric_clouds_small_buffer);
+    clouds_processor()->Init(
+        ric_clouds_buffer_pool, ric_clouds_normal_large_bytes,
+        ric_clouds_buffer_pool + ric_clouds_normal_large_bytes,
+        ric_clouds_normal_small_bytes);
     /* The upstream constructor leaves playback mode and several runtime flags
      * untouched. Establish every field used by Process(), select the product's
      * default mode, and perform its allocator/workspace setup here, before the
@@ -316,15 +320,19 @@ extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_
 #if !RIC_RINGS_ONLY
 extern "C" int32_t ric_clouds_set_mode(uint32_t mode)
 {
-    /* Spectral uses a 4096-point stereo phase vocoder. Each channel needs
-     * 16,384 B FFT + 12,288 B analysis/synthesis + at least three 8,128 B
-     * texture/phase slots. The current equal 32 KiB channel slices yield zero
-     * slots; upstream FrameTransformation::Init then indexes textures_[-1]. */
-    const size_t spectral_min_channel_bytes = 53056u;
-    if (!ric_dsp_initialised || mode >= clouds::PLAYBACK_MODE_LAST ||
-        (mode == clouds::PLAYBACK_MODE_SPECTRAL &&
-         sizeof ric_clouds_small_buffer < spectral_min_channel_bytes))
+    if (!ric_dsp_initialised || mode >= clouds::PLAYBACK_MODE_LAST)
         return -1;
+    if (mode == clouds::PLAYBACK_MODE_SPECTRAL) {
+        clouds_processor()->SetBufferLayout(
+            ric_clouds_buffer_pool, ric_clouds_spectral_channel_bytes,
+            ric_clouds_buffer_pool + ric_clouds_spectral_channel_bytes,
+            ric_clouds_spectral_channel_bytes);
+    } else {
+        clouds_processor()->SetBufferLayout(
+            ric_clouds_buffer_pool, ric_clouds_normal_large_bytes,
+            ric_clouds_buffer_pool + ric_clouds_normal_large_bytes,
+            ric_clouds_normal_small_bytes);
+    }
     clouds_processor()->set_playback_mode(static_cast<clouds::PlaybackMode>(mode));
     ric_clouds_prepared = 0u;
     return 0;
