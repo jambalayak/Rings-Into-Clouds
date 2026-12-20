@@ -21,6 +21,14 @@ Status: sequencer page, control model, lightweight original event generator and 
 - The diagnostic C++ ABI currently places `ric_clouds_large_buffer[86144]` in `.pool`, but `ric_clouds_small_buffer[32768]` remains in `.bss`. Moving the small buffer to `.pool` could address ordinary-RAM pressure only if pool capacity, linker placement, alignment and the actual Clouds initialization contract are all verified together.
 - No allocator or buffer-placement changes were made as part of this audit. The 51,552-byte reservation is a measured opportunity, not yet safely reclaimable memory.
 
+## Upstream Marbles target-compile gate (2026-12-20)
+
+- The pinned Mutable Instruments Eurorack revision `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4` is now included in the target compile-check workflow as a separate compile-only source set.
+- The gate covers `marbles/random/discrete_distribution_quantizer.cc`, `lag_processor.cc`, `output_channel.cc`, `quantizer.cc`, `t_generator.cc`, `x_y_generator.cc`, `marbles/ramp/ramp_extractor.cc`, and `marbles/resources.cc`.
+- It deliberately excludes the STM32 application wrapper, hardware drivers, UI and settings-storage backend. The generated objects are written under `build/upstream-dsp-compile/marbles/` and are not added to either Rings/Clouds firmware link manifest.
+- This is a target-compiler compatibility gate only. It does not yet establish a complete Marbles port, runtime instantiation, event scheduling, MIDI clock integration, persistence, Rings routing, CPU cost or memory fit. The eight translation units still need a real target compile run before they can be called target-compatible.
+- The upstream MIT notices remain in the pinned source files; no upstream source files are copied or modified by this change.
+
 ## Not implemented
 
 - Official Mutable Instruments Marbles DSP port and upstream revision audit.
