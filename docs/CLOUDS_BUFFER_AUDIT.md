@@ -11,7 +11,7 @@ Audited the pinned Mutable Instruments source:
 - Files: `clouds/dsp/granular_processor.h`, `clouds/dsp/granular_processor.cc`, `clouds/dsp/audio_buffer.h`
 - FM-1 allocation reference: `stevexfer/FM1_Locus/firmware/apps/locus/locus_engine.cc`
 
-This is a source audit only. Clouds has not yet been imported, compiled or measured in RINGS INTO CLOUDS.
+This document records the pinned-source memory audit and the current product-specific overlay. The host C ABI harness now prepares and processes Spectral using the reduced workspace layout. FM-1 target compilation/linking and device performance are still unverified.
 
 ## What the two external buffers actually contain
 
@@ -68,3 +68,38 @@ Keep the 32 kHz / 16-bit stereo source behaviour as the fidelity reference. Do n
 - Verify all Clouds modes, freeze, stereo separation, recording duration, and reset/prepare transitions.
 - Profile worst-case audio processing and sample-rate conversion.
 - Test on Harbor only after a verified package exists; test physical codec timing on FM-1 hardware when available.
+
+
+## Current Rings Into Clouds product layout (2026-12-21)
+
+The product does not use the full FM1_Locus reference allocation above. Its
+current experimental Clouds pool is a contiguous **118,912-byte POOL array**
+with mode-specific layouts:
+
+| Mode | First channel | Second channel | Shared FX workspace |
+|---|---:|---:|---:|
+| Granular / Stretch / Looping Delay | 32,768 B | 32,768 B | 53,376 B |
+| Spectral | 59,456 B | 59,456 B | 0 B |
+
+The normal-mode layout preserves the existing recording capacities and shared
+workspace. The Spectral layout supplies 6,400 bytes of headroom per channel
+above the 53,056-byte phase-vocoder minimum. It does not increase total POOL
+reservation.
+
+A project-owned overlay, `tools/apply_clouds_spectral_overlay.py`, exposes a
+buffer-layout setter and changes the pinned processor's preparation and
+processing paths only for Spectral mode. Since Spectral does not use the
+recording buffers, diffuser, WSOLA correlator, pitch shifter or Clouds internal
+reverb, that mode skips their workspace allocation and skips the internal
+reverb call. On return to Granular, Stretch or Looping Delay, the normal
+partition is restored before Prepare() and the required workspace objects are
+initialised again. The product's separate final stereo reverb remains a
+production integration requirement; bypassing Clouds' internal reverb in
+Spectral does not by itself provide that master effect.
+
+The pinned host harness now passes all four mode preparations and an actual
+Spectral processing block. This verifies the host implementation path, not
+target allocator alignment, linker placement, POOL/RAM margins, worst-case
+processing cost, persistent-state transitions or FM-1 audio output. The next
+gate is a full pi32v2 compile of the overlaid Rings/Clouds sources, followed by
+the actual firmware diagnostic link and memory-map review.
