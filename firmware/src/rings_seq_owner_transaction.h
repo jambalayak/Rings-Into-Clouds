@@ -19,7 +19,10 @@ static inline int ric_rings_seq_owner_stage_plan(
     uint32_t i;
     if (!tx || !plan || plan->count > RIC_RINGS_SEQ_OWNER_MAX_OPS ||
         !tx->sequencer.block_samples ||
-        sample_offset >= tx->sequencer.block_samples)
+        sample_offset >= tx->sequencer.block_samples ||
+        tx->sequencer.overflow ||
+        tx->sequencer.count > RIC_RINGS_SEQ_GROUP_CAPACITY ||
+        plan->count > RIC_RINGS_SEQ_GROUP_CAPACITY - tx->sequencer.count)
         return 0;
     for (i = 0u; i < plan->count; ++i) {
         const ric_rings_seq_owner_op_t *op = &plan->ops[i];
