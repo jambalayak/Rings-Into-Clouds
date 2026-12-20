@@ -178,6 +178,36 @@ int main(void)
         assert(count == 0xA5u && memcmp(groups, saved, sizeof(saved)) == 0);
     }
 
+
+    /* Sequencer adapter sees only pitched entries from the mixed step array.
+     * Drum lane hits after pitched_count are deliberately outside its input. */
+    {
+        static const uint8_t old_rings[] = {60u, 64u};
+        static const uint8_t mixed_step[] = {62u, 65u, 36u, 38u, 42u};
+        ric_rings_note_group_t staged[3];
+        uint8_t staged_count = 0u;
+        assert(ric_rings_seq_build_step_transition(staged, &staged_count,
+            64u, 17u, 77u, 100u, old_rings, 2u,
+            mixed_step, 2u, 0u, 0u));
+        assert(staged_count == 2u);
+        assert(staged[0].kind == RIC_RINGS_NOTE_OFF);
+        assert(staged[0].note_count == 2u);
+        assert(staged[1].kind == RIC_RINGS_NOTE_ON);
+        assert(staged[1].note_count == 2u);
+        assert(staged[1].notes[0] == 62u && staged[1].notes[1] == 65u);
+        assert(staged[0].owner_id == 77u && staged[1].owner_id == 77u);
+        assert(staged[1].sample_offset == 17u);
+
+        /* A skipped pitched entry is omitted; drum entries remain excluded. */
+        assert(ric_rings_seq_build_step_transition(staged, &staged_count,
+            64u, 18u, 77u, 100u, old_rings, 2u,
+            mixed_step, 2u, 1u, 1u));
+        assert(staged_count == 2u);
+        assert(staged[0].kind == RIC_RINGS_NOTE_OFF);
+        assert(staged[1].kind == RIC_RINGS_NOTE_ON);
+        assert(staged[1].note_count == 1u && staged[1].notes[0] == 65u);
+    }
+
     puts("Rings source-aware note-group construction: PASS");
     return 0;
 }
