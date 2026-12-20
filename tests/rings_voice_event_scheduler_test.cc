@@ -10,8 +10,7 @@ using namespace ric::rings_event;
 
 void Require(bool condition, const char* message) {
   if (!condition) {
-    std::fprintf(stderr, "FAIL: %s
-", message);
+    std::fprintf(stderr, "FAIL: %s\n", message);
     std::exit(1);
   }
 }
