@@ -60,7 +60,7 @@ typedef struct {
     ric_rings_strum_lane_t strum;
     uint8_t release_all, release_all_count, release_all_overflow;
     ric_rings_release_all_event_t release_all_events[RIC_RINGS_RELEASE_ALL_CAPACITY];
-    uint8_t validated;
+    uint8_t validated, failed_closed;
 } ric_rings_event_transaction_t;
 
 enum {
@@ -106,6 +106,7 @@ static inline void ric_rings_event_transaction_init(
     tx->midi_event_count = tx->midi_order_next = 0u;
     tx->release_all = tx->release_all_count = tx->release_all_overflow = 0u;
     tx->validated = 0u;
+    tx->failed_closed = 0u;
 }
 
 static inline int ric_rings_event_lane_push(
@@ -139,7 +140,7 @@ static inline int ric_rings_event_lane_push(
 static inline int ric_rings_event_push_keyboard(
     ric_rings_event_transaction_t *tx, const ric_rings_note_group_t *group)
 {
-    if (!tx) return 0;
+    if (!tx || tx->failed_closed) return 0;
     tx->validated = 0u;
     return ric_rings_event_lane_push(tx->keyboard.groups, &tx->keyboard.count,
         &tx->keyboard.overflow, tx->keyboard.block_samples,
@@ -149,7 +150,7 @@ static inline int ric_rings_event_push_keyboard(
 static inline int ric_rings_event_push_sequencer(
     ric_rings_event_transaction_t *tx, const ric_rings_note_group_t *group)
 {
-    if (!tx) return 0;
+    if (!tx || tx->failed_closed) return 0;
     tx->validated = 0u;
     return ric_rings_event_lane_push(tx->sequencer.groups, &tx->sequencer.count,
         &tx->sequencer.overflow, tx->sequencer.block_samples,
@@ -159,7 +160,7 @@ static inline int ric_rings_event_push_sequencer(
 static inline int ric_rings_event_push_arp(
     ric_rings_event_transaction_t *tx, const ric_rings_note_group_t *group)
 {
-    if (!tx) return 0;
+    if (!tx || tx->failed_closed) return 0;
     tx->validated = 0u;
     return ric_rings_event_lane_push(tx->arp.groups, &tx->arp.count,
         &tx->arp.overflow, tx->arp.block_samples,
@@ -179,7 +180,7 @@ static inline int ric_rings_event_push_midi(
     ric_rings_event_transaction_t *tx, const ric_rings_note_group_t *group)
 {
     uint32_t at;
-    if (!tx) return 0;
+    if (!tx || tx->failed_closed) return 0;
     tx->validated = 0u;
     if (!group || group->source != RIC_RINGS_NOTE_SOURCE_MIDI ||
         !ric_rings_note_group_valid(group, tx->midi.block_samples) ||
@@ -207,7 +208,7 @@ static inline int ric_rings_event_push_midi_bulk_release(
     const ric_rings_midi_bulk_release_t *event)
 {
     uint32_t at;
-    if (!tx) return 0;
+    if (!tx || tx->failed_closed) return 0;
     tx->validated = 0u;
     if (!event || !ric_rings_midi_bulk_release_valid(event, tx->midi.block_samples) ||
         tx->midi.overflow || tx->midi_bulk_overflow ||
@@ -248,16 +249,17 @@ static inline void ric_rings_event_transaction_fail_closed(
     tx->release_all = 1u;
     tx->release_all_count = tx->release_all_overflow = 0u;
     tx->validated = 0u;
+    tx->failed_closed = 1u;
 }
 
 static inline void ric_rings_event_request_release_all_at(
     ric_rings_event_transaction_t *tx, uint32_t sample_offset)
 {
-    if (!tx) return;
+    if (!tx || tx->failed_closed) return;
     tx->validated = 0u;
     if (!tx->midi.block_samples || sample_offset >= tx->midi.block_samples ||
         tx->midi.overflow || tx->midi_bulk_overflow ||
-        tx->release_all_overflow ||
+        tx->release_all_overflow || tx->failed_closed > 1u ||
         tx->release_all_count >= RIC_RINGS_RELEASE_ALL_CAPACITY ||
         tx->midi_order_next >= RIC_RINGS_MIDI_EVENT_CAPACITY) {
         ric_rings_event_transaction_fail_closed(tx);
@@ -281,7 +283,7 @@ static inline void ric_rings_event_request_release_all_at(
 static inline void ric_rings_event_request_release_all(
     ric_rings_event_transaction_t *tx)
 {
-    if (!tx) return;
+    if (!tx || tx->failed_closed) return;
     tx->release_all = 1u;
     tx->validated = 0u;
 }
@@ -292,7 +294,7 @@ static inline int ric_rings_event_push_strum(
 {
     uint32_t at;
     ric_rings_trigger_event_t event;
-    if (!tx) return 0;
+    if (!tx || tx->failed_closed) return 0;
     tx->validated = 0u;
     if (tx->strum.overflow || !tx->strum.block_samples ||
         sample_offset >= tx->strum.block_samples ||
@@ -344,7 +346,11 @@ static inline int ric_rings_event_transaction_validate(
         tx->sequencer.count > RIC_RINGS_SEQ_GROUP_CAPACITY ||
         tx->arp.count > RIC_RINGS_ARP_GROUP_CAPACITY ||
         tx->strum.count > RIC_RINGS_STRUM_CAPACITY ||
-        tx->release_all > 1u) {
+        tx->release_all > 1u ||
+        (tx->failed_closed && (!tx->release_all || tx->midi.count ||
+         tx->midi_bulk_count || tx->midi_event_count || tx->keyboard.count ||
+         tx->sequencer.count || tx->arp.count || tx->strum.count ||
+         tx->release_all_count))) {
         if (tx) tx->validated = 0u;
         return 0;
     }
