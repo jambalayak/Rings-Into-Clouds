@@ -33,9 +33,9 @@ struct MarblesUpstreamControls {
   marbles::GroupSettings y_settings;
 };
 
-/* Caller-provided buffers. Each channel occupies block_samples contiguous
- * entries: gates[0..N) is T1, gates[N..2N) is T2; xy[0..N) is X1,
- * xy[N..2N) is X2, xy[2N..3N) is X3, xy[3N..4N) is Y. */
+/* Caller-provided buffers use upstream's interleaved sample-major layout:
+ * gates[2 * sample + 0] is T1 and gates[2 * sample + 1] is T2;
+ * xy[4 * sample + 0..3] is X1, X2, X3 and Y respectively. */
 struct MarblesUpstreamOutputs {
   bool* gates;
   float* xy;
@@ -66,7 +66,8 @@ class MarblesUpstreamAdapter {
                const marbles::Ramps& ramps,
                size_t block_samples,
                MarblesUpstreamOutputs outputs) {
-    if (!initialized_ || !reset || !external_clock ||
+    if (!initialized_ || !reset ||
+        (controls.xy_clock_source == marbles::CLOCK_SOURCE_EXTERNAL && !external_clock) ||
         !ramps.external || !ramps.master ||
         !ramps.slave[0] || !ramps.slave[1] ||
         !outputs.gates || !outputs.xy ||
@@ -84,14 +85,15 @@ class MarblesUpstreamAdapter {
     t_generator_.set_pulse_width_mean(controls.t_pulse_width_mean);
     t_generator_.set_pulse_width_std(controls.t_pulse_width_std);
 
-    /* TGenerator writes two channel-major gate streams. */
+    /* Both generators must observe the same reset edge. T's ramp extractor
+     * may consume its private copy while processing external clock input. */
+    bool t_reset = *reset;
+    bool xy_reset = *reset;
     t_generator_.Process(
         controls.xy_clock_source == marbles::CLOCK_SOURCE_EXTERNAL,
-        reset, external_clock, ramps, outputs.gates, block_samples);
+        &t_reset, external_clock, ramps, outputs.gates, block_samples);
 
-    /* XYGenerator writes four channel-major float streams. It receives the
-     * same reset edge after T has consumed it; preserve the edge for both. */
-    bool xy_reset = *reset;
+    /* Upstream writes both gate and XY buffers sample-major/interleaved. */
     xy_generator_.Process(
         controls.xy_clock_source,
         controls.x_settings,
