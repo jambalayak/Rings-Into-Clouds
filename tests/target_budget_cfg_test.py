@@ -20,6 +20,18 @@ class GraphTests(unittest.TestCase):
         self.assertIn("marbles_engine_next", cfg.CFG_FUNCS)
         self.assertIn("marbles_engine_next", cfg.NO_IRQ_BUDGET)
 
+    def test_legacy_backward_branch_is_rejected_without_dominance(self):
+        insns = [(0x100, "entry", 1),
+                 (0x102, "body", 2),
+                 (0x104, "if (r0 != 0) goto -2 <fn+0x2 : 102 >", 3),
+                 (0x106, "exit", 4)]
+        graph = {0: {1, 2}, 1: {2}, 2: {1, 3}, 3: set()}
+        positions = {0x100: 0, 0x102: 1, 0x104: 2, 0x106: 3}
+        result = cfg.legacy_branch_classification(insns, graph, positions)
+        self.assertEqual(result["branches"], 1)
+        self.assertEqual(result["natural"], 0)
+        self.assertEqual(result["rejected"], 1)
+
     def test_legacy_candidate_summary_reports_address_only_backedge(self):
         insns = [(0x100, "entry", 1),
                  (0x102, "if (r0 != 0) goto -2 <fm1_alnk0_irq : 100 >", 2),
