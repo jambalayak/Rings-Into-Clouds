@@ -327,7 +327,10 @@ def analyze(insns, graph):
 def legacy_branch_classification(insns, graph, positions):
     """Classify each legacy conditional backward branch by CFG dominance."""
     dom, reachable, _ = dominators(graph)
+    components, _ = strongly_connected_components(graph, reachable)
+    component_for = {node: component for component in components for node in component}
     candidates = []
+    cyclic_rejected = 0
     for index, (address, text, _) in enumerate(insns):
         match = PRODUCTION["TARGET"].search(text)
         if not match:
@@ -337,12 +340,19 @@ def legacy_branch_classification(insns, graph, positions):
             continue
         head = positions[target]
         natural = head in dom.get(index, set()) and head in graph.get(index, set())
+        if not natural:
+            component = component_for.get(index, set())
+            if head in component and (len(component) > 1 or index in graph.get(index, set())):
+                cyclic_rejected += 1
         candidates.append((address, target, natural))
+    rejected = sum(1 for _, _, natural in candidates if not natural)
     return {
         "branches": len(candidates),
         "natural": sum(1 for _, _, natural in candidates if natural),
-        "rejected": sum(1 for _, _, natural in candidates if not natural),
-        "rejected_examples": [(address, target) for address, target, natural in candidates
+        "rejected": rejected,
+        "cyclic_rejected": cyclic_rejected,
+        "noncyclic_rejected": rejected - cyclic_rejected,
+        "rejected_examples": [(address, target, natural) for address, target, natural in candidates
                               if not natural][:12],
     }
 
@@ -406,10 +416,12 @@ def main(argv=None):
                       f"CFG natural loops {result['loops']} heads, cost {result['cost']}")
                 print(f"cfg: {name}: legacy conditional backward branches "
                       f"{branch_class['branches']}: {branch_class['natural']} natural, "
-                      f"{branch_class['rejected']} rejected by CFG dominance")
+                      f"{branch_class['rejected']} rejected by CFG dominance "
+                      f"({branch_class['cyclic_rejected']} cyclic multi-entry, "
+                      f"{branch_class['noncyclic_rejected']} not in a cycle)")
                 if branch_class["rejected_examples"]:
                     examples = ", ".join(f"{source:x}->{target:x}"
-                                          for source, target in branch_class["rejected_examples"])
+                                          for source, target, _ in branch_class["rejected_examples"])
                     print(f"cfg: {name}: rejected branch examples {examples}")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
