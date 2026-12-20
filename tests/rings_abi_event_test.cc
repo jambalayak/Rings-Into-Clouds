@@ -59,7 +59,6 @@ void TestModelEvent(uint32_t model) {
 }
 
 void TestCloudsLifecycle() {
-    std::fprintf(stderr, "Clouds lifecycle: begin\n");
     int16_t input[64];
     int16_t output[64];
     for (size_t i = 0; i < 64u; ++i) {
@@ -77,9 +76,7 @@ void TestCloudsLifecycle() {
     Require(ric_clouds_prepare() == -1,
             "Clouds Prepare accepted before DSP init");
 
-    std::fprintf(stderr, "Clouds lifecycle: pre-init gates passed\n");
     InitModel(0u);
-    std::fprintf(stderr, "Clouds lifecycle: DSP init passed\n");
     ric_clouds_params_t defaults = {};
     Require(ric_clouds_get_params(&defaults) == 0,
             "default Clouds parameter snapshot unavailable");
@@ -91,8 +88,7 @@ void TestCloudsLifecycle() {
             "Clouds default parameter mailbox was not initialised");
     Require(ric_clouds_set_mode(4u) == -1,
             "invalid Clouds mode was accepted");
-    for (uint32_t mode = 0u; mode < 4u; ++mode) {
-        std::fprintf(stderr, "Clouds lifecycle: mode %u set\n", mode);
+    for (uint32_t mode = 0u; mode < 3u; ++mode) {
         for (size_t i = 0; i < 64u; ++i)
             output[i] = 1234;
         Require(ric_clouds_set_mode(mode) == 0,
@@ -101,15 +97,18 @@ void TestCloudsLifecycle() {
         for (size_t i = 0; i < 64u; ++i)
             Require(output[i] == 1234,
                     "Clouds processed after mode change but before Prepare");
-        std::fprintf(stderr, "Clouds lifecycle: mode %u gated process passed; preparing\n", mode);
         Require(ric_clouds_prepare() == 0,
                 "Clouds Prepare failed for valid playback mode");
-        std::fprintf(stderr, "Clouds lifecycle: mode %u Prepare passed\n", mode);
         /* This harness validates lifecycle gating and preparation. Actual
          * audio processing remains a separate integration test because the
          * product-sized workspace has not yet passed a dedicated memory audit. */
     }
-    std::fprintf(stderr, "Clouds lifecycle: complete\n");
+    /* Spectral currently has only 32 KiB per channel. Its pinned 4096-point
+     * phase vocoder needs at least 53,056 B per channel for two magnitude
+     * textures plus phase storage. Reject it before upstream Prepare can
+     * index an empty texture array. */
+    Require(ric_clouds_set_mode(3u) == -1,
+            "Spectral mode accepted with undersized workspace");
 }
 
 void TestInvalidEventsDoNotTouchOutput() {
