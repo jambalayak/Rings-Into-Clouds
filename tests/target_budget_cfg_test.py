@@ -55,7 +55,9 @@ class GraphTests(unittest.TestCase):
     def test_residual_scc_detects_multi_entry_irreducible_cycle(self):
         # Two independently entered paths feed a cycle whose two entry nodes
         # do not dominate one another. Neither return edge is a natural backedge.
-        graph = {0: {1, 2}, 1: {3}, 2: {3}, 3: {1, 2}}
+        # Include a separate natural self-loop at node 3. Removing that
+        # dominance-confirmed backedge must not hide the irreducible 1/2/3 core.
+        graph = {0: {1, 2}, 1: {3}, 2: {3}, 3: {1, 2, 3}}
         insns = [(0x100, "entry", 1),
                  (0x102, "left", 2),
                  (0x104, "right", 3),
