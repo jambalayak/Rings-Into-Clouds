@@ -123,8 +123,8 @@ jobs:
           mapfile -t sources < <(
             find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror -Ithird_party/eurorack \\
-            tests/rings_fm_voice_pitch_event_test.cc "${sources[@]}" \\
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror -Ithird_party/eurorack \
+            tests/rings_fm_voice_pitch_event_test.cc "${sources[@]}" \
             third_party/eurorack/rings/resources.cc -o /tmp/rings_fm_voice_pitch_event_test
           /tmp/rings_fm_voice_pitch_event_test
       - name: Apply sample-positioned Plucker trigger cursor
