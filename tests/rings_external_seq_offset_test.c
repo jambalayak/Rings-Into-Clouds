@@ -40,6 +40,25 @@ int main(void)
     assert(!ric_external_seq_threshold_offset(100u, 100u, 101u,
         12u, 0u, 64u, &at));
 
+    /* Adjacent segments preserve absolute sample positions. A threshold at
+     * the first segment's exclusive phase end belongs to segment two. */
+    assert(!ric_external_seq_threshold_offset(200u, 40u, 240u,
+        8u, 10u, 64u, &at));
+    assert(ric_external_seq_threshold_offset(240u, 60u, 240u,
+        18u, 15u, 64u, &at));
+    assert(at == 18u);
+    assert(ric_external_seq_threshold_offset(240u, 60u, 270u,
+        18u, 15u, 64u, &at));
+    assert(at == 26u); /* ceil(30 * 15 / 60), plus segment origin */
+
+    /* A threshold exactly at a segment boundary maps to the next segment's
+     * origin, not the previous segment's final sample. */
+    assert(!ric_external_seq_threshold_offset(0u, 32u, 32u,
+        0u, 16u, 64u, &at));
+    assert(ric_external_seq_threshold_offset(32u, 32u, 32u,
+        16u, 16u, 64u, &at));
+    assert(at == 16u);
+
     /* Invalid origins, spans, block sizes and phase overflow fail closed. */
     assert(!ric_external_seq_threshold_offset(0u, 1u, 0u,
         64u, 0u, 64u, &at));
