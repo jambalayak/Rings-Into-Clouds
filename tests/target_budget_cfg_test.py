@@ -202,6 +202,23 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(result["loop"], 3)
         self.assertEqual(result["cost"], 3)
 
+    def test_lower_address_side_block_can_belong_to_natural_loop(self):
+        # The side block is laid out before the header but is reached from
+        # inside the loop and flows back into its body before the latch.
+        insns = [(0x100, "entry", 1),
+                 (0x102, "side block before header", 2),
+                 (0x104, "loop header", 3),
+                 (0x106, "body", 4),
+                 (0x108, "side-block branch", 5),
+                 (0x10a, "continue", 6),
+                 (0x10c, "latch", 7)]
+        graph = {0: {2}, 1: {5}, 2: {3, 0}, 3: {4},
+                 4: {1}, 5: {6}, 6: {2}}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["loops"], 1)
+        self.assertEqual(result["depths"][1], 1)
+        self.assertEqual(result["loop_headers"][1], [0x104])
+
     def test_divide_inside_loop_adds_nine_weighted_units(self):
         insns = self.make_insns("entry", "r0 = r1 + r2", "r0 = r1 / r2", "exit")
         graph = {0: {1}, 1: {2}, 2: {1, 3}, 3: set()}
