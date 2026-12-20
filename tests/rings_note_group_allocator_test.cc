@@ -175,6 +175,45 @@ void TestSampleOffsetUsesActualBlockLength() {
           "zero-length audio block accepted");
 }
 
+void TestMalformedVoiceStateFailsClosed() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 2), "init malformed-state allocator");
+  GroupAllocation result = {};
+  result.count = 73u;
+  const ric_rings_note_group_t on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 101, 60);
+
+  state.voices[0].owned = 2u;
+  GroupAllocatorState before = state;
+  Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
+          "non-boolean ownership state accepted");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "invalid ownership state was modified");
+  Require(result.count == 73u, "invalid ownership state modified result");
+
+  Require(GroupAllocatorInit(&state, 2), "reinit malformed-state allocator");
+  state.voices[0].owned = 1u;
+  state.voices[0].owner_id = 101u;
+  state.voices[0].source = RIC_RINGS_NOTE_SOURCE_MIDI;
+  state.voices[0].note = 60u;
+  state.voices[0].tail_active = 0u;
+  before = state;
+  Require(!GroupAllocatorMarkTailDrained(&state, 0u),
+          "owned voice without active tail accepted as valid");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "invalid owned voice changed during drain acknowledgement");
+
+  Require(GroupAllocatorInit(&state, 2), "reinit tail-state allocator");
+  state.voices[0].tail_active = 2u;
+  Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
+          "non-boolean tail state accepted");
+
+  Require(GroupAllocatorInit(&state, 1), "init out-of-range voice allocator");
+  state.voices[1].tail_active = 1u;
+  Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
+          "tail state outside configured polyphony accepted");
+}
+
 void TestInvalidStateAndPolyphony() {
   GroupAllocatorState state = {};
   Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
@@ -195,6 +234,7 @@ int main() {
   TestOwnerAndSourceIsolationAndRetrigger();
   TestReleaseAllPreservesTailState();
   TestInvalidStateAndPolyphony();
+  TestMalformedVoiceStateFailsClosed();
   TestSampleOffsetUsesActualBlockLength();
   std::puts("Rings note-group allocator tests passed");
   return 0;
