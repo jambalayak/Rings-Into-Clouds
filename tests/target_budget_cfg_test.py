@@ -60,7 +60,7 @@ class GraphTests(unittest.TestCase):
             insns = [(0x100 + 2 * node, "nop", node) for node in nodes]
             actual = cfg.analyze(insns, graph)["loop_headers"]
             normalized = {
-                node: {address - 0x100 for address in headers}
+                node: {(address - 0x100) // 2 for address in headers}
                 for node, headers in actual.items()
             }
             self.assertEqual(normalized, expected, "graph mask %d" % mask)
