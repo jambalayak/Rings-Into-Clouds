@@ -15,6 +15,35 @@ void Require(bool condition, const char* message) {
   }
 }
 
+void TestInitRejectsNonFiniteInitialNotesWithoutMutation() {
+  State state;
+  Require(Init(&state, 2), "init state before invalid seed test");
+  state.active_voice = 1;
+  state.step_counter = 3;
+  state.notes[0] = 48.0f;
+  state.notes[1] = 55.0f;
+  const State before = state;
+  const float invalid_nan[2] = {60.0f, std::numeric_limits<float>::quiet_NaN()};
+  Require(!Init(&state, 2, invalid_nan),
+          "Init accepted a NaN initial note");
+  Require(state.polyphony == before.polyphony &&
+          state.active_voice == before.active_voice &&
+          state.step_counter == before.step_counter &&
+          state.notes[0] == before.notes[0] &&
+          state.notes[1] == before.notes[1],
+          "failed Init modified existing scheduler state");
+
+  const float invalid_inf[2] = {
+      60.0f, std::numeric_limits<float>::infinity()};
+  Require(!Init(&state, 2, invalid_inf),
+          "Init accepted an infinite initial note");
+  Require(state.active_voice == before.active_voice &&
+          state.step_counter == before.step_counter &&
+          state.notes[0] == before.notes[0] &&
+          state.notes[1] == before.notes[1],
+          "infinite-note rejection modified existing state");
+}
+
 void TestNoEventAndSingleEvent() {
   State state;
   Require(Init(&state, 2), "init polyphony 2");
@@ -430,6 +459,7 @@ void TestCoincidentSourcesAndValidationAtomicity() {
 }  // namespace
 
 int main() {
+  TestInitRejectsNonFiniteInitialNotesWithoutMutation();
   TestNoEventAndSingleEvent();
   TestOrderedEventsAndPolyphony();
   TestInputOwnershipChangesOnEventSample();
