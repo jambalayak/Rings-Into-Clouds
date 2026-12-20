@@ -338,6 +338,15 @@ def legacy_branch_classification(insns, graph, positions):
     dom, reachable, _ = dominators(graph)
     components, _ = strongly_connected_components(graph, reachable)
     component_for = {node: component for component in components for node in component}
+    # Remove every dominance backedge before finding residual cyclic SCCs.
+    # Multi-entry SCCs in this residual graph expose irreducible cycles that
+    # can be hidden inside one large, single-entry function-level SCC.
+    residual_graph = {
+        node: {target for target in targets
+               if target in reachable and target not in dom.get(node, set())}
+        for node, targets in graph.items()
+    }
+    _, residual_irreducible = strongly_connected_components(residual_graph, reachable)
     predecessors = {node: set() for node in graph}
     for source, targets in graph.items():
         for target in targets:
@@ -380,6 +389,7 @@ def legacy_branch_classification(insns, graph, positions):
         "noncyclic_rejected": rejected - cyclic_rejected,
         "rejected_only_targets": rejected_only_targets,
         "cyclic_rejected_sccs": cyclic_sccs,
+        "residual_irreducible_sccs": residual_irreducible,
         "rejected_examples": [(address, target, natural) for address, target, natural in candidates
                               if not natural][:12],
     }
@@ -519,6 +529,13 @@ def main(argv=None):
                     examples = ", ".join(f"{source:x}->{target:x}"
                                           for source, target, _ in branch_class["rejected_examples"])
                     print(f"cfg: {name}: rejected branch examples {examples}")
+                for component, entries in branch_class["residual_irreducible_sccs"]:
+                    component_addresses = sorted(insns[node][0] for node in component)
+                    entry_addresses = sorted(insns[node][0] for node in entries)
+                    print(f"cfg: {name}: irreducible residual SCC ({len(component)} nodes); "
+                          f"entries [{', '.join(f'{address:x}' for address in entry_addresses)}]; "
+                          f"members [{', '.join(f'{address:x}' for address in component_addresses[:16])}"
+                          f"{' ...' if len(component_addresses) > 16 else ''}]")
                 for component, entries, edges in branch_class["cyclic_rejected_sccs"]:
                     component_addresses = sorted(insns[node][0] for node in component)
                     entry_addresses = sorted(insns[node][0] for node in entries)
