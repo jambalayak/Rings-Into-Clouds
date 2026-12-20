@@ -1,0 +1,43 @@
+name: Marbles upstream runtime host tests
+
+on:
+  push:
+    branches:
+      - work/marbles-upstream-port
+    paths:
+      - "firmware/cxx/marbles_upstream_adapter.h"
+      - "tests/marbles_upstream_adapter_host_test.cc"
+      - ".github/workflows/marbles-upstream-runtime-host.yml"
+      - "third_party/eurorack"
+      - "third_party/stmlib"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  marbles-upstream-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out firmware and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Verify pinned upstream revisions
+        run: |
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
+          test "$(git -C third_party/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+
+      - name: Compile and run actual upstream T/XY generators
+        run: |
+          mapfile -t MARBLES_SOURCES < <(find third_party/eurorack/marbles/random third_party/eurorack/marbles/ramp -maxdepth 1 -name '*.cc' -print | sort)
+          MARBLES_SOURCES+=(third_party/eurorack/marbles/resources.cc)
+          mapfile -t STMLIB_SOURCES < <(find third_party/stmlib/dsp third_party/stmlib/utils -maxdepth 1 -name '*.cc' -print | sort)
+          g++ -std=c++11 -O1 -DTEST -Wall -Wextra \
+            -I. -Ithird_party -Ithird_party/eurorack \
+            tests/marbles_upstream_adapter_host_test.cc \
+            "${MARBLES_SOURCES[@]}" "${STMLIB_SOURCES[@]}" \
+            -lm -o /tmp/marbles_upstream_adapter_host_test
+          /tmp/marbles_upstream_adapter_host_test
