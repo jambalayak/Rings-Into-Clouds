@@ -48,8 +48,7 @@ static inline int ric_rings_external_seq_walk_segment(
     if (!ric_rings_external_seq_segment_valid(segment) ||
         (!candidates && candidate_count) ||
         candidate_count > RIC_SEQ_WALK_MAX_EVENTS ||
-        !gate_remaining ||
-        segment->grid_units > UINT32_MAX - phase_before)
+        !gate_remaining)
         return 0;
 
     ric_seq_walk_clear(&planned);
