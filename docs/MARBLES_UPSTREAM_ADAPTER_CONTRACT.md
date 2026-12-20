@@ -73,7 +73,7 @@ Before any firmware call site is added, a host test must instantiate the actual 
 - clock-source changes and external-clock loss without stale pulses;
 - rejection of oversized blocks without mutating generator state.
 
-The test must link the actual pinned upstream objects, not a hand-written substitute. The existing pi32v2 compile gate remains separate and must continue to pass.
+The test must link the actual pinned upstream objects, not a hand-written substitute. `tests/marbles_upstream_adapter_host_test.cc` now provides an initial runtime gate: it exercises both real generators through the wrapper, checks finite normalized XY output over multiple blocks, and verifies that an oversized rejected block does not advance either generator. `.github/workflows/marbles-upstream-runtime-host.yml` builds the pinned Marbles and stmlib sources on the host and runs this test. The current host gate is deliberately an initial subset; block-split equivalence, external-clock sample-offset/reset cases and channel-specific T assertions remain outstanding. The existing pi32v2 compile gate remains separate and must continue to pass.
 
 ## Integration boundary
 
