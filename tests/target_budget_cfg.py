@@ -520,28 +520,45 @@ def depth_mismatch_summary(insns, cfg_depths, rejected_only_targets):
     bins = collections.Counter()
     ranges = collections.defaultdict(list)
     active = None
+
+    def finish_range(item):
+        pair, start, start_index, end, count, legacy_cost, cfg_cost, delta = item
+        ranges[pair].append({
+            "start": start, "end": end, "start_index": start_index,
+            "instructions": count, "legacy_cost": legacy_cost,
+            "cfg_cost": cfg_cost, "delta": delta,
+        })
+
     for index, (address, text, _) in enumerate(insns):
         legacy_depth = min(sum(head <= address <= end for head, end in loops), 4)
         cfg_depth = min(cfg_depths[index], 4)
         pair = (legacy_depth, cfg_depth)
         if legacy_depth == cfg_depth:
             if active is not None:
-                ranges[active[0]].append((active[1], active[2], active[3]))
+                finish_range(active)
                 active = None
             continue
         legacy_weight = 4 ** (legacy_depth - 1) if legacy_depth else 0
         cfg_weight = 4 ** (cfg_depth - 1) if cfg_depth else 0
         divide_extra = 8 if DIVIDE.search(text) else 0
-        bins[pair] += (legacy_weight - cfg_weight) * (1 + divide_extra)
+        legacy_cost = legacy_weight * (1 + divide_extra)
+        cfg_cost = cfg_weight * (1 + divide_extra)
+        delta = legacy_cost - cfg_cost
+        bins[pair] += delta
         if active is not None and active[0] == pair and active[2] == index - 1:
             active[2] = index
             active[3] = address
+            active[4] += 1
+            active[5] += legacy_cost
+            active[6] += cfg_cost
+            active[7] += delta
         else:
             if active is not None:
-                ranges[active[0]].append((active[1], active[2], active[3]))
-            active = [pair, address, index, address]
+                finish_range(active)
+            active = [pair, address, index, address, 1,
+                      legacy_cost, cfg_cost, delta]
     if active is not None:
-        ranges[active[0]].append((active[1], active[2], active[3]))
+        finish_range(active)
     return bins, ranges
 
 
@@ -634,13 +651,19 @@ def main(argv=None):
                             for (legacy_depth, cfg_depth), delta in sorted(mismatch.items()))
                         print(f"cfg: {name}: filtered-legacy minus CFG depth cost by mismatch: {detail}")
                         for pair, ranges in sorted(mismatch_ranges.items()):
-                            sample = ", ".join(f"{start:x}-{end:x}" for start, _, end in ranges[:8])
+                            sample = ", ".join(
+                                f"{item['start']:x}-{item['end']:x} "
+                                f"({item['instructions']} insns, delta {item['delta']:+d})"
+                                for item in ranges[:8])
                             print(f"cfg: {name}: depth {pair[0]}->{pair[1]} mismatch ranges "
                                   f"({len(ranges)}): {sample}")
-                            for start, start_index, end in ranges[:8]:
-                                headers = result["loop_headers"][start_index]
+                            for item in ranges[:8]:
+                                headers = result["loop_headers"][item["start_index"]]
                                 rendered = ", ".join(f"{head:x}" for head in headers) or "none"
-                                print(f"cfg: {name}: range {start:x}-{end:x} CFG natural-loop headers: {rendered}")
+                                print(f"cfg: {name}: range {item['start']:x}-{item['end']:x}: "
+                                      f"{item['instructions']} instructions; "
+                                      f"legacy {item['legacy_cost']}, CFG {item['cfg_cost']}, "
+                                      f"legacy-CFG {item['delta']:+d}; natural-loop headers: {rendered}")
                         for head, detail in sorted(result["loop_details"].items()):
                             latches = ", ".join(f"{insns[node][0]:x}" for node in detail["latches"])
                             body_nodes = detail["body"]
