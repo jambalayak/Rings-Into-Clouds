@@ -316,7 +316,14 @@ extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_
 #if !RIC_RINGS_ONLY
 extern "C" int32_t ric_clouds_set_mode(uint32_t mode)
 {
-    if (!ric_dsp_initialised || mode >= clouds::PLAYBACK_MODE_LAST)
+    /* Spectral uses a 4096-point stereo phase vocoder. Each channel needs
+     * 16,384 B FFT + 12,288 B analysis/synthesis + at least three 8,128 B
+     * texture/phase slots. The current equal 32 KiB channel slices yield zero
+     * slots; upstream FrameTransformation::Init then indexes textures_[-1]. */
+    const size_t spectral_min_channel_bytes = 53056u;
+    if (!ric_dsp_initialised || mode >= clouds::PLAYBACK_MODE_LAST ||
+        (mode == clouds::PLAYBACK_MODE_SPECTRAL &&
+         sizeof ric_clouds_small_buffer < spectral_min_channel_bytes))
         return -1;
     clouds_processor()->set_playback_mode(static_cast<clouds::PlaybackMode>(mode));
     ric_clouds_prepared = 0u;
