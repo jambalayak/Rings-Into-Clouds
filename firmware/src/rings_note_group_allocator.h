@@ -114,6 +114,16 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
     }
     result.count = group.note_count;
   } else {
+    // Require an exact owner-group cardinality match before resolving pitches.
+    // Without this check a one-note OFF could partially release a chord.
+    size_t owned_count = 0;
+    for (size_t i = 0; i < pending.polyphony; ++i) {
+      const GroupVoice& voice = pending.voices[i];
+      if (voice.owned && voice.source == group.source &&
+          voice.owner_id == group.owner_id) ++owned_count;
+    }
+    if (owned_count != group.note_count) return false;
+
     // OFF and RETRIGGER must resolve the entire saved owner/pitch set. This
     // prevents partial chord release or accidentally touching another source.
     for (size_t n = 0; n < group.note_count; ++n) {
