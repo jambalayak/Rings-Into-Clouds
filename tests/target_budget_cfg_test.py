@@ -106,6 +106,32 @@ class GraphTests(unittest.TestCase):
         self.assertIn(4, reachable)
         self.assertNotIn(1, dom[4])
 
+    def test_forward_goto_join_does_not_turn_alternate_path_into_cycle(self):
+        # Mirrors fm1_alnk0_irq around 0x20091b6-0x20091ce:
+        # the conditional branch reaches an alternate call block, which
+        # unconditionally jumps forward to a shared join. That path is not
+        # cyclic merely because the branch target has a lower address.
+        insns = [
+            (0x100, "if (r1 == 0) goto 6 <fn+0xC : 10C >", 1),
+            (0x102, "call lowest_held", 2),
+            (0x104, "r13 = 0", 3),
+            (0x106, "goto 10 <fn+0x14 : 114 >", 4),
+            (0x10c, "r14 = h[r0+74] (s)", 5),
+            (0x10e, "if (r14 == 0) goto -12 <fn+0x2 : 102 >", 6),
+            (0x110, "r0 = 0", 7),
+            (0x112, "r13 = 1", 8),
+            (0x114, "join", 9),
+            (0x116, "loop body", 10),
+            (0x118, "if (r2 != 0) goto -2 <fn+0x16 : 116 >", 11),
+            (0x11a, "exit", 12),
+        ]
+        graph, positions = cfg.build_cfg(insns, [], {})
+        self.assertEqual(graph[3], {8})  # no fallthrough from the forward goto
+        result = cfg.legacy_branch_classification(insns, graph, positions)
+        self.assertEqual(result["rejected"], 1)
+        self.assertEqual(result["cyclic_rejected"], 0)
+        self.assertEqual(result["noncyclic_rejected"], 1)
+
     def test_unconditional_backward_goto_is_natural_loop(self):
         insns = [(0x100, "entry", 1), (0x102, "body", 2),
                  (0x104, "goto -2 <fn+0x2 : 102 >", 3),
