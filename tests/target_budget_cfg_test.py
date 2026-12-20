@@ -50,8 +50,11 @@ class GraphTests(unittest.TestCase):
                  (0x102, "body", 2),
                  (0x104, "if (r0 != 0) goto -2 <fn+0x2 : 102 >", 3),
                  (0x106, "exit", 4)]
-        mismatch = cfg.depth_mismatch_summary(insns, [0, 0, 0, 0], set())
+        mismatch, ranges = cfg.depth_mismatch_summary(insns, [0, 0, 0, 0], set())
         self.assertEqual(mismatch[(1, 0)], 2)
+        self.assertEqual(len(ranges[(1, 0)]), 1)
+        self.assertEqual(ranges[(1, 0)][0][0], 0x102)
+        self.assertEqual(ranges[(1, 0)][0][2], 0x104)
 
     def test_legacy_candidate_summary_reports_address_only_backedge(self):
         insns = [(0x100, "entry", 1),
