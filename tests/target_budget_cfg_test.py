@@ -35,6 +35,27 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["noncyclic_rejected"], 0)
         self.assertEqual(len(result["cyclic_rejected_sccs"]), 1)
 
+    def test_backward_address_branch_without_return_path_is_noncyclic(self):
+        # A lower-address conditional target is not a loop when control flow
+        # from the target cannot return to the branch source. This occurs in
+        # fm1_timer5_irq where guards jump to an earlier shared exit block.
+        insns = [(0x100, "entry", 1),
+                 (0x102, "shared exit", 2),
+                 (0x104, "unused", 3),
+                 (0x106, "unused", 4),
+                 (0x108, "if (r0 == 0) goto -6 <fn+0x2 : 102 >", 5),
+                 (0x10a, "ret", 6)]
+        graph = {0: {1, 4}, 1: {5}, 2: set(), 3: set(),
+                 4: {1, 5}, 5: set()}
+        positions = {address: index for index, (address, _, _) in enumerate(insns)}
+        result = cfg.legacy_branch_classification(insns, graph, positions)
+        self.assertEqual(result["branches"], 1)
+        self.assertEqual(result["natural"], 0)
+        self.assertEqual(result["rejected"], 1)
+        self.assertEqual(result["cyclic_rejected"], 0)
+        self.assertEqual(result["noncyclic_rejected"], 1)
+        self.assertEqual(result["cyclic_rejected_sccs"], [])
+
     def test_rejected_edge_report_identifies_single_entry_cyclic_scc(self):
         # The whole SCC has one external entry (node 1), but node 2 does not
         # dominate node 3, so the internal 3->2 edge is not a natural backedge.
