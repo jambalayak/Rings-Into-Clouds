@@ -10,6 +10,8 @@ on:
       - 'tests/rings_note_ownership_test.c'
       - 'tests/rings_event_transaction_test.c'
       - 'tests/rings_note_group_sink_test.c'
+      - 'firmware/src/rings_strum_event_coalescer.h'
+      - 'tests/rings_strum_event_coalescer_test.c'
       - 'tests/rings_midi_grid_timeline_test.c'
       - 'tests/rings_arp_timing_test.c'
       - 'tests/rings_midi_seq_event_cursor_test.c'
