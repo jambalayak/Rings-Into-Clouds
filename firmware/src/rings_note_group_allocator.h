@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Bounded, host-testable note-group voice allocation model.
+// This is not connected to the firmware audio path.
+#ifndef RIC_RINGS_NOTE_GROUP_ALLOCATOR_H_
+#define RIC_RINGS_NOTE_GROUP_ALLOCATOR_H_
+
+#include <stddef.h>
+#include <stdint.h>
+#include "rings_note_group_batch.h"
+
+namespace ric {
+namespace rings_event {
+
+static const size_t kGroupAllocatorVoices = 4u;
+
+struct GroupVoice {
+  uint16_t owner_id;
+  uint8_t source;
+  uint8_t note;
+  uint8_t owned;
+  uint8_t tail_active;
+};
+
+struct GroupAllocatorState {
+  uint8_t polyphony;
+  GroupVoice voices[kGroupAllocatorVoices];
+};
+
+struct GroupAllocation {
+  uint8_t count;
+  uint8_t voices[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+};
+
+inline bool GroupAllocatorInit(GroupAllocatorState* state,
+                               uint8_t polyphony) {
+  if (!state || (polyphony != 1u && polyphony != 2u && polyphony != 4u))
+    return false;
+  GroupAllocatorState pending = {};
+  pending.polyphony = polyphony;
+  *state = pending;
+  return true;
+}
+
+inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
+  if (state.polyphony != 1u && state.polyphony != 2u &&
+      state.polyphony != 4u) return false;
+  for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
+    const GroupVoice& voice = state.voices[i];
+    if (voice.owned > 1u || voice.tail_active > 1u) return false;
+    if (i >= state.polyphony) {
+      if (voice.owned || voice.tail_active) return false;
+      continue;
+    }
+    if (voice.owned && (!voice.tail_active || !voice.owner_id ||
+        voice.source < RIC_RINGS_NOTE_SOURCE_MIDI ||
+        voice.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
+        voice.note > 127u)) return false;
+    if (!voice.owned && (voice.owner_id || voice.source || voice.note))
+      return false;
+  }
+  return true;
+}
+
+// Called only after the DSP-side tail detector confirms that this slot is
+// drained. Ownership and tail state are deliberately independent.
+inline bool GroupAllocatorMarkTailDrained(GroupAllocatorState* state,
+                                          uint8_t voice_index) {
+  if (!state || !GroupAllocatorValid(*state) ||
+      voice_index >= state->polyphony ||
+      state->voices[voice_index].owned) return false;
+  state->voices[voice_index].tail_active = 0u;
+  return true;
+}
+
+inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
+                                     const ric_rings_note_group_t& group,
+                                     uint32_t block_samples,
+                                     GroupAllocation* allocation) {
+  if (!state || !allocation || !GroupAllocatorValid(*state) ||
+      !ric_rings_note_group_valid(&group, block_samples)) return false;
+
+  GroupAllocatorState pending = *state;
+  GroupAllocation result = {};
+  bool matched[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {false, false, false, false};
+
+  if (group.kind == RIC_RINGS_NOTE_ON) {
+    // Owner IDs are stable within a source. A second NOTE_ON for the same
+    // owner must be expressed as RETRIGGER, not a duplicate allocation.
+    for (size_t i = 0; i < pending.polyphony; ++i) {
+      const GroupVoice& voice = pending.voices[i];
+      if (voice.owned && voice.source == group.source &&
+          voice.owner_id == group.owner_id) return false;
+    }
+
+    // First prove the complete group fits. No slot is changed on failure.
+    uint8_t free_slots[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
+    size_t free_count = 0;
+    for (size_t i = 0; i < pending.polyphony; ++i) {
+      const GroupVoice& voice = pending.voices[i];
+      if (!voice.owned && !voice.tail_active &&
+          free_count < group.note_count) {
+        free_slots[free_count++] = static_cast<uint8_t>(i);
+      }
+    }
+    if (free_count != group.note_count) return false;
+
+    for (size_t n = 0; n < group.note_count; ++n) {
+      GroupVoice& voice = pending.voices[free_slots[n]];
+      voice.owner_id = group.owner_id;
+      voice.source = group.source;
+      voice.note = group.notes[n];
+      voice.owned = 1u;
+      voice.tail_active = 1u;
+      result.voices[n] = free_slots[n];
+    }
+    result.count = group.note_count;
+  } else {
+    // Require an exact owner-group cardinality match before resolving pitches.
+    // Without this check a one-note OFF could partially release a chord.
+    size_t owned_count = 0;
+    for (size_t i = 0; i < pending.polyphony; ++i) {
+      const GroupVoice& voice = pending.voices[i];
+      if (voice.owned && voice.source == group.source &&
+          voice.owner_id == group.owner_id) ++owned_count;
+    }
+    if (owned_count != group.note_count) return false;
+
+    // OFF and RETRIGGER must resolve the entire saved owner/pitch set. This
+    // prevents partial chord release or accidentally touching another source.
+    for (size_t n = 0; n < group.note_count; ++n) {
+      for (size_t i = 0; i < pending.polyphony; ++i) {
+        const GroupVoice& voice = pending.voices[i];
+        if (voice.owned && voice.source == group.source &&
+            voice.owner_id == group.owner_id &&
+            voice.note == group.notes[n]) {
+          if (matched[n]) return false;
+          matched[n] = true;
+          result.voices[n] = static_cast<uint8_t>(i);
+          break;
+        }
+      }
+      if (!matched[n]) return false;
+    }
+    result.count = group.note_count;
+    if (group.kind == RIC_RINGS_NOTE_OFF) {
+      for (size_t n = 0; n < result.count; ++n) {
+        GroupVoice& voice = pending.voices[result.voices[n]];
+        voice.owned = 0u;
+        voice.owner_id = 0u;
+        voice.source = 0u;
+        voice.note = 0u;
+        // tail_active deliberately remains set until DSP confirms drain.
+      }
+    } else if (group.kind == RIC_RINGS_NOTE_RETRIGGER) {
+      for (size_t n = 0; n < result.count; ++n)
+        pending.voices[result.voices[n]].tail_active = 1u;
+    } else {
+      return false;
+    }
+  }
+
+  *state = pending;
+  *allocation = result;
+  return true;
+}
+
+// Panic/project reset releases all logical owners but preserves DSP tails.
+inline bool GroupAllocatorReleaseAll(GroupAllocatorState* state) {
+  if (!state || !GroupAllocatorValid(*state)) return false;
+  for (size_t i = 0; i < state->polyphony; ++i) {
+    GroupVoice& voice = state->voices[i];
+    voice.owned = 0u;
+    voice.owner_id = 0u;
+    voice.source = 0u;
+    voice.note = 0u;
+  }
+  return true;
+}
+
+}  // namespace rings_event
+}  // namespace ric
+
+#endif  // RIC_RINGS_NOTE_GROUP_ALLOCATOR_H_
