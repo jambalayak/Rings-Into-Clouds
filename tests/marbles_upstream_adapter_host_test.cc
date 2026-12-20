@@ -164,12 +164,40 @@ void TestBlockSplitEquivalence() {
           "XY output differs between whole and split blocks");
 }
 
+
+void TestExternalClockRequirementsAreIndependent() {
+  Fixture fixture(0x10293847u);
+  ric::MarblesUpstreamControls controls = Controls();
+  float external[kBlock], master[kBlock], slave0[kBlock], slave1[kBlock];
+  bool gates[kBlock * 2] = {};
+  float xy[kBlock * 4] = {};
+  FillRamps(external, master, slave0, slave1, kBlock, 0);
+  marbles::Ramps ramps = {external, master, {slave0, slave1}};
+  ric::MarblesUpstreamOutputs outputs = {gates, xy};
+  bool reset = true;
+
+  controls.t_use_external_clock = true;
+  controls.xy_clock_source = marbles::CLOCK_SOURCE_INTERNAL_T1_T2_T3;
+  Require(!fixture.adapter.Process(controls, &reset, NULL, ramps, kBlock, outputs),
+          "T external clock accepted without external gate flags");
+
+  controls.t_use_external_clock = false;
+  controls.xy_clock_source = marbles::CLOCK_SOURCE_EXTERNAL;
+  Require(!fixture.adapter.Process(controls, &reset, NULL, ramps, kBlock, outputs),
+          "XY external clock accepted without external gate flags");
+
+  controls.xy_clock_source = marbles::CLOCK_SOURCE_INTERNAL_T1_T2_T3;
+  Require(fixture.adapter.Process(controls, &reset, NULL, ramps, kBlock, outputs),
+          "internal T and XY clocks rejected after external validation checks");
+}
+
 }  // namespace
 
 int main() {
   TestActualGeneratorsRunAndStayFinite();
   TestRejectedOversizeDoesNotAdvanceState();
   TestBlockSplitEquivalence();
+  TestExternalClockRequirementsAreIndependent();
   std::puts("PASS: pinned upstream Marbles T/XY runtime adapter host tests");
   return 0;
 }
