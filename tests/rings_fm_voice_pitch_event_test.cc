@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Direct pinned-FMVoice tests for sample-positioned pitch retargeting.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include "rings/dsp/fm_voice.h"
+#include "stmlib/utils/random.h"
+namespace {
+const size_t kBlock = 24;
+void Require(bool ok, const char* message) {
+  if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
+}
+void Fill(float* in) {
+  for (size_t i = 0; i < kBlock; ++i)
+    in[i] = 0.03f * std::sin(static_cast<float>(i) * 0.31f);
+}
+void Compare(const float* a, const float* b, size_t begin, size_t end,
+             const char* message) {
+  for (size_t i = begin; i < end; ++i) {
+    Require(std::isfinite(a[i]) && std::isfinite(b[i]), message);
+    Require(a[i] == b[i], message);
+  }
+}
+void TestNoEventIsExact() {
+  rings::FMVoice legacy, cursor;
+  legacy.Init(); cursor.Init();
+  legacy.set_frequency(0.011f); cursor.set_frequency(0.011f);
+  legacy.TriggerInternalEnvelope(); cursor.TriggerInternalEnvelope();
+  float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
+  Fill(in);
+  legacy.Process(in, a, aa, kBlock);
+  Require(cursor.ProcessWithPitchEvents(in, b, ba, kBlock, NULL, 0),
+          "no-event pitch request rejected");
+  Compare(a, b, 0, kBlock, "no-event FM output differs from upstream");
+  Compare(aa, ba, 0, kBlock, "no-event FM aux differs from upstream");
+}
+void TestOffset(size_t offset) {
+  rings::FMVoice reference, changed;
+  reference.Init(); changed.Init();
+  reference.set_frequency(0.009f); changed.set_frequency(0.009f);
+  reference.set_ratio(0.63f); changed.set_ratio(0.63f);
+  reference.TriggerInternalEnvelope(); changed.TriggerInternalEnvelope();
+  float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
+  Fill(in);
+  reference.Process(in, a, aa, kBlock);
+  rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.027f};
+  Require(changed.ProcessWithPitchEvents(in, b, ba, kBlock, &event, 1),
+          "valid FM pitch event rejected");
+  Compare(a, b, 0, offset, "FM pitch changed audio before its offset");
+  bool changed_after = false;
+  for (size_t i = offset; i < kBlock; ++i) {
+    Require(std::isfinite(b[i]) && std::isfinite(ba[i]),
+            "FM pitch event produced non-finite output");
+    changed_after = changed_after || std::fabs(a[i] - b[i]) > 1.0e-9f ||
+        std::fabs(aa[i] - ba[i]) > 1.0e-9f;
+  }
+  Require(changed_after, "FM pitch event did not change post-offset output");
+}
+void TestInvalidTimelineIsAtomic() {
+  rings::FMVoice rejected, control;
+  rejected.Init(); control.Init();
+  rejected.set_frequency(0.012f); control.set_frequency(0.012f);
+  rejected.TriggerInternalEnvelope(); control.TriggerInternalEnvelope();
+  float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
+  Fill(in);
+  rings::FMVoicePitchEvent bad[2] = {{7, 0.02f}, {7, 0.03f}};
+  Require(!rejected.ProcessWithPitchEvents(in, a, aa, kBlock, bad, 2),
+          "duplicate-offset FM pitch timeline accepted");
+  rejected.Process(in, a, aa, kBlock);
+  control.Process(in, b, ba, kBlock);
+  Compare(a, b, 0, kBlock, "invalid FM timeline mutated voice state");
+  Compare(aa, ba, 0, kBlock, "invalid FM timeline mutated aux state");
+}
+}
+int main() {
+  TestNoEventIsExact();
+  TestOffset(0); TestOffset(1); TestOffset(11); TestOffset(kBlock - 1);
+  TestInvalidTimelineIsAtomic();
+  std::puts("FMVoice sample-positioned pitch-event tests: PASS");
+  return 0;
+}
