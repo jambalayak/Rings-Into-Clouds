@@ -223,3 +223,44 @@ Granular/Stretch/Looping Delay retain their recording buffers and shared FX
 workspace; then add a real spectral processing regression and re-check target
 POOL/RAM margins. Do not simply enlarge the small buffer without re-auditing
 the full pool budget.
+
+
+### Spectral follow-up: complete pool accounting
+
+A second pass through the pinned `GranularProcessor::Prepare()` corrects an
+important assumption in the preceding section. The 53,056-byte figure is only
+the minimum **per-channel phase-vocoder allocation**; it is not the complete
+Spectral memory requirement.
+
+In stereo, `Prepare()` also allocates the shared FX workspace before setting
+up the phase vocoder:
+
+- diffuser: 2,048 floats = 8,192 bytes;
+- reverb: 16,384 uint16 values = 32,768 bytes;
+- correlator/pitch-shifter scratch: an additional allocator block.
+
+The existing 53,376-byte workspace accommodates these allocations. Keeping
+that workspace unchanged while giving both Spectral channels the minimum
+53,056 bytes would therefore require at least
+`2 * 53,056 + 53,376 = 159,488` bytes, **40,576 bytes more** than the
+current combined 118,912-byte buffer pair. Merely splitting the current pool
+into two larger channel slices is not a valid fix: it would eliminate or
+overlap the workspace that `Prepare()` still expects.
+
+There is a more promising source-level option to investigate, not yet
+implemented or validated: Spectral does not use the recording-buffer,
+diffuser, WSOLA correlator, or pitch-shifter paths. The product already
+requires a retained master stereo reverb after the Rings/Clouds chain. A
+product-owned Clouds overlay could therefore give Spectral two independent
+phase-vocoder channel regions and skip the unused Clouds-only workspace and
+internal reverb processing in that mode, leaving reverb to the designated
+master effect. At the current 118,912-byte total, two 53,056-byte channel
+regions would consume 106,112 bytes and leave 12,800 bytes spare. This is only
+a design hypothesis: it requires a carefully scoped upstream overlay,
+verification that no skipped object is touched by Spectral processing, and
+tests for mode transitions, stereo processing, and master reverb. Do not remove
+the current Spectral rejection until those checks pass.
+
+This distinction matters to the product memory decision: preserve all four
+Clouds modes and the final reverb, but do not claim Spectral support based only
+on its per-channel minimum.
