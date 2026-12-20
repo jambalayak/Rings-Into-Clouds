@@ -1579,14 +1579,24 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
 
 /* Apply one already-converted external phase segment. Gate countdown
  * remains in real audio samples; phase and gate units are never mixed. */
-static void seq_tick_external_phase(track_t *t, uint32_t n, uint32_t gate_n)
+static void seq_tick_external_phase(track_t *t, uint32_t n, uint32_t gate_n,
+        uint32_t gate_sample_offset)
 {
     uint32_t period, len, top;
     if (t->seq_n && !t->seq_hold) {
-        if (t->seq_off <= gate_n)
+        if (!t->seq_off || t->seq_off < gate_n) {
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+            ric_rings_seq_sample_offset = (uint16_t)gate_sample_offset +
+                (uint16_t)t->seq_off;
+#endif
             seq_release(t);
-        else
+        } else if (t->seq_off == gate_n) {
+            /* Expiry at the exclusive segment end belongs to the next
+             * segment (or next audio block), never this segment's origin. */
+            t->seq_off = 0u;
+        } else {
             t->seq_off -= gate_n;
+        }
     }
     if (!song.playing)
         return;
@@ -1625,7 +1635,7 @@ static void seq_tick_external_segment(
         return;
     grid->remainder = remainder_after;
     seq_tick_external_phase(t, phase_advance,
-        segment->sample_end - segment->sample_begin);
+        segment->sample_end - segment->sample_begin, segment->sample_begin);
 }
 
 /* Transport initialisation can request a zero-span external tick before the
@@ -1634,7 +1644,7 @@ static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
 {
     n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n,
                           (uint32_t)t->p[P_SDIV]);
-    seq_tick_external_phase(t, n, gate_n);
+    seq_tick_external_phase(t, n, gate_n, 0u);
 }
 
 static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
