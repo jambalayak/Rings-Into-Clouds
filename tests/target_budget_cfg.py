@@ -346,12 +346,16 @@ def legacy_branch_classification(insns, graph, positions):
                 cyclic_rejected += 1
         candidates.append((address, target, natural))
     rejected = sum(1 for _, _, natural in candidates if not natural)
+    natural_targets = {target for _, target, natural in candidates if natural}
+    rejected_targets = {target for _, target, natural in candidates if not natural}
+    rejected_only_targets = rejected_targets - natural_targets
     return {
         "branches": len(candidates),
         "natural": sum(1 for _, _, natural in candidates if natural),
         "rejected": rejected,
         "cyclic_rejected": cyclic_rejected,
         "noncyclic_rejected": rejected - cyclic_rejected,
+        "rejected_only_targets": rejected_only_targets,
         "rejected_examples": [(address, target, natural) for address, target, natural in candidates
                               if not natural][:12],
     }
@@ -374,6 +378,34 @@ def legacy_candidate_summary(insns):
     spans = PRODUCTION["spans"](heads)
     legacy = PRODUCTION["cost"](rows)
     return {"cost": legacy["cost"], "heads": len(heads), "spans": len(spans)}
+
+
+
+def legacy_cost_without_rejected_heads(insns, rejected_only_targets):
+    """Report-only counterfactual: recompute legacy cost without CFG-rejected-only heads."""
+    rows = [(address, text) for address, text, _ in insns]
+    if not rows:
+        return {"cost": 0, "heads": 0, "spans": 0}
+    low = rows[0][0]
+    heads = {}
+    for address, text in rows:
+        match = PRODUCTION["TARGET"].search(text)
+        if not match:
+            continue
+        target = int(match.group(1), 16)
+        if low <= target < address and target not in rejected_only_targets:
+            heads[target] = max(heads.get(target, address), address)
+    loops = PRODUCTION["spans"](heads)
+    weighted = 0
+    for address, text in rows:
+        depth = min(sum(head <= address <= end for head, end in loops), 4)
+        if not depth:
+            continue
+        weight = 4 ** (depth - 1)
+        weighted += weight
+        if DIVIDE.search(text):
+            weighted += 8 * weight
+    return {"cost": weighted, "heads": len(heads), "spans": len(loops)}
 
 
 
@@ -423,6 +455,13 @@ def main(argv=None):
                     examples = ", ".join(f"{source:x}->{target:x}"
                                           for source, target, _ in branch_class["rejected_examples"])
                     print(f"cfg: {name}: rejected branch examples {examples}")
+                if branch_class["rejected_only_targets"]:
+                    counterfactual = legacy_cost_without_rejected_heads(
+                        insns, branch_class["rejected_only_targets"])
+                    print(f"cfg: {name}: report-only legacy cost excluding rejected-only heads "
+                          f"{counterfactual['cost']} "
+                          f"({counterfactual['heads']} heads / {counterfactual['spans']} spans); "
+                          "not a replacement estimate")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
