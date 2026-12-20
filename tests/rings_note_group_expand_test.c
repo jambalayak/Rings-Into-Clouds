@@ -71,6 +71,25 @@ static void test_retrigger_is_explicit(void) {
     assert(ownership.count == 1);
 }
 
+static void test_unowned_retrigger_is_rejected_atomically(void) {
+    ric_rings_note_group_batch_t groups;
+    ric_rings_note_ownership_t ownership, before_ownership;
+    ric_rings_note_event_batch_t output, before_output;
+    ric_rings_note_group_batch_init(&groups, 16);
+    ric_rings_note_ownership_init(&ownership);
+    ric_rings_note_event_batch_init(&output, 16);
+
+    /* A retrigger cannot silently become a first NOTE_ON. */
+    ric_rings_note_group_t g = group(5, 31, RIC_RINGS_NOTE_RETRIGGER,
+        RIC_RINGS_NOTE_SOURCE_MIDI, 100, 67);
+    assert(ric_rings_note_group_batch_push(&groups, &g));
+    before_ownership = ownership;
+    before_output = output;
+    assert(!ric_rings_note_group_expand(&groups, &ownership, &output));
+    assert(memcmp(&ownership, &before_ownership, sizeof(ownership)) == 0);
+    assert(memcmp(&output, &before_output, sizeof(output)) == 0);
+}
+
 static void test_overflow_is_atomic(void) {
     ric_rings_note_group_batch_t groups;
     ric_rings_note_ownership_t ownership, before_ownership;
@@ -101,6 +120,7 @@ static void test_overflow_is_atomic(void) {
 int main(void) {
     test_overlapping_pitch_ownership();
     test_retrigger_is_explicit();
+    test_unowned_retrigger_is_rejected_atomically();
     test_overflow_is_atomic();
     puts("Rings note-group expansion tests passed");
     return 0;
