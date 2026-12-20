@@ -455,6 +455,10 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(result["loops"], 2)
         self.assertEqual(result["loop"], 3)
         self.assertEqual(result["cost"], 9)
+        self.assertEqual(result["loop_details"][1]["latches"], [3])
+        self.assertEqual(result["loop_details"][1]["body"], [1, 2, 3])
+        self.assertEqual(result["loop_details"][2]["latches"], [3])
+        self.assertEqual(result["loop_details"][2]["body"], [2, 3])
 
     def test_natural_loop_excludes_preheader_and_its_instructions(self):
         insns = self.make_insns("preheader", "header", "body", "latch", "exit")
