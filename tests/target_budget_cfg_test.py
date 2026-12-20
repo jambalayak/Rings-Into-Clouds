@@ -127,10 +127,14 @@ class GraphTests(unittest.TestCase):
         ]
         graph, positions = cfg.build_cfg(insns, [], {})
         self.assertEqual(graph[3], {8})  # no fallthrough from the forward goto
+        # The surrounding IRQ loop returns to the entry before this branch.
+        # The rejected edge is therefore inside a cycle, but is not a natural
+        # backedge: the branch target does not dominate its source.
+        graph[9].add(0)
         result = cfg.legacy_branch_classification(insns, graph, positions)
         self.assertEqual(result["rejected"], 1)
-        self.assertEqual(result["cyclic_rejected"], 0)
-        self.assertEqual(result["noncyclic_rejected"], 1)
+        self.assertEqual(result["cyclic_rejected"], 1)
+        self.assertEqual(result["noncyclic_rejected"], 0)
 
     def test_unconditional_backward_goto_is_natural_loop(self):
         insns = [(0x100, "entry", 1), (0x102, "body", 2),
