@@ -24,9 +24,9 @@ Status: sequencer page, control model, lightweight original event generator and 
 ## Upstream Marbles target-compile gate (2026-12-20)
 
 - The pinned Mutable Instruments Eurorack revision `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4` is now included in the target compile-check workflow as a separate compile-only source set.
-- The gate covers `marbles/random/discrete_distribution_quantizer.cc`, `lag_processor.cc`, `output_channel.cc`, `quantizer.cc`, `t_generator.cc`, `x_y_generator.cc`, `marbles/ramp/ramp_extractor.cc`, and `marbles/resources.cc`.
+- The gate compiles in production mode (without `-DTEST`) using the existing portable stmlib target overlay. It covers `marbles/random/discrete_distribution_quantizer.cc`, `lag_processor.cc`, `output_channel.cc`, `quantizer.cc`, `t_generator.cc`, `x_y_generator.cc`, `marbles/ramp/ramp_extractor.cc`, and `marbles/resources.cc`.
 - It deliberately excludes the STM32 application wrapper, hardware drivers, UI and settings-storage backend. The generated objects are written under `build/upstream-dsp-compile/marbles/` and are not added to either Rings/Clouds firmware link manifest.
-- This is a target-compiler compatibility gate only. It does not yet establish a complete Marbles port, runtime instantiation, event scheduling, MIDI clock integration, persistence, Rings routing, CPU cost or memory fit. The eight translation units still need a real target compile run before they can be called target-compatible.
+- This is a target-compiler compatibility gate only. It does not yet establish a complete Marbles port, runtime instantiation, event scheduling, MIDI clock integration, persistence, Rings routing, CPU cost or memory fit. The eight translation units still need a real target compile run before they can be called target-compatible. The new working branch is not included in the existing FM-1 workflow's push-branch filter, and the available GitHub connection cannot dispatch Actions workflows, so no CI result is claimed.
 - The upstream MIT notices remain in the pinned source files; no upstream source files are copied or modified by this change.
 
 ## Not implemented
