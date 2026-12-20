@@ -24,12 +24,15 @@ Track 1 sequencer / keyboard / MIDI
         -> stereo mix
 Track 2 drum sequencer / drum renderer (independent)
         -> stereo mix
-stereo mix -> master reverb -> master protection / output
+stereo mix -> master level / protection -> stereo master reverb -> output
 ```
 
-The exact reverb insertion point must be selected from the existing master-effects
-architecture and verified; the removed Rings String-and-Reverb model is not a
-substitute for the product's retained master reverb.
+The master reverb is now connected once after `master_out()` on both
+normal and performance-effects master paths. Its state is initialised before
+`audio_init()`; it is a final stereo output effect, not the removed Rings
+String-and-Reverb model. Target diagnostic link passed for this routing change
+(workflow 50696675865). This does not yet establish final image fit or audio
+deadline compliance.
 
 ## Verified sample-rate domains
 
