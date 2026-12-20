@@ -297,11 +297,12 @@ def main():
         "-Ithird_party", "-Ithird_party/eurorack",
         "-isystem", "/opt/jieli/pi32v2/include" if os.environ.get("JIELI_DOCKER", "0") == "1" else str(TOOLCHAIN / "pi32v2/include"),
     ]
-    for src in sources:
-        rel = src.relative_to(ROOT)
-        obj = BUILD / (str(rel).replace("/", "__") + ".o")
-        obj.parent.mkdir(parents=True, exist_ok=True)
-        invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
+    if os.environ.get("MARBLES_ONLY") != "1":
+        for src in sources:
+            rel = src.relative_to(ROOT)
+            obj = BUILD / (str(rel).replace("/", "__") + ".o")
+            obj.parent.mkdir(parents=True, exist_ok=True)
+            invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
     # Compile the pinned Marbles algorithm core for pi32v2 as an isolated gate.
     # Do not compile the STM32 application wrapper, drivers, UI, or storage backend,
     # and do not add these objects to the Rings/Clouds firmware link manifest.
@@ -330,6 +331,8 @@ def main():
         obj = marbles_build / (str(rel).replace("/", "__") + ".o")
         invoke([*marbles_common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
     print(f"PASS: compiled {len(marbles_sources)} pinned Marbles algorithm/resource translation units for pi32v2 (compile-only; not linked).")
+    if os.environ.get("MARBLES_ONLY") == "1":
+        return
 
     # Measure both the untouched six-model upstream class and the five-model FM-1 overlay.
     # Each probe is compile-time symbol extent only; neither constructs a DSP object.
