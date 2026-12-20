@@ -149,7 +149,7 @@ void TestDifferentOwnersMayHoldSamePitch() {
   const ric_rings_note_group_t first =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 201, 60);
   const ric_rings_note_group_t second =
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 202, 60);
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 20, 60);
   Require(GroupAllocatorApplyGroup(&state, first, 128u, &result),
           "first unison owner allocation rejected");
   Require(GroupAllocatorApplyGroup(&state, second, 128u, &result),
@@ -159,7 +159,7 @@ void TestDifferentOwnersMayHoldSamePitch() {
   Require(GroupAllocatorApplyGroup(&state, first_off, 128u, &result),
           "first unison owner release rejected");
   Require(!state.voices[0].owned && state.voices[1].owned &&
-          state.voices[1].owner_id == 202u &&
+          state.voices[1].owner_id == 20u &&
           state.voices[1].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
           state.voices[1].note == 60u,
           "releasing one unison owner affected the other owner");
