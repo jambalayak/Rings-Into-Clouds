@@ -127,11 +127,49 @@ void TestRejectedOversizeDoesNotAdvanceState() {
           "rejected oversized request advanced XY generator state");
 }
 
+
+void TestBlockSplitEquivalence() {
+  Fixture whole(0x24681357u);
+  Fixture split(0x24681357u);
+  const size_t total = kBlock * 2;
+  float ext[total], master[total], slave0[total], slave1[total];
+  bool whole_gates[total * 2] = {};
+  bool split_gates[total * 2] = {};
+  float whole_xy[total * 4] = {};
+  float split_xy[total * 4] = {};
+  FillRamps(ext, master, slave0, slave1, total, 0);
+  ric::MarblesUpstreamControls controls = Controls();
+  bool whole_reset = true;
+  marbles::Ramps whole_ramps = {ext, master, {slave0, slave1}};
+  ric::MarblesUpstreamOutputs whole_outputs = {whole_gates, whole_xy};
+  Require(whole.adapter.Process(controls, &whole_reset, NULL, whole_ramps,
+                               total, whole_outputs),
+          "whole-block adapter call rejected");
+
+  bool split_reset = true;
+  for (size_t block = 0; block < 2; ++block) {
+    const size_t offset = block * kBlock;
+    marbles::Ramps ramps = {ext + offset, master + offset,
+                            {slave0 + offset, slave1 + offset}};
+    ric::MarblesUpstreamOutputs outputs = {
+        split_gates + offset * 2, split_xy + offset * 4};
+    Require(split.adapter.Process(controls, &split_reset, NULL, ramps,
+                                  kBlock, outputs),
+            "split-block adapter call rejected");
+    split_reset = false;
+  }
+  Require(std::memcmp(whole_gates, split_gates, sizeof(whole_gates)) == 0,
+          "T output differs between whole and split blocks");
+  Require(std::memcmp(whole_xy, split_xy, sizeof(whole_xy)) == 0,
+          "XY output differs between whole and split blocks");
+}
+
 }  // namespace
 
 int main() {
   TestActualGeneratorsRunAndStayFinite();
   TestRejectedOversizeDoesNotAdvanceState();
+  TestBlockSplitEquivalence();
   std::puts("PASS: pinned upstream Marbles T/XY runtime adapter host tests");
   return 0;
 }
