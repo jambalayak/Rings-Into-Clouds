@@ -144,9 +144,7 @@ contiguous 118,912-byte pool two mode-specific layouts: the existing
 overlay skips the unused diffuser, internal reverb, WSOLA correlator and
 pitch-shifter workspace allocations, and skips the internal reverb processing
 call. The host C ABI test now prepares all four modes and executes a Spectral
-processing block without the former crash. This is host evidence only; target
-link/memory validation, broader mode-transition/audio regressions, and
-verification of the final product master reverb remain outstanding.
+processing block without the former crash. This is host evidence plus a successful full pi32v2 compile of the 16 Rings/Clouds DSP and C ABI objects (workflow run 50691657708). Target firmware linking and memory-map validation, broader mode-transition/audio regressions, and verification of the final product master reverb remain outstanding.
 
 This resolves the Clouds buffer contract, but not the converter design. The
 missing stage must convert Rings' two float output lanes into stereo 32 kHz
@@ -239,8 +237,5 @@ Spectral processor. It passed in the pinned host harness.
 
 This does **not** yet establish the final product audio chain. Spectral's
 internal Clouds reverb is bypassed, and the separate retained master stereo
-reverb is still required in the production path. The target compiler/linker
-must still confirm POOL/RAM/XIP headroom, and mode transitions, freeze,
-stereo separation, persistent-state interactions and longer processing runs
-need regression coverage. Do not claim target performance or final audio
+reverb is still required in the production path. The pi32v2 compiler has successfully compiled the overlaid sources and C ABI (Clouds processor 8,684 B; Rings Part 61,296 B; String 6,292 B; Strummer 1,832 B). The target firmware linker must still confirm POOL/RAM/XIP headroom. Mode transitions, freeze, stereo separation, persistent-state interactions and longer processing runs need broader regression coverage. Do not claim target performance or final audio
 integration from the host result alone.
