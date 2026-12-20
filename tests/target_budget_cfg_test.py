@@ -72,9 +72,28 @@ class GraphTests(unittest.TestCase):
         self.assertNotIn(1, dom[4])
 
     def test_unconditional_backward_goto_is_natural_loop(self):
-        graph = {0: {1}, 1: {2}, 2: {1, 3}, 3: set()}
-        dom, _, _ = cfg.dominators(graph)
-        self.assertIn(1, dom[2])
+        insns = [(0x100, "entry", 1), (0x102, "body", 2),
+                 (0x104, "goto -2 <fn+0x2 : 102 >", 3),
+                 (0x106, "exit", 4)]
+        graph = {0: {1}, 1: {2}, 2: {1}, 3: set()}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["backedges"], 1)
+        self.assertEqual(result["loops"], 1)
+        self.assertEqual(result["loop"], 2)
+        self.assertEqual(result["cost"], 2)
+
+    def test_forward_address_natural_backedge_is_counted(self):
+        # The control-flow backedge goes to a higher address: address order
+        # must not decide whether a CFG edge closes a natural loop.
+        insns = [(0x100, "entry", 1), (0x102, "latch", 2),
+                 (0x104, "body", 3), (0x106, "header", 4),
+                 (0x108, "exit", 5)]
+        graph = {0: {3}, 1: {3}, 2: {1}, 3: {2, 4}, 4: set()}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["backedges"], 1)
+        self.assertEqual(result["loops"], 1)
+        self.assertEqual(result["depths"][1:4], [1, 1, 1])
+        self.assertEqual(result["cost"], 3)
 
     def test_multi_entry_region_is_not_a_natural_loop(self):
         graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
@@ -234,6 +253,8 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(result["loops"], 0)
         self.assertEqual(result["cost"], 0)
         self.assertEqual(sum(len(component) for component, _ in result["irreducible"]), 3)
+        self.assertEqual(len(result["irreducible"]), 1)
+        self.assertEqual(len(result["irreducible"][0][1]), 2)
 
 
 if __name__ == "__main__":
