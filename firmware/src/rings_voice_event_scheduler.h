@@ -113,17 +113,28 @@ inline bool InputOwnerAtSample(uint8_t polyphony,
       initial_owner >= polyphony || block_samples == 0 ||
       sample >= block_samples || (transition_count && !transitions) ||
       transition_count > kMaxEventsPerBlock) return false;
-  uint8_t current = initial_owner;
+
+  // Validate the complete transition chain before answering the query. Do not
+  // let an early sample query hide a malformed later transition.
+  uint8_t chain_owner = initial_owner;
   uint16_t previous_offset = 0;
   for (size_t i = 0; i < transition_count; ++i) {
     const Transition& transition = transitions[i];
     if (transition.sample_offset >= block_samples ||
         (i && transition.sample_offset <= previous_offset) ||
+        transition.source_mask == 0 ||
+        (transition.source_mask & static_cast<uint8_t>(~0x03u)) != 0 ||
+        transition.previous_voice != chain_owner ||
         transition.previous_voice >= polyphony ||
         transition.active_voice >= polyphony) return false;
     previous_offset = transition.sample_offset;
-    if (sample >= transition.sample_offset) current = transition.active_voice;
-    else break;
+    chain_owner = transition.active_voice;
+  }
+
+  uint8_t current = initial_owner;
+  for (size_t i = 0; i < transition_count; ++i) {
+    if (sample < transitions[i].sample_offset) break;
+    current = transitions[i].active_voice;
   }
   *owner = current;
   return true;

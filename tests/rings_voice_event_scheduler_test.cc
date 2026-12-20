@@ -106,6 +106,21 @@ void TestInputOwnershipChangesOnEventSample() {
   Require(owner == 77, "invalid ownership request modified output");
   Require(!InputOwnerAtSample(2, 2, NULL, 0, 24, 0, &owner),
           "initial owner outside selected polyphony accepted");
+
+  // Even a query before the malformed event must validate the complete chain.
+  Transition broken_later[2] = {
+    {5, 1, 0, 1},
+    {13, 2, 0, 0}
+  };
+  owner = 77;
+  Require(!InputOwnerAtSample(2, 0, broken_later, 2, 24, 2, &owner),
+          "early sample query accepted a disconnected later transition");
+  Require(owner == 77, "disconnected transition modified owner output");
+
+  Transition bad_mask = {5, 4, 0, 1};
+  Require(!InputOwnerAtSample(2, 0, &bad_mask, 1, 24, 4, &owner),
+          "invalid T1/T2 source mask accepted by owner query");
+  Require(owner == 77, "invalid source mask modified owner output");
 }
 
 void TestMaterialisedVoiceSpans() {
