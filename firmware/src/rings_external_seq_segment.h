@@ -91,4 +91,27 @@ static inline int ric_rings_external_seq_event_offset(
         phase_threshold - phase_before, sample_offset);
 }
 
+/* Advance a real-sample gate through one external-clock segment. A gate
+ * expiring exactly at the exclusive segment end is carried as zero and
+ * released at the next segment's origin. On release, sample_offset is
+ * absolute within the audio block. */
+static inline int ric_rings_external_seq_gate_advance(
+    uint32_t *gate_remaining, uint32_t segment_samples,
+    uint32_t segment_begin, uint32_t *sample_offset)
+{
+    if (!gate_remaining || !sample_offset)
+        return 0;
+    if (*gate_remaining < segment_samples) {
+        *sample_offset = segment_begin + *gate_remaining;
+        *gate_remaining = 0u;
+        return 1;
+    }
+    if (*gate_remaining == segment_samples) {
+        *gate_remaining = 0u;
+        return 0;
+    }
+    *gate_remaining -= segment_samples;
+    return 0;
+}
+
 #endif
