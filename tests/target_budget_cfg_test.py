@@ -33,6 +33,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["rejected"], 1)
         self.assertEqual(result["cyclic_rejected"], 1)
         self.assertEqual(result["noncyclic_rejected"], 0)
+        self.assertEqual(result["rejected_details"], [(0x104, 0x102, True)])
         self.assertEqual(len(result["cyclic_rejected_sccs"]), 1)
 
     def test_backward_address_branch_without_return_path_is_noncyclic(self):
@@ -54,6 +55,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["rejected"], 1)
         self.assertEqual(result["cyclic_rejected"], 0)
         self.assertEqual(result["noncyclic_rejected"], 1)
+        self.assertEqual(result["rejected_details"], [(0x108, 0x102, False)])
         self.assertEqual(result["cyclic_rejected_sccs"], [])
 
     def test_rejected_edge_report_identifies_single_entry_cyclic_scc(self):
