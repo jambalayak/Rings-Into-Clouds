@@ -320,6 +320,26 @@ def analyze(insns, graph):
             "call": calls, "cost": cost, "irreducible": irreducible}
 
 
+
+def legacy_candidate_summary(insns):
+    """Summarize address-only loop candidates used by the legacy estimator."""
+    rows = [(address, text) for address, text, _ in insns]
+    if not rows:
+        return {"cost": 0, "heads": 0, "spans": 0}
+    low = rows[0][0]
+    heads = {}
+    for address, text in rows:
+        match = PRODUCTION["TARGET"].search(text)
+        if match:
+            target = int(match.group(1), 16)
+            if low <= target < address:
+                heads[target] = max(heads.get(target, address), address)
+    spans = PRODUCTION["spans"](heads)
+    legacy = PRODUCTION["cost"](rows)
+    return {"cost": legacy["cost"], "heads": len(heads), "spans": len(spans)}
+
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dis", nargs="?", default="build/felucca.dis")
@@ -351,6 +371,11 @@ def main(argv=None):
             insns, blocks = functions[name]
             graph, _ = build_cfg(insns, blocks, tables)
             result = analyze(insns, graph)
+            legacy = legacy_candidate_summary(insns)
+            if legacy["cost"] != result["cost"]:
+                print(f"cfg: {name}: legacy address heuristic cost {legacy['cost']} "
+                      f"({legacy['heads']} backward-target heads / {legacy['spans']} merged spans); "
+                      f"CFG natural loops {result['loops']} heads, cost {result['cost']}")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
