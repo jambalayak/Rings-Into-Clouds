@@ -100,7 +100,7 @@ void TestInputOwnershipChangesOnEventSample() {
             owner == second_owner, "second event did not switch input at exact sample");
   }
   uint8_t owner = 77;
-  Transition invalid = {24, 1, 0, 1};
+  Transition invalid = {24, 1, 0, 1, 0.0f, 0.0f};
   Require(!InputOwnerAtSample(2, 0, &invalid, 1, 24, 23, &owner),
           "out-of-range ownership transition accepted");
   Require(owner == 77, "invalid ownership request modified output");
@@ -108,16 +108,13 @@ void TestInputOwnershipChangesOnEventSample() {
           "initial owner outside selected polyphony accepted");
 
   // Even a query before the malformed event must validate the complete chain.
-  Transition broken_later[2] = {
-    {5, 1, 0, 1},
-    {13, 2, 0, 0}
-  };
+  Transition broken_later[2] = {\n    {5, 1, 0, 1, 0.0f, 0.0f},\n    {13, 2, 0, 0, 0.0f, 0.0f}\n  };
   owner = 77;
   Require(!InputOwnerAtSample(2, 0, broken_later, 2, 24, 2, &owner),
           "early sample query accepted a disconnected later transition");
   Require(owner == 77, "disconnected transition modified owner output");
 
-  Transition bad_mask = {5, 4, 0, 1};
+  Transition bad_mask = {5, 4, 0, 1, 0.0f, 0.0f};
   Require(!InputOwnerAtSample(2, 0, &bad_mask, 1, 24, 4, &owner),
           "invalid T1/T2 source mask accepted by owner query");
   Require(owner == 77, "invalid source mask modified owner output");
@@ -216,10 +213,7 @@ void TestMaterialisedVoiceSpans() {
   // Invalid transition chains and insufficient output capacity are atomic.
   VoiceSpan untouched[3] = {{71, 72, 3}, {73, 74, 2}, {75, 76, 1}};
   size_t untouched_count = 88;
-  Transition broken[2] = {
-    {3, 1, 0, 1},
-    {11, 2, 0, 0}
-  };
+  Transition broken[2] = {\n    {3, 1, 0, 1, 0.0f, 0.0f},\n    {11, 2, 0, 0, 0.0f, 0.0f}\n  };
   Require(!BuildVoiceSpans(2, 0, broken, 2, 24, untouched, 3,
                            &untouched_count),
           "disconnected transition chain accepted");
