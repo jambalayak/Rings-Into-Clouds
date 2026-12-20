@@ -418,5 +418,38 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(len(result["irreducible"][0][1]), 2)
 
 
+class AttributionTests(unittest.TestCase):
+    def test_rejected_head_marginals_reconcile_after_span_recalculation(self):
+        insns = [
+            (0x100, "entry", 1),
+            (0x102, "first body", 2),
+            (0x104, "if r0 goto -4 <fn: 100 >", 3),
+            (0x106, "second body", 4),
+            (0x108, "if r1 goto -2 <fn: 106 >", 5),
+        ]
+        result = cfg.legacy_head_attribution(insns, {0x100, 0x106})
+        self.assertEqual(result["baseline"], 5)
+        self.assertEqual(result["final"], 0)
+        self.assertEqual(sum(row[2] for row in result["rows"]), 5)
+        self.assertEqual(result["baseline"] - result["final"], 5)
+        self.assertEqual([row[0] for row in result["rows"]], [0x100, 0x106])
+
+    def test_attribution_is_deterministic_for_overlapping_span_heads(self):
+        insns = [
+            (0x100, "a", 1),
+            (0x102, "b", 2),
+            (0x104, "if r0 goto -4 <fn: 100 >", 3),
+            (0x106, "c", 4),
+            (0x108, "if r1 goto -4 <fn: 102 >", 5),
+            (0x10a, "d", 6),
+            (0x10c, "if r2 goto -4 <fn: 106 >", 7),
+        ]
+        first = cfg.legacy_head_attribution(insns, {0x100, 0x102, 0x106})
+        second = cfg.legacy_head_attribution(insns, {0x100, 0x102, 0x106})
+        self.assertEqual(first, second)
+        self.assertEqual(sum(row[2] for row in first["rows"]),
+                         first["baseline"] - first["final"])
+
+
 if __name__ == "__main__":
     unittest.main()
