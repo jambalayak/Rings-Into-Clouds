@@ -127,6 +127,49 @@ int main(void)
             RIC_RINGS_NOTE_OFF, 0u, 0u, chord, 2u));
     }
 
+
+    /* Chord transitions preserve exact ownership across slide, release and
+     * added notes. A non-slide emits OFF before ON; a slide splits common
+     * pitches into RETRIGGER and keeps removed/added pitches separate. */
+    {
+        static const uint8_t old_chord[] = {60u, 64u, 67u};
+        static const uint8_t new_chord[] = {64u, 67u, 71u};
+        ric_rings_note_group_t groups[3], saved[3];
+        uint8_t count = 0xA5u;
+        assert(ric_rings_note_group_build_transition(groups, &count, 64u, 11u,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 9u, 100u,
+            old_chord, 3u, new_chord, 3u, 1u));
+        assert(count == 3u);
+        assert(groups[0].kind == RIC_RINGS_NOTE_OFF);
+        assert(groups[0].note_count == 1u && groups[0].notes[0] == 60u);
+        assert(groups[1].kind == RIC_RINGS_NOTE_RETRIGGER);
+        assert(groups[1].note_count == 2u);
+        assert(groups[1].notes[0] == 64u && groups[1].notes[1] == 67u);
+        assert(groups[2].kind == RIC_RINGS_NOTE_ON);
+        assert(groups[2].note_count == 1u && groups[2].notes[0] == 71u);
+        assert(groups[0].owner_id == 9u && groups[2].owner_id == 9u);
+        assert(groups[0].sample_offset == 11u && groups[2].sample_offset == 11u);
+
+        assert(ric_rings_note_group_build_transition(groups, &count, 64u, 12u,
+            RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR, 12u, 96u,
+            old_chord, 3u, new_chord, 3u, 0u));
+        assert(count == 2u);
+        assert(groups[0].kind == RIC_RINGS_NOTE_OFF && groups[0].note_count == 3u);
+        assert(groups[1].kind == RIC_RINGS_NOTE_ON && groups[1].note_count == 3u);
+
+        memcpy(saved, groups, sizeof(saved));
+        count = 0xA5u;
+        assert(!ric_rings_note_group_build_transition(groups, &count, 64u, 64u,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 9u, 100u,
+            old_chord, 3u, new_chord, 3u, 1u));
+        assert(count == 0xA5u && memcmp(groups, saved, sizeof(saved)) == 0);
+
+        assert(!ric_rings_note_group_build_transition(groups, &count, 64u, 1u,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 9u, 100u,
+            old_chord, 3u, old_chord, 3u, 1u));
+        assert(count == 0xA5u && memcmp(groups, saved, sizeof(saved)) == 0);
+    }
+
     puts("Rings source-aware note-group construction: PASS");
     return 0;
 }
