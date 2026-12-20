@@ -56,16 +56,14 @@ class GraphTests(unittest.TestCase):
         # Two independently entered paths feed a cycle whose two entry nodes
         # do not dominate one another. Neither return edge is a natural backedge.
         graph = {0: {1, 2}, 1: {3}, 2: {3}, 3: {1, 2}}
-        _, reachable, _ = cfg.dominators(graph)
-        dom, _, _ = cfg.dominators(graph)
-        residual = {
-            node: {target for target in targets
-                   if target in reachable and target not in dom.get(node, set())}
-            for node, targets in graph.items()
-        }
-        _, irreducible = cfg.strongly_connected_components(residual, reachable)
-        self.assertEqual(len(irreducible), 1)
-        component, entries = irreducible[0]
+        insns = [(0x100, "entry", 1),
+                 (0x102, "left", 2),
+                 (0x104, "right", 3),
+                 (0x106, "if (r0 != 0) goto -4 <fn+0x2 : 102 >", 4)]
+        positions = {0x100: 0, 0x102: 1, 0x104: 2, 0x106: 3}
+        result = cfg.legacy_branch_classification(insns, graph, positions)
+        self.assertEqual(len(result["residual_irreducible_sccs"]), 1)
+        component, entries = result["residual_irreducible_sccs"][0]
         self.assertEqual(component, {1, 2, 3})
         self.assertEqual(entries, {1, 2})
 
