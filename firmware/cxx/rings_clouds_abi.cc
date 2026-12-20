@@ -60,6 +60,9 @@ unsigned char ric_clouds_small_buffer[32768];
 
 static uint8_t ric_dsp_constructed;
 static uint8_t ric_dsp_initialised;
+#if !RIC_RINGS_ONLY
+static uint8_t ric_clouds_prepared;
+#endif
 
 #if !RIC_RINGS_ONLY
 static clouds::GranularProcessor *clouds_processor();
@@ -154,6 +157,28 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
 #if !RIC_RINGS_ONLY
     clouds_processor()->Init(ric_clouds_large_buffer, sizeof ric_clouds_large_buffer,
                              ric_clouds_small_buffer, sizeof ric_clouds_small_buffer);
+    /* The upstream constructor leaves playback mode and several runtime flags
+     * untouched. Establish every field used by Process(), select the product's
+     * default mode, and perform its allocator/workspace setup here, before the
+     * audio interrupt can call the processor. */
+    clouds::Parameters *clouds_params = clouds_processor()->mutable_parameters();
+    clouds_params->position = ric_clouds_applied.position;
+    clouds_params->size = ric_clouds_applied.size;
+    clouds_params->pitch = ric_clouds_applied.pitch;
+    clouds_params->density = ric_clouds_applied.density;
+    clouds_params->texture = ric_clouds_applied.texture;
+    clouds_params->dry_wet = ric_clouds_applied.dry_wet;
+    clouds_params->stereo_spread = ric_clouds_applied.stereo_spread;
+    clouds_params->feedback = ric_clouds_applied.feedback;
+    clouds_params->reverb = ric_clouds_applied.reverb;
+    clouds_params->freeze = ric_clouds_applied.freeze != 0u;
+    clouds_params->trigger = false;
+    clouds_params->gate = false;
+    clouds_processor()->set_silence(false);
+    clouds_processor()->set_bypass(false);
+    clouds_processor()->set_playback_mode(clouds::PLAYBACK_MODE_GRANULAR);
+    clouds_processor()->Prepare();
+    ric_clouds_prepared = 1u;
 #endif
     ric_dsp_initialised = 1;
     return 0;
@@ -286,16 +311,29 @@ extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_
 }
 
 #if !RIC_RINGS_ONLY
-extern "C" void ric_clouds_prepare(void)
+extern "C" int32_t ric_clouds_set_mode(uint32_t mode)
 {
-    if (ric_dsp_constructed)
-        clouds_processor()->Prepare();
+    if (!ric_dsp_initialised || mode >= clouds::PLAYBACK_MODE_LAST)
+        return -1;
+    clouds_processor()->set_playback_mode(static_cast<clouds::PlaybackMode>(mode));
+    ric_clouds_prepared = 0u;
+    return 0;
+}
+
+extern "C" int32_t ric_clouds_prepare(void)
+{
+    if (!ric_dsp_initialised)
+        return -1;
+    clouds_processor()->Prepare();
+    ric_clouds_prepared = 1u;
+    return 0;
 }
 
 extern "C" void ric_clouds_process(int16_t *input_interleaved,
                                     int16_t *output_interleaved, uint32_t frames)
 {
-    if (!ric_dsp_constructed || !input_interleaved || !output_interleaved ||
+    if (!ric_dsp_initialised || !ric_clouds_prepared ||
+        !input_interleaved || !output_interleaved ||
         frames > clouds::kMaxBlockSize)
         return;
     ric_clouds_apply_pending();
@@ -377,6 +415,7 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_rings_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process_events),
 #if !RIC_RINGS_ONLY
+        reinterpret_cast<ric_root_fn>(&ric_clouds_set_mode),
         reinterpret_cast<ric_root_fn>(&ric_clouds_prepare),
         reinterpret_cast<ric_root_fn>(&ric_clouds_process),
         reinterpret_cast<ric_root_fn>(&ric_clouds_set_params),
