@@ -150,3 +150,19 @@ Two integration cautions are recorded for the producer owner:
 2. The Marbles trigger planner correctly marks nonzero offsets, multiple events, and simultaneous T1/T2 identity as requiring a future offset-aware Part API. It must not be reduced to the legacy single block-level strum boolean except for its explicitly flagged single event at offset zero.
 
 The ARP and sequencer adapter tests validate their standalone conversion helpers, but they do not prove that the live producer state machines call them, preserve owner/pitch snapshots across gates, or route the resulting transaction to a consumer. No producer-owned files were modified by this audio workstream.
+
+## Scheduler boundary: not yet a note-group consumer
+
+The isolated `rings_voice_event_scheduler.h` is currently a tested ownership-timeline primitive, not the transaction consumer described above. Its `Event` contains one stable/current note pair and one T1/T2 source mask; it has no owner ID, source lane, NOTE_ON/OFF/RETRIGGER kind, velocity, or saved multi-pitch group. Its two-event-per-block limit is also far below the transaction's bounded multi-lane capacity.
+
+Do not expand one `ric_rings_note_group_t` into several scheduler `Event` values and feed them through `ProcessBlock()`. That would rotate ownership once per chord member and serialize a same-sample chord into successive voice transitions. It would also discard the transaction's owner identity and note-off semantics. The existing scheduler remains useful for validating sample-offset ownership spans and normalising per-voice frequency changes in its current isolated tests, but it must not be presented as production group allocation.
+
+The next consumer-side implementation must introduce a separate group-aware allocation plan with these properties:
+- one input action retains its original sample offset, source, owner ID, operation kind, velocity, and complete pitch set;
+- all pitches in one group are allocated as one atomic same-sample decision before any voice renders the segment beginning at that offset;
+- NOTE_OFF and RELEASE_ALL update owner/gate state while DSP tails continue; RETRIGGER is scoped to the matching owner/pitch set;
+- allocation failure is explicit and fail-closed, with no silent retuning of a voice that still has an audible tail;
+- the plan is bounded from the transaction's declared capacities and uses caller-owned/static scratch, not a full transaction copy on the audio stack;
+- the existing isolated scheduler tests remain compatibility tests and are not treated as evidence that the group allocator or DSP consumer is complete.
+
+This boundary is intentionally documented before implementation so a later adapter cannot accidentally make a chord sound arpeggiated or erase note ownership while reusing the simpler scheduler.
