@@ -105,6 +105,22 @@ int main(void)
         assert(ric_midi_grid_sample_threshold_offset(
             12000u, 3u, 12000u, 0u, 1u, 0u, 64u, 64u, 0u, &at));
         assert(at == 22u);
+        /* A threshold reached at an external-clock segment's exclusive
+         * end must not be emitted there. It is already due at offset zero
+         * when the next chronological segment begins. */
+        {
+            uint32_t carry = 0u;
+            uint32_t first_phase = ric_midi_grid_advance_segment(
+                &carry, 120u, 24000u, 0u);
+            assert(first_phase == 120u);
+            assert(!ric_midi_grid_sample_threshold_offset(
+                0u, 120u, 24000u, 0u, 120u,
+                0u, 32u, 64u, 0u, &at));
+            assert(ric_midi_grid_sample_threshold_offset(
+                carry, 0u, 24000u, 0u, 0u,
+                32u, 64u, 64u, 0u, &at));
+            assert(at == 32u);
+        }
         /* Without carry, two grid ticks are needed to reach sample phase 1. */
         assert(ric_midi_grid_sample_threshold_offset(
             0u, 3u, 12000u, 0u, 1u, 0u, 64u, 64u, 0u, &at));
