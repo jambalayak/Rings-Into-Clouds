@@ -73,6 +73,24 @@ def main():
         raise SystemExit("expected upstream Clouds debug-pin include was not found")
     clouds_patched.write_text("\n".join(line for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n")
 
+    # Generate the product-owned Clouds Spectral workspace overlay in the same
+    # source-patch tree used by the target compiler. The pinned submodule remains untouched.
+    clouds_header_patched = patch_root / "clouds/dsp/granular_processor.h"
+    clouds_header_patched.parent.mkdir(parents=True, exist_ok=True)
+    clouds_header_patched.write_text(
+        (eur / "clouds/dsp/granular_processor.h").read_text())
+    clouds_env = os.environ.copy()
+    clouds_env["CLOUDS_DSP_ROOT"] = str(patch_root / "clouds/dsp")
+    clouds_overlay = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "apply_clouds_spectral_overlay.py")],
+        cwd=ROOT, env=clouds_env, text=True, capture_output=True)
+    if clouds_overlay.stdout:
+        print(clouds_overlay.stdout, end="")
+    if clouds_overlay.stderr:
+        print(clouds_overlay.stderr, end="", file=sys.stderr)
+    if clouds_overlay.returncode:
+        raise SystemExit("Clouds target overlay failed")
+
     # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
     # and Spectral playback modes, including their filters, pitch shifting, and persistent
     # state. Remove any stale granular-only header overlay from earlier experimental builds.
