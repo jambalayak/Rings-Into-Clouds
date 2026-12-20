@@ -355,6 +355,16 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(result["loop_headers"][3], [0x104, 0x108])
         self.assertEqual(result["depths"][3], 2)
 
+    def test_removing_middle_head_splits_a_merged_legacy_span(self):
+        # Three overlapping, non-contained address spans collapse into one.
+        # Removing the middle head exposes two separate spans. Therefore a
+        # per-head cost cannot be calculated independently of span merging.
+        heads = {0x100: 0x108, 0x106: 0x10e, 0x10c: 0x114}
+        self.assertEqual(cfg.PRODUCTION["spans"](heads), [(0x100, 0x114)])
+        del heads[0x106]
+        self.assertEqual(cfg.PRODUCTION["spans"](heads),
+                         [(0x100, 0x108), (0x10c, 0x114)])
+
     def test_nested_natural_loops_apply_fourfold_inner_weight(self):
         insns = self.make_insns("entry", "outer", "inner", "latch", "exit")
         graph = {0: {1}, 1: {2, 4}, 2: {3}, 3: {2, 1}, 4: set()}
