@@ -79,24 +79,19 @@ benchmarks are not proof of live FM-1 audio playback or target CPU performance.
 ## CPU2 ownership finding (source audit)
 
 The runtime mapping is explicit in `core.h`: live index 0 is Rings (project
-Track 1), and live index 1 is Drums (project Track 4). With `NPART_LIVE == 2`,
-`mix_split()` currently considers mask `1` (Rings alone) and mask `2` (Drums
-alone) as valid CPU2 assignments. Therefore the current scheduler can hand the
-single Rings DSP state to CPU2; this is not merely a theoretical future risk.
+Track 1), and live index 1 is Drums (project Track 4). The current source now
+filters candidate masks through `live_cpu2_part_mask()`, which removes the
+Rings bit and retains only the Drums bit. The CPU2 entry point applies the same
+filter defensively before calling `mix_part()`. Thus the single global Rings
+Part/Strummer/stream bridge is reserved for CPU1, while Drums may still be
+assigned to CPU2.
 
-The current runtime scheduler dynamically chooses a subset of live-part indices in
-`mix_split()`, submits those indices to `c1_parts()`, and renders the remainder
-on CPU1. Both paths call the same `mix_part()` implementation. This is safe for
-the existing per-track DSP state, but a single global Rings Part/Strummer/stream
-bridge cannot be entered by either core opportunistically.
-
-Before a Rings branch is added to `mix_part()`, the runtime split must explicitly
-exclude the Rings live slot from the CPU2 mask. The Rings slot must always be
-rendered by CPU1, including when CPU2 is enabled; Drums may continue to be
-assigned by the existing cost-balancing scheduler. A defensive CPU2-side check
-should also prevent accidental Rings processing if a future mask or mapping
-change violates that policy. Do not solve this by creating a second Rings DSP
-instance.
+A regression was added to `tests/live_part_mapping_test.c` and the active
+pinned-Rings host workflow. It checks Rings-only, Drums-only, combined,
+out-of-range masks, the legacy four-part build, and the two-part runtime with
+CPU2 enabled and disabled. This protects the ownership boundary; it does not
+yet connect the Rings renderer to `mix_part()` or prove concurrent audio
+processing on the target.
 
 Boot order is also now confirmed in source: `felucca_init()` runs first,
 then optional `fm1_cpu1_start()`, then `audio_init()`. The Rings construction
