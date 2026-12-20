@@ -96,6 +96,12 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
                                      GroupAllocation* allocation) {
   if (!state || !allocation || !GroupAllocatorValid(*state) ||
       !ric_rings_note_group_valid(&group, block_samples)) return false;
+  // Validate incoming physical owner IDs as well as saved allocator state.
+  // GroupAllocatorValid() cannot check a new event before it is allocated.
+  if ((group.source == RIC_RINGS_NOTE_SOURCE_MIDI &&
+       group.owner_id > 2048u) ||
+      (group.source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+       group.owner_id > 27u)) return false;
 
   GroupAllocatorState pending = *state;
   GroupAllocation result = {};
