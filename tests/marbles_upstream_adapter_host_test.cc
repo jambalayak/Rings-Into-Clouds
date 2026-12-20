@@ -273,8 +273,9 @@ void TestUpstreamGateOutputsBecomeSampleOffsetEvents() {
   Require(events.t1_count == 2u && events.t1[0] == 1u &&
           events.t1[1] == 5u,
           "T1 rising edges lost sample offsets");
-  Require(events.t2_count == 1u && events.t2[0] == 2u,
-          "T2 rising edge lost sample offset");
+  Require(events.t2_count == 2u && events.t2[0] == 2u &&
+          events.t2[1] == 5u,
+          "T2 rising edges lost sample offsets");
   Require(!state.t1_high && !state.t2_high,
           "gate extractor did not retain final LOW state");
 
