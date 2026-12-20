@@ -65,6 +65,8 @@ on:
       - "tests/rings_seq_external_bound_test.c"
       - "tests/rings_external_seq_offset_test.c"
       - "tests/rings_midi_grid_timeline_test.c"
+      - "tests/rings_external_seq_segment_test.c"
+      - "firmware/src/rings_external_seq_segment.h"
       - "firmware/src/rings_midi_grid_timeline.h"
       - "tests/rings_keyboard_event_bound_test.c"
       - "tests/rings_marbles_event_bound_test.c"
@@ -314,6 +316,10 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/rings_midi_grid_timeline_test.c -o /tmp/rings_midi_grid_timeline_test
           /tmp/rings_midi_grid_timeline_test
+      - name: Compile and run absolute external sequencer segment contract tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/rings_external_seq_segment_test.c -o /tmp/rings_external_seq_segment_test
+          /tmp/rings_external_seq_segment_test
       - name: Compile and run keyboard chord event-bound tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_keyboard_event_bound_test.c -o /tmp/rings_keyboard_event_bound_test
