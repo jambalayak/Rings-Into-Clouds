@@ -242,9 +242,12 @@ allocated in `.pool` and initialised before the audio ISR starts. Its isolated
 DSP regression passed in host workflow run 50695496520. The FM-1 target link confirms the reverb occupies 8,768 B in `.pool`;
 free POOL is 23,408 B and free RAM remains 14,260 B (workflow run
 50695715692). The 614,016-byte diagnostic image exceeds the XIP/app slot by
-32,452 B, expected for this additive memory audit. A report-only target
-hot-loop cost measurement is being added; it does not alter diagnostic
-baselines. The pinned host harness also passed all 53 steps, including
+32,452 B, expected for this additive memory audit. The report-only pi32v2 audit estimates `master_reverb_block` at 280
+static loop-cost units (no baseline added or changed). It reports
+`fm1_alnk0_irq` at 10,063 against its existing 4,196 budget (+140%). This
+heuristic is not a CPU-cycle measurement and the diagnostic still contains
+the broad legacy firmware; reverb's exact contribution to the total IRQ
+budget remains unisolated. The pinned host harness also passed all 53 steps, including
 the real Rings/Clouds C ABI, streaming bridge and Spectral-to-Granular
 workspace restoration (workflow run 50692882227). The earlier pi32v2 target
 diagnostic measured 14,260 B free RAM and 32,176 B free POOL before the reverb
