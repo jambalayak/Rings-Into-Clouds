@@ -91,6 +91,38 @@ static inline int ric_rings_external_seq_event_offset(
         phase_threshold - phase_before, sample_offset);
 }
 
+/* Return the greatest converted phase threshold whose first sample is
+ * at or before sample_offset. This is the inverse needed when a real-sample
+ * gate release wins the race against the next phase event. It uses the same
+ * integer threshold mapper as forward event placement, so coincident phase
+ * thresholds remain due together. */
+static inline int ric_rings_external_seq_phase_at_sample(
+    const ric_rings_external_seq_segment_t *segment,
+    uint32_t phase_before, uint32_t phase_advance,
+    uint32_t sample_offset, uint32_t *phase_at_sample)
+{
+    uint32_t lo = 0u, hi = phase_advance;
+    if (!phase_at_sample ||
+        phase_advance > UINT32_MAX - phase_before ||
+        !ric_rings_external_seq_segment_valid(segment) ||
+        sample_offset < segment->sample_begin ||
+        sample_offset > segment->sample_end ||
+        (sample_offset == segment->sample_end &&
+         !segment->include_segment_end))
+        return 0;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo + 1u) / 2u;
+        uint32_t mapped;
+        if (ric_rings_external_seq_event_offset(segment, phase_before,
+                phase_before + mid, &mapped) && mapped <= sample_offset)
+            lo = mid;
+        else
+            hi = mid - 1u;
+    }
+    *phase_at_sample = phase_before + lo;
+    return 1;
+}
+
 /* Advance a real-sample gate through one external-clock segment. A gate
  * expiring exactly at the exclusive segment end is carried as zero and
  * released at the next segment's origin. On release, sample_offset is
