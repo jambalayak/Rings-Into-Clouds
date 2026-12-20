@@ -109,6 +109,27 @@ void TestCloudsLifecycle() {
     for (size_t i = 0; i < 64u; ++i)
         Require(output[i] >= -32768 && output[i] <= 32767,
                 "Spectral processing produced an invalid sample");
+
+    /* Returning from Spectral must restore the normal recording/workspace
+     * partition before the next Prepare() and process call. */
+    Require(ric_clouds_set_mode(0u) == 0,
+            "Clouds failed to leave Spectral mode");
+    for (size_t i = 0; i < 64u; ++i)
+        output[i] = 1234;
+    ric_clouds_process(input, output, 32u);
+    for (size_t i = 0; i < 64u; ++i)
+        Require(output[i] == 1234,
+                "Clouds processed during Spectral-to-Granular transition before Prepare");
+    Require(ric_clouds_prepare() == 0,
+            "Clouds failed to restore normal workspace after Spectral");
+    for (size_t i = 0; i < 64u; ++i)
+        output[i] = 1234;
+    ric_clouds_process(input, output, 32u);
+    bool granular_wrote_output = false;
+    for (size_t i = 0; i < 64u; ++i)
+        granular_wrote_output = granular_wrote_output || output[i] != 1234;
+    Require(granular_wrote_output,
+            "Granular processing did not resume after Spectral workspace restoration");
 }
 
 void TestInvalidEventsDoNotTouchOutput() {
