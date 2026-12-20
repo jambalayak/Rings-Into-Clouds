@@ -415,8 +415,8 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
     sizes->clouds_small_buffer_bytes = 0u;
 #else
     sizes->clouds_processor_bytes = sizeof(clouds::GranularProcessor);
-    sizes->clouds_large_buffer_bytes = sizeof ric_clouds_large_buffer;
-    sizes->clouds_small_buffer_bytes = sizeof ric_clouds_small_buffer;
+    sizes->clouds_large_buffer_bytes = ric_clouds_normal_large_bytes;
+    sizes->clouds_small_buffer_bytes = ric_clouds_normal_small_bytes;
 #endif
 }
 
@@ -454,8 +454,9 @@ extern "C" uint32_t ric_dsp_link_anchor(void)
         sizeof(ric_rings_event_transaction_storage));
 #else
     uintptr_t processor = reinterpret_cast<uintptr_t>(ric_clouds_processor_storage);
-    uintptr_t large = reinterpret_cast<uintptr_t>(ric_clouds_large_buffer);
-    uintptr_t small = reinterpret_cast<uintptr_t>(ric_clouds_small_buffer);
+    uintptr_t large = reinterpret_cast<uintptr_t>(ric_clouds_buffer_pool);
+    uintptr_t small = reinterpret_cast<uintptr_t>(
+        ric_clouds_buffer_pool + ric_clouds_normal_large_bytes);
     return static_cast<uint32_t>(roots ^ part ^ strummer ^ processor ^ large ^ small ^
         sizeof(rings::Part) ^ sizeof(rings::Strummer) ^ sizeof(clouds::GranularProcessor));
 #endif
