@@ -73,9 +73,10 @@ inline bool GroupAllocatorMarkTailDrained(GroupAllocatorState* state,
 
 inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
                                      const ric_rings_note_group_t& group,
+                                     uint32_t block_samples,
                                      GroupAllocation* allocation) {
   if (!state || !allocation || !GroupAllocatorValid(*state) ||
-      !ric_rings_note_group_valid(&group, 65535u)) return false;
+      !ric_rings_note_group_valid(&group, block_samples)) return false;
 
   GroupAllocatorState pending = *state;
   GroupAllocation result = {};
