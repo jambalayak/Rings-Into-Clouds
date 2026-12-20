@@ -76,6 +76,32 @@ int main(void)
     assert(tx.sequencer.groups[11].sample_offset==40u);
     assert(tx.sequencer.groups[11].kind==RIC_RINGS_NOTE_OFF);
     assert(tx.sequencer.groups[13].notes[0]==69u);
+
+    /* A whole chord must be rejected before lane mutation when the remaining
+     * capacity cannot hold every operation. */
+    {
+        uint32_t i;
+        ric_rings_event_transaction_init(&tx, 64u);
+        ric_rings_seq_owner_state_init(&state);
+        tx.sequencer.count=(uint8_t)(RIC_RINGS_SEQ_GROUP_CAPACITY-2u);
+        for(i=0u;i<tx.sequencer.count;i++) {
+            ric_rings_note_group_t *g=&tx.sequencer.groups[i];
+            g->sample_offset=1u;
+            g->owner_id=1u;
+            g->kind=RIC_RINGS_NOTE_ON;
+            g->source=RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+            g->note_count=1u;
+            g->velocity=100u;
+            g->notes[0]=48u;
+        }
+        assert(!ric_rings_seq_owner_dispatch(&tx,&state,RIC_RINGS_SEQ_TRANSITION_NOTE,
+            12u,chord_a,3u,8u,100u));
+        assert(state.owner_id==0u && state.count==0u);
+        assert(tx.sequencer.count==RIC_RINGS_SEQ_GROUP_CAPACITY-2u);
+        assert(tx.sequencer.groups[0].owner_id==1u);
+        assert(tx.sequencer.groups[tx.sequencer.count-1u].notes[0]==48u);
+    }
+
     puts("Rings sequencer owner dispatch: PASS");
     return 0;
 }
