@@ -136,13 +136,17 @@ valid default parameters, explicitly selects Granular mode, clears silence/bypas
 and calls `Prepare()` before marking Clouds ready. The four playback modes are
 selected through a checked mode setter; changing mode invalidates the prepared
 state until `ric_clouds_prepare()` is called again outside the audio interrupt.
-The process entry point is now guarded until both DSP initialisation and
-preparation have succeeded. The host lifecycle test verifies pre-init and
-post-mode-change calls are inert and that Granular, Stretch and Looping Delay
-can be prepared. Spectral is currently rejected before preparation because its
-phase-vocoder workspace requirement exceeds the present per-channel slice.
-No actual Clouds audio processing is yet established; that requires a separate
-buffer/memory audit and real processing test.
+The process entry point is guarded until both DSP initialisation and
+preparation have succeeded. A product-owned source overlay now gives the
+contiguous 118,912-byte pool two mode-specific layouts: the existing
+86,144 + 32,768-byte layout for Granular/Stretch/Looping Delay, and two
+59,456-byte phase-vocoder channel regions for Spectral. In Spectral mode the
+overlay skips the unused diffuser, internal reverb, WSOLA correlator and
+pitch-shifter workspace allocations, and skips the internal reverb processing
+call. The host C ABI test now prepares all four modes and executes a Spectral
+processing block without the former crash. This is host evidence only; target
+link/memory validation, broader mode-transition/audio regressions, and
+verification of the final product master reverb remain outstanding.
 
 This resolves the Clouds buffer contract, but not the converter design. The
 missing stage must convert Rings' two float output lanes into stereo 32 kHz
@@ -202,65 +206,41 @@ implementation must add a dedicated stereo part path and explicit rate/block
 bridging; routing Rings through the existing mono `track_render()` path would
 discard the stereo contract and mix it with legacy per-track effects.
 
-## Spectral workspace blocker
+## Spectral workspace design and remaining validation
 
-The failed host run is now isolated to `PLAYBACK_MODE_SPECTRAL` preparation.
-The pinned phase-vocoder path allocates a 4096-float FFT buffer (16,384 B), a
-6,144-short analysis/synthesis buffer (12,288 B), and then texture storage. Its
-texture width is `(4096 / 2) - 16 = 2,032` floats, or 8,128 B per texture slot.
-`FrameTransformation::Init()` uses the final slot for phase history and needs
-at least two magnitude slots as well, so each channel requires at least
-16,384 + 12,288 + 3 * 8,128 = **53,056 B**. The current `Prepare()` path gives
-both spectral channel allocators only the 32,768 B small-buffer size, leaving
-4,096 B after FFT and analysis/synthesis allocations; integer division yields
-zero texture slots. Upstream then indexes `textures_[-1]`, causing the observed
-segmentation fault.
+The original failure was caused by the pinned 4096-point phase vocoder receiving
+only 32,768 bytes per channel. Each channel requires at least a 16,384-byte FFT
+buffer, a 12,288-byte analysis/synthesis buffer, and three 8,128-byte texture
+slots: **53,056 bytes minimum**. The old layout left no texture slots, and
+upstream indexed `textures_[-1]`.
 
-The C ABI now rejects Spectral mode while the per-channel buffer is below that
-minimum. This is a safety guard, not completion of Spectral support. The memory
-layout must be redesigned so Spectral gets adequate per-channel workspace while
-Granular/Stretch/Looping Delay retain their recording buffers and shared FX
-workspace; then add a real spectral processing regression and re-check target
-POOL/RAM margins. Do not simply enlarge the small buffer without re-auditing
-the full pool budget.
+The product fix keeps the total external pool unchanged at **118,912 bytes**,
+but makes it contiguous and changes its partition by mode:
 
+| Mode family | Channel buffers | Shared FX workspace | Total |
+|---|---:|---:|---:|
+| Granular / Stretch / Looping Delay | 32,768 B + 32,768 B | 53,376 B | 118,912 B |
+| Spectral | 59,456 B + 59,456 B | 0 B | 118,912 B |
 
-### Spectral follow-up: complete pool accounting
+The product-owned overlay adds a pre-Prepare buffer-layout setter. In Spectral
+mode, `Prepare()` omits diffuser, internal reverb, correlator and pitch-shifter
+initialisation because the Spectral processing branch does not use those
+objects. `Process()` also skips the uninitialised internal reverb. Each
+phase-vocoder channel therefore receives 6,400 bytes above its 53,056-byte
+minimum, with no increase in the reserved pool. Returning to one of the other
+three modes restores the original recording/workspace partition before
+preparation, where those effects are initialised normally.
 
-A second pass through the pinned `GranularProcessor::Prepare()` corrects an
-important assumption in the preceding section. The 53,056-byte figure is only
-the minimum **per-channel phase-vocoder allocation**; it is not the complete
-Spectral memory requirement.
+The overlay is applied to generated source copies by
+`tools/check_upstream_dsp_compile.py` and directly to the pinned source in the
+host harness; the pinned upstream submodule revision itself is unchanged.
+The host test now verifies all four mode preparations and calls the actual
+Spectral processor. It passed in the pinned host harness.
 
-In stereo, `Prepare()` also allocates the shared FX workspace before setting
-up the phase vocoder:
-
-- diffuser: 2,048 floats = 8,192 bytes;
-- reverb: 16,384 uint16 values = 32,768 bytes;
-- correlator/pitch-shifter scratch: an additional allocator block.
-
-The existing 53,376-byte workspace accommodates these allocations. Keeping
-that workspace unchanged while giving both Spectral channels the minimum
-53,056 bytes would therefore require at least
-`2 * 53,056 + 53,376 = 159,488` bytes, **40,576 bytes more** than the
-current combined 118,912-byte buffer pair. Merely splitting the current pool
-into two larger channel slices is not a valid fix: it would eliminate or
-overlap the workspace that `Prepare()` still expects.
-
-There is a more promising source-level option to investigate, not yet
-implemented or validated: Spectral does not use the recording-buffer,
-diffuser, WSOLA correlator, or pitch-shifter paths. The product already
-requires a retained master stereo reverb after the Rings/Clouds chain. A
-product-owned Clouds overlay could therefore give Spectral two independent
-phase-vocoder channel regions and skip the unused Clouds-only workspace and
-internal reverb processing in that mode, leaving reverb to the designated
-master effect. At the current 118,912-byte total, two 53,056-byte channel
-regions would consume 106,112 bytes and leave 12,800 bytes spare. This is only
-a design hypothesis: it requires a carefully scoped upstream overlay,
-verification that no skipped object is touched by Spectral processing, and
-tests for mode transitions, stereo processing, and master reverb. Do not remove
-the current Spectral rejection until those checks pass.
-
-This distinction matters to the product memory decision: preserve all four
-Clouds modes and the final reverb, but do not claim Spectral support based only
-on its per-channel minimum.
+This does **not** yet establish the final product audio chain. Spectral's
+internal Clouds reverb is bypassed, and the separate retained master stereo
+reverb is still required in the production path. The target compiler/linker
+must still confirm POOL/RAM/XIP headroom, and mode transitions, freeze,
+stereo separation, persistent-state interactions and longer processing runs
+need regression coverage. Do not claim target performance or final audio
+integration from the host result alone.
