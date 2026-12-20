@@ -9,6 +9,7 @@
 #include "firmware/cxx/marbles_upstream_adapter.h"
 #include "firmware/cxx/marbles_gate_flags.h"
 #include "firmware/cxx/marbles_gate_events.h"
+#include "firmware/cxx/marbles_gate_scheduler_bridge.h"
 #include "marbles/random/random_generator.h"
 
 namespace {
@@ -293,6 +294,53 @@ void TestUpstreamGateOutputsBecomeSampleOffsetEvents() {
           "cross-block held T1 gate retriggered or T2 edge was lost");
 }
 
+void TestUpstreamGateEventsScheduleAtomically() {
+  ric::MarblesGateEvents events = {};
+  events.t1_count = 2u;
+  events.t1[0] = 3u;
+  events.t1[1] = 19u;
+  events.t2_count = 2u;
+  events.t2[0] = 11u;
+  events.t2[1] = 19u;
+  marbles_routing_t routing = {};
+  marbles_routing_init(&routing);
+  ric_rings_event_scheduler_t scheduler = {};
+  ric_rings_event_scheduler_init(&scheduler, 1000u);
+  Require(ric::ScheduleMarblesGateEvents(events, &routing, 1000u, &scheduler),
+          "valid upstream gate events could not enter absolute scheduler");
+  Require(scheduler.count == 3u &&
+          scheduler.events[0].frame == 1003u &&
+          scheduler.events[0].source_mask == MARBLES_TRIGGER_MASK_T1 &&
+          scheduler.events[1].frame == 1011u &&
+          scheduler.events[1].source_mask == MARBLES_TRIGGER_MASK_T2 &&
+          scheduler.events[2].frame == 1019u &&
+          scheduler.events[2].source_mask ==
+              (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T2),
+          "scheduler lost event offsets or coincident T1/T2 identity");
+
+  ric_rings_event_scheduler_t full = {};
+  ric_rings_event_scheduler_init(&full, 2000u);
+  for (uint32_t i = 0; i < RIC_RINGS_EVENT_QUEUE_CAPACITY; ++i) {
+    Require(ric_rings_event_schedule(&full, 2100u + i, MARBLES_TRIGGER_MASK_T1),
+            "could not prepare full scheduler fixture");
+  }
+  const ric_rings_event_scheduler_t before = full;
+  Require(!ric::ScheduleMarblesGateEvents(events, &routing, 2200u, &full),
+          "scheduler overflow was accepted");
+  Require(std::memcmp(&full, &before, sizeof(full)) == 0,
+          "failed gate-event append partially modified scheduler");
+
+  Require(marbles_routing_set_trigger(&routing, MARBLES_TRIGGER_T2,
+                                      MARBLES_ROUTE_OFF),
+          "could not disable T2 routing");
+  ric_rings_event_scheduler_init(&scheduler, 3000u);
+  Require(ric::ScheduleMarblesGateEvents(events, &routing, 3000u, &scheduler) &&
+          scheduler.count == 2u &&
+          scheduler.events[0].source_mask == MARBLES_TRIGGER_MASK_T1 &&
+          scheduler.events[1].source_mask == MARBLES_TRIGGER_MASK_T1,
+          "disabled T2 routing still scheduled events");
+}
+
 void TestUpstreamGateEventOverflowIsAtomic() {
   ric::MarblesGateEventState state = {};
   ric::MarblesGateEvents events = {};
@@ -335,6 +383,7 @@ int main() {
   TestExternalClockRequirementsAreIndependent();
   TestMidiClockGateFlagsPreserveSampleOffsets();
   TestUpstreamGateOutputsBecomeSampleOffsetEvents();
+  TestUpstreamGateEventsScheduleAtomically();
   TestUpstreamGateEventOverflowIsAtomic();
   TestActualGeneratorsAcceptSampleOffsetExternalClock();
   TestMidiClockGateFlagsRejectMalformedOffsetsAtomically();
