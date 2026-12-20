@@ -12,6 +12,14 @@ class GraphTests(unittest.TestCase):
         self.assertIn("perf_flanger", cfg.CFG_FUNCS)
         self.assertIn("perf_phaser", cfg.CFG_FUNCS)
 
+    def test_optional_functions_reuse_existing_reference_budgets(self):
+        self.assertEqual(cfg.OPTIONAL["mix_part"], 1754)
+        self.assertEqual(cfg.OPTIONAL["uac_tap48"], 642)
+
+    def test_marbles_control_rate_is_not_given_audio_irq_budget(self):
+        self.assertIn("marbles_engine_next", cfg.CFG_FUNCS)
+        self.assertIn("marbles_engine_next", cfg.NO_IRQ_BUDGET)
+
     def test_dominance_excludes_backward_address_without_dominance(self):
         graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
         dom, reachable, _ = cfg.dominators(graph)
