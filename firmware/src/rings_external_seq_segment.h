@@ -52,4 +52,43 @@ static inline int ric_rings_external_seq_segment_offset(
         sample_offset);
 }
 
+/* Advance this track's phase once and return the carry for the next segment.
+ * Callers snapshot remainder_before before this operation; do not advance the
+ * production accumulator separately and then call this helper as well. */
+static inline int ric_rings_external_seq_segment_advance(
+    const ric_rings_external_seq_segment_t *segment,
+    uint32_t *remainder_after, uint32_t *phase_advance)
+{
+    uint32_t remainder, phase;
+    if (!ric_rings_external_seq_segment_valid(segment) ||
+        !remainder_after || !phase_advance)
+        return 0;
+    remainder = segment->remainder_before;
+    phase = ric_midi_grid_advance_segment(&remainder, segment->grid_units,
+        segment->quarter_samples, segment->div_denominator);
+    *remainder_after = remainder;
+    *phase_advance = phase;
+    return 1;
+}
+
+/* Map a phase threshold expressed in the caller's sequencer phase coordinates
+ * (rather than segment-relative coordinates). Already-due thresholds land at
+ * the segment origin; a threshold beyond the segment is rejected. */
+static inline int ric_rings_external_seq_event_offset(
+    const ric_rings_external_seq_segment_t *segment,
+    uint32_t phase_before, uint32_t phase_threshold,
+    uint32_t *sample_offset)
+{
+    if (!ric_rings_external_seq_segment_valid(segment))
+        return 0;
+    if (phase_threshold <= phase_before) {
+        if (!sample_offset)
+            return 0;
+        *sample_offset = segment->sample_begin;
+        return 1;
+    }
+    return ric_rings_external_seq_segment_offset(segment,
+        phase_threshold - phase_before, sample_offset);
+}
+
 #endif
