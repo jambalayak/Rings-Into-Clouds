@@ -50,6 +50,12 @@ static inline int ric_rings_note_group_expand(
                 is_on ? RIC_RINGS_NOTE_ON : RIC_RINGS_NOTE_OFF,
                 note, group->kind == RIC_RINGS_NOTE_RETRIGGER);
 
+            /* RETRIGGER is valid only when this exact source/owner already
+             * holds the pitch; it must never create a new note owner. */
+            if (group->kind == RIC_RINGS_NOTE_RETRIGGER &&
+                result != RIC_RINGS_OWNERSHIP_RETRIGGER)
+                return 0;
+
             ric_rings_note_event_t event;
             uint8_t emit = 0u;
             if (result == RIC_RINGS_OWNERSHIP_NOTE_ON ||
