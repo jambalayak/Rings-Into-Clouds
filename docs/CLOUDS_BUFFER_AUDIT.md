@@ -33,7 +33,7 @@ The 16-bit stereo mode allocates 32,704 sample slots per channel; Clouds reserve
 
 In mono mode, the large 118,784-byte array is used for the recording buffer and the 65,408-byte small array becomes DSP workspace. The exact partition is selected by `Prepare()`.
 
-The processor object itself also contains fixed internal working arrays, including frame scratch, grain state, and two 256-sample tail buffers. Those are part of `sizeof(clouds::GranularProcessor)`, not part of the external 184,192-byte pair. The target compiler must measure the object size.
+The processor object itself also contains fixed internal working arrays, including frame scratch, grain state, and two 256-sample tail buffers. Those are part of `sizeof(clouds::GranularProcessor)`, not part of the external 184,192-byte pair. The pi32v2 compiler measured the product-overlay object at 8,684 bytes.
 
 ## Important quality-mode correction
 
@@ -62,8 +62,8 @@ Keep the 32 kHz / 16-bit stereo source behaviour as the fidelity reference. Do n
 
 ## Validation still required
 
-- Target compiler `sizeof(clouds::GranularProcessor)` and all Rings objects.
-- Exact linker allocation in RAM and POOL for the chosen profile.
+- Full pi32v2 source compilation and object-size probe are complete: Clouds processor 8,684 B; Rings Part 61,296 B; Rings String 6,292 B; Rings Strummer 1,832 B. The 16-object Rings/Clouds C ABI object manifest was produced.
+- Exact firmware linker allocation in RAM and POOL for the chosen profile.
 - Confirm that the target build retains at least 4 KiB RAM and 8 KiB POOL headroom.
 - Verify all Clouds modes, freeze, stereo separation, recording duration, and reset/prepare transitions.
 - Profile worst-case audio processing and sample-rate conversion.
