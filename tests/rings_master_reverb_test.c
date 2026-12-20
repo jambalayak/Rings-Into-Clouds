@@ -19,7 +19,7 @@ int main(void)
     ric_master_reverb_t r;
     int16_t input[2u * 256u], output[2u * 256u];
     int16_t tail[2u * 256u];
-    uint64_t early_energy = 0, late_energy = 0;
+    uint64_t early_energy = 0;
     assert(sizeof(r.delay) == 8728u);
     ric_master_reverb_init(&r);
     ric_master_reverb_set_params(&r, 30000u, 6000u, 32768u, 16384u);
@@ -68,8 +68,7 @@ int main(void)
     assert(r.line_len[3] == (uint16_t)(1091u / 2u));
     ric_master_reverb_clear(&r);
     ric_master_reverb_process(&r, input, output, 256u, 0);
-    late_energy = energy(output, 512u);
-    assert(late_energy != 0u);
+    assert(energy(output, 512u) == 0u); /* full-wet clear state has no stale tail */
 
     puts("master reverb tests passed");
     return 0;
