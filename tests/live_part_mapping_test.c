@@ -43,6 +43,18 @@ int main(void)
     assert(!project_engine_is_retired(ENGI_FM6));
 #endif
 
+    /* CPU2 must never receive the single global Rings DSP owner. Drums may
+     * still be scheduled there; malformed/high bits are always discarded. */
+#if FELUCCA_RIC_RUNTIME
+    assert(live_cpu2_part_mask(0u) == 0u);
+    assert(live_cpu2_part_mask(1u << LIVE_PART_RINGS) == 0u);
+    assert(live_cpu2_part_mask(1u << LIVE_PART_DRUMS) == (1u << LIVE_PART_DRUMS));
+    assert(live_cpu2_part_mask(3u) == (1u << LIVE_PART_DRUMS));
+    assert(live_cpu2_part_mask(0xFFFFFFFFu) == (1u << LIVE_PART_DRUMS));
+#else
+    assert(live_cpu2_part_mask(0xFFFFFFFFu) == ((1u << NPART) - 1u));
+#endif
+
     /* The opt-in runtime state index follows the non-contiguous project mapping. */
 #if FELUCCA_RIC_RUNTIME
     assert(C1_NP == (FELUCCA_CPU2 ? NPART_LIVE : 1u));
