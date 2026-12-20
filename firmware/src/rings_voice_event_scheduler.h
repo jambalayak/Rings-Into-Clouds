@@ -45,6 +45,12 @@ inline bool IsFinite(float value) {
 inline bool Init(State* state, uint8_t polyphony,
                  const float* initial_notes = NULL) {
   if (!state || polyphony == 0 || polyphony > kMaxVoices) return false;
+  // Reject invalid seed notes before touching the caller's state.
+  if (initial_notes) {
+    for (size_t i = 0; i < polyphony; ++i) {
+      if (!IsFinite(initial_notes[i])) return false;
+    }
+  }
   state->polyphony = polyphony;
   state->active_voice = 0;
   state->step_counter = 0;
