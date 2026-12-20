@@ -50,15 +50,26 @@ class GraphTests(unittest.TestCase):
                         # do not follow unrelated outgoing paths from it.
                         body = {head}
                     else:
+                        # Restrict the header-to-latch region to nodes
+                        # dominated by the header. A path may leave the
+                        # header's dominated region and later re-enter it;
+                        # those outside nodes are not part of this loop.
+                        dominated = {
+                            node for node in live
+                            if node == head or node not in reachable(
+                                graph, 0, blocked=head)
+                        }
                         forward = set()
-                        work = [node for node in graph[head] if node != head]
+                        work = [node for node in graph[head]
+                                if node != head and node in dominated]
                         while work:
                             node = work.pop()
                             if node in forward:
                                 continue
                             forward.add(node)
                             work.extend(target for target in graph[node]
-                                        if target != head and target not in forward)
+                                        if target != head and target in dominated
+                                        and target not in forward)
                         forward.add(head)
                         reverse = {node: set() for node in nodes}
                         for source, targets in graph.items():
