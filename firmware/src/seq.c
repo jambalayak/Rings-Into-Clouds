@@ -1879,17 +1879,20 @@ static void events_block(uint32_t n)
                         &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CLOCK);
                     if (song.playing)
                         clock_pending_grid += midi_clock_advance(ms);
-                    /* midi_clock_pulse rescales every live phase on its sixth
-                     * valid pulse. Flush the old-tempo span before that edit. */
-                    if (midi_clock.tempo_valid && midi_clock.tempo_n == 5u) {
+                    /* Preserve every captured MIDI-clock pulse as a segment
+                     * boundary. This keeps phase conversion and real-sample
+                     * gate countdown in the same chronological order, and
+                     * guarantees the old-tempo span is consumed before the
+                     * sixth-pulse tempo estimator can rescale live phase. */
+                    {
                         uint32_t elapsed = event_offset >= clock_segment_offset
                             ? event_offset - clock_segment_offset : 0u;
                         if (clock_pending_grid || elapsed)
                             rings_external_clock_segment(clock_pending_grid, elapsed);
-                        clock_pending_grid = 0u;
-                        if (event_offset > clock_segment_offset)
-                            clock_segment_offset = event_offset;
                     }
+                    clock_pending_grid = 0u;
+                    if (event_offset > clock_segment_offset)
+                        clock_segment_offset = event_offset;
                     midi_clock_pulse(ms);
                 } else {
                     if (status == 0xFAu)
