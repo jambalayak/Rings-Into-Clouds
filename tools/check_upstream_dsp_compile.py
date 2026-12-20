@@ -302,6 +302,31 @@ def main():
         obj = BUILD / (str(rel).replace("/", "__") + ".o")
         obj.parent.mkdir(parents=True, exist_ok=True)
         invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
+    # Compile the pinned Marbles algorithm core for pi32v2 as an isolated gate.
+    # Do not compile the STM32 application wrapper, drivers, UI, or storage backend,
+    # and do not add these objects to the Rings/Clouds firmware link manifest.
+    marbles_sources = [
+        eur / "marbles/random/discrete_distribution_quantizer.cc",
+        eur / "marbles/random/lag_processor.cc",
+        eur / "marbles/random/output_channel.cc",
+        eur / "marbles/random/quantizer.cc",
+        eur / "marbles/random/t_generator.cc",
+        eur / "marbles/random/x_y_generator.cc",
+        eur / "marbles/ramp/ramp_extractor.cc",
+        eur / "marbles/resources.cc",
+    ]
+    missing_marbles = [p for p in marbles_sources if not p.is_file()]
+    if missing_marbles:
+        raise SystemExit("Pinned Marbles core source is missing: " +
+                         ", ".join(str(p.relative_to(ROOT)) for p in missing_marbles))
+    marbles_build = BUILD / "marbles"
+    marbles_build.mkdir(parents=True, exist_ok=True)
+    for src in marbles_sources:
+        rel = src.relative_to(ROOT)
+        obj = marbles_build / (str(rel).replace("/", "__") + ".o")
+        invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
+    print(f"PASS: compiled {len(marbles_sources)} pinned Marbles algorithm/resource translation units for pi32v2 (compile-only; not linked).")
+
     # Measure both the untouched six-model upstream class and the five-model FM-1 overlay.
     # Each probe is compile-time symbol extent only; neither constructs a DSP object.
     upstream_size_src = ROOT / "tools" / "cpp_smoke" / "size_probe.cc"
