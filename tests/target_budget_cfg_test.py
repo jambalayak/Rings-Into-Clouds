@@ -90,6 +90,26 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(component, {1, 2, 3})
         self.assertEqual(entries, {1, 2})
 
+    def test_rejected_shared_target_is_kept_when_also_natural(self):
+        # One edge to this lower-address target is a real loop backedge;
+        # another branch reaches it from outside the loop. The target must
+        # not be removed from the counterfactual because it is also natural.
+        insns = [(0x100, "entry", 1),
+                 (0x102, "loop header", 2),
+                 (0x104, "loop body", 3),
+                 (0x106, "if (r0 != 0) goto -4 <fn+0x2 : 102 >", 4),
+                 (0x108, "external guard", 5),
+                 (0x10a, "exit", 6)]
+        graph = {0: {1, 4}, 1: {2, 5}, 2: {3}, 3: {1, 5},
+                 4: {1, 5}, 5: set()}
+        positions = {address: index for index, (address, _, _) in enumerate(insns)}
+        result = cfg.legacy_branch_classification(insns, graph, positions)
+        self.assertEqual(result["natural"], 1)
+        self.assertEqual(result["rejected"], 1)
+        self.assertEqual(result["rejected_only_targets"], set())
+        adjusted = cfg.legacy_cost_without_rejected_heads(insns, set())
+        self.assertEqual(adjusted["heads"], 1)
+        self.assertGreater(adjusted["cost"], 0)
     def test_rejected_only_head_counterfactual_removes_legacy_loop_weight(self):
         insns = [(0x100, "entry", 1),
                  (0x102, "body", 2),
