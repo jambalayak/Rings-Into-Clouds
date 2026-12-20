@@ -52,6 +52,7 @@ on:
       - 'firmware/src/rings_external_seq_segment.h'
       - 'tests/rings_seq_segment_walker_test.c'
       - 'tests/rings_external_seq_segment_test.c'
+      - 'tests/rings_external_seq_offset_test.c'
       - 'tests/seq155_test.c'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
@@ -167,6 +168,8 @@ jobs:
           build/host/rings_seq_segment_walker_test
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_external_seq_segment_test tests/rings_external_seq_segment_test.c
           build/host/rings_external_seq_segment_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_external_seq_offset_test tests/rings_external_seq_offset_test.c
+          build/host/rings_external_seq_offset_test
           cc -O1 -Wall -Wextra -o build/host/rings_seq_external_bound_test tests/rings_seq_external_bound_test.c
           build/host/rings_seq_external_bound_test
 
