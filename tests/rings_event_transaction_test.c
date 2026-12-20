@@ -268,6 +268,11 @@ int main(void)
     assert(ric_rings_event_transaction_validate(&tx));
     assert(tx.midi.count == 0u && tx.keyboard.count == 0u &&
            tx.release_all_count == 0u && tx.strum.count == 0u);
+    /* Starting the next audio block explicitly resets the terminal seal. */
+    ric_rings_event_transaction_init(&tx, 32u);
+    g = group(0u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 69u);
+    assert(ric_rings_event_push_midi(&tx, &g));
+    assert(ric_rings_event_transaction_validate(&tx));
 
     printf("transaction: bytes=%u note_groups=%u strums=%u\\n",
            (unsigned)sizeof(ric_rings_event_transaction_t), total,
