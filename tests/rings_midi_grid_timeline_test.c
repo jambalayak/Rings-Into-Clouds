@@ -144,6 +144,52 @@ int main(void)
         assert(at == 99u); /* invalid carry is rejected */
     }
 
+
+    /* Exhaustively verify the inverse mapper against the forward accumulator
+     * for short segments. This catches off-by-one errors at fractional carries,
+     * DIV quantisation boundaries, and thresholds that collapse onto one
+     * converted sample. */
+    {
+        const uint32_t quarters[] = { 12000u, 18375u, 24000u, 29400u };
+        const uint32_t divisors[] = { 0u, 3u, 5u };
+        uint32_t qi, di, grid;
+        for (qi = 0u; qi < sizeof quarters / sizeof quarters[0]; ++qi) {
+            for (di = 0u; di < sizeof divisors / sizeof divisors[0]; ++di) {
+                for (grid = 1u; grid <= 48u; ++grid) {
+                    uint32_t start_rem = (grid * 997u + qi * 431u) % 24000u;
+                    uint32_t end_rem = start_rem;
+                    uint32_t end_phase = ric_midi_grid_advance_segment(
+                        &end_rem, grid, quarters[qi], divisors[di]);
+                    uint32_t threshold;
+                    for (threshold = 1u; threshold <= end_phase; ++threshold) {
+                        uint32_t lo = 0u, hi = grid, expected;
+                        uint32_t at = 0xDEADBEEFu;
+                        while (lo < hi) {
+                            uint32_t mid = lo + (hi - lo) / 2u;
+                            uint32_t rem = start_rem;
+                            uint32_t phase = ric_midi_grid_advance_segment(
+                                &rem, mid, quarters[qi], divisors[di]);
+                            if (phase >= threshold) hi = mid;
+                            else lo = mid + 1u;
+                        }
+                        expected = (uint32_t)(((uint64_t)lo * 64u + grid - 1u) / grid);
+                        if (lo == grid) {
+                            assert(!ric_midi_grid_sample_threshold_offset(
+                                start_rem, grid, quarters[qi], divisors[di],
+                                threshold, 0u, 64u, 64u, 0u, &at));
+                            assert(at == 0xDEADBEEFu);
+                        } else {
+                            assert(ric_midi_grid_sample_threshold_offset(
+                                start_rem, grid, quarters[qi], divisors[di],
+                                threshold, 0u, 64u, 64u, 0u, &at));
+                            assert(at == expected);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     puts("MIDI GRID TIMELINE SEGMENT HANDOFF: PASS");
     return 0;
 }
