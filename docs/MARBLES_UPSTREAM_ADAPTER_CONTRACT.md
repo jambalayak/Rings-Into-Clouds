@@ -2,7 +2,7 @@
 
 ## Status
 
-This is the implementation contract for the first runtime adapter milestone. It does not claim that the adapter is implemented or connected to the firmware audio path. The pinned upstream compile-only gate remains the only target-side verification of the upstream Marbles translation units.
+This documents the first implemented wrapper milestone. The wrapper instantiates the pinned upstream T and XY generator classes and is compile-checked against their real headers, but it is not linked into or connected to the firmware audio path. The pinned upstream compile-only gate remains the only target-side verification of the upstream Marbles translation units.
 
 Pinned upstream revision: `pichenettes/eurorack@08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`.
 
@@ -25,7 +25,7 @@ The adapter must call `Init(RandomStream*, sample_rate)` once after construction
 
 `marbles::XYGenerator::Process` accepts a clock source, independent X/Y group settings, reset, external clock flags, the same four-ramp structure, a four-channel float output buffer and a sample count.
 
-The four outputs are X1, X2, X3 and Y. The clock-source enum distinguishes the combined internal T1/T2/T3 clocks, each individual internal source, and external clock. The adapter must preserve those distinctions rather than aliasing all four modes to a single FM-1 tick.
+The four outputs are X1, X2, X3 and Y. The clock-source enum distinguishes the combined internal T1/T2/T3 clocks, each individual internal source, and external clock. The adapter must preserve those distinctions rather than aliasing all four modes to a single FM-1 tick. T's external-clock boolean is separate and must not be inferred from the XY clock-source selection.
 
 ## FM-1-owned block contract
 
@@ -33,7 +33,7 @@ The first wrapper implementation is `firmware/cxx/marbles_upstream_adapter.h`. I
 
 The adapter boundary must be independent of the firmware audio ISR and use caller-owned, fixed-capacity buffers:
 
-- one block descriptor: sample count, sample rate, running state, reset edge and selected clock source;
+- one block descriptor: sample count, sample rate, running state, reset edge, independent T external-clock selection and XY clock source;
 - one external gate-flag buffer, with the upstream `stmlib::GateFlags` representation;
 - four float ramp buffers: external, master, slave 1 and slave 2;
 - two interleaved T gate channels and four interleaved XY float output channels;
@@ -50,7 +50,7 @@ The first implementation should use a compile-time maximum block size and reject
 5. External clock loss clears partial pulse subdivision and requests a reset before resuming. It must not emit a burst to catch up.
 6. Ramp buffers must be fully initialized for every processed sample, including blocks with no clock edge and the external-clock stabilization interval expected by upstream XY processing.
 
-The exact phase convention (whether a wrap is represented at sample 0 or at the final sample before the next block) must be locked by tests before connecting the upstream generators. Tests must cover a wrap at every possible block boundary split. Upstream output buffers are sample-major: T gates are `[T1, T2]` per sample and XY values are `[X1, X2, X3, Y]` per sample. The wrapper snapshots the reset edge independently for T and XY because T's external ramp extractor may consume its reset pointer.
+The exact phase convention (whether a wrap is represented at sample 0 or at the final sample before the next block) must be locked by tests before connecting the upstream generators. Tests must cover a wrap at every possible block boundary split. Upstream output buffers are sample-major: T gates are `[T1, T2]` per sample and XY values are `[X1, X2, X3, Y]` per sample. The wrapper snapshots the reset edge independently for T and XY because T's external ramp extractor may consume its reset pointer. T external-clock selection is an independent control from the XY clock-source enum; external gate flags are required if either generator selects external clock.
 
 ## Control and output mapping
 
