@@ -31,8 +31,8 @@ jobs:
         run: /tmp/rings_voice_event_scheduler_test
       - name: Compile note-group allocator tests
         run: |
-          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \\
-            tests/rings_note_group_allocator_test.cc \\
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_note_group_allocator_test.cc \
             -o /tmp/rings_note_group_allocator_test
       - name: Run note-group allocator tests
         run: /tmp/rings_note_group_allocator_test
