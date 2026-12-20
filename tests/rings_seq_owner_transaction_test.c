@@ -10,6 +10,9 @@ int main(void)
     ric_rings_event_action_t action;
     ric_rings_seq_owner_state_t state;
     ric_rings_seq_owner_plan_t plan;
+    ric_rings_note_group_t seed_group;
+    uint8_t seed_note=48u;
+    uint32_t i;
     const uint8_t first[] = {60u,64u,67u};
     const uint8_t slide[] = {64u,67u,71u};
     uint32_t count=0u;
@@ -61,6 +64,17 @@ int main(void)
         ++count;
     }
     assert(count==6u);
+
+    /* A plan that cannot fit must leave the existing lane untouched. */
+    ric_rings_event_transaction_init(&tx,32u);
+    assert(ric_rings_note_group_build(&seed_group,32u,0u,RIC_RINGS_NOTE_ON,
+        RIC_RINGS_NOTE_SOURCE_SEQUENCER,99u,90u,&seed_note,1u));
+    for(i=0u;i<RIC_RINGS_SEQ_GROUP_CAPACITY-2u;i++)
+        assert(ric_rings_event_push_sequencer(&tx,&seed_group));
+    assert(tx.sequencer.count==RIC_RINGS_SEQ_GROUP_CAPACITY-2u);
+    assert(!ric_rings_seq_owner_stage_plan(&tx,14u,&plan,100u));
+    assert(tx.sequencer.count==RIC_RINGS_SEQ_GROUP_CAPACITY-2u);
+    assert(!tx.sequencer.overflow);
 
     ric_rings_event_transaction_init(&tx,32u);
     plan.ops[0].owner_id=0u;
