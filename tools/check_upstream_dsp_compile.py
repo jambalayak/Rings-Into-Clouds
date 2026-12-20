@@ -357,6 +357,13 @@ def main():
         obj = marbles_build / (str(rel).replace("/", "__") + ".o")
         invoke([*marbles_common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
     print(f"PASS: compiled {len(marbles_sources)} pinned Marbles algorithm/resource translation units for pi32v2 (compile-only; not linked).")
+    # Compile the FM-1 wrapper against the real pinned upstream declarations.
+    # This catches API/layout drift without linking or activating the generators.
+    adapter_smoke = ROOT / "tools" / "cpp_smoke" / "marbles_upstream_adapter_smoke.cc"
+    adapter_smoke_obj = marbles_build / "marbles_upstream_adapter_smoke.o"
+    invoke([*marbles_common, "-c", str(adapter_smoke.relative_to(ROOT)),
+            "-o", str(adapter_smoke_obj.relative_to(ROOT))])
+    print("PASS: compiled FM-1 Marbles upstream adapter wrapper (compile-only; not linked).")
     if os.environ.get("MARBLES_ONLY") == "1":
         return
 
