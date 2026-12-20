@@ -67,6 +67,8 @@ on:
       - "tools/apply_rings_modal_voice_timeline.py"
       - "tools/apply_rings_onset_block.py"
       - "tools/apply_rings_fm_event_cursor.py"
+      - "tools/apply_rings_fm_pitch_events.py"
+      - "tests/rings_fm_voice_pitch_event_test.cc"
       - "tests/rings_fm_event_cursor_test.cc"
       - "tools/apply_rings_plucker_event_cursor.py"
       - "tools/apply_rings_filter_state_test_accessors.py"
@@ -114,6 +116,17 @@ jobs:
         run: python3 tools/apply_rings_onset_block.py
       - name: Apply sample-positioned FMVoice trigger cursor
         run: python3 tools/apply_rings_fm_event_cursor.py
+      - name: Apply sample-positioned FMVoice pitch cursor
+        run: python3 tools/apply_rings_fm_pitch_events.py
+      - name: Compile and run FMVoice sample-positioned pitch-event tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror -Ithird_party/eurorack \\
+            tests/rings_fm_voice_pitch_event_test.cc "${sources[@]}" \\
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_fm_voice_pitch_event_test
+          /tmp/rings_fm_voice_pitch_event_test
       - name: Apply sample-positioned Plucker trigger cursor
         run: python3 tools/apply_rings_plucker_event_cursor.py
       - name: Compile and run one-voice Part FMVoice/Plucker event tests
