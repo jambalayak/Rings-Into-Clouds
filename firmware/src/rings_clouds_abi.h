@@ -59,6 +59,8 @@ void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes);
 /* Explicit lifecycle and processing entry points for the later audio-integration gate.
  * These are deliberately not called by the current firmware audio path. */
 int32_t ric_dsp_construct(void);
+/* sample_rate_hz must be exactly 48000: the pinned Rings DSP is fixed at
+ * 48 kHz. FM-1's ~44.1176 kHz stream must be resampled before this boundary. */
 int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us);
 /* Product selectors: five Rings models (0..4) and polyphony 1, 2 or 4 only.
  * Return 0 on acceptance, -1 before changing DSP state on invalid input. */
