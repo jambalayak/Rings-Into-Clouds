@@ -289,7 +289,7 @@ void TestUpstreamGateOutputsBecomeSampleOffsetEvents() {
   Require(ric::ExtractMarblesGateEvents(spanning + 2, 2u, &state, &events),
           "second block gate extraction failed");
   Require(events.t1_count == 0u && events.t2_count == 1u &&
-          events.t2[0] == 0u,
+          events.t2[0] == 1u,
           "cross-block held T1 gate retriggered or T2 edge was lost");
 }
 
