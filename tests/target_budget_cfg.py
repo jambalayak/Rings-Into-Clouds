@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parent
 PRODUCTION = runpy.run_path(str(ROOT / "target_budget.py"))
 FUNCS = PRODUCTION["FUNCS"]
 OPTIONAL = PRODUCTION["OPTIONAL"]
+# These active noinline FX stages have budget entries but were omitted from the
+# legacy estimator FUNCS list. Keep them in this diagnostic until the audit gap is resolved.
+CFG_FUNCS = list(dict.fromkeys(FUNCS + ["perf_flanger", "perf_phaser"]))
 LABEL = re.compile(r"^([A-Za-z_][A-Za-z_0-9.]*):$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
 ADDRESS = re.compile(r"^\s*[0-9a-f]+:")
@@ -47,7 +50,7 @@ def parse_functions(path):
                 new_name = label.group(1)
                 if not new_name.startswith("."):
                     finish(line_no)
-                    name = new_name if new_name in FUNCS else None
+                    name = new_name if new_name in CFG_FUNCS else None
                     insns, blocks, stack = [], [], []
                 continue
 
@@ -334,13 +337,13 @@ def main(argv=None):
                     budgets[row[0]] = int(row[1])
         functions = parse_functions(args.dis)
         tables, table_counts = decode_jump_tables(args.dis)
-        missing = [name for name in FUNCS if name not in functions and name not in OPTIONAL]
+        missing = [name for name in CFG_FUNCS if name not in functions and name not in OPTIONAL]
         if missing:
             raise ValueError("missing required target functions: " + ", ".join(missing))
         print(f"cfg: jump tables {table_counts['tbb']} TBB + {table_counts['tbh']} TBH; all destinations resolved")
         totals = {"PASS": 0, "OVER": 0, "MISSING": 0}
         compared = set()
-        for name in FUNCS:
+        for name in CFG_FUNCS:
             if name not in functions:
                 continue
             insns, blocks = functions[name]
