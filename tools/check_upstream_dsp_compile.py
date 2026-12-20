@@ -335,7 +335,9 @@ def main():
     # The existing Rings/Clouds compile pass uses -DTEST for its portable
     # compatibility overlays. Marbles must be checked in production mode:
     # the stmlib overlay above already replaces target-incompatible ARM asm.
-    marbles_common = [arg for arg in common if arg != "-DTEST"]
+    # Quoted includes resolve beside the upstream source before -I overlays, so
+    # force-include the missing standard declaration ahead of every Marbles TU.
+    marbles_common = [arg for arg in common if arg != "-DTEST"] + ["-include", "algorithm"]
     for src in marbles_sources:
         rel = src.relative_to(ROOT)
         obj = marbles_build / (str(rel).replace("/", "__") + ".o")
