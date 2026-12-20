@@ -31,6 +31,26 @@ The exact reverb insertion point must be selected from the existing master-effec
 architecture and verified; the removed Rings String-and-Reverb model is not a
 substitute for the product's retained master reverb.
 
+## Verified sample-rate domains
+
+- FM-1 DAC clock: 24 MHz / 544 ticks per frame = approximately 44,117.647 Hz.
+- Pinned Rings DSP: fixed `rings::kSampleRate = 48,000 Hz`; its native part
+  block limit is 24 frames.
+- Pinned Clouds DSP: fixed at 32,000 Hz; its public processor block limit is
+  defined independently by `clouds::kMaxBlockSize`.
+
+Therefore the production graph needs a stateful FM-1-to-Rings resampler and a
+stateful Rings-to-Clouds rate bridge, plus a Clouds-to-FM-1 output bridge (or an
+equivalent unified multirate graph). Converter phase/history must persist across
+FM-1 blocks; events must be mapped through the same timeline so note/strum
+positions remain sample-accurate. A stateless per-block frame-count conversion
+is not sufficient.
+
+The C ABI now rejects `ric_dsp_init()` rates other than 48 kHz before constructing
+the DSP. This prevents a caller from accidentally initialising the Rings strummer
+with the FM-1 hardware rate. It does not implement the required converters or
+attach an audio route.
+
 ## Integration requirements
 
 1. **Dedicated ownership:** Rings state, buffers and event consumption belong to
