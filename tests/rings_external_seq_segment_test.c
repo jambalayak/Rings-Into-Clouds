@@ -1,0 +1,50 @@
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "rings_external_seq_segment.h"
+
+int main(void)
+{
+    ric_rings_external_seq_segment_t segment = {
+        12000u, 120u, 24000u, 0u, 20u, 52u, 128u, 0u
+    };
+    uint32_t offset = 0xDEADBEEFu;
+
+    assert(ric_rings_external_seq_segment_valid(&segment));
+    assert(ric_rings_external_seq_segment_offset(&segment, 60u, &offset));
+    assert(offset == 36u); /* includes the non-zero absolute segment origin */
+
+    /* A threshold exactly at a final segment's exclusive end is deferred. */
+    offset = 0xDEADBEEFu;
+    assert(!ric_rings_external_seq_segment_offset(&segment, 120u, &offset));
+    assert(offset == 0xDEADBEEFu);
+
+    /* The same boundary is legal when another chronological segment follows. */
+    segment.include_segment_end = 1u;
+    assert(ric_rings_external_seq_segment_valid(&segment));
+    assert(ric_rings_external_seq_segment_offset(&segment, 120u, &offset));
+    assert(offset == 52u);
+
+    /* The following segment sees the carried threshold at its own origin. */
+    segment.remainder_before = 0u;
+    segment.grid_units = 0u;
+    segment.sample_begin = 52u;
+    segment.sample_end = 84u;
+    segment.include_segment_end = 0u;
+    assert(ric_rings_external_seq_segment_offset(&segment, 0u, &offset));
+    assert(offset == 52u);
+
+    /* Reject malformed or out-of-block segment coordinates without touching
+     * the caller's previous output. */
+    segment.sample_begin = 128u;
+    offset = 0xDEADBEEFu;
+    assert(!ric_rings_external_seq_segment_offset(&segment, 0u, &offset));
+    assert(offset == 0xDEADBEEFu);
+    segment.sample_begin = 20u;
+    segment.sample_end = 128u;
+    segment.include_segment_end = 1u;
+    assert(!ric_rings_external_seq_segment_valid(&segment));
+
+    puts("EXTERNAL SEQUENCER SEGMENT CONTRACT: PASS");
+    return 0;
+}
