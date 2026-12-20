@@ -180,6 +180,36 @@ static inline int ric_rings_note_group_build_transition(
 }
 
 
+/* Adapt the sequencer's mixed step-note array without ever forwarding drum
+ * lane hits. The first pitched_count entries are the pitched chord; skip_mask
+ * uses the original array bit positions, matching seq_step's skip semantics.
+ * The caller supplies the previously saved Rings chord, not the mixed
+ * seq_notes[] list (which may contain drum lane notes). */
+static inline int ric_rings_seq_build_step_transition(
+    ric_rings_note_group_t out[3], uint8_t *out_count,
+    uint32_t block_samples, uint32_t sample_offset,
+    uint16_t owner_id, uint8_t velocity,
+    const uint8_t *old_rings_notes, uint32_t old_rings_count,
+    const uint8_t *mixed_step_notes, uint32_t pitched_count,
+    uint32_t skip_mask, uint8_t slide)
+{
+    uint8_t pitched[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    uint32_t i, count = 0u;
+    if (!mixed_step_notes || !pitched_count ||
+        pitched_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES)
+        return 0;
+    for (i = 0u; i < pitched_count; ++i) {
+        if (!(skip_mask & (1u << i)))
+            pitched[count++] = mixed_step_notes[i];
+    }
+    if (!count) return 0;
+    return ric_rings_note_group_build_transition(out, out_count,
+        block_samples, sample_offset, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+        owner_id, velocity, old_rings_notes, old_rings_count,
+        pitched, count, slide);
+}
+
+
 #ifdef __cplusplus
 }
 #endif
