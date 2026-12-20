@@ -55,6 +55,30 @@ int main(void)
     segment.include_segment_end = 1u;
     assert(!ric_rings_external_seq_segment_valid(&segment));
 
+    /* Gate expiry before, at, and after a segment boundary. Offsets are
+     * absolute within the audio block, and exact-end expiry is deferred. */
+    {
+        uint32_t gate, gate_offset = 0xDEADBEEFu;
+        gate = 7u;
+        assert(ric_rings_external_seq_gate_advance(&gate, 12u, 40u, &gate_offset));
+        assert(gate == 0u && gate_offset == 47u);
+        gate = 12u;
+        gate_offset = 0xDEADBEEFu;
+        assert(!ric_rings_external_seq_gate_advance(&gate, 12u, 40u, &gate_offset));
+        assert(gate == 0u && gate_offset == 0xDEADBEEFu);
+        assert(ric_rings_external_seq_gate_advance(&gate, 8u, 52u, &gate_offset));
+        assert(gate == 0u && gate_offset == 52u);
+        gate = 19u;
+        gate_offset = 0xDEADBEEFu;
+        assert(!ric_rings_external_seq_gate_advance(&gate, 12u, 40u, &gate_offset));
+        assert(gate == 7u && gate_offset == 0xDEADBEEFu);
+        assert(ric_rings_external_seq_gate_advance(&gate, 8u, 52u, &gate_offset));
+        assert(gate == 0u && gate_offset == 59u);
+        gate = 0u;
+        assert(ric_rings_external_seq_gate_advance(&gate, 0u, 64u, &gate_offset));
+        assert(gate_offset == 64u);
+    }
+
     puts("EXTERNAL SEQUENCER SEGMENT CONTRACT: PASS");
     return 0;
 }
