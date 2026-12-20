@@ -56,6 +56,12 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
         voice.source < RIC_RINGS_NOTE_SOURCE_MIDI ||
         voice.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
         voice.note > 127u)) return false;
+    // MIDI and keyboard owner IDs encode physical input identity and have
+    // fixed domains. Sequencer/ARP IDs are lane-local rolling identities.
+    if (voice.owned && voice.source == RIC_RINGS_NOTE_SOURCE_MIDI &&
+        voice.owner_id > 2048u) return false;
+    if (voice.owned && voice.source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+        voice.owner_id > 27u) return false;
     if (!voice.owned && (voice.owner_id || voice.source || voice.note))
       return false;
     // A logical owner represents one chord with unique pitches. Reject
