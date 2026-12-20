@@ -1,0 +1,55 @@
+#ifndef RIC_RINGS_EXTERNAL_SEQ_SEGMENT_H
+#define RIC_RINGS_EXTERNAL_SEQ_SEGMENT_H
+
+#include <stdint.h>
+#include "rings_midi_grid_timeline.h"
+
+/* One chronologically bounded MIDI-clock segment inside an audio block.
+ * Keep the grid accumulator state and real audio coordinates together: the
+ * sequencer's phase is converted from grid units, but its events are consumed
+ * at absolute block-sample offsets. */
+typedef struct {
+    uint32_t remainder_before;
+    uint32_t grid_units;
+    uint32_t quarter_samples;
+    uint32_t div_denominator;
+    uint32_t sample_begin;
+    uint32_t sample_end;
+    uint32_t block_samples;
+    uint8_t include_segment_end;
+} ric_rings_external_seq_segment_t;
+
+static inline int ric_rings_external_seq_segment_valid(
+    const ric_rings_external_seq_segment_t *segment)
+{
+    return segment &&
+        segment->remainder_before < RIC_MIDI_CLOCK_GRID &&
+        segment->quarter_samples != 0u &&
+        segment->block_samples != 0u &&
+        segment->block_samples <= 65535u &&
+        segment->sample_begin < segment->block_samples &&
+        segment->sample_end >= segment->sample_begin &&
+        segment->sample_end <= segment->block_samples &&
+        (!segment->include_segment_end ||
+         segment->sample_end < segment->block_samples);
+}
+
+/* Map a converted sequencer-phase threshold to the first real audio sample
+ * at/after it. The result is absolute within the audio block, not relative to
+ * this MIDI segment. A final segment is exclusive at its end; an intermediate
+ * segment may include its end so the next tempo segment starts after it. */
+static inline int ric_rings_external_seq_segment_offset(
+    const ric_rings_external_seq_segment_t *segment,
+    uint32_t sample_threshold, uint32_t *sample_offset)
+{
+    if (!ric_rings_external_seq_segment_valid(segment))
+        return 0;
+    return ric_midi_grid_sample_threshold_offset(
+        segment->remainder_before, segment->grid_units,
+        segment->quarter_samples, segment->div_denominator,
+        sample_threshold, segment->sample_begin, segment->sample_end,
+        segment->block_samples, segment->include_segment_end,
+        sample_offset);
+}
+
+#endif
