@@ -34,7 +34,7 @@ A provisional design target is no more than 12 KiB of delay/diffuser storage for
 
 A first fixed-point stereo FDN core now exists in
 `firmware/src/rings_master_reverb.h`. It uses four prime-length int16 delay
-lines (7,416 bytes of delay storage), a normalized four-way Hadamard feedback
+lines (8,728 bytes of delay storage), a normalized four-way Hadamard feedback
 matrix, damping, decay, size and wet-mix controls. Its state is caller-owned
 and statically allocatable; it performs no allocation or locking. Bypass stops
 new excitation while allowing the stored wet tail to continue.
