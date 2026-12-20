@@ -101,6 +101,10 @@ static inline int ric_rings_external_seq_gate_advance(
 {
     if (!gate_remaining || !sample_offset)
         return 0;
+    if (*gate_remaining == 0u) {
+        *sample_offset = segment_begin;
+        return 1;
+    }
     if (*gate_remaining < segment_samples) {
         *sample_offset = segment_begin + *gate_remaining;
         *gate_remaining = 0u;
