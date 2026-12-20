@@ -39,12 +39,30 @@ substitute for the product's retained master reverb.
 - Pinned Clouds DSP: fixed at 32,000 Hz; its public processor block limit is
   defined independently by `clouds::kMaxBlockSize`.
 
-Therefore the production graph needs a stateful FM-1-to-Rings resampler and a
-stateful Rings-to-Clouds rate bridge, plus a Clouds-to-FM-1 output bridge (or an
+The exact rational frame-rate ratios follow from the hardware clock:
+
+- FM-1 -> Rings: 136 / 125 output frames per input frame.
+- Rings -> Clouds: 2 / 3 output frames per input frame.
+- Clouds -> FM-1: 375 / 272 output frames per input frame.
+
+These ratios are exact for the stated clocks; avoid rounding the FM-1 rate to
+44.1 kHz in the production timing model. A unified graph may combine stages, but
+must preserve the same clock relationships and bounded block scheduling.
+
+The repository already contains `firmware/src/uac_fir.h`, a 24-tap, 160/147
+polyphase FIR for USB audio's nominal 44.1 -> 48 kHz conversion. That converter
+is not a drop-in solution for the FM-1 path: its input clock and rational ratio
+differ, and its current USB call site does not establish a reusable stereo
+streaming API for the Rings/Clouds graph. Reuse of its coefficient-generation
+approach is possible, but the production converter needs its own verified rate
+and state contract.
+
+The production graph therefore needs stateful FM-1-to-Rings conversion,
+Rings-to-Clouds conversion, and Clouds-to-FM-1 output conversion (or an
 equivalent unified multirate graph). Converter phase/history must persist across
-FM-1 blocks; events must be mapped through the same timeline so note/strum
-positions remain sample-accurate. A stateless per-block frame-count conversion
-is not sufficient.
+FM-1 blocks; events must be mapped through the same rational timeline so
+note/strum positions remain sample-accurate. A stateless per-block frame-count
+conversion is not sufficient.
 
 The C ABI now rejects `ric_dsp_init()` rates other than 48 kHz before constructing
 the DSP. This prevents a caller from accidentally initialising the Rings strummer
