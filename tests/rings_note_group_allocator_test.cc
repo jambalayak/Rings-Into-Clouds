@@ -208,9 +208,9 @@ void TestMidiBulkReleaseUsesChannelAndSourceNoteOwner() {
   Require(GroupAllocatorInit(&state, 4), "init MIDI bulk-release allocator");
   GroupAllocation result = {};
   const ric_rings_note_group_t channel_zero_chord =
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 61, 48, 55, 2);
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 62, 48, 55, 2);
   const ric_rings_note_group_t channel_one_same_note =
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 189, 60);
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 190, 60);
   const ric_rings_note_group_t keyboard_unison =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 7, 48);
   Require(GroupAllocatorApplyGroup(&state, channel_zero_chord, 128u, &result),
@@ -234,7 +234,7 @@ void TestMidiBulkReleaseUsesChannelAndSourceNoteOwner() {
   Require(state.voices[0].tail_active && state.voices[1].tail_active,
           "bulk release incorrectly cleared audible chord tails");
   Require(state.voices[2].owned &&
-          state.voices[2].owner_id == 189u &&
+          state.voices[2].owner_id == 190u &&
           state.voices[2].source == RIC_RINGS_NOTE_SOURCE_MIDI &&
           state.voices[2].note == 60u,
           "bulk release crossed MIDI channel boundary");
