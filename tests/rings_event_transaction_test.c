@@ -80,6 +80,45 @@ int main(void)
     assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL && action.sample_offset == 6u);
     assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
 
+    /* Equal-offset MIDI note, channel release, and CC120 preserve FIFO order
+     * even though their storage is split across separate transaction arrays. */
+    {
+        uint8_t owners[RIC_RINGS_MIDI_OWNER_MASK_BYTES] = {0};
+        ric_rings_midi_bulk_release_t bulk;
+        ric_rings_midi_owner_mask_set(owners, 60u);
+        ric_rings_event_transaction_init(&tx, 32u);
+        assert(ric_rings_midi_bulk_release_build(&bulk, 32u, 9u, 2u, owners));
+        assert(ric_rings_event_push_midi_bulk_release(&tx, &bulk));
+        g = group(9u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 61u);
+        assert(ric_rings_event_push_midi(&tx, &g));
+        ric_rings_event_request_release_all_at(&tx, 9u);
+        assert(ric_rings_event_transaction_validate(&tx));
+        ric_rings_event_cursor_init(&tx, &cursor);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.kind == RIC_RINGS_ACTION_MIDI_RELEASE_MASK &&
+               action.sample_offset == 9u && action.midi_bulk.channel == 2u);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.kind == RIC_RINGS_ACTION_NOTE_GROUP &&
+               action.sample_offset == 9u && action.group.notes[0] == 61u);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL &&
+               action.sample_offset == 9u);
+        assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+
+        ric_rings_event_transaction_init(&tx, 32u);
+        g = group(11u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 62u);
+        assert(ric_rings_event_push_midi(&tx, &g));
+        assert(ric_rings_midi_bulk_release_build(&bulk, 32u, 11u, 2u, owners));
+        assert(ric_rings_event_push_midi_bulk_release(&tx, &bulk));
+        assert(ric_rings_event_transaction_validate(&tx));
+        ric_rings_event_cursor_init(&tx, &cursor);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.kind == RIC_RINGS_ACTION_NOTE_GROUP);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.kind == RIC_RINGS_ACTION_MIDI_RELEASE_MASK);
+        assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+    }
+
     /* Fill every source lane to its independently audited maximum. */
     ric_rings_event_transaction_init(&tx, 32u);
     for (i = 0u; i < RIC_RINGS_NOTE_GROUP_CAPACITY; ++i) {
