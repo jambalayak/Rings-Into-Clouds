@@ -102,10 +102,20 @@ static inline uint8_t ric_rings_seq_owner_apply(ric_rings_seq_owner_state_t *s,
         for(i=0;i<old_n;i++){for(j=0;j<n&&notes[j]!=s->notes[i];j++);if(j==n)expected++;}
         if(p->count!=expected) return RIC_RINGS_SEQ_OWNER_INVALID;
         j=n;
-        for(i=0;i<old_n;i++){uint32_t k;for(k=0;k<n&&notes[k]!=s->notes[i];k++);if(k==n){
-            if(p->ops[j].kind!=RIC_RINGS_SEQ_OWNER_OFF||p->ops[j].owner_id!=s->owner_id||
-               p->ops[j].note!=s->notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID; j++;}}
-        s->count=(uint8_t)n;for(i=0;i<n;i++)s->notes[i]=notes[i];return RIC_RINGS_SEQ_OWNER_OK;
+        for (i = 0; i < old_n; i++) {
+            uint32_t k;
+            for (k = 0; k < n && notes[k] != s->notes[i]; k++) {}
+            if (k == n) {
+                if (p->ops[j].kind != RIC_RINGS_SEQ_OWNER_OFF ||
+                    p->ops[j].owner_id != s->owner_id ||
+                    p->ops[j].note != s->notes[i])
+                    return RIC_RINGS_SEQ_OWNER_INVALID;
+                j++;
+            }
+        }
+        s->count = (uint8_t)n;
+        for (i = 0; i < n; i++) s->notes[i] = notes[i];
+        return RIC_RINGS_SEQ_OWNER_OK;
     }
     if(tr!=RIC_RINGS_SEQ_TRANSITION_NOTE&&tr!=RIC_RINGS_SEQ_TRANSITION_RATCHET)
         return RIC_RINGS_SEQ_OWNER_INVALID;
