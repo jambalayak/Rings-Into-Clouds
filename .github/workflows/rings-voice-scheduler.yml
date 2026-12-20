@@ -7,6 +7,8 @@ on:
     paths:
       - "firmware/src/rings_voice_event_scheduler.h"
       - "tests/rings_voice_event_scheduler_test.cc"
+      - "firmware/src/rings_note_group_allocator.h"
+      - "tests/rings_note_group_allocator_test.cc"
       - ".github/workflows/rings-voice-scheduler.yml"
   workflow_dispatch:
 
@@ -27,3 +29,10 @@ jobs:
             -o /tmp/rings_voice_event_scheduler_test
       - name: Run pure voice-event scheduler tests
         run: /tmp/rings_voice_event_scheduler_test
+      - name: Compile note-group allocator tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \\
+            tests/rings_note_group_allocator_test.cc \\
+            -o /tmp/rings_note_group_allocator_test
+      - name: Run note-group allocator tests
+        run: /tmp/rings_note_group_allocator_test
