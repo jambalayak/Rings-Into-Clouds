@@ -131,6 +131,18 @@ Its actual public DSP contract is now confirmed from that exact revision:
   but this does not remove the product requirement to retain and verify the
   designated final stereo effects/master reverb.
 
+The C ABI lifecycle has also been tightened: `ric_dsp_init()` now assigns
+valid default parameters, explicitly selects Granular mode, clears silence/bypass,
+and calls `Prepare()` before marking Clouds ready. The four playback modes are
+selected through a checked mode setter; changing mode invalidates the prepared
+state until `ric_clouds_prepare()` is called again outside the audio interrupt.
+The process entry point is now guarded until both DSP initialisation and
+preparation have succeeded. The host lifecycle test verifies pre-init and
+post-mode-change calls are inert and that all four modes can be prepared. It
+does not yet establish safe audio processing with the current experimental
+workspace sizes; that requires a separate buffer/memory audit and real
+processing test.
+
 This resolves the Clouds buffer contract, but not the converter design. The
 missing stage must convert Rings' two float output lanes into stereo 32 kHz
 Clouds frames, with explicit float-to-int16 scaling/limiting, then convert
