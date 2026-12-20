@@ -47,7 +47,7 @@ method = source[begin:end]
 method = method.replace(
     "void FMVoice::Process(const float* in, float* out, float* aux, size_t size)",
     "bool FMVoice::ProcessWithPitchEvents(const float* in, float* out, float* aux, size_t size, const FMVoicePitchEvent* events, size_t event_count)", 1)
-method = once(method, "{", """{
+method = once(method, "size_t event_count) {", """size_t event_count) {
   if (size == 0 || (event_count && !events)) return false;
   uint16_t previous_offset = 0;
   for (size_t i = 0; i < event_count; ++i) {
