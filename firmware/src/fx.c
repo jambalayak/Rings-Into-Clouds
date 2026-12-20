@@ -1,3 +1,5 @@
+#include "rings_master_reverb.h"
+
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Effects: per-track distortion and insert processing, then stereo mix and master protection. */
@@ -123,6 +125,30 @@ static inline void master_out(int32_t *l, int32_t *r)
     }
     *l = softclip(*l);
     *r = softclip(*r);
+}
+
+/* The reverb owns a fixed POOL allocation and is initialised before audio starts.
+ * It sits after master protection so the wet tail is bounded by its own Q15
+ * state and the DAC's final 16-bit range. */
+static ric_master_reverb_t master_reverb
+    __attribute__((used, section(".pool"), aligned(16)));
+
+static void master_reverb_init(void)
+{
+    ric_master_reverb_init(&master_reverb);
+}
+
+static void master_reverb_block(int32_t *out, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; ++i) {
+        int16_t in_lr[2], wet_lr[2];
+        in_lr[0] = ric_reverb_sat16(out[2u * i]);
+        in_lr[1] = ric_reverb_sat16(out[2u * i + 1u]);
+        ric_master_reverb_process(&master_reverb, in_lr, wet_lr, 1u, 0);
+        out[2u * i] = wet_lr[0];
+        out[2u * i + 1u] = wet_lr[1];
+    }
 }
 
 /* length of one division (N_DIV order) in samples at the song tempo */
@@ -501,6 +527,7 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
         out[2u * i] = l;
         out[2u * i + 1u] = r;
     }
+    master_reverb_block(out, n);
 }
 
 /* ---- the second core (bsp/chip/fm1_cpu1.h; after Jangada's, github.com/zednaked/jangada, GPL-3.0) renders some of
@@ -636,6 +663,7 @@ static void mix_block(int32_t *out, uint32_t n)
         scope_take_mix(n);
     if (perf) {
         perf_master(out, n);
+        master_reverb_block(out, n);
         return;
     }
     for (i = 0; i < n; i++) {
