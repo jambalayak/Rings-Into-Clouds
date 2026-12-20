@@ -9,10 +9,20 @@ int main(void)
         12000u, 120u, 24000u, 0u, 20u, 52u, 128u, 0u
     };
     uint32_t offset = 0xDEADBEEFu;
+    uint32_t remainder_after = 0u, phase_advance = 0u;
 
     assert(ric_rings_external_seq_segment_valid(&segment));
+    assert(ric_rings_external_seq_segment_advance(&segment, &remainder_after,
+        &phase_advance));
+    assert(phase_advance == 120u && remainder_after == 12000u);
     assert(ric_rings_external_seq_segment_offset(&segment, 60u, &offset));
     assert(offset == 36u); /* includes the non-zero absolute segment origin */
+    offset = 0xDEADBEEFu;
+    assert(ric_rings_external_seq_event_offset(&segment, 100u, 160u, &offset));
+    assert(offset == 36u); /* absolute phase threshold is 60 samples after origin */
+    offset = 0xDEADBEEFu;
+    assert(ric_rings_external_seq_event_offset(&segment, 120u, 100u, &offset));
+    assert(offset == 20u); /* already due at this segment's origin */
 
     /* A threshold exactly at a final segment's exclusive end is deferred. */
     offset = 0xDEADBEEFu;
