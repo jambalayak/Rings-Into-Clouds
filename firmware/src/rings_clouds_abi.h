@@ -74,9 +74,10 @@ typedef struct {
     uint8_t source_mask; /* bit 0 = T1, bit 1 = T2 */
     uint8_t reserved;
 } ric_rings_strum_event_t;
-/* Event-aware form of the Part renderer. Accepts at most two ordered events
- * within one Rings chunk (maximum 24 frames). Invalid requests are rejected
- * before DSP state or output buffers are changed. */
+/* Event-aware form of the Part renderer. Requires a non-empty Rings chunk
+ * (maximum 24 frames) and at most two strictly increasing event offsets.
+ * Coincident T1/T2 actions must be coalesced into one source_mask=3 event.
+ * Invalid requests are rejected before DSP state or output buffers change. */
 int32_t ric_rings_process_events(const ric_rings_performance_t *performance_state,
                                  const ric_rings_patch_t *patch,
                                  const float *input, float *out, float *aux,
