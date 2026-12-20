@@ -1023,9 +1023,80 @@ static void seq_start(void)
     perf_start();                                  /* perform.c: its 1/16 grid too */
 }
 
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+/* One Rings sequencer owner for live project Track 1. Its chord snapshot is
+ * separate from seq_notes[] so drum-lane hits can never become Rings notes. */
+static uint8_t ric_rings_seq_chord[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+static uint8_t ric_rings_seq_chord_count;
+
+static int ric_rings_seq_is_live_track(const track_t *t)
+{
+    return trk_index(t) == live_project_track(0u);
+}
+
+static void ric_rings_seq_stage_release(const track_t *t)
+{
+    ric_rings_note_group_t group;
+    uint32_t n = ric_rings_seq_chord_count;
+    uint32_t block_samples = ric_rings_event_transaction_storage.sequencer.block_samples;
+    if (!ric_rings_seq_is_live_track(t) || !n) return;
+    if (!block_samples || !ric_rings_note_group_build_sequencer(&group,
+            block_samples, 0u, RIC_RINGS_NOTE_OFF, 1u, 0u,
+            ric_rings_seq_chord, n)) {
+        ric_rings_event_transaction_storage.sequencer.count = 0u;
+        ric_rings_event_transaction_storage.sequencer.overflow = 1u;
+        ric_rings_event_transaction_storage.validated = 0u;
+    } else {
+        (void)ric_rings_event_push_sequencer(
+            &ric_rings_event_transaction_storage, &group);
+    }
+    ric_rings_seq_chord_count = 0u;
+}
+
+static void ric_rings_seq_stage_step(const track_t *t,
+        const uint8_t *notes, uint32_t pitched_count, uint32_t skip_mask,
+        uint8_t velocity, uint8_t slide)
+{
+    ric_rings_note_group_t groups[3];
+    uint8_t count = 0u;
+    uint32_t i, block_samples =
+        ric_rings_event_transaction_storage.sequencer.block_samples;
+    if (!ric_rings_seq_is_live_track(t)) return;
+    if (!pitched_count || !block_samples) {
+        ric_rings_seq_stage_release(t);
+        return;
+    }
+    if (!ric_rings_seq_build_step_transition(groups, &count, block_samples,
+            0u, 1u, velocity, ric_rings_seq_chord,
+            ric_rings_seq_chord_count, notes, pitched_count, skip_mask, slide)) {
+        /* An all-skipped pitched chord is a release, not a silent owner leak. */
+        ric_rings_seq_stage_release(t);
+        return;
+    }
+    for (i = 0u; i < count; ++i)
+        if (!ric_rings_event_push_sequencer(
+                &ric_rings_event_transaction_storage, &groups[i]))
+            break;
+    if (i != count) {
+        ric_rings_event_transaction_storage.sequencer.count = 0u;
+        ric_rings_event_transaction_storage.sequencer.overflow = 1u;
+        ric_rings_event_transaction_storage.validated = 0u;
+        ric_rings_seq_chord_count = 0u;
+        return;
+    }
+    ric_rings_seq_chord_count = 0u;
+    for (i = 0u; i < pitched_count; ++i)
+        if (!(skip_mask & (1u << i)))
+            ric_rings_seq_chord[ric_rings_seq_chord_count++] = notes[i];
+}
+#endif
+
 static void seq_release(track_t *t)
 {
     uint32_t i;
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+    ric_rings_seq_stage_release(t);
+#endif
     for (i = 0; i < t->seq_n; i++)
         trk_note_off_owned(t, t->seq_notes[i], NOTE_OWNER_SEQ);
     t->seq_n = 0;
@@ -1120,7 +1191,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t next_tie = seq_steps(t)[(idx + 1u) % len].time == ST_TIE;
     uint32_t hits = step_ratchet(s);
     uint8_t nn[4 + NLANE], vv[4 + NLANE];           /* the notes it plays: its notes, then its hits */
-    uint32_t m = 0, sk = 0;
+    uint32_t m = 0, sk = 0, pitched_count = 0u;
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
      * or another engine that maps the keys itself. SEQ+T (#218): moved by TRN first, as the keys are. seq_notes keeps
      * the notes that sound: their note-offs match */
@@ -1164,6 +1235,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         sk |= ((skip >> i) & 1u) << m;
         m++;
     }
+    pitched_count = m;
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u) {
             nn[m] = DRUM_LANE_NOTE[i];
@@ -1174,6 +1246,13 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     t->slide_glide = (uint8_t)slide_in;
     if (!slide_in)
         seq_release(t);
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+    /* nn[] keeps pitched notes first; the staged lane sees only that prefix,
+     * with skip bits in the same compacted positions. Drum hits are excluded. */
+    ric_rings_seq_stage_step(t, nn, pitched_count,
+        sk & ((1u << pitched_count) - 1u), (uint8_t)vel,
+        (uint8_t)slide_in);
+#endif
     for (i = 0; i < m; i++)
         if (!((sk >> i) & 1u))
             trk_note_on(t, nn[i], vv[i]);
