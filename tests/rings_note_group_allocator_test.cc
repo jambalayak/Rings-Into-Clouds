@@ -406,8 +406,6 @@ void TestPhysicalOwnerIdDomainsFailClosed() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 2), "init physical owner-domain allocator");
   GroupAllocation result = {};
-  const ric_rings_note_group_t midi =
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 2049u, 60u);
   const ric_rings_note_group_t keyboard =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 28u, 60u);
   Require(GroupAllocatorApplyGroup(&state, midi, 128u, &result),
