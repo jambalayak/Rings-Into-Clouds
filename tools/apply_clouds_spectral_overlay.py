@@ -86,7 +86,7 @@ if "Spectral uses no shared FX workspace" not in source:
     )
 
 reverb_call = "  reverb_.Process(out_, size);"
-if "Spectral bypasses the unused internal reverb" not in source:
+if "Spectral has no Clouds FX workspace" not in source:
     source = replace_once(
         source, reverb_call,
         "  // Spectral has no Clouds FX workspace; the product master reverb is\n"
