@@ -70,5 +70,35 @@ int main(void)
         0u, 8u, 64u, &at));
     assert(!ric_external_seq_threshold_offset(100u, 100u, 201u,
         12u, 20u, 64u, &at));
+    /* Exhaustively compare inverse mapping with integer-ceiling arithmetic. */
+    {
+        uint32_t phase, samples, threshold;
+        for (phase = 1u; phase <= 32u; ++phase) {
+            for (samples = 0u; samples <= 32u; ++samples) {
+                for (threshold = 99u; threshold <= 133u; ++threshold) {
+                    uint32_t expected = 0u, mapped = 0xA5A5u;
+                    int due;
+                    if (threshold <= 100u) {
+                        due = 1;
+                    } else if (threshold < 100u + phase && samples) {
+                        uint32_t relative = threshold - 100u;
+                        expected = (relative * samples + phase - 1u) / phase;
+                        due = expected < samples;
+                    } else {
+                        due = 0;
+                    }
+                    if (due) {
+                        assert(ric_external_seq_threshold_offset(100u, phase,
+                            threshold, 3u, samples, 64u, &mapped));
+                        assert(mapped == 3u + expected);
+                    } else {
+                        assert(!ric_external_seq_threshold_offset(100u, phase,
+                            threshold, 3u, samples, 64u, &mapped));
+                        assert(mapped == 0xA5A5u);
+                    }
+                }
+            }
+        }
+    }
     return 0;
 }
