@@ -212,8 +212,12 @@ class GraphTests(unittest.TestCase):
         mismatch, ranges = cfg.depth_mismatch_summary(insns, [0, 0, 0, 0], set())
         self.assertEqual(mismatch[(1, 0)], 2)
         self.assertEqual(len(ranges[(1, 0)]), 1)
-        self.assertEqual(ranges[(1, 0)][0][0], 0x102)
-        self.assertEqual(ranges[(1, 0)][0][2], 0x104)
+        self.assertEqual(ranges[(1, 0)][0]["start"], 0x102)
+        self.assertEqual(ranges[(1, 0)][0]["end"], 0x104)
+        self.assertEqual(ranges[(1, 0)][0]["instructions"], 2)
+        self.assertEqual(ranges[(1, 0)][0]["legacy_cost"], 2)
+        self.assertEqual(ranges[(1, 0)][0]["cfg_cost"], 0)
+        self.assertEqual(ranges[(1, 0)][0]["delta"], 2)
 
     def test_legacy_candidate_summary_reports_address_only_backedge(self):
         insns = [(0x100, "entry", 1),
