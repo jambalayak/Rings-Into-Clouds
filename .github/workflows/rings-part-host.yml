@@ -41,6 +41,14 @@ on:
       - "firmware/src/rings_event_transaction.h"
       - "tests/rings_event_transaction_test.c"
       - "tests/rings_note_group_batch_test.c"
+      - "tests/rings_note_group_source_test.c"
+      - "tests/rings_note_group_sink_test.c"
+      - "tests/rings_note_owner_ids_test.c"
+      - "tests/rings_note_ownership_test.c"
+      - "firmware/src/rings_note_group_source.h"
+      - "firmware/src/rings_note_group_sink.h"
+      - "firmware/src/rings_note_owner_ids.h"
+      - "firmware/src/rings_note_ownership.h"
       - "tests/rings_note_event_batch_test.c"
       - "tests/rings_seq_sample_offset_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
@@ -240,6 +248,22 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_batch_test.c -o /tmp/rings_note_group_batch_test
           /tmp/rings_note_group_batch_test
+      - name: Compile and run source-aware Rings note-group builder tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_source_test.c -o /tmp/rings_note_group_source_test
+          /tmp/rings_note_group_source_test
+      - name: Compile and run Rings note-group legacy sink tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_sink_test.c -o /tmp/rings_note_group_sink_test
+          /tmp/rings_note_group_sink_test
+      - name: Compile and run Rings note-owner identity tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_owner_ids_test.c -o /tmp/rings_note_owner_ids_test
+          /tmp/rings_note_owner_ids_test
+      - name: Compile and run Rings overlapping note-ownership tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_ownership_test.c -o /tmp/rings_note_ownership_test
+          /tmp/rings_note_ownership_test
       - name: Compile and run internal sequencer sample-offset calculator tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_seq_sample_offset_test.c -o /tmp/rings_seq_sample_offset_test
