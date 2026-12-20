@@ -104,6 +104,44 @@ persistent phase/history, bounded block sizes, stereo preservation, and event
 timeline alignment. Do not mistake the Rings-only bridge tests for proof of
 the complete Rings -> Clouds -> master path.
 
+## Verified Clouds processor contract
+
+The pinned Clouds submodule is commit `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`.
+Its actual public DSP contract is now confirmed from that exact revision:
+
+- `clouds::ShortFrame` is a two-channel interleaved frame with signed 16-bit
+  left/right samples; `GranularProcessor::Process(ShortFrame*, ShortFrame*,
+  size_t)` consumes and produces stereo frames. This is not a mono callback and
+  does not accept Rings' float OUT/AUX arrays directly.
+- `clouds::kMaxBlockSize` is exactly 32 frames. Every Clouds call must be
+  bounded to 32 frames or fewer, independently of the Rings Part's 24-frame
+  maximum.
+- The normal processor rate is 32 kHz. Its optional low-fidelity quality mode
+  internally downsamples its own processing by two; that does not change the
+  external 32 kHz Process() interface.
+- The processor owns two independent recording channels when configured for
+  stereo. Its input is written to those channels (except Spectral mode), and
+  stereo output is returned in the same interleaved frame format.
+- `GranularProcessor::Prepare()` performs buffer/workspace allocation and
+  mode setup. It must be called outside the audio interrupt after construction,
+  initialisation, and relevant mode/quality changes. The existing C ABI exposes
+  this as `ric_clouds_prepare()`; `ric_clouds_process()` only accepts up to
+  32 frames and forwards interleaved stereo frames.
+- Clouds itself contains a controllable reverb stage (`parameters_.reverb`),
+  but this does not remove the product requirement to retain and verify the
+  designated final stereo effects/master reverb.
+
+This resolves the Clouds buffer contract, but not the converter design. The
+missing stage must convert Rings' two float output lanes into stereo 32 kHz
+Clouds frames, with explicit float-to-int16 scaling/limiting, then convert
+Clouds' stereo int16 output from 32 kHz to the exact FM-1 clock. The 48-to-32
+and 32-to-FM-1 converter state, causal latency, and event/audio timeline must
+remain continuous across arbitrary FM-1 blocks. Calls must be chunked to both
+limits (Rings <=24, Clouds <=32); do not assume the same chunk boundaries suit
+both processors. The current Rings bridge's OUT/AUX channels are separate float
+lanes, while Clouds expects left/right stereo frames: the intended OUT/AUX-to-L/R
+mapping and gain/headroom policy must be explicit and tested before connection.
+
 ## Integration requirements
 
 1. **Dedicated ownership:** Rings state, buffers and event consumption belong to
