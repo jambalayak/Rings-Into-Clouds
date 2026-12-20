@@ -221,6 +221,39 @@ void TestMidiClockGateFlagsPreserveSampleOffsets() {
   Require(!state.high, "completed pulse left GateFlags HIGH");
 }
 
+
+void TestActualGeneratorsAcceptSampleOffsetExternalClock() {
+  Fixture fixture(0x31415926u);
+  ric::MarblesUpstreamControls controls = Controls();
+  controls.t_use_external_clock = true;
+  controls.xy_clock_source = marbles::CLOCK_SOURCE_EXTERNAL;
+
+  float external[kBlock], master[kBlock], slave0[kBlock], slave1[kBlock];
+  bool gates[kBlock * 2] = {};
+  float xy[kBlock * 4] = {};
+  stmlib::GateFlags flags[kBlock] = {};
+  const uint32_t offsets[] = {7u, 31u, 63u, 95u, 119u};
+  ric_marbles_gate_flags_state_t flag_state = {};
+  ric_marbles_gate_flags_init(&flag_state);
+  Require(ric_marbles_gate_flags_render(&flag_state, offsets,
+                                        sizeof(offsets) / sizeof(offsets[0]),
+                                        kBlock, flags),
+          "external MIDI clock offsets could not be rendered");
+
+  FillRamps(external, master, slave0, slave1, kBlock, 0);
+  marbles::Ramps ramps = {external, master, {slave0, slave1}};
+  ric::MarblesUpstreamOutputs outputs = {gates, xy};
+  bool reset = true;
+  Require(fixture.adapter.Process(controls, &reset, flags, ramps,
+                                  kBlock, outputs),
+          "upstream T/XY generators rejected sample-offset external clock flags");
+  for (size_t i = 0; i < kBlock * 4; ++i) {
+    Require(std::isfinite(xy[i]), "external-clock XY output was non-finite");
+    Require(xy[i] >= -1.001f && xy[i] <= 1.001f,
+            "external-clock XY output outside normalized bounds");
+  }
+}
+
 void TestMidiClockGateFlagsRejectMalformedOffsetsAtomically() {
   ric_marbles_gate_flags_state_t state = {};
   ric_marbles_gate_flags_init(&state);
@@ -245,6 +278,7 @@ int main() {
   TestBlockSplitEquivalence();
   TestExternalClockRequirementsAreIndependent();
   TestMidiClockGateFlagsPreserveSampleOffsets();
+  TestActualGeneratorsAcceptSampleOffsetExternalClock();
   TestMidiClockGateFlagsRejectMalformedOffsetsAtomically();
   std::puts("PASS: pinned upstream Marbles T/XY runtime adapter host tests");
   return 0;
