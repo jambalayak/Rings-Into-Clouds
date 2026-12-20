@@ -338,8 +338,13 @@ def legacy_branch_classification(insns, graph, positions):
     dom, reachable, _ = dominators(graph)
     components, _ = strongly_connected_components(graph, reachable)
     component_for = {node: component for component in components for node in component}
+    predecessors = {node: set() for node in graph}
+    for source, targets in graph.items():
+        for target in targets:
+            predecessors[target].add(source)
     candidates = []
     cyclic_rejected = 0
+    cyclic_scc_edges = collections.defaultdict(list)
     for index, (address, text, _) in enumerate(insns):
         match = PRODUCTION["TARGET"].search(text)
         if not match:
@@ -353,11 +358,20 @@ def legacy_branch_classification(insns, graph, positions):
             component = component_for.get(index, set())
             if head in component and (len(component) > 1 or index in graph.get(index, set())):
                 cyclic_rejected += 1
+                cyclic_scc_edges[frozenset(component)].append((address, target))
         candidates.append((address, target, natural))
     rejected = sum(1 for _, _, natural in candidates if not natural)
     natural_targets = {target for _, target, natural in candidates if natural}
     rejected_targets = {target for _, target, natural in candidates if not natural}
     rejected_only_targets = rejected_targets - natural_targets
+    cyclic_sccs = []
+    for frozen_component, edges in cyclic_scc_edges.items():
+        component = set(frozen_component)
+        entries = {node for node in component
+                   if (predecessors[node] - component) & reachable}
+        if 0 in component:
+            entries.add(0)
+        cyclic_sccs.append((component, entries, edges))
     return {
         "branches": len(candidates),
         "natural": sum(1 for _, _, natural in candidates if natural),
@@ -365,6 +379,7 @@ def legacy_branch_classification(insns, graph, positions):
         "cyclic_rejected": cyclic_rejected,
         "noncyclic_rejected": rejected - cyclic_rejected,
         "rejected_only_targets": rejected_only_targets,
+        "cyclic_rejected_sccs": cyclic_sccs,
         "rejected_examples": [(address, target, natural) for address, target, natural in candidates
                               if not natural][:12],
     }
@@ -504,6 +519,16 @@ def main(argv=None):
                     examples = ", ".join(f"{source:x}->{target:x}"
                                           for source, target, _ in branch_class["rejected_examples"])
                     print(f"cfg: {name}: rejected branch examples {examples}")
+                for component, entries, edges in branch_class["cyclic_rejected_sccs"]:
+                    component_addresses = sorted(insns[node][0] for node in component)
+                    entry_addresses = sorted(insns[node][0] for node in entries)
+                    edge_text = ", ".join(f"{source:x}->{target:x}" for source, target in edges)
+                    node_text = ", ".join(f"{address:x}" for address in component_addresses[:16])
+                    suffix = " ..." if len(component_addresses) > 16 else ""
+                    entry_text = ", ".join(f"{address:x}" for address in entry_addresses) or "none"
+                    print(f"cfg: {name}: rejected edges in cyclic SCC ({len(component)} nodes); "
+                          f"external entries [{entry_text}]; edges [{edge_text}]; "
+                          f"members [{node_text}{suffix}]")
                 if branch_class["rejected_only_targets"]:
                     counterfactual = legacy_cost_without_rejected_heads(
                         insns, branch_class["rejected_only_targets"])
