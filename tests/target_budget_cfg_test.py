@@ -41,7 +41,7 @@ class GraphTests(unittest.TestCase):
                 for tail in live:
                     if head not in graph[tail]:
                         continue
-                    dominates = head == tail or tail not in reachable(
+                    dominates = head == 0 or head == tail or tail not in reachable(
                         graph, 0, blocked=head)
                     if not dominates:
                         continue
