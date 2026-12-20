@@ -144,6 +144,6 @@ int main(void)
         assert(at == 99u); /* invalid carry is rejected */
     }
 
-    puts("MIDI GRID TIMELINE: PASS");
+    puts("MIDI GRID TIMELINE SEGMENT HANDOFF: PASS");
     return 0;
 }
