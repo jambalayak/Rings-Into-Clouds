@@ -10,6 +10,7 @@ Status: design/audit only. This document does not connect the DSP to the FM-1 au
 - `ric_rings_event_transaction_next()` provides a merged, sample-ordered cursor over keyboard, MIDI note groups, MIDI bulk releases, timed release-all, sequencer, ARP, and T1/T2 strum actions.
 - `mix_part()` is the CPU1 part-render integration seam. The existing RIC CPU2 gates deliberately exclude the Rings live part; preserve both guards.
 - The C ABI currently exposes a DSP-level strum-event call, not a note-group transaction consumer. `ric_rings_process_events()` accepts at most two T1/T2 events and cannot represent a chord group, owner identity, note-off, or a large merged action stream.
+- The transaction stores T1 and T2 as separate strum actions. Before adapting those actions to the current Rings Part API, coalesce disjoint T1/T2 masks at the same sample offset into one physical excitation. The consumer-side `ric_rings_strum_events_coalesce()` helper performs this conversion without mutating the validated transaction; repeated same-source bits at one offset fail closed because the Part source-mask API cannot represent duplicate triggers. Distinct offsets remain distinct events.
 - The streaming bridge maps T1/T2 events through the sample-rate converter, but does not consume note-group actions.
 - The Rings/Clouds ABI is constructed and initialised only through explicit entry points; the normal boot path currently retains a link anchor and does not start DSP.
 
