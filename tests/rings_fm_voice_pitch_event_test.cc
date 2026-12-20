@@ -18,7 +18,7 @@ void Compare(const float* a, const float* b, size_t begin, size_t end,
              const char* message) {
   for (size_t i = begin; i < end; ++i) {
     Require(std::isfinite(a[i]) && std::isfinite(b[i]), message);
-    if (a[i] != b[i]) { std::fprintf(stderr, "%s at sample %zu: %.9g != %.9g\\n", message, i, a[i], b[i]); std::exit(1); }
+    if (a[i] != b[i]) { std::fprintf(stderr, "%s at sample %zu: %.9g != %.9g\n", message, i, a[i], b[i]); std::exit(1); }
   }
 }
 void TestNoEventIsExact() {
@@ -34,7 +34,8 @@ void TestNoEventIsExact() {
   Compare(a, b, 0, kBlock, "no-event FM output differs from upstream");
   Compare(aa, ba, 0, kBlock, "no-event FM aux differs from upstream");
 }
-void TestOffset(size_t offset) {\n  std::fprintf(stderr, "Testing pitch event offset %zu\\n", offset);
+void TestOffset(size_t offset) {
+  std::fprintf(stderr, "Testing pitch event offset %zu\n", offset);
   rings::FMVoice reference, changed;
   reference.Init(); changed.Init();
   reference.set_frequency(0.009f); changed.set_frequency(0.009f);
