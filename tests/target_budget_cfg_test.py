@@ -170,6 +170,14 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(result["loop"], 3)
         self.assertEqual(result["cost"], 9)
 
+    def test_natural_loop_excludes_preheader_and_its_instructions(self):
+        insns = self.make_insns("preheader", "header", "body", "latch", "exit")
+        graph = {0: {1},  1: {2, 4}, 2: {3}, 3: {1}, 4: set()}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["loops"], 1)
+        self.assertEqual(result["loop"], 3)
+        self.assertEqual(result["cost"], 3)
+
     def test_divide_inside_loop_adds_nine_weighted_units(self):
         insns = self.make_insns("entry", "r0 = r1 + r2", "r0 = r1 / r2", "exit")
         graph = {0: {1}, 1: {2}, 2: {1, 3}, 3: set()}
