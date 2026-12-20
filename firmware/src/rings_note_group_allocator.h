@@ -46,11 +46,12 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
       state.polyphony != 4u) return false;
   for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
     const GroupVoice& voice = state.voices[i];
+    if (voice.owned > 1u || voice.tail_active > 1u) return false;
     if (i >= state.polyphony) {
       if (voice.owned || voice.tail_active) return false;
       continue;
     }
-    if (voice.owned && (!voice.owner_id ||
+    if (voice.owned && (!voice.tail_active || !voice.owner_id ||
         voice.source < RIC_RINGS_NOTE_SOURCE_MIDI ||
         voice.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
         voice.note > 127u)) return false;
