@@ -16,6 +16,8 @@ OPTIONAL = PRODUCTION["OPTIONAL"]
 # These active noinline FX stages have budget entries but were omitted from the
 # legacy estimator FUNCS list. Keep them in this diagnostic until the audit gap is resolved.
 CFG_FUNCS = list(dict.fromkeys(FUNCS + ["perf_flanger", "perf_phaser"]))
+# Control-rate Marbles work is reported, but is not assigned an audio-IRQ budget.
+NO_IRQ_BUDGET = {"marbles_engine_next"}
 LABEL = re.compile(r"^([A-Za-z_][A-Za-z_0-9.]*):$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
 ADDRESS = re.compile(r"^\s*[0-9a-f]+:")
@@ -355,9 +357,11 @@ def main(argv=None):
             detail = (f"{result['backedges']} backedges, {result['loops']} loop heads, "
                       f"irreducible {irr}")
             if args.compare_budget:
-                budget = budgets.get(name)
+                budget = budgets.get(name, OPTIONAL.get(name))
                 compared.add(name)
-                if budget is None:
+                if name in NO_IRQ_BUDGET:
+                    comparison = "control-rate only; no audio-IRQ budget"
+                elif budget is None:
                     totals["MISSING"] += 1
                     comparison = "budget MISSING"
                 else:
