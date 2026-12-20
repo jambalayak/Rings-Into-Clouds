@@ -69,6 +69,41 @@ the DSP. This prevents a caller from accidentally initialising the Rings strumme
 with the FM-1 hardware rate. It does not implement the required converters or
 attach an audio route.
 
+## Existing isolated rate and stream components
+
+The branch already contains a host-testable Rings-only streaming path:
+
+- `rings_rate_fir.h` provides generated Q30 polyphase FIR tables for the
+  136:125 FM-1/Rings conversion (24 taps on interpolation and 96 taps on
+  decimation).
+- `rings_rate_adapter.h` keeps stereo FIR history and rational phase across
+  input blocks. Its block API bounds input/output sizes and its event mapper
+  accounts for the causal FIR delay.
+- `rings_stream_bridge.h` joins FM-1 mono excitation conversion, the
+  sample-positioned event/block schedulers, the Rings Strummer and Part ABI,
+  and separate OUT/AUX return conversion. It splits Part calls at no more
+  than 24 Rings frames and latches faults after a stateful DSP failure.
+- `rings_rate_adapter_test.cc` checks exact 136:125 frame counts, DC gain,
+  passband/stopband response, block-partition equivalence, event mapping and
+  24-frame chunk bounds. `rings_stream_bridge_test.cc` checks event ordering,
+  validation/fault behaviour and long-run frame accounting;
+  `rings_stream_bridge_abi_test.cc` exercises all five models against the
+  real pinned Rings ABI.
+
+These are isolated components and host tests, not a production audio route.
+The current stream bridge converts Rings OUT/AUX directly back to the FM-1
+clock; it does not insert or resample through Clouds. There is no corresponding
+32 kHz Clouds streaming bridge in this path. The existing USB FIR is also a
+separate 44.1-to-48 kHz implementation and is not reused by the Rings adapter.
+
+Before production routing, the isolated bridge still needs a measured target
+resource audit and a review of its timing/latency contract against the complete
+audio ISR block schedule. The Clouds stage needs its own stateful 48-to-32 kHz
+input and 32 kHz-to-FM-1 output handling (or a unified multirate graph), with
+persistent phase/history, bounded block sizes, stereo preservation, and event
+timeline alignment. Do not mistake the Rings-only bridge tests for proof of
+the complete Rings -> Clouds -> master path.
+
 ## Integration requirements
 
 1. **Dedicated ownership:** Rings state, buffers and event consumption belong to
