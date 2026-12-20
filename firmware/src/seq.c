@@ -5,8 +5,8 @@
  * ends in trk_note_on / trk_note_off: engines never see where a note came from.
  * Four legacy runtime tracks, one transport: every stored pattern retains its own LEN / DIV /
  * SWING / GATE (polymeter). The keys play the selected active part; MIDI IN by MENU > MIDI > MIDI IN (G_ROUTE):
- * CH1-4 (0) retains the legacy channel block, but only channel 1 (Rings / project Track 1) and channel 4
- * (Drums / project Track 4) are live destinations. Retired Tracks 2/3 and channels 5..16 are ignored.
+ * CH1-4 (0) retains the legacy channel block, but only channel 1 (Rings / live Track 1) and channel 4
+ * (Drums / live Track 2, stored in legacy project slot 4) are live destinations. Retired slots 2/3 and channels 5..16 are ignored.
  * SEL (1) routes every channel to the selected active part. Extended fixed-channel blocks retain these
  * legacy slot identities. CC1 (mod wheel), CC11 (expression) and channel aftertouch go to the destination
  * track's modulation matrix (mod.c).
