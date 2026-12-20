@@ -423,16 +423,31 @@ def depth_mismatch_summary(insns, cfg_depths, rejected_only_targets):
                 heads[target] = max(heads.get(target, address), address)
     loops = PRODUCTION["spans"](heads)
     bins = collections.Counter()
+    ranges = collections.defaultdict(list)
+    active = None
     for index, (address, text, _) in enumerate(insns):
         legacy_depth = min(sum(head <= address <= end for head, end in loops), 4)
         cfg_depth = min(cfg_depths[index], 4)
+        pair = (legacy_depth, cfg_depth)
         if legacy_depth == cfg_depth:
+            if active is not None:
+                ranges[active[0]].append((active[1], active[2], active[3]))
+                active = None
             continue
         legacy_weight = 4 ** (legacy_depth - 1) if legacy_depth else 0
         cfg_weight = 4 ** (cfg_depth - 1) if cfg_depth else 0
         divide_extra = 8 if DIVIDE.search(text) else 0
-        bins[(legacy_depth, cfg_depth)] += (legacy_weight - cfg_weight) * (1 + divide_extra)
-    return bins
+        bins[pair] += (legacy_weight - cfg_weight) * (1 + divide_extra)
+        if active is not None and active[0] == pair and active[2] == index - 1:
+            active[2] = index
+            active[3] = address
+        else:
+            if active is not None:
+                ranges[active[0]].append((active[1], active[2], active[3]))
+            active = [pair, address, index, address]
+    if active is not None:
+        ranges[active[0]].append((active[1], active[2], active[3]))
+    return bins, ranges
 
 
 def main(argv=None):
@@ -488,13 +503,17 @@ def main(argv=None):
                           f"{counterfactual['cost']} "
                           f"({counterfactual['heads']} heads / {counterfactual['spans']} spans); "
                           "not a replacement estimate")
-                    mismatch = depth_mismatch_summary(
+                    mismatch, mismatch_ranges = depth_mismatch_summary(
                         insns, result["depths"], branch_class["rejected_only_targets"])
                     if mismatch:
                         detail = ", ".join(
                             f"legacy depth {legacy_depth} vs CFG depth {cfg_depth}: {delta:+d}"
                             for (legacy_depth, cfg_depth), delta in sorted(mismatch.items()))
                         print(f"cfg: {name}: filtered-legacy minus CFG depth cost by mismatch: {detail}")
+                        for pair, ranges in sorted(mismatch_ranges.items()):
+                            sample = ", ".join(f"{start:x}-{end:x}" for start, _, end in ranges[:8])
+                            print(f"cfg: {name}: depth {pair[0]}->{pair[1]} mismatch ranges "
+                                  f"({len(ranges)}): {sample}")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
