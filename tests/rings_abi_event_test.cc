@@ -58,6 +58,45 @@ void TestModelEvent(uint32_t model) {
     Require(response_seen, "C ABI event produced no post-event response");
 }
 
+void TestCloudsLifecycle() {
+    int16_t input[64];
+    int16_t output[64];
+    for (size_t i = 0; i < 64u; ++i) {
+        input[i] = static_cast<int16_t>((i * 97u) % 12000u - 6000);
+        output[i] = 1234;
+    }
+
+    /* Construction alone is not permission to enter the Clouds DSP. */
+    ric_clouds_process(input, output, 32u);
+    for (size_t i = 0; i < 64u; ++i)
+        Require(output[i] == 1234, "Clouds processed before DSP init");
+
+    Require(ric_clouds_set_mode(0u) == -1,
+            "Clouds mode accepted before DSP init");
+    Require(ric_clouds_prepare() == -1,
+            "Clouds Prepare accepted before DSP init");
+
+    InitModel(0u);
+    Require(ric_clouds_set_mode(4u) == -1,
+            "invalid Clouds mode was accepted");
+    for (uint32_t mode = 0u; mode < 4u; ++mode) {
+        for (size_t i = 0; i < 64u; ++i)
+            output[i] = 1234;
+        Require(ric_clouds_set_mode(mode) == 0,
+                "valid Clouds playback mode rejected");
+        ric_clouds_process(input, output, 32u);
+        for (size_t i = 0; i < 64u; ++i)
+            Require(output[i] == 1234,
+                    "Clouds processed after mode change but before Prepare");
+        Require(ric_clouds_prepare() == 0,
+                "Clouds Prepare failed for valid playback mode");
+        ric_clouds_process(input, output, 32u);
+        for (size_t i = 0; i < 64u; ++i)
+            Require(output[i] != 1234,
+                    "Clouds did not write its stereo output after Prepare");
+    }
+}
+
 void TestInvalidEventsDoNotTouchOutput() {
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -90,6 +129,7 @@ void TestInvalidEventsDoNotTouchOutput() {
 
 int main() {
     Require(ric_dsp_construct() == 0, "DSP construct failed");
+    TestCloudsLifecycle();
     for (uint32_t model = 0u; model < 5u; ++model)
         TestModelEvent(model);
     TestInvalidEventsDoNotTouchOutput();
