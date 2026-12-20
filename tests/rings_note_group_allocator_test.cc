@@ -172,7 +172,7 @@ void TestOwnerIdsAreScopedToSource() {
   const ric_rings_note_group_t midi_on =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 77, 60);
   const ric_rings_note_group_t keyboard_on =
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 77, 64);
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 20, 64);
   Require(GroupAllocatorApplyGroup(&state, midi_on, 128u, &result),
           "MIDI owner allocation rejected");
   Require(GroupAllocatorApplyGroup(&state, keyboard_on, 128u, &result),
@@ -183,7 +183,7 @@ void TestOwnerIdsAreScopedToSource() {
           "source-scoped MIDI release rejected");
   Require(!state.voices[0].owned && state.voices[1].owned &&
           state.voices[1].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
-          state.voices[1].owner_id == 77u && state.voices[1].note == 64u,
+          state.voices[1].owner_id == 20u && state.voices[1].note == 64u,
           "MIDI release affected the keyboard owner sharing its ID");
 }
 
