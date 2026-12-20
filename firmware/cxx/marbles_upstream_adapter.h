@@ -28,6 +28,7 @@ struct MarblesUpstreamControls {
   int t_length;
   float t_pulse_width_mean;
   float t_pulse_width_std;
+  bool t_use_external_clock;
   marbles::ClockSource xy_clock_source;
   marbles::GroupSettings x_settings;
   marbles::GroupSettings y_settings;
@@ -67,7 +68,9 @@ class MarblesUpstreamAdapter {
                size_t block_samples,
                MarblesUpstreamOutputs outputs) {
     if (!initialized_ || !reset ||
-        (controls.xy_clock_source == marbles::CLOCK_SOURCE_EXTERNAL && !external_clock) ||
+        ((controls.t_use_external_clock ||
+          controls.xy_clock_source == marbles::CLOCK_SOURCE_EXTERNAL) &&
+         !external_clock) ||
         !ramps.external || !ramps.master ||
         !ramps.slave[0] || !ramps.slave[1] ||
         !outputs.gates || !outputs.xy ||
@@ -90,7 +93,7 @@ class MarblesUpstreamAdapter {
     bool t_reset = *reset;
     bool xy_reset = *reset;
     t_generator_.Process(
-        controls.xy_clock_source == marbles::CLOCK_SOURCE_EXTERNAL,
+        controls.t_use_external_clock,
         &t_reset, external_clock, ramps, outputs.gates, block_samples);
 
     /* Upstream writes both gate and XY buffers sample-major/interleaved. */
