@@ -2,7 +2,7 @@
  * Extract sample-offset rising edges from upstream Marbles T gate outputs.
  *
  * Upstream T buffers are sample-major/interleaved: [T1,T2] per sample.
- * This adapter preserves channel identity and bounds each lane independently.
+ * Caller-owned edge state preserves gates spanning audio-block boundaries.
  */
 #ifndef RIC_MARBLES_GATE_EVENTS_H
 #define RIC_MARBLES_GATE_EVENTS_H
@@ -14,6 +14,11 @@ namespace ric {
 
 static const size_t kMarblesGateEventsMax = 64;
 
+struct MarblesGateEventState {
+  bool t1_high;
+  bool t2_high;
+};
+
 struct MarblesGateEvents {
   uint16_t t1[kMarblesGateEventsMax];
   uint16_t t2[kMarblesGateEventsMax];
@@ -21,34 +26,34 @@ struct MarblesGateEvents {
   uint8_t t2_count;
 };
 
-/* Return false without modifying out if the input is invalid or either
- * channel exceeds the fixed event capacity. Only LOW->HIGH transitions are
- * events; a sustained gate does not retrigger on each sample. */
+/* Return false without modifying state or out if invalid or over capacity.
+ * Only LOW->HIGH transitions are events; sustained gates do not retrigger. */
 static inline bool ExtractMarblesGateEvents(const bool* interleaved_gates,
                                             size_t sample_count,
+                                            MarblesGateEventState* state,
                                             MarblesGateEvents* out) {
-  if (!interleaved_gates || !out || !sample_count ||
+  if (!interleaved_gates || !state || !out || !sample_count ||
       sample_count > 256) {
     return false;
   }
 
   MarblesGateEvents pending = {};
-  bool previous_t1 = false;
-  bool previous_t2 = false;
+  MarblesGateEventState next = *state;
   for (size_t sample = 0; sample < sample_count; ++sample) {
     const bool t1 = interleaved_gates[2 * sample];
     const bool t2 = interleaved_gates[2 * sample + 1];
-    if (t1 && !previous_t1) {
+    if (t1 && !next.t1_high) {
       if (pending.t1_count == kMarblesGateEventsMax) return false;
       pending.t1[pending.t1_count++] = static_cast<uint16_t>(sample);
     }
-    if (t2 && !previous_t2) {
+    if (t2 && !next.t2_high) {
       if (pending.t2_count == kMarblesGateEventsMax) return false;
       pending.t2[pending.t2_count++] = static_cast<uint16_t>(sample);
     }
-    previous_t1 = t1;
-    previous_t2 = t2;
+    next.t1_high = t1;
+    next.t2_high = t2;
   }
+  *state = next;
   *out = pending;
   return true;
 }
