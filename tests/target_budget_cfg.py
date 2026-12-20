@@ -306,7 +306,8 @@ def analyze(insns, graph):
                     for pred in predecessors[node]:
                         # The loop header is the boundary: its preheader predecessors
                         # are outside the natural loop and must never be pulled in.
-                        if pred != head and pred in reachable and pred not in body:
+                        if (pred != head and pred in reachable and head in dom.get(pred, set())
+                                and pred not in body):
                             body.add(pred)
                             work.append(pred)
                 loops_by_head.setdefault(head, set()).update(body)
