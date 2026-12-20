@@ -6,6 +6,9 @@ on:
       - work/marbles-upstream-port
     paths:
       - "firmware/cxx/rings_clouds_abi.cc"
+      - "firmware/src/fx.c"
+      - "firmware/src/main.c"
+      - "firmware/src/rings_master_reverb.h"
       - "firmware/src/rings_clouds_abi.h"
       - "tools/check_upstream_dsp_compile.py"
       - "tools/build.py"
