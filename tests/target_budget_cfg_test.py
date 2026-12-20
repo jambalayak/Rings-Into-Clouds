@@ -54,11 +54,11 @@ class GraphTests(unittest.TestCase):
                         # dominated by the header. A path may leave the
                         # header's dominated region and later re-enter it;
                         # those outside nodes are not part of this loop.
-                        dominated = {
+                        dominated = (set(live) if head == 0 else {
                             node for node in live
                             if node == head or node not in reachable(
                                 graph, 0, blocked=head)
-                        }
+                        })
                         forward = set()
                         work = [node for node in graph[head]
                                 if node != head and node in dominated]
