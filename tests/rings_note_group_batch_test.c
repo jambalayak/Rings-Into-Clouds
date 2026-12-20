@@ -90,6 +90,34 @@ int main(void)
     assert(batch.groups[1].owner_id == release.owner_id);
     assert(batch.groups[2].owner_id == onset.owner_id);
 
+    /* The last legal sample is accepted; the exclusive block end is not. */
+    ric_rings_note_group_batch_init(&batch, 64u);
+    onset = group(63u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 100u, 62u);
+    assert(ric_rings_note_group_batch_push(&batch, &onset));
+    assert(batch.count == 1u && batch.groups[0].sample_offset == 63u);
+    bad = onset;
+    bad.sample_offset = 64u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+    assert(batch.count == 1u && !batch.overflow);
+
+    /* The uint16 block-length ceiling remains well-defined at its boundary. */
+    ric_rings_note_group_batch_init(&batch, 65535u);
+    onset.sample_offset = 65534u;
+    assert(ric_rings_note_group_batch_push(&batch, &onset));
+    bad = onset;
+    bad.sample_offset = 65535u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+    assert(batch.count == 1u && !batch.overflow);
+
+    /* Unrepresentable and zero-sized blocks fail closed without staging. */
+    ric_rings_note_group_batch_init(&batch, 65536u);
+    assert(batch.block_samples == 0u);
+    assert(!ric_rings_note_group_batch_push(&batch, &onset));
+    assert(batch.count == 0u && !batch.overflow);
+    ric_rings_note_group_batch_init(&batch, 0u);
+    assert(!ric_rings_note_group_batch_push(&batch, &onset));
+    assert(batch.count == 0u && !batch.overflow);
+
     puts("Rings grouped note-event batch tests passed");
     return 0;
 }
