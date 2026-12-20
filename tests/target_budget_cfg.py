@@ -443,6 +443,48 @@ def legacy_cost_without_rejected_heads(insns, rejected_only_targets):
 
 
 
+
+def legacy_head_attribution(insns, rejected_only_targets):
+    """Deterministic marginal attribution; each removal recomputes merged spans."""
+    rows = [(address, text) for address, text, _ in insns]
+    if not rows:
+        return {"baseline": 0, "final": 0, "rows": []}
+    low = rows[0][0]
+    heads = {}
+    for address, text in rows:
+        match = PRODUCTION["TARGET"].search(text)
+        if match:
+            target = int(match.group(1), 16)
+            if low <= target < address:
+                heads[target] = max(heads.get(target, address), address)
+
+    def weighted_cost(selected):
+        spans = PRODUCTION["spans"](selected)
+        total = 0
+        for address, text in rows:
+            depth = min(sum(head <= address <= end for head, end in spans), 4)
+            if depth:
+                weight = 4 ** (depth - 1)
+                total += weight * (9 if DIVIDE.search(text) else 1)
+        return total
+
+    current = dict(heads)
+    baseline = weighted_cost(current)
+    rows_out = []
+    for target in sorted(rejected_only_targets):
+        if target not in current:
+            continue
+        isolated = dict(heads)
+        isolated.pop(target)
+        isolated_delta = baseline - weighted_cost(isolated)
+        before = weighted_cost(current)
+        current.pop(target)
+        after = weighted_cost(current)
+        rows_out.append((target, isolated_delta, before - after, after))
+    return {"baseline": baseline, "final": weighted_cost(current), "rows": rows_out}
+
+
+
 def depth_mismatch_summary(insns, cfg_depths, rejected_only_targets):
     """Compare CFG natural-loop depth with filtered legacy address-span depth."""
     rows = [(address, text) for address, text, _ in insns]
@@ -553,6 +595,15 @@ def main(argv=None):
                           f"{counterfactual['cost']} "
                           f"({counterfactual['heads']} heads / {counterfactual['spans']} spans); "
                           "not a replacement estimate")
+                    attribution = legacy_head_attribution(
+                        insns, branch_class["rejected_only_targets"])
+                    print(f"cfg: {name}: rejected-head attribution in ascending target order "
+                          f"(target, isolated delta, cumulative marginal, remaining cost):")
+                    for target, isolated, marginal, remaining in attribution["rows"]:
+                        print(f"cfg: {name}:   {target:08x} {isolated:5d} {marginal:5d} {remaining:5d}")
+                    print(f"cfg: {name}: attribution reconciles "
+                          f"{attribution['baseline']} - {attribution['final']} = "
+                          f"{attribution['baseline'] - attribution['final']}")
                     mismatch, mismatch_ranges = depth_mismatch_summary(
                         insns, result["depths"], branch_class["rejected_only_targets"])
                     if mismatch:
