@@ -29,12 +29,14 @@ The four outputs are X1, X2, X3 and Y. The clock-source enum distinguishes the c
 
 ## FM-1-owned block contract
 
+The first wrapper implementation is `firmware/cxx/marbles_upstream_adapter.h`. It wraps the actual upstream `TGenerator` and `XYGenerator` classes, accepts caller-owned ramps and clock flags, and rejects blocks above 256 samples before processing. It is not called by the firmware audio path. Its compile-only API check is `tools/cpp_smoke/marbles_upstream_adapter_smoke.cc`.
+
 The adapter boundary must be independent of the firmware audio ISR and use caller-owned, fixed-capacity buffers:
 
 - one block descriptor: sample count, sample rate, running state, reset edge and selected clock source;
 - one external gate-flag buffer, with the upstream `stmlib::GateFlags` representation;
 - four float ramp buffers: external, master, slave 1 and slave 2;
-- two T gate buffers and four XY float output buffers;
+- two interleaved T gate channels and four interleaved XY float output channels;
 - explicit valid sample count; no generator may read beyond it.
 
 The first implementation should use a compile-time maximum block size and reject a larger block before touching generator state. It must not allocate, resize, lock, perform I/O or call Rings from the block-processing method.
@@ -48,7 +50,7 @@ The first implementation should use a compile-time maximum block size and reject
 5. External clock loss clears partial pulse subdivision and requests a reset before resuming. It must not emit a burst to catch up.
 6. Ramp buffers must be fully initialized for every processed sample, including blocks with no clock edge and the external-clock stabilization interval expected by upstream XY processing.
 
-The exact phase convention (whether a wrap is represented at sample 0 or at the final sample before the next block) must be locked by tests before connecting the upstream generators. Tests must cover a wrap at every possible block boundary split.
+The exact phase convention (whether a wrap is represented at sample 0 or at the final sample before the next block) must be locked by tests before connecting the upstream generators. Tests must cover a wrap at every possible block boundary split. Upstream output buffers are sample-major: T gates are `[T1, T2]` per sample and XY values are `[X1, X2, X3, Y]` per sample. The wrapper snapshots the reset edge independently for T and XY because T's external ramp extractor may consume its reset pointer.
 
 ## Control and output mapping
 
