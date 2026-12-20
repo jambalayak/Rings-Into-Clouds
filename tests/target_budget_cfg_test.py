@@ -127,5 +127,36 @@ class JumpTableTests(unittest.TestCase):
             cfg.decode_jump_tables(listing)
 
 
+class CostAnalysisTests(unittest.TestCase):
+    def make_insns(self, *texts):
+        return [(0x100 + index * 2, text, index + 1)
+                for index, text in enumerate(texts)]
+
+    def test_nested_natural_loops_apply_fourfold_inner_weight(self):
+        insns = self.make_insns("entry", "outer", "inner", "latch", "exit")
+        graph = {0: {1}, 1: {2, 4}, 2: {3}, 3: {2, 1}, 4: set()}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["backedges"], 2)
+        self.assertEqual(result["loops"], 2)
+        self.assertEqual(result["loop"], 3)
+        self.assertEqual(result["cost"], 9)
+
+    def test_divide_inside_loop_adds_nine_weighted_units(self):
+        insns = self.make_insns("entry", "r0 = r1 + r2", "r0 = r1 / r2", "exit")
+        graph = {0: {1}, 1: {2}, 2: {1, 3}, 3: set()}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["loop"], 2)
+        self.assertEqual(result["div"], 1)
+        self.assertEqual(result["cost"], 10)
+
+    def test_irreducible_cycle_is_reported_not_counted_as_natural_loop(self):
+        insns = self.make_insns("entry", "left", "right", "join", "exit")
+        graph = {0: {1, 2}, 1: {3}, 2: {3}, 3: {1, 2, 4}, 4: set()}
+        result = cfg.analyze(insns, graph)
+        self.assertEqual(result["loops"], 0)
+        self.assertEqual(result["cost"], 0)
+        self.assertEqual(sum(len(component) for component, _ in result["irreducible"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
