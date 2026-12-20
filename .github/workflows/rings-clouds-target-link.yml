@@ -1,0 +1,81 @@
+name: Rings and Clouds target memory link
+
+on:
+  push:
+    branches:
+      - work/marbles-upstream-port
+    paths:
+      - "firmware/cxx/rings_clouds_abi.cc"
+      - "firmware/src/rings_clouds_abi.h"
+      - "tools/check_upstream_dsp_compile.py"
+      - "tools/build.py"
+      - ".github/workflows/rings-clouds-target-link.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rings-clouds-target-link-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  target-link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out firmware and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Install JieLi target toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Install pinned AC79 SDK
+        run: |
+          SDK_DIR="${HOME}/fw-AC79_AIoT_SDK"
+          SDK_URL="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
+          SDK_TAG="AC79NN_SDK_V1.2.1_2023-12-13"
+          git config --global http.version HTTP/1.1
+          for attempt in 1 2 3; do
+            rm -rf "${SDK_DIR}"
+            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 clone \
+              --depth 1 --single-branch --branch "${SDK_TAG}" \
+              "${SDK_URL}" "${SDK_DIR}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Unable to fetch pinned AC79 SDK after 3 attempts" >&2
+              exit 1
+            fi
+            echo "AC79 SDK fetch failed (attempt ${attempt}/3); retrying in 15 seconds"
+            sleep 15
+          done
+          test -d "${SDK_DIR}/.git"
+          echo "JIELI_TOOLCHAIN=${HOME}/.jieli/toolchain" >> "${GITHUB_ENV}"
+          echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Link Rings and Clouds into FM-1 firmware (memory diagnostic only)
+        continue-on-error: true
+        run: FELUCCA_SLICE=0 FELUCCA_RIC=1 ./build.sh
+
+      - name: Upload target linker evidence (not a firmware release)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rings-clouds-target-memory-${{ github.sha }}
+          path: |
+            build/rings-clouds.felucca.map
+            build/rings-clouds.felucca.sections.txt
+            build/rings-clouds.felucca.symbols.txt
+            build/rings-clouds-link/objects.txt
+          if-no-files-found: warn
+          retention-days: 14
