@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "rings_note_group_batch.h"
+#include "rings_midi_bulk_release.h"
 
 namespace ric {
 namespace rings_event {
@@ -172,6 +173,37 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
 
   *state = pending;
   *allocation = result;
+  return true;
+}
+
+// Channel-scoped MIDI bulk release addresses the original MIDI source-note
+// owner, not the expanded chord pitches. Release every tone belonging to each
+// selected owner while retaining DSP tails. A local copy keeps rejection atomic.
+inline bool GroupAllocatorReleaseMidiMask(
+    GroupAllocatorState* state,
+    const ric_rings_midi_bulk_release_t& event,
+    uint32_t block_samples) {
+  if (!state || !GroupAllocatorValid(*state) ||
+      !ric_rings_midi_bulk_release_valid(&event, block_samples)) return false;
+
+  GroupAllocatorState pending = *state;
+  for (size_t i = 0; i < pending.polyphony; ++i) {
+    GroupVoice& voice = pending.voices[i];
+    if (!voice.owned || voice.source != RIC_RINGS_NOTE_SOURCE_MIDI)
+      continue;
+    const uint16_t owner_zero_based = static_cast<uint16_t>(voice.owner_id - 1u);
+    const uint8_t owner_channel = static_cast<uint8_t>(owner_zero_based / 128u);
+    const uint8_t source_note = static_cast<uint8_t>(owner_zero_based % 128u);
+    if (owner_channel == event.channel &&
+        ric_rings_midi_owner_mask_has(event.owners, source_note)) {
+      voice.owned = 0u;
+      voice.owner_id = 0u;
+      voice.source = 0u;
+      voice.note = 0u;
+      // The resonator remains unavailable until its measured tail drains.
+    }
+  }
+  *state = pending;
   return true;
 }
 
