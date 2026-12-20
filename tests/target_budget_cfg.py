@@ -417,7 +417,7 @@ def main(argv=None):
                 print(f"cfg: {name}: legacy conditional backward branches "
                       f"{branch_class['branches']}: {branch_class['natural']} natural, "
                       f"{branch_class['rejected']} rejected by CFG dominance "
-                      f"({branch_class['cyclic_rejected']} cyclic multi-entry, "
+                      f"({branch_class['cyclic_rejected']} in cycles, "
                       f"{branch_class['noncyclic_rejected']} not in a cycle)")
                 if branch_class["rejected_examples"]:
                     examples = ", ".join(f"{source:x}->{target:x}"
