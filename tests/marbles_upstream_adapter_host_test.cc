@@ -341,6 +341,50 @@ void TestUpstreamGateEventsScheduleAtomically() {
           "disabled T2 routing still scheduled events");
 }
 
+
+void TestScheduledMarblesEventsEnterRingsBlockTransaction() {
+  ric_rings_event_scheduler_t scheduler = {};
+  ric_rings_event_scheduler_init(&scheduler, 400u);
+  Require(ric_rings_event_schedule(&scheduler, 402u, MARBLES_TRIGGER_MASK_T1),
+          "could not schedule first block event");
+  Require(ric_rings_event_schedule(&scheduler, 415u, MARBLES_TRIGGER_MASK_T2),
+          "could not schedule second block event");
+  ric_rings_event_transaction_t transaction = {};
+  ric_rings_event_transaction_init(&transaction, 24u);
+  Require(ric::ConsumeMarblesGateEventsForRingsBlock(
+              &scheduler, &transaction, 24u),
+          "scheduled Marbles events could not enter Rings block transaction");
+  Require(transaction.strum.count == 2u &&
+          transaction.strum.events[0].sample_offset == 2u &&
+          transaction.strum.events[0].trigger_mask == RIC_RINGS_STRUM_T1 &&
+          transaction.strum.events[1].sample_offset == 15u &&
+          transaction.strum.events[1].trigger_mask == RIC_RINGS_STRUM_T2,
+          "Rings transaction lost scheduled sample offsets or T1/T2 identity");
+  Require(scheduler.cursor == 424u && scheduler.count == 0u,
+          "scheduler did not advance exactly one Rings block");
+  Require(ric_rings_event_transaction_validate(&transaction),
+          "Rings transaction invalid after scheduled Marbles events were appended");
+}
+
+void TestScheduledMarblesTransactionOverflowIsAtomic() {
+  ric_rings_event_scheduler_t scheduler = {};
+  ric_rings_event_scheduler_init(&scheduler, 800u);
+  Require(ric_rings_event_schedule(&scheduler, 801u, MARBLES_TRIGGER_MASK_T1) &&
+          ric_rings_event_schedule(&scheduler, 802u, MARBLES_TRIGGER_MASK_T1) &&
+          ric_rings_event_schedule(&scheduler, 803u, MARBLES_TRIGGER_MASK_T2),
+          "could not prepare over-capacity block events");
+  ric_rings_event_transaction_t transaction = {};
+  ric_rings_event_transaction_init(&transaction, 8u);
+  const ric_rings_event_scheduler_t before_scheduler = scheduler;
+  const ric_rings_event_transaction_t before_transaction = transaction;
+  Require(!ric::ConsumeMarblesGateEventsForRingsBlock(
+              &scheduler, &transaction, 8u),
+          "more than two strums entered the current Rings transaction");
+  Require(std::memcmp(&scheduler, &before_scheduler, sizeof(scheduler)) == 0 &&
+          std::memcmp(&transaction, &before_transaction, sizeof(transaction)) == 0,
+          "failed scheduled-event transfer partially changed scheduler or transaction");
+}
+
 void TestUpstreamGateEventOverflowIsAtomic() {
   ric::MarblesGateEventState state = {};
   ric::MarblesGateEvents events = {};
@@ -384,6 +428,8 @@ int main() {
   TestMidiClockGateFlagsPreserveSampleOffsets();
   TestUpstreamGateOutputsBecomeSampleOffsetEvents();
   TestUpstreamGateEventsScheduleAtomically();
+  TestScheduledMarblesEventsEnterRingsBlockTransaction();
+  TestScheduledMarblesTransactionOverflowIsAtomic();
   TestUpstreamGateEventOverflowIsAtomic();
   TestActualGeneratorsAcceptSampleOffsetExternalClock();
   TestMidiClockGateFlagsRejectMalformedOffsetsAtomically();
