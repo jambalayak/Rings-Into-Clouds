@@ -52,6 +52,7 @@ static inline int ric_rings_external_seq_walk_segment(
         segment->grid_units > UINT32_MAX - phase_before)
         return 0;
 
+    ric_seq_walk_clear(&planned);
     next_gate = *gate_remaining;
     if (ric_rings_external_seq_gate_advance(&next_gate,
             segment->sample_end - segment->sample_begin,
@@ -60,8 +61,6 @@ static inline int ric_rings_external_seq_walk_segment(
                 segment->block_samples, RIC_SEQ_WALK_GATE_RELEASE,
                 gate_step_index, 0u))
             goto invalid;
-    } else {
-        ric_seq_walk_clear(&planned);
     }
 
     for (i = 0u; i < candidate_count; ++i) {
