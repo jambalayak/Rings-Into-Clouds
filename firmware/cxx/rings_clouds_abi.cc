@@ -55,6 +55,13 @@ static const size_t ric_clouds_normal_large_bytes = 86144u;
 static const size_t ric_clouds_normal_small_bytes = 32768u;
 static const size_t ric_clouds_spectral_channel_bytes =
     sizeof ric_clouds_buffer_pool / 2u;
+static_assert(ric_clouds_normal_large_bytes +
+                  ric_clouds_normal_small_bytes ==
+                  sizeof ric_clouds_buffer_pool,
+              "normal Clouds layout must exactly cover the shared pool");
+static_assert(ric_clouds_spectral_channel_bytes * 2u ==
+                  sizeof ric_clouds_buffer_pool,
+              "Spectral channel slices must exactly cover the shared pool");
 static_assert(ric_clouds_spectral_channel_bytes >= 53056u,
               "Spectral phase-vocoder channel workspace is undersized");
 #endif
