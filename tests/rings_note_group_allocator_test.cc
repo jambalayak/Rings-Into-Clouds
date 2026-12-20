@@ -203,6 +203,53 @@ void TestReleaseAllPreservesTailState() {
           "explicit tail drain confirmation rejected");
 }
 
+void TestMidiBulkReleaseUsesChannelAndSourceNoteOwner() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init MIDI bulk-release allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t channel_zero_chord =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 61, 48, 55, 2);
+  const ric_rings_note_group_t channel_one_same_note =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 189, 60);
+  const ric_rings_note_group_t keyboard_unison =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 7, 48);
+  Require(GroupAllocatorApplyGroup(&state, channel_zero_chord, 128u, &result),
+          "allocate channel-zero expanded chord");
+  Require(GroupAllocatorApplyGroup(&state, channel_one_same_note, 128u, &result),
+          "allocate channel-one MIDI owner");
+  Require(GroupAllocatorApplyGroup(&state, keyboard_unison, 128u, &result),
+          "allocate keyboard unison");
+
+  uint8_t mask[RIC_RINGS_MIDI_OWNER_MASK_BYTES] = {};
+  Require(ric_rings_midi_owner_mask_set(mask, 61u),
+          "set source-note bit in MIDI bulk mask");
+  ric_rings_midi_bulk_release_t release = {};
+  Require(ric_rings_midi_bulk_release_build(&release, 128u, 12u, 0u, mask),
+          "build channel-zero MIDI bulk release");
+  Require(GroupAllocatorReleaseMidiMask(&state, release, 128u),
+          "apply channel-zero MIDI bulk release");
+
+  Require(!state.voices[0].owned && !state.voices[1].owned,
+          "bulk release did not release every tone of expanded chord owner");
+  Require(state.voices[0].tail_active && state.voices[1].tail_active,
+          "bulk release incorrectly cleared audible chord tails");
+  Require(state.voices[2].owned &&
+          state.voices[2].owner_id == 189u &&
+          state.voices[2].source == RIC_RINGS_NOTE_SOURCE_MIDI &&
+          state.voices[2].note == 60u,
+          "bulk release crossed MIDI channel boundary");
+  Require(state.voices[3].owned &&
+          state.voices[3].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD,
+          "bulk release affected a non-MIDI owner");
+
+  const GroupAllocatorState before_invalid = state;
+  release.channel = 16u;
+  Require(!GroupAllocatorReleaseMidiMask(&state, release, 128u),
+          "invalid MIDI channel accepted by bulk release");
+  Require(std::memcmp(&state, &before_invalid, sizeof(state)) == 0,
+          "invalid MIDI bulk release changed allocator state");
+}
+
 void TestSampleOffsetUsesActualBlockLength() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 2), "init block-boundary allocator");
@@ -334,6 +381,7 @@ int main() {
   TestDifferentOwnersMayHoldSamePitch();
   TestOwnerIdsAreScopedToSource();
   TestReleaseAllPreservesTailState();
+  TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
   TestInvalidStateAndPolyphony();
   TestMalformedGroupsRejectedAtomically();
   TestMalformedVoiceStateFailsClosed();
