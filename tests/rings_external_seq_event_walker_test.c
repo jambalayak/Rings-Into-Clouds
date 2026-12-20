@@ -5,7 +5,7 @@
 int main(void)
 {
     ric_rings_external_seq_segment_t segment = {
-        0u, 100u, 100u, 0u, 12u, 32u, 64u, 0u
+        0u, 100u, 24000u, 0u, 12u, 32u, 64u, 0u
     };
     const ric_rings_external_seq_candidate_t candidates[] = {
         {135u, RIC_SEQ_WALK_RATCHET, 4u, 1u},
@@ -36,7 +36,7 @@ int main(void)
      * segment's origin, before an already-due note event at that sample. */
     {
         ric_rings_external_seq_segment_t first = {
-            0u, 100u, 100u, 0u, 40u, 48u, 64u, 0u
+            0u, 100u, 24000u, 0u, 40u, 48u, 64u, 0u
         };
         ric_rings_external_seq_segment_t second = {
             0u, 0u, 100u, 0u, 48u, 56u, 64u, 0u
