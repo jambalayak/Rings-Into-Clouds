@@ -56,6 +56,29 @@ static inline int ric_rings_note_group_build_midi(
         velocity, notes, note_count);
 }
 
+/* Sequencer and ARP use caller-owned IDs retained across the complete
+ * gate/tie lifetime. Do not derive IDs from pitch: pitches can change while
+ * an owner is held, and one owner can represent a chord. */
+static inline int ric_rings_note_group_build_sequencer(
+    ric_rings_note_group_t *out, uint32_t block_samples,
+    uint32_t sample_offset, uint8_t kind, uint16_t owner_id,
+    uint8_t velocity, const uint8_t *notes, uint32_t note_count)
+{
+    return ric_rings_note_group_build(out, block_samples, sample_offset,
+        kind, RIC_RINGS_NOTE_SOURCE_SEQUENCER, owner_id, velocity,
+        notes, note_count);
+}
+
+static inline int ric_rings_note_group_build_arp(
+    ric_rings_note_group_t *out, uint32_t block_samples,
+    uint32_t sample_offset, uint8_t kind, uint16_t owner_id,
+    uint8_t velocity, const uint8_t *notes, uint32_t note_count)
+{
+    return ric_rings_note_group_build(out, block_samples, sample_offset,
+        kind, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR, owner_id, velocity,
+        notes, note_count);
+}
+
 /* Keyboard identity is the physical key index, not the resulting pitch.
  * Chord tones from one physical key share its ID. */
 static inline int ric_rings_note_group_build_keyboard(
