@@ -1501,11 +1501,11 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
 
         /* Same-sample order: gate release, late/early NUDGE, ratchets, then
          * the step boundary. Keep the existing mutation helpers authoritative. */
-        if (t->seq_n && !t->seq_hold && !t->seq_off)
-            seq_release(t);
 #if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
         ric_rings_seq_sample_offset = (uint16_t)elapsed;
 #endif
+        if (t->seq_n && !t->seq_hold && !t->seq_off)
+            seq_release(t);
         if (t->nd_late | t->nd_early)
             seq_nd_due(t, period, len, cur_len, n);
         while (t->rat_left && seq_ratchet(t, period))
