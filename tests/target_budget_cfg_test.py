@@ -31,6 +31,8 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["branches"], 1)
         self.assertEqual(result["natural"], 0)
         self.assertEqual(result["rejected"], 1)
+        self.assertEqual(result["cyclic_rejected"], 1)
+        self.assertEqual(result["noncyclic_rejected"], 0)
 
     def test_legacy_candidate_summary_reports_address_only_backedge(self):
         insns = [(0x100, "entry", 1),
