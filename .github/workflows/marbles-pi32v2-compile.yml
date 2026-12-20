@@ -33,3 +33,6 @@ jobs:
         env:
           MARBLES_ONLY: "1"
         run: python3 tools/check_upstream_dsp_compile.py
+
+      - name: Compile pinned Rings and Clouds product overlays for pi32v2
+        run: python3 tools/check_upstream_dsp_compile.py --link-objects
