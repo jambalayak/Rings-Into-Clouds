@@ -79,6 +79,20 @@ void TestInvalidEventsDoNotTouchOutput() {
     Require(ric_rings_process_events(&performance, &patch, input, out, aux,
                                      24u, &empty_source, 1u) == -1,
             "empty event source mask was accepted");
+
+    const ric_rings_strum_event_t duplicate_offsets[2] = {
+        {7u, 1u, 0u}, {7u, 2u, 0u}
+    };
+    Require(ric_rings_process_events(&performance, &patch, input, out, aux,
+                                     24u, duplicate_offsets, 2u) == -1,
+            "duplicate event offsets were accepted");
+    for (size_t i = 0; i < 24u; ++i)
+        Require(out[i] == 123.0f && aux[i] == 123.0f,
+                "duplicate-offset rejection changed an output buffer");
+
+    Require(ric_rings_process_events(&performance, &patch, input, out, aux,
+                                     0u, nullptr, 0u) == -1,
+            "zero-length event block was accepted");
     const ric_rings_strum_event_t too_many[3] = {
         {1u, 1u, 0u}, {2u, 1u, 0u}, {3u, 1u, 0u}
     };
