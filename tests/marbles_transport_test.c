@@ -81,6 +81,51 @@ int main(void)
         CHECK(marbles_transport_advance_internal_timed(&t, 250u, 100u, offsets, 8u) == 2u);
         CHECK(offsets[0] == 99u && offsets[1] == 199u);
 
+        /* Timed internal-clock interval changes preserve fractional phase.
+         * A nonzero elapsed block is required to exercise rescaling. */
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        CHECK(marbles_transport_advance_internal_timed(&t, 25u, 100u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 100u && t.remaining_samples == 75u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 1u, 200u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 200u && t.remaining_samples == 149u);
+
+        /* Decrease uses round-half-up: 25/100 becomes 13/50, then
+         * the one elapsed sample leaves 12. */
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        CHECK(marbles_transport_advance_internal_timed(&t, 75u, 100u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 100u && t.remaining_samples == 25u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 1u, 50u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 50u && t.remaining_samples == 12u);
+
+        /* Repeated interval changes retain the fractional phase. */
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        CHECK(marbles_transport_advance_internal_timed(&t, 25u, 100u, offsets, 8u) == 0u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 1u, 200u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 200u && t.remaining_samples == 149u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 1u, 100u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 100u && t.remaining_samples == 74u);
+
+        /* A rescaled remainder that rounds below one sample is clamped;
+         * the due event and next interval remain correctly positioned. */
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        t.interval_samples = 100u;
+        t.remaining_samples = 1u;
+        CHECK(marbles_transport_advance_internal_timed(&t, 1u, 10u, offsets, 8u) == 1u);
+        CHECK(offsets[0] == 0u);
+        CHECK(t.interval_samples == 10u && t.remaining_samples == 10u);
+
+        /* Capacity failure after rescaling must roll back both timing fields. */
+        marbles_transport_init(&t);
+        marbles_transport_start(&t);
+        CHECK(marbles_transport_advance_internal_timed(&t, 1u, 100u, offsets, 8u) == 0u);
+        CHECK(t.interval_samples == 100u && t.remaining_samples == 99u);
+        CHECK(marbles_transport_advance_internal_timed(&t, 1000u, 200u, offsets, 1u) == 0u);
+        CHECK(t.interval_samples == 100u && t.remaining_samples == 99u);
+
         /* Existing MIDI queue timestamps are milliseconds, so mapping to
          * a 128-sample block is bounded by 1 ms timestamp granularity. */
         CHECK(marbles_transport_timestamp_offset(100u, 100u, 44100u, 128u) == 127u);
