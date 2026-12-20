@@ -212,7 +212,7 @@ class CostAnalysisTests(unittest.TestCase):
                  (0x108, "side-block branch", 5),
                  (0x10a, "continue", 6),
                  (0x10c, "latch", 7)]
-        graph = {0: {2}, 1: {5}, 2: {3, 0}, 3: {4},
+        graph = {0: {2}, 1: {5}, 2: {3}, 3: {4},
                  4: {1}, 5: {6}, 6: {2}}
         result = cfg.analyze(insns, graph)
         self.assertEqual(result["loops"], 1)
