@@ -28,7 +28,7 @@ jobs:
       - name: Verify pinned upstream revisions
         run: |
           test "$(git -C third_party/eurorack rev-parse HEAD)" = "08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4"
-          test "$(git -C third_party/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
+          test "$(git -C third_party/stmlib rev-parse HEAD)" = "d18def816c51d1da0c108236928b2bbd25c17481"
 
       - name: Compile and run actual upstream T/XY generators
         run: |
