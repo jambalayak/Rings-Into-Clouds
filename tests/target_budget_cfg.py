@@ -298,6 +298,11 @@ def analyze(insns, graph):
                 work = [tail]
                 while work:
                     node = work.pop()
+                    # A self-loop has tail == head. Do not expand the header's
+                    # predecessors, or its preheader is incorrectly pulled into
+                    # the natural loop body.
+                    if node == head:
+                        continue
                     for pred in predecessors[node]:
                         # The loop header is the boundary: its preheader predecessors
                         # are outside the natural loop and must never be pulled in.
