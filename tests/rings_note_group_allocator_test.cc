@@ -175,6 +175,43 @@ void TestSampleOffsetUsesActualBlockLength() {
           "zero-length audio block accepted");
 }
 
+void TestMalformedGroupsRejectedAtomically() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init malformed-group allocator");
+  GroupAllocation result = {};
+  result.count = 61u;
+  ric_rings_note_group_t group =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 102, 60, 60, 2);
+  const GroupAllocatorState before = state;
+  Require(!GroupAllocatorApplyGroup(&state, group, 128u, &result),
+          "duplicate pitch in chord accepted");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "duplicate-pitch rejection changed allocator state");
+  Require(result.count == 61u, "duplicate-pitch rejection changed result");
+
+  group = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 102, 60);
+  group.velocity = 0u;
+  Require(!GroupAllocatorApplyGroup(&state, group, 128u, &result),
+          "zero-velocity NOTE_ON accepted");
+
+  group = Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 102, 60);
+  group.velocity = 1u;
+  Require(!GroupAllocatorApplyGroup(&state, group, 128u, &result),
+          "nonzero-velocity NOTE_OFF accepted");
+
+  group = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 102, 60);
+  group.source = 0u;
+  Require(!GroupAllocatorApplyGroup(&state, group, 128u, &result),
+          "invalid note source accepted");
+
+  group = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 102, 60);
+  group.kind = 99u;
+  Require(!GroupAllocatorApplyGroup(&state, group, 128u, &result),
+          "unknown note-group kind accepted");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "malformed group rejection changed allocator state");
+}
+
 void TestMalformedVoiceStateFailsClosed() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 2), "init malformed-state allocator");
@@ -234,6 +271,7 @@ int main() {
   TestOwnerAndSourceIsolationAndRetrigger();
   TestReleaseAllPreservesTailState();
   TestInvalidStateAndPolyphony();
+  TestMalformedGroupsRejectedAtomically();
   TestMalformedVoiceStateFailsClosed();
   TestSampleOffsetUsesActualBlockLength();
   std::puts("Rings note-group allocator tests passed");
