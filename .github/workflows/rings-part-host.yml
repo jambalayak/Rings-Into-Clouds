@@ -49,6 +49,8 @@ on:
       - "firmware/src/rings_note_group_sink.h"
       - "firmware/src/rings_note_owner_ids.h"
       - "firmware/src/rings_note_ownership.h"
+      - "firmware/src/rings_note_group_expand.h"
+      - "tests/rings_note_group_expand_test.c"
       - "tests/rings_note_event_batch_test.c"
       - "tests/rings_seq_sample_offset_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
@@ -248,6 +250,10 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_batch_test.c -o /tmp/rings_note_group_batch_test
           /tmp/rings_note_group_batch_test
+      - name: Compile and run atomic Rings note-group expansion tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_expand_test.c -o /tmp/rings_note_group_expand_test
+          /tmp/rings_note_group_expand_test
       - name: Compile and run source-aware Rings note-group builder tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_group_source_test.c -o /tmp/rings_note_group_source_test
