@@ -20,6 +20,15 @@ class GraphTests(unittest.TestCase):
         self.assertIn("marbles_engine_next", cfg.CFG_FUNCS)
         self.assertIn("marbles_engine_next", cfg.NO_IRQ_BUDGET)
 
+    def test_legacy_candidate_summary_reports_address_only_backedge(self):
+        insns = [(0x100, "entry", 1),
+                 (0x102, "if (r0 != 0) goto -2 <fm1_alnk0_irq : 100 >", 2),
+                 (0x104, "exit", 3)]
+        summary = cfg.legacy_candidate_summary(insns)
+        self.assertEqual(summary["heads"], 1)
+        self.assertEqual(summary["spans"], 1)
+        self.assertEqual(summary["cost"], 1)
+
     def test_dominance_excludes_backward_address_without_dominance(self):
         graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
         dom, reachable, _ = cfg.dominators(graph)
