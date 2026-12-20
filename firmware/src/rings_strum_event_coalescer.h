@@ -24,7 +24,7 @@ static inline int ric_rings_strum_events_coalesce(
     uint32_t output_capacity,
     uint32_t *output_count)
 {
-    ric_rings_trigger_event_t pending[RIC_RINGS_STRUM_CAPACITY] = {};
+    ric_rings_trigger_event_t pending[RIC_RINGS_STRUM_CAPACITY] = {0};
     uint32_t count = 0u;
     uint32_t i;
 
