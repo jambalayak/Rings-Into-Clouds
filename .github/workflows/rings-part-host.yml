@@ -62,6 +62,8 @@ on:
       - "tests/rings_arp_timing_test.c"
       - "tests/rings_seq_external_bound_test.c"
       - "tests/rings_external_seq_offset_test.c"
+      - "tests/rings_midi_grid_timeline_test.c"
+      - "firmware/src/rings_midi_grid_timeline.h"
       - "tests/rings_keyboard_event_bound_test.c"
       - "tests/rings_marbles_event_bound_test.c"
       - "firmware/src/rings_arp_timing.h"
@@ -302,6 +304,10 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_external_seq_offset_test.c -o /tmp/rings_external_seq_offset_test
           /tmp/rings_external_seq_offset_test
+      - name: Compile and run external MIDI grid timeline tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/rings_midi_grid_timeline_test.c -o /tmp/rings_midi_grid_timeline_test
+          /tmp/rings_midi_grid_timeline_test
       - name: Compile and run keyboard chord event-bound tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_keyboard_event_bound_test.c -o /tmp/rings_keyboard_event_bound_test
