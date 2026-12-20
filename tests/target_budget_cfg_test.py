@@ -8,6 +8,63 @@ import target_budget_cfg as cfg
 
 
 class GraphTests(unittest.TestCase):
+    def test_natural_loop_bodies_match_independent_exhaustive_oracle(self):
+        # Exhaust every directed three-node graph. The oracle defines a natural
+        # loop body as nodes reachable from the header (without re-entering it)
+        # that can also reach the latch. Dominance is checked by deleting each
+        # candidate dominator and testing whether the latch remains reachable.
+        import itertools
+
+        nodes = range(3)
+        edges = list(itertools.product(nodes, repeat=2))
+
+        def reachable(graph, start, blocked=None):
+            seen = {start}
+            work = [start]
+            while work:
+                node = work.pop()
+                for target in graph[node]:
+                    if target == blocked or target in seen:
+                        continue
+                    seen.add(target)
+                    work.append(target)
+            return seen
+
+        for mask in range(1 << len(edges)):
+            graph = {node: set() for node in nodes}
+            for bit, (source, target) in enumerate(edges):
+                if mask & (1 << bit):
+                    graph[source].add(target)
+            live = reachable(graph, 0)
+            expected = {node: set() for node in nodes}
+            for head in live:
+                for tail in live:
+                    if head not in graph[tail]:
+                        continue
+                    dominates = head == tail or tail not in reachable(
+                        graph, 0, blocked=head)
+                    if not dominates:
+                        continue
+                    forward = reachable(graph, head, blocked=head)
+                    # The header is included even when the latch is the header.
+                    forward.add(head)
+                    reverse = {node: set() for node in nodes}
+                    for source, targets in graph.items():
+                        for target in targets:
+                            reverse[target].add(source)
+                    can_reach_tail = reachable(reverse, tail)
+                    body = (forward & can_reach_tail) | {head}
+                    for node in body:
+                        expected[node].add(head)
+
+            insns = [(0x100 + 2 * node, "nop", node) for node in nodes]
+            actual = cfg.analyze(insns, graph)["loop_headers"]
+            normalized = {
+                node: {address - 0x100 for address in headers}
+                for node, headers in actual.items()
+            }
+            self.assertEqual(normalized, expected, "graph mask %d" % mask)
+
     def test_active_fx_stages_are_in_cfg_audit_set(self):
         self.assertIn("perf_flanger", cfg.CFG_FUNCS)
         self.assertIn("perf_phaser", cfg.CFG_FUNCS)
