@@ -33,6 +33,23 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["rejected"], 1)
         self.assertEqual(result["cyclic_rejected"], 1)
         self.assertEqual(result["noncyclic_rejected"], 0)
+        self.assertEqual(len(result["cyclic_rejected_sccs"]), 1)
+
+    def test_rejected_edge_report_identifies_single_entry_cyclic_scc(self):
+        # The whole SCC has one external entry (node 1), but node 2 does not
+        # dominate node 3, so the internal 3->2 edge is not a natural backedge.
+        insns = [(0x100, "entry", 1),
+                 (0x102, "dispatch", 2),
+                 (0x104, "body A", 3),
+                 (0x106, "if (r0 != 0) goto -2 <fn+0x4 : 104 >", 4)]
+        graph = {0: {1}, 1: {2, 3}, 2: {1}, 3: {1, 2}}
+        positions = {0x100: 0, 0x102: 1, 0x104: 2, 0x106: 3}
+        result = cfg.legacy_branch_classification(insns, graph, positions)
+        self.assertEqual(result["cyclic_rejected"], 1)
+        component, entries, edges = result["cyclic_rejected_sccs"][0]
+        self.assertEqual(component, {1, 2, 3})
+        self.assertEqual(entries, {1})
+        self.assertEqual(edges, [(0x106, 0x104)])
 
     def test_rejected_only_head_counterfactual_removes_legacy_loop_weight(self):
         insns = [(0x100, "entry", 1),
