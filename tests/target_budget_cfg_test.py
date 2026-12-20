@@ -50,6 +50,24 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(component, {1, 2, 3})
         self.assertEqual(entries, {1})
         self.assertEqual(edges, [(0x106, 0x104)])
+        self.assertEqual(result["residual_irreducible_sccs"], [])
+
+    def test_residual_scc_detects_multi_entry_irreducible_cycle(self):
+        # Two independently entered paths feed a cycle whose two entry nodes
+        # do not dominate one another. Neither return edge is a natural backedge.
+        graph = {0: {1, 2}, 1: {3}, 2: {3}, 3: {1, 2}}
+        _, reachable, _ = cfg.dominators(graph)
+        dom, _, _ = cfg.dominators(graph)
+        residual = {
+            node: {target for target in targets
+                   if target in reachable and target not in dom.get(node, set())}
+            for node, targets in graph.items()
+        }
+        _, irreducible = cfg.strongly_connected_components(residual, reachable)
+        self.assertEqual(len(irreducible), 1)
+        component, entries = irreducible[0]
+        self.assertEqual(component, {1, 2, 3})
+        self.assertEqual(entries, {1, 2})
 
     def test_rejected_only_head_counterfactual_removes_legacy_loop_weight(self):
         insns = [(0x100, "entry", 1),
