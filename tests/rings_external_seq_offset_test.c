@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include "../firmware/src/rings_external_seq_offset.h"
+#include "../firmware/src/rings_external_seq_segment.h"
 
 int main(void)
 {
@@ -99,6 +100,37 @@ int main(void)
                 }
             }
         }
+    }
+    /* Invert the production external-grid mapping at every sample in a
+     * segment. The returned phase is the greatest integer threshold already
+     * due at that sample; the next phase unit must be later or exclusive. */
+    {
+        ric_rings_external_seq_segment_t segment = {
+            0u, 100u, 24000u, 0u, 12u, 32u, 64u, 0u
+        };
+        uint32_t sample;
+        for (sample = 12u; sample < 32u; ++sample) {
+            uint32_t phase_at, mapped, next;
+            assert(ric_rings_external_seq_phase_at_sample(&segment,
+                100u, 100u, sample, &phase_at));
+            assert(phase_at >= 100u && phase_at <= 200u);
+            if (phase_at > 100u) {
+                assert(ric_rings_external_seq_event_offset(&segment,
+                    100u, phase_at, &mapped));
+                assert(mapped <= sample);
+            }
+            if (phase_at < 200u &&
+                ric_rings_external_seq_event_offset(&segment, 100u,
+                    phase_at + 1u, &next))
+                assert(next > sample);
+        }
+        sample = 32u;
+        assert(!ric_rings_external_seq_phase_at_sample(&segment,
+            100u, 100u, sample, &at)); /* exclusive segment end */
+        segment.include_segment_end = 1u;
+        assert(ric_rings_external_seq_phase_at_sample(&segment,
+            100u, 100u, sample, &at));
+        assert(at == 200u);
     }
     return 0;
 }
