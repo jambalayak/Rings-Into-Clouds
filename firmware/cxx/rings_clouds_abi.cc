@@ -70,7 +70,10 @@ static clouds::GranularProcessor *clouds_processor();
 /* Atomic parameter mailbox. A sequence counter makes each audio-block read
  * coherent; the ISR attempts once and skips an update if the UI is writing. */
 static volatile uint32_t ric_clouds_param_seq;
-static volatile uint32_t ric_clouds_param_bits[10];
+static volatile uint32_t ric_clouds_param_bits[10] = {
+    0x3f000000u, 0x3f000000u, 0x3f000000u, 0x3f000000u,
+    0x3f000000u, 0x3f000000u, 0x3f000000u, 0u, 0u, 0u
+};
 static ric_clouds_params_t ric_clouds_applied = {
     0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
 };
