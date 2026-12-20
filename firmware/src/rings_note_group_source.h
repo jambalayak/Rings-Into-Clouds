@@ -134,19 +134,27 @@ static inline int ric_rings_note_group_build_transition(
             if (new_notes[j] == new_notes[i]) return 0;
     }
 
-    for (i = 0u; i < old_count; ++i) {
-        for (j = 0u; j < new_count && new_notes[j] != old_notes[i]; ++j)
-            ;
-        if (slide && j < new_count)
-            retrigger_notes[retrigger_count++] = old_notes[i];
-        else
+    if (!slide) {
+        /* A normal step boundary rearticulates the complete new chord. */
+        for (i = 0u; i < old_count; ++i)
             off_notes[off_count++] = old_notes[i];
-    }
-    for (i = 0u; i < new_count; ++i) {
-        for (j = 0u; j < old_count && old_notes[j] != new_notes[i]; ++j)
-            ;
-        if (j == old_count)
+        for (i = 0u; i < new_count; ++i)
             on_notes[on_count++] = new_notes[i];
+    } else {
+        for (i = 0u; i < old_count; ++i) {
+            for (j = 0u; j < new_count && new_notes[j] != old_notes[i]; ++j)
+                ;
+            if (j < new_count)
+                retrigger_notes[retrigger_count++] = old_notes[i];
+            else
+                off_notes[off_count++] = old_notes[i];
+        }
+        for (i = 0u; i < new_count; ++i) {
+            for (j = 0u; j < old_count && old_notes[j] != new_notes[i]; ++j)
+                ;
+            if (j == old_count)
+                on_notes[on_count++] = new_notes[i];
+        }
     }
 
     if (off_count && !ric_rings_note_group_build(&candidate[count],
