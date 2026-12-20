@@ -20,6 +20,7 @@ static inline int ric_rings_seq_owner_dispatch(
     ric_rings_seq_owner_state_t next;
     ric_rings_seq_owner_plan_t plan;
     ric_rings_seq_group_lane_t saved_lane;
+    uint8_t saved_validated;
     if (!tx || !state) return 0;
     next = *state;
     if (ric_rings_seq_owner_plan(state, transition, next_owner,
@@ -28,8 +29,10 @@ static inline int ric_rings_seq_owner_dispatch(
             notes, note_count, &plan) != RIC_RINGS_SEQ_OWNER_OK)
         return 0;
     saved_lane = tx->sequencer;
+    saved_validated = tx->validated;
     if (!ric_rings_seq_owner_stage_plan(tx, sample_offset, &plan, velocity)) {
         tx->sequencer = saved_lane;
+        tx->validated = saved_validated;
         return 0;
     }
     *state = next;
