@@ -112,7 +112,7 @@ class GraphTests(unittest.TestCase):
         # unconditionally jumps forward to a shared join. That path is not
         # cyclic merely because the branch target has a lower address.
         insns = [
-            (0x100, "if (r1 == 0) goto 6 <fn+0xC : 10C >", 1),
+            (0x100, "if (r1 == 0) goto 6 <fn+0xc : 10c >", 1),
             (0x102, "call lowest_held", 2),
             (0x104, "r13 = 0", 3),
             (0x106, "goto 10 <fn+0x14 : 114 >", 4),
