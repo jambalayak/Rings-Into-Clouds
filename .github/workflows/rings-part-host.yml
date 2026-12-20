@@ -4,7 +4,7 @@ name: Pinned Rings C++ host harness
 on:
   push:
     branches:
-      - feature/marbles-complete-generator
+      - work/marbles-upstream-port
     paths:
       - "tests/rings_part_host_test.cc"
       - "tests/rings_part_sample_event_test.cc"
