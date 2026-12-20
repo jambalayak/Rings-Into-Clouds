@@ -313,6 +313,26 @@ class CostAnalysisTests(unittest.TestCase):
         return [(0x100 + index * 2, text, index + 1)
                 for index, text in enumerate(texts)]
 
+    def test_overlapping_legacy_spans_collapse_cfg_nested_loops(self):
+        # The inner CFG loop is structurally nested, but its latch is laid
+        # out beyond the outer loop's latch. The legacy address spans overlap
+        # without containment and are therefore merged into one span.
+        insns = [(0x100, "entry", 1),
+                 (0x104, "outer header", 2),
+                 (0x108, "inner header", 3),
+                 (0x10a, "outer latch", 4),
+                 (0x10c, "inner body", 5),
+                 (0x110, "inner latch", 6),
+                 (0x112, "exit", 7)]
+        graph = {0: {1}, 1: {2, 6}, 2: {3}, 3: {1, 4},
+                 4: {5}, 5: {2}, 6: set()}
+        result = cfg.analyze(insns, graph)
+        legacy_spans = cfg.PRODUCTION["spans"](
+            {0x104: 0x10a, 0x108: 0x110})
+        self.assertEqual(legacy_spans, [(0x104, 0x110)])
+        self.assertEqual(result["loops"], 2)
+        self.assertEqual(result["loop_headers"][3], [0x104, 0x108])
+        self.assertEqual(result["depths"][3], 2)
     def test_nested_natural_loops_apply_fourfold_inner_weight(self):
         insns = self.make_insns("entry", "outer", "inner", "latch", "exit")
         graph = {0: {1}, 1: {2, 4}, 2: {3}, 3: {2, 1}, 4: set()}
