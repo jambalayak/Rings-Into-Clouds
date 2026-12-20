@@ -6,6 +6,8 @@ on:
       - work/marbles-upstream-port
     paths:
       - "firmware/cxx/marbles_upstream_adapter.h"
+      - "firmware/cxx/marbles_gate_events.h"
+      - "firmware/cxx/marbles_gate_flags.h"
       - "tests/marbles_upstream_adapter_host_test.cc"
       - ".github/workflows/marbles-upstream-runtime-host.yml"
       - "third_party/eurorack"
