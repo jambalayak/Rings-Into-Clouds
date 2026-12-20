@@ -57,6 +57,17 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
         voice.note > 127u)) return false;
     if (!voice.owned && (voice.owner_id || voice.source || voice.note))
       return false;
+    // A logical owner represents one chord with unique pitches. Reject
+    // externally corrupted state before a later OFF/RETRIGGER can ambiguously
+    // resolve the same pitch to more than one voice.
+    if (voice.owned) {
+      for (size_t j = i + 1u; j < state.polyphony; ++j) {
+        const GroupVoice& other = state.voices[j];
+        if (other.owned && other.source == voice.source &&
+            other.owner_id == voice.owner_id && other.note == voice.note)
+          return false;
+      }
+    }
   }
   return true;
 }
