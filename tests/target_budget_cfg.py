@@ -319,7 +319,8 @@ def analyze(insns, graph):
     _, irreducible = strongly_connected_components(graph, reachable, entry=0)
     return {"insns": len(insns), "reachable": len(reachable), "backedges": len(backedges),
             "loops": len(loops_by_head), "loop": loop_instructions, "div": divides,
-            "call": calls, "cost": cost, "irreducible": irreducible}
+            "call": calls, "cost": cost, "irreducible": irreducible,
+            "depths": [depth.get(node, 0) for node in range(len(insns))]}
 
 
 
@@ -409,6 +410,31 @@ def legacy_cost_without_rejected_heads(insns, rejected_only_targets):
 
 
 
+def depth_mismatch_summary(insns, cfg_depths, rejected_only_targets):
+    """Compare CFG natural-loop depth with filtered legacy address-span depth."""
+    rows = [(address, text) for address, text, _ in insns]
+    low = rows[0][0] if rows else 0
+    heads = {}
+    for address, text in rows:
+        match = PRODUCTION["TARGET"].search(text)
+        if match:
+            target = int(match.group(1), 16)
+            if low <= target < address and target not in rejected_only_targets:
+                heads[target] = max(heads.get(target, address), address)
+    loops = PRODUCTION["spans"](heads)
+    bins = collections.Counter()
+    for index, (address, text, _) in enumerate(insns):
+        legacy_depth = min(sum(head <= address <= end for head, end in loops), 4)
+        cfg_depth = min(cfg_depths[index], 4)
+        if legacy_depth == cfg_depth:
+            continue
+        legacy_weight = 4 ** (legacy_depth - 1) if legacy_depth else 0
+        cfg_weight = 4 ** (cfg_depth - 1) if cfg_depth else 0
+        divide_extra = 8 if DIVIDE.search(text) else 0
+        bins[(legacy_depth, cfg_depth)] += (legacy_weight - cfg_weight) * (1 + divide_extra)
+    return bins
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dis", nargs="?", default="build/felucca.dis")
@@ -462,6 +488,13 @@ def main(argv=None):
                           f"{counterfactual['cost']} "
                           f"({counterfactual['heads']} heads / {counterfactual['spans']} spans); "
                           "not a replacement estimate")
+                    mismatch = depth_mismatch_summary(
+                        insns, result["depths"], branch_class["rejected_only_targets"])
+                    if mismatch:
+                        detail = ", ".join(
+                            f"legacy depth {legacy_depth} vs CFG depth {cfg_depth}: {delta:+d}"
+                            for (legacy_depth, cfg_depth), delta in sorted(mismatch.items()))
+                        print(f"cfg: {name}: filtered-legacy minus CFG depth cost by mismatch: {detail}")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
