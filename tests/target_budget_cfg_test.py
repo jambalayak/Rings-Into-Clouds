@@ -45,6 +45,14 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(adjusted["cost"], 0)
         self.assertEqual(adjusted["heads"], 0)
 
+    def test_depth_mismatch_summary_reports_cost_by_depth_pair(self):
+        insns = [(0x100, "entry", 1),
+                 (0x102, "body", 2),
+                 (0x104, "if (r0 != 0) goto -2 <fn+0x2 : 102 >", 3),
+                 (0x106, "exit", 4)]
+        mismatch = cfg.depth_mismatch_summary(insns, [0, 0, 0, 0], set())
+        self.assertEqual(mismatch[(1, 0)], 2)
+
     def test_legacy_candidate_summary_reports_address_only_backedge(self):
         insns = [(0x100, "entry", 1),
                  (0x102, "if (r0 != 0) goto -2 <fm1_alnk0_irq : 100 >", 2),
