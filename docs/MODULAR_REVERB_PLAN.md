@@ -47,9 +47,15 @@ its fixed `.pool` allocation before starting the audio ISR. The current
 product defaults are 25% wet, 0.90 feedback/decay coefficient, moderate
 damping and full delay size.
 
+The FM-1 target memory link now confirms the reverb occupies 8,768 bytes
+in `.pool`; free POOL is 23,408 bytes and free RAM remains 14,260 bytes
+(workflow run 50695715692). The diagnostic image is 614,016 bytes and exceeds
+the app XIP slot by 32,452 bytes, as expected for the additive Rings/Clouds
+memory audit rather than a release build.
+
 This is the first audible-path integration, not final acceptance: no user
-control or patch persistence is wired yet, and target link placement/POOL
-headroom, worst-case CPU cost, decay quality, tail/bypass behaviour in the
+control or patch persistence is wired yet. Worst-case CPU cost is being added
+to the report-only target audit; decay quality, tail/bypass behaviour in the
 actual mixer, and audio-deadline safety still need verification. The reverb
 core supports tail-preserving bypass, but the current master route leaves it
 enabled. Do not describe the reverb as release-ready until those gates pass.
