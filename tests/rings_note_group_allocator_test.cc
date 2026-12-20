@@ -402,6 +402,35 @@ void TestMalformedVoiceStateFailsClosed() {
           "duplicate owner-pitch state was modified");
 }
 
+void TestPhysicalOwnerIdDomainsFailClosed() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 2), "init physical owner-domain allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t midi =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 2049u, 60u);
+  const ric_rings_note_group_t keyboard =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 28u, 60u);
+  Require(GroupAllocatorApplyGroup(&state, midi, 128u, &result),
+          "MIDI upper valid owner ID rejected");
+  Require(GroupAllocatorReleaseAll(&state), "release valid MIDI boundary owner");
+  Require(GroupAllocatorMarkTailDrained(&state, 0u), "drain valid MIDI boundary owner");
+  const GroupAllocatorState before_midi = state;
+  Require(!GroupAllocatorApplyGroup(&state, Group(RIC_RINGS_NOTE_ON,
+          RIC_RINGS_NOTE_SOURCE_MIDI, 2049u, 60u), 128u, &result),
+          "out-of-domain MIDI owner ID accepted");
+  Require(std::memcmp(&state, &before_midi, sizeof(state)) == 0,
+          "invalid MIDI owner ID changed allocator state");
+
+  Require(GroupAllocatorApplyGroup(&state, Group(RIC_RINGS_NOTE_ON,
+          RIC_RINGS_NOTE_SOURCE_KEYBOARD, 27u, 60u), 128u, &result),
+          "keyboard upper valid owner ID rejected");
+  const GroupAllocatorState before_keyboard = state;
+  Require(!GroupAllocatorApplyGroup(&state, keyboard, 128u, &result),
+          "out-of-domain keyboard owner ID accepted");
+  Require(std::memcmp(&state, &before_keyboard, sizeof(state)) == 0,
+          "invalid keyboard owner ID changed allocator state");
+}
+
 void TestInvalidStateAndPolyphony() {
   GroupAllocatorState state = {};
   Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
@@ -426,6 +455,7 @@ int main() {
   TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
   TestMidiBulkReleaseSupportsMultipleSourceNotes();
   TestInvalidStateAndPolyphony();
+  TestPhysicalOwnerIdDomainsFailClosed();
   TestMalformedGroupsRejectedAtomically();
   TestMalformedVoiceStateFailsClosed();
   TestSampleOffsetUsesActualBlockLength();
