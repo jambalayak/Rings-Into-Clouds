@@ -1484,20 +1484,11 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
     }
 }
 
-/* External clock advances musical phase once from the segment's saved
- * fractional carry, while gate countdown remains in real audio samples.
- * Absolute sample coordinates are retained for the event-offset mapping path. */
-static void seq_tick_external_segment(
-    track_t *t, const ric_rings_external_seq_segment_t *segment)
+/* Apply one already-converted external phase segment. Gate countdown
+ * remains in real audio samples; phase and gate units are never mixed. */
+static void seq_tick_external_phase(track_t *t, uint32_t n, uint32_t gate_n)
 {
-    uint32_t period, len, top, remainder_after, n;
-    midi_grid_t *grid = &midi_seq_grid[trk_index(t)];
-    if (!ric_rings_external_seq_segment_advance(segment,
-            &remainder_after, &n))
-        return;
-    grid->remainder = remainder_after;
-    {
-        uint32_t gate_n = segment->sample_end - segment->sample_begin;
+    uint32_t period, len, top;
     if (t->seq_n && !t->seq_hold) {
         if (t->seq_off <= gate_n)
             seq_release(t);
@@ -1527,30 +1518,30 @@ static void seq_tick_external_segment(
         else
             seq_nd_start(t, period, len);
     }
-    }
 }
 
-static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
+/* Convert one real-sample-bounded external segment exactly once, retaining
+ * the resulting fractional carry for the next segment of this track. */
+static void seq_tick_external_segment(
+    track_t *t, const ric_rings_external_seq_segment_t *segment)
 {
-    ric_rings_external_seq_segment_t segment;
-    uint32_t block_samples = gate_n ? gate_n : 1u;
     uint32_t remainder_after, phase_advance;
-    segment.remainder_before = midi_seq_grid[trk_index(t)].remainder;
-    segment.grid_units = n;
-    segment.quarter_samples = beat_samples();
-    segment.div_denominator = (uint32_t)t->p[P_SDIV] < 6u
-        ? DIV_DEN[(uint32_t)t->p[P_SDIV]] : 0u;
-    segment.sample_begin = 0u;
-    segment.sample_end = gate_n;
-    segment.block_samples = block_samples;
-    segment.include_segment_end = 0u;
-    if (!ric_rings_external_seq_segment_advance(&segment,
+    midi_grid_t *grid = &midi_seq_grid[trk_index(t)];
+    if (!ric_rings_external_seq_segment_advance(segment,
             &remainder_after, &phase_advance))
         return;
-    midi_seq_grid[trk_index(t)].remainder = remainder_after;
-    /* This compatibility entry is used only for the zero-span transport
-     * initialisation path. Real external-clock segments use absolute offsets. */
-    (void)phase_advance;
+    grid->remainder = remainder_after;
+    seq_tick_external_phase(t, phase_advance,
+        segment->sample_end - segment->sample_begin);
+}
+
+/* Transport initialisation can request a zero-span external tick before the
+ * first captured MIDI-clock segment. Preserve that legacy entry behaviour. */
+static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
+{
+    n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n,
+                          (uint32_t)t->p[P_SDIV]);
+    seq_tick_external_phase(t, n, gate_n);
 }
 
 static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
