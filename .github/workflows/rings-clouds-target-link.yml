@@ -9,6 +9,7 @@ on:
       - "firmware/src/fx.c"
       - "firmware/src/main.c"
       - "firmware/src/rings_master_reverb.h"
+      - "tests/target_budget.py"
       - "firmware/src/rings_clouds_abi.h"
       - "tools/check_upstream_dsp_compile.py"
       - "tools/build.py"
@@ -69,6 +70,15 @@ jobs:
       - name: Link Rings and Clouds into FM-1 firmware (memory diagnostic only)
         continue-on-error: true
         run: FELUCCA_SLICE=0 FELUCCA_RIC=1 ./build.sh
+
+      - name: Report target hot-loop cost (report only; never update baselines)
+        if: always()
+        run: |
+          if test -s build/felucca.dis; then
+            python3 tests/target_budget.py build/felucca.dis tests/target_budget.txt || true
+          else
+            echo "target cost report unavailable: build/felucca.dis was not produced"
+          fi
 
       - name: Upload target linker evidence (not a firmware release)
         if: always()
