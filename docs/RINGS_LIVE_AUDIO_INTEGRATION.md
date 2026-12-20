@@ -9,6 +9,18 @@ Harbour/hardware playback until the gates below are implemented and tested.
 
 - `fx.c::mix_part()` obtains one mono part buffer, calls `track_render()`,
   then applies the ordinary mono insert/mute/level/pan path into stereo mix.
+- The stereo Rings branch must be selected **before** `track_render()` and
+  before the `nr == 0` / tail early-return logic. Rings has no legacy voice
+  objects, so placing its renderer after `track_render()` would either never
+  call it or would incorrectly depend on legacy voice activity to keep its
+  resonator tail alive. The Rings branch must finish its own tail/meter and
+  modulation bookkeeping, then return without touching the mono scratch,
+  DIST, INSERT, SPREAD or legacy mono pan loop.
+- The audio ISR invokes `mix_block()` in `CTL`-sized chunks while filling each
+  128-frame DMA half. A production bridge must use the actual `CTL` value and
+  persistent stream state across those calls; it must not assume that one DMA
+  half, one Rings block, and one Clouds block are interchangeable. Rings Part
+  calls remain capped at 24 frames and Clouds calls at 32 frames.
 - `voice.c::track_render()` calls the engine's optional `post(t, out, n)`
   after its voices, including when no voice is active.
 - The `engine_t::post` contract is mono: it receives one `int32_t *out`
