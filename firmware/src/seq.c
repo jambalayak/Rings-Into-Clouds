@@ -32,6 +32,7 @@ extern ric_rings_event_transaction_t ric_rings_event_transaction_storage;
 static uint8_t ric_rings_keyboard_staged[27];
 #endif
 #include "rings_midi_grid_timeline.h"
+#include "rings_external_seq_segment.h"
 
 /* Shared CPU1 staging queue. Rings consumes this only after the source adapters
  * have populated and validated the complete block. */
@@ -1483,13 +1484,20 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
     }
 }
 
-/* External clock keeps grid-phase advancement separate from real-sample gate
- * countdown. Its segment sample origin is not yet passed into this interface,
- * so retain the existing segment behaviour until that producer contract lands. */
-static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
+/* External clock advances musical phase once from the segment's saved
+ * fractional carry, while gate countdown remains in real audio samples.
+ * Absolute sample coordinates are retained for the event-offset mapping path. */
+static void seq_tick_external_segment(
+    track_t *t, const ric_rings_external_seq_segment_t *segment)
 {
-    uint32_t period, len, top;
-    n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
+    uint32_t period, len, top, remainder_after, n;
+    midi_grid_t *grid = &midi_seq_grid[trk_index(t)];
+    if (!ric_rings_external_seq_segment_advance(segment,
+            &remainder_after, &n))
+        return;
+    grid->remainder = remainder_after;
+    {
+        uint32_t gate_n = segment->sample_end - segment->sample_begin;
     if (t->seq_n && !t->seq_hold) {
         if (t->seq_off <= gate_n)
             seq_release(t);
@@ -1519,6 +1527,30 @@ static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
         else
             seq_nd_start(t, period, len);
     }
+    }
+}
+
+static void seq_tick_external(track_t *t, uint32_t n, uint32_t gate_n)
+{
+    ric_rings_external_seq_segment_t segment;
+    uint32_t block_samples = gate_n ? gate_n : 1u;
+    uint32_t remainder_after, phase_advance;
+    segment.remainder_before = midi_seq_grid[trk_index(t)].remainder;
+    segment.grid_units = n;
+    segment.quarter_samples = beat_samples();
+    segment.div_denominator = (uint32_t)t->p[P_SDIV] < 6u
+        ? DIV_DEN[(uint32_t)t->p[P_SDIV]] : 0u;
+    segment.sample_begin = 0u;
+    segment.sample_end = gate_n;
+    segment.block_samples = block_samples;
+    segment.include_segment_end = 0u;
+    if (!ric_rings_external_seq_segment_advance(&segment,
+            &remainder_after, &phase_advance))
+        return;
+    midi_seq_grid[trk_index(t)].remainder = remainder_after;
+    /* This compatibility entry is used only for the zero-span transport
+     * initialisation path. Real external-clock segments use absolute offsets. */
+    (void)phase_advance;
 }
 
 static void seq_tick(track_t *t, uint32_t n, uint32_t gate_n)
@@ -1707,19 +1739,45 @@ static void marbles_generator_reset(void)
 /* Advance one chronologically bounded external-clock segment. MIDI clock
  * interpolation is accumulated between tempo/transport boundaries, so the
  * sequencer, metronome and ARPs see the tempo that was active for that span. */
-static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
+static void rings_external_clock_segment(uint32_t grid_n,
+    uint32_t sample_begin, uint32_t sample_end, uint32_t block_samples)
 {
     uint32_t i;
 #if FELUCCA_RIC_RUNTIME
     uint32_t p;
 #endif
+    uint32_t gate_samples = sample_end >= sample_begin
+        ? sample_end - sample_begin : 0u;
     chain_tick(chain.running ? midi_seq_preview(&trk[chain.clk], grid_n) : grid_n);
 #if FELUCCA_RIC_RUNTIME
-    for (i = 0; i < NPART_LIVE; i++)
-        seq_tick(&trk[live_project_track(i)], grid_n, gate_samples);
+    for (i = 0; i < NPART_LIVE; i++) {
+        ric_rings_external_seq_segment_t segment;
+        p = live_project_track(i);
+        segment.remainder_before = midi_seq_grid[p].remainder;
+        segment.grid_units = grid_n;
+        segment.quarter_samples = beat_samples();
+        segment.div_denominator = (uint32_t)trk[p].p[P_SDIV] < 6u
+            ? DIV_DEN[(uint32_t)trk[p].p[P_SDIV]] : 0u;
+        segment.sample_begin = sample_begin;
+        segment.sample_end = sample_end;
+        segment.block_samples = block_samples;
+        segment.include_segment_end = 0u;
+        seq_tick_external_segment(&trk[p], &segment);
+    }
 #else
-    for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], grid_n, gate_samples);
+    for (i = 0; i < NTRK; i++) {
+        ric_rings_external_seq_segment_t segment;
+        segment.remainder_before = midi_seq_grid[i].remainder;
+        segment.grid_units = grid_n;
+        segment.quarter_samples = beat_samples();
+        segment.div_denominator = (uint32_t)trk[i].p[P_SDIV] < 6u
+            ? DIV_DEN[(uint32_t)trk[i].p[P_SDIV]] : 0u;
+        segment.sample_begin = sample_begin;
+        segment.sample_end = sample_end;
+        segment.block_samples = block_samples;
+        segment.include_segment_end = 0u;
+        seq_tick_external_segment(&trk[i], &segment);
+    }
 #endif
     if (song.playing)
         click_tick(grid_n);
@@ -1888,7 +1946,7 @@ static void events_block(uint32_t n)
                         uint32_t elapsed = event_offset >= clock_segment_offset
                             ? event_offset - clock_segment_offset : 0u;
                         if (clock_pending_grid || elapsed)
-                            rings_external_clock_segment(clock_pending_grid, elapsed);
+                            rings_external_clock_segment(clock_pending_grid, clock_segment_offset, event_offset, n);
                     }
                     clock_pending_grid = 0u;
                     if (event_offset > clock_segment_offset)
@@ -1911,7 +1969,7 @@ static void events_block(uint32_t n)
                             uint32_t elapsed = event_offset >= clock_segment_offset
                                 ? event_offset - clock_segment_offset : 0u;
                             if (clock_pending_grid || elapsed)
-                                rings_external_clock_segment(clock_pending_grid, elapsed);
+                                rings_external_clock_segment(clock_pending_grid, clock_segment_offset, event_offset, n);
                         }
                         clock_pending_grid = 0u;
                         if (event_offset > clock_segment_offset)
@@ -1938,7 +1996,7 @@ static void events_block(uint32_t n)
                     uint32_t elapsed = n >= clock_segment_offset
                         ? n - clock_segment_offset : 0u;
                     if (clock_pending_grid || elapsed)
-                        rings_external_clock_segment(clock_pending_grid, elapsed);
+                        rings_external_clock_segment(clock_pending_grid, clock_segment_offset, n, n);
                 }
                 clock_pending_grid = 0u;
                 clock_segment_offset = n;
@@ -1947,7 +2005,7 @@ static void events_block(uint32_t n)
             uint32_t elapsed = n >= clock_segment_offset
                 ? n - clock_segment_offset : 0u;
             if (elapsed)
-                rings_external_clock_segment(0u, elapsed);
+                rings_external_clock_segment(0u, clock_segment_offset, n, n);
             clock_segment_offset = n;
         }
     }
