@@ -8,6 +8,10 @@ import target_budget_cfg as cfg
 
 
 class GraphTests(unittest.TestCase):
+    def test_active_fx_stages_are_in_cfg_audit_set(self):
+        self.assertIn("perf_flanger", cfg.CFG_FUNCS)
+        self.assertIn("perf_phaser", cfg.CFG_FUNCS)
+
     def test_dominance_excludes_backward_address_without_dominance(self):
         graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
         dom, reachable, _ = cfg.dominators(graph)
