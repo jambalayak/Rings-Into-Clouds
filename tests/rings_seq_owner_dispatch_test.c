@@ -40,10 +40,12 @@ int main(void)
     {
         ric_rings_seq_owner_state_t before=state;
         ric_rings_seq_group_lane_t lane=tx.sequencer;
+        tx.validated=1u;
         assert(!ric_rings_seq_owner_dispatch(&tx,&state,RIC_RINGS_SEQ_TRANSITION_NOTE,
             11u,one,1u,64u,90u));
         assert(state.owner_id==before.owner_id && state.count==before.count);
         assert(tx.sequencer.count==lane.count && tx.sequencer.overflow==lane.overflow);
+        assert(tx.validated==1u);
     }
 
     assert(ric_rings_seq_owner_dispatch(&tx,&state,RIC_RINGS_SEQ_TRANSITION_RELEASE,
