@@ -8,6 +8,7 @@
 
 #include "firmware/cxx/marbles_upstream_adapter.h"
 #include "firmware/cxx/marbles_gate_flags.h"
+#include "firmware/cxx/marbles_gate_events.h"
 #include "marbles/random/random_generator.h"
 
 namespace {
@@ -254,6 +255,58 @@ void TestActualGeneratorsAcceptSampleOffsetExternalClock() {
   }
 }
 
+
+void TestUpstreamGateOutputsBecomeSampleOffsetEvents() {
+  ric::MarblesGateEventState state = {};
+  ric::MarblesGateEvents events = {};
+  const bool gates[] = {
+      false, false,
+      true,  false,
+      true,  true,
+      false, true,
+      false, false,
+      true,  true,
+      false, false
+  };
+  Require(ric::ExtractMarblesGateEvents(gates, 7u, &state, &events),
+          "valid upstream T gate buffer rejected");
+  Require(events.t1_count == 2u && events.t1[0] == 1u &&
+          events.t1[1] == 5u,
+          "T1 rising edges lost sample offsets");
+  Require(events.t2_count == 1u && events.t2[0] == 2u,
+          "T2 rising edge lost sample offset");
+  Require(!state.t1_high && !state.t2_high,
+          "gate extractor did not retain final LOW state");
+
+  const bool spanning[] = {true, false, true, true};
+  Require(ric::ExtractMarblesGateEvents(spanning, 2u, &state, &events),
+          "first block gate extraction failed");
+  Require(events.t1_count == 1u && events.t1[0] == 0u,
+          "first block T1 edge missing");
+  Require(ric::ExtractMarblesGateEvents(spanning + 2, 2u, &state, &events),
+          "second block gate extraction failed");
+  Require(events.t1_count == 0u && events.t2_count == 1u &&
+          events.t2[0] == 0u,
+          "cross-block held T1 gate retriggered or T2 edge was lost");
+}
+
+void TestUpstreamGateEventOverflowIsAtomic() {
+  ric::MarblesGateEventState state = {};
+  ric::MarblesGateEvents events = {};
+  events.t1_count = 17u;
+  bool gates[2 * 129] = {};
+  for (size_t i = 0; i < 129; ++i) gates[2 * i] = (i % 2u) == 0u;
+  const ric::MarblesGateEventState before_state = state;
+  const ric::MarblesGateEvents before_events = events;
+  Require(!ric::ExtractMarblesGateEvents(gates, 129u, &state, &events),
+          "more than fixed T1 event capacity was accepted");
+  Require(state.t1_high == before_state.t1_high &&
+          state.t2_high == before_state.t2_high,
+          "overflow changed gate edge state");
+  Require(std::memcmp(&events, &before_events, sizeof(events)) == 0,
+          "overflow partially modified extracted events");
+}
+
 void TestMidiClockGateFlagsRejectMalformedOffsetsAtomically() {
   ric_marbles_gate_flags_state_t state = {};
   ric_marbles_gate_flags_init(&state);
@@ -278,6 +331,8 @@ int main() {
   TestBlockSplitEquivalence();
   TestExternalClockRequirementsAreIndependent();
   TestMidiClockGateFlagsPreserveSampleOffsets();
+  TestUpstreamGateOutputsBecomeSampleOffsetEvents();
+  TestUpstreamGateEventOverflowIsAtomic();
   TestActualGeneratorsAcceptSampleOffsetExternalClock();
   TestMidiClockGateFlagsRejectMalformedOffsetsAtomically();
   std::puts("PASS: pinned upstream Marbles T/XY runtime adapter host tests");
