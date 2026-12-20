@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * FM-1 fixed-capacity wrapper for the pinned upstream Marbles generators.
+ *
+ * The caller owns clock/ramp generation and RandomStream initialization.
+ * This wrapper does not call Rings or attach itself to the audio path.
+ */
+#ifndef RIC_MARBLES_UPSTREAM_ADAPTER_H
+#define RIC_MARBLES_UPSTREAM_ADAPTER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "marbles/random/random_stream.h"
+#include "marbles/random/t_generator.h"
+#include "marbles/random/x_y_generator.h"
+
+namespace ric {
+
+static const size_t kMarblesUpstreamMaxBlockSamples = 256;
+
+struct MarblesUpstreamControls {
+  marbles::TGeneratorModel t_model;
+  marbles::TGeneratorRange t_range;
+  float t_rate;
+  float t_bias;
+  float t_jitter;
+  float t_deja_vu;
+  int t_length;
+  float t_pulse_width_mean;
+  float t_pulse_width_std;
+  marbles::ClockSource xy_clock_source;
+  marbles::GroupSettings x_settings;
+  marbles::GroupSettings y_settings;
+};
+
+/* Caller-provided buffers. Each channel occupies block_samples contiguous
+ * entries: gates[0..N) is T1, gates[N..2N) is T2; xy[0..N) is X1,
+ * xy[N..2N) is X2, xy[2N..3N) is X3, xy[3N..4N) is Y. */
+struct MarblesUpstreamOutputs {
+  bool* gates;
+  float* xy;
+};
+
+class MarblesUpstreamAdapter {
+ public:
+  MarblesUpstreamAdapter() : initialized_(false) {}
+
+  bool Init(marbles::RandomStream* random_stream, float sample_rate) {
+    if (!random_stream || !(sample_rate > 0.0f)) {
+      initialized_ = false;
+      return false;
+    }
+    t_generator_.Init(random_stream, sample_rate);
+    xy_generator_.Init(random_stream, sample_rate);
+    initialized_ = true;
+    return true;
+  }
+
+  /* All input ramp arrays and output arrays must contain block_samples
+   * elements per channel. A rejected call does not advance either generator.
+   * reset is a one-block edge owned by the caller; this method does not
+   * retain or manufacture transport state. */
+  bool Process(const MarblesUpstreamControls& controls,
+               bool* reset,
+               const stmlib::GateFlags* external_clock,
+               const marbles::Ramps& ramps,
+               size_t block_samples,
+               MarblesUpstreamOutputs outputs) {
+    if (!initialized_ || !reset || !external_clock ||
+        !ramps.external || !ramps.master ||
+        !ramps.slave[0] || !ramps.slave[1] ||
+        !outputs.gates || !outputs.xy ||
+        !block_samples || block_samples > kMarblesUpstreamMaxBlockSamples) {
+      return false;
+    }
+
+    t_generator_.set_model(controls.t_model);
+    t_generator_.set_range(controls.t_range);
+    t_generator_.set_rate(controls.t_rate);
+    t_generator_.set_bias(controls.t_bias);
+    t_generator_.set_jitter(controls.t_jitter);
+    t_generator_.set_deja_vu(controls.t_deja_vu);
+    t_generator_.set_length(controls.t_length);
+    t_generator_.set_pulse_width_mean(controls.t_pulse_width_mean);
+    t_generator_.set_pulse_width_std(controls.t_pulse_width_std);
+
+    /* TGenerator writes two channel-major gate streams. */
+    t_generator_.Process(
+        controls.xy_clock_source == marbles::CLOCK_SOURCE_EXTERNAL,
+        reset, external_clock, ramps, outputs.gates, block_samples);
+
+    /* XYGenerator writes four channel-major float streams. It receives the
+     * same reset edge after T has consumed it; preserve the edge for both. */
+    bool xy_reset = *reset;
+    xy_generator_.Process(
+        controls.xy_clock_source,
+        controls.x_settings,
+        controls.y_settings,
+        &xy_reset,
+        external_clock,
+        ramps,
+        outputs.xy,
+        block_samples);
+    return true;
+  }
+
+  bool initialized() const { return initialized_; }
+
+ private:
+  marbles::TGenerator t_generator_;
+  marbles::XYGenerator xy_generator_;
+  bool initialized_;
+};
+
+}  // namespace ric
+
+#endif  // RIC_MARBLES_UPSTREAM_ADAPTER_H
