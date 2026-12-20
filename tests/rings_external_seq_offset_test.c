@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
-#include "rings_external_seq_offset.h"
+#include "../firmware/src/rings_external_seq_offset.h"
 
 int main(void)
 {
