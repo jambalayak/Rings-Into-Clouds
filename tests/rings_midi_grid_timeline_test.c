@@ -145,6 +145,39 @@ int main(void)
     }
 
 
+    /* Non-zero segment origins must survive inversion. The same phase
+     * threshold in two adjacent tempo segments must resolve to the exact
+     * absolute audio-block sample, not a segment-relative offset. */
+    {
+        uint32_t at = 0xDEADBEEFu;
+        uint32_t carry = 12000u;
+        uint32_t before = ric_midi_grid_advance_segment(
+            &carry, 120u, 24000u, 0u);
+        assert(before == 120u && carry == 12000u);
+        assert(ric_midi_grid_sample_threshold_offset(
+            12000u, 120u, 24000u, 0u, 60u,
+            20u, 52u, 128u, 0u, &at));
+        assert(at == 36u);
+        /* The first segment ends at offset 52. A threshold exactly at that
+         * end is deferred when the segment is final, but included when a
+         * later tempo segment follows it. */
+        at = 0xDEADBEEFu;
+        assert(!ric_midi_grid_sample_threshold_offset(
+            0u, 120u, 24000u, 0u, 120u,
+            20u, 52u, 128u, 0u, &at));
+        assert(at == 0xDEADBEEFu);
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 120u, 24000u, 0u, 120u,
+            20u, 52u, 128u, 1u, &at));
+        assert(at == 52u);
+        /* A tempo change starts the next segment at the same absolute sample;
+         * its already-due threshold is emitted at that segment origin. */
+        assert(ric_midi_grid_sample_threshold_offset(
+            0u, 0u, 29400u, 0u, 0u,
+            52u, 84u, 128u, 0u, &at));
+        assert(at == 52u);
+    }
+
     /* Exhaustively verify the inverse mapper against the forward accumulator
      * for short segments. This catches off-by-one errors at fractional carries,
      * DIV quantisation boundaries, and thresholds that collapse onto one
