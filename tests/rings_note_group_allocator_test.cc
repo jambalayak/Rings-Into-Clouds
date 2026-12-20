@@ -110,6 +110,21 @@ void TestOwnerAndSourceIsolationAndRetrigger() {
   Require(result.count == 2 && state.voices[0].owned && state.voices[1].owned,
           "retrigger lost group ownership");
 
+  ric_rings_note_group_t partial_release =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 12, 44);
+  const GroupAllocatorState before_partial_release = state;
+  Require(!GroupAllocatorApplyGroup(&state, partial_release, 128u, &result),
+          "single-note release partially released a chord owner");
+  Require(std::memcmp(&state, &before_partial_release, sizeof(state)) == 0,
+          "partial owner release mutated allocator");
+
+  ric_rings_note_group_t partial_retrigger =
+      Group(RIC_RINGS_NOTE_RETRIGGER, RIC_RINGS_NOTE_SOURCE_MIDI, 12, 44);
+  Require(!GroupAllocatorApplyGroup(&state, partial_retrigger, 128u, &result),
+          "single-note retrigger partially addressed a chord owner");
+  Require(std::memcmp(&state, &before_partial_release, sizeof(state)) == 0,
+          "partial retrigger mutated allocator");
+
   ric_rings_note_group_t partial_off =
       Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 12, 44, 52, 2);
   const GroupAllocatorState before_partial = state;
