@@ -1,0 +1,35 @@
+name: Marbles pi32v2 compile check
+
+on:
+  push:
+    branches:
+      - work/marbles-upstream-port
+    paths:
+      - 'tools/check_upstream_dsp_compile.py'
+      - '.github/workflows/marbles-pi32v2-compile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marbles-pi32v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-marbles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out firmware and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install JieLi pi32v2 toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Compile upstream Marbles core only
+        env:
+          MARBLES_ONLY: "1"
+        run: python3 tools/check_upstream_dsp_compile.py
