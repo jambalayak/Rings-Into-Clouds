@@ -296,7 +296,9 @@ def analyze(insns, graph):
                 while work:
                     node = work.pop()
                     for pred in predecessors[node]:
-                        if pred in reachable and pred not in body:
+                        # The loop header is the boundary: its preheader predecessors
+                        # are outside the natural loop and must never be pulled in.
+                        if pred != head and pred in reachable and pred not in body:
                             body.add(pred)
                             work.append(pred)
                 loops_by_head.setdefault(head, set()).update(body)
@@ -394,10 +396,9 @@ def main(argv=None):
             if name not in functions:
                 continue
             insns, blocks = functions[name]
-            graph, _ = build_cfg(insns, blocks, tables)
+            graph, positions = build_cfg(insns, blocks, tables)
             result = analyze(insns, graph)
             legacy = legacy_candidate_summary(insns)
-            _, positions = build_cfg(insns, blocks, tables)
             branch_class = legacy_branch_classification(insns, graph, positions)
             if legacy["cost"] != result["cost"]:
                 print(f"cfg: {name}: legacy address heuristic cost {legacy['cost']} "
