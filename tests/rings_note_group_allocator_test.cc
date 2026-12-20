@@ -165,6 +165,28 @@ void TestDifferentOwnersMayHoldSamePitch() {
           "releasing one unison owner affected the other owner");
 }
 
+void TestOwnerIdsAreScopedToSource() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 2), "init source-scoped owner allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t midi_on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 77, 60);
+  const ric_rings_note_group_t keyboard_on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 77, 64);
+  Require(GroupAllocatorApplyGroup(&state, midi_on, 128u, &result),
+          "MIDI owner allocation rejected");
+  Require(GroupAllocatorApplyGroup(&state, keyboard_on, 128u, &result),
+          "same owner ID from another source was treated as duplicate");
+  const ric_rings_note_group_t midi_off =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 77, 60);
+  Require(GroupAllocatorApplyGroup(&state, midi_off, 128u, &result),
+          "source-scoped MIDI release rejected");
+  Require(!state.voices[0].owned && state.voices[1].owned &&
+          state.voices[1].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+          state.voices[1].owner_id == 77u && state.voices[1].note == 64u,
+          "MIDI release affected the keyboard owner sharing its ID");
+}
+
 void TestReleaseAllPreservesTailState() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 4), "init release-all allocator");
@@ -310,6 +332,7 @@ int main() {
   TestNoteOffReleasesOwnerButKeepsTailBusy();
   TestOwnerAndSourceIsolationAndRetrigger();
   TestDifferentOwnersMayHoldSamePitch();
+  TestOwnerIdsAreScopedToSource();
   TestReleaseAllPreservesTailState();
   TestInvalidStateAndPolyphony();
   TestMalformedGroupsRejectedAtomically();
