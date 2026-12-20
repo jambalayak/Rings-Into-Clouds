@@ -30,4 +30,18 @@ A provisional design target is no more than 12 KiB of delay/diffuser storage for
 6. Re-run MIDI clock jitter and audio-deadline tests with the node enabled.
 7. Only enable it in a release when the measured memory map retains the project's required RAM and POOL headroom.
 
-This is a future module specification only. No reverb DSP is currently included or claimed to be working.
+## Current implementation status
+
+A first fixed-point stereo FDN core now exists in
+`firmware/src/rings_master_reverb.h`. It uses four prime-length int16 delay
+lines (7,416 bytes of delay storage), a normalized four-way Hadamard feedback
+matrix, damping, decay, size and wet-mix controls. Its state is caller-owned
+and statically allocatable; it performs no allocation or locking. Bypass stops
+new excitation while allowing the stored wet tail to continue.
+
+A host regression test is in `tests/rings_master_reverb_test.c` and is running
+in the pinned host CI workflow. This is an isolated DSP prototype only:
+it is **not yet connected** to the master audio path, has no product UI or
+patch persistence, and has not been measured for target CPU cost, target
+placement, decay quality or audio-deadline safety. Do not describe the final
+reverb requirement as complete until those integration and target gates pass.
