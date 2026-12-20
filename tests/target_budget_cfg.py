@@ -528,6 +528,15 @@ def main(argv=None):
             irr = sum(len(component) for component, _ in result["irreducible"])
             detail = (f"{result['backedges']} backedges, {result['loops']} loop heads, "
                       f"irreducible {irr}")
+            for component, entries in result["irreducible"]:
+                component_addresses = sorted(insns[node][0] for node in component)
+                entry_addresses = sorted(insns[node][0] for node in entries)
+                rendered_nodes = ", ".join(f"{address:x}" for address in component_addresses[:12])
+                rendered_entries = ", ".join(f"{address:x}" for address in entry_addresses)
+                suffix = " ..." if len(component_addresses) > 12 else ""
+                print(f"cfg: {name}: multi-entry cyclic SCC {len(component)} nodes, "
+                      f"{len(entries)} entries [{rendered_entries}]; "
+                      f"nodes [{rendered_nodes}{suffix}]")
             if args.compare_budget:
                 budget = budgets.get(name, OPTIONAL.get(name))
                 compared.add(name)
