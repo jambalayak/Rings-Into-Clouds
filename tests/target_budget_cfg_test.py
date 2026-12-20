@@ -45,7 +45,18 @@ class GraphTests(unittest.TestCase):
                         graph, 0, blocked=head)
                     if not dominates:
                         continue
-                    forward = reachable(graph, head, blocked=head)
+                    # Start from successors, not the header itself: a
+                    # self-loop header must not traverse its outgoing edges
+                    # and accidentally absorb its preheader on a later return.
+                    forward = set()
+                    work = [node for node in graph[head] if node != head]
+                    while work:
+                        node = work.pop()
+                        if node in forward:
+                            continue
+                        forward.add(node)
+                        work.extend(target for target in graph[node]
+                                    if target != head and target not in forward)
                     # The header is included even when the latch is the header.
                     forward.add(head)
                     reverse = {node: set() for node in nodes}
