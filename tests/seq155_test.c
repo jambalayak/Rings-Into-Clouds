@@ -753,9 +753,57 @@ static int seq_gate_after_inblock_onset(void)
     return check("in-block gate: a short gate expires after its note's in-block onset", ok);
 }
 
+/* The production external-segment entry must consume the captured
+ * absolute segment span, convert grid phase once, and carry its remainder. */
+static int seq_external_segment_adapter(void)
+{
+    track_t *t = melody(0u);
+    ric_rings_external_seq_segment_t segment;
+    uint32_t expected_remainder = 12000u, expected_phase, first_phase;
+    int ok;
+    song.g[G_CLOCK] = 1;
+    song.playing = 1;
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 1u;
+    t->seq_notes[0] = 60u;
+    t->seq_off = 40u;
+    t->seq_hold = 0u;
+    segment.remainder_before = expected_remainder;
+    segment.grid_units = 120u;
+    segment.quarter_samples = beat_samples();
+    segment.div_denominator = (uint32_t)t->p[P_SDIV] < 6u
+        ? DIV_DEN[(uint32_t)t->p[P_SDIV]] : 0u;
+    segment.sample_begin = 20u;
+    segment.sample_end = 52u;
+    segment.block_samples = 128u;
+    segment.include_segment_end = 0u;
+    first_phase = ric_midi_grid_advance_segment(&expected_remainder,
+        segment.grid_units, segment.quarter_samples, segment.div_denominator);
+    seq_tick_external_segment(t, &segment);
+    ok = t->seq_pos == first_phase &&
+         midi_seq_grid[trk_index(t)].remainder == expected_remainder &&
+         t->seq_n == 1u && t->seq_off == 8u;
+
+    segment.remainder_before = expected_remainder;
+    segment.grid_units = 120u;
+    segment.sample_begin = 52u;
+    segment.sample_end = 80u;
+    expected_phase = ric_midi_grid_advance_segment(&expected_remainder,
+        segment.grid_units, segment.quarter_samples, segment.div_denominator);
+    seq_tick_external_segment(t, &segment);
+    ok = ok && t->seq_pos == first_phase + expected_phase &&
+         midi_seq_grid[trk_index(t)].remainder == expected_remainder &&
+         t->seq_n == 0u;
+    song.playing = 0;
+    song.g[G_CLOCK] = 0;
+    seq_stop();
+    return check("external segment adapter: absolute spans, one grid advance, carried fraction and real-sample gate countdown", ok);
+}
+
 int main(void)
 {
-    int bad = seq_gate_at_block_end_defers() + seq_gate_after_inblock_onset() + conditions() + cond_locks_rolls() + cond_song() + song_stale_nudge() + cond_nudge() + cond_ui() + fill_key() + cond_store() + test_euclid() + test_double_half();
+    int bad = seq_gate_at_block_end_defers() + seq_gate_after_inblock_onset() + seq_external_segment_adapter() + conditions() + cond_locks_rolls() + cond_song() + song_stale_nudge() + cond_nudge() + cond_ui() + fill_key() + cond_store() + test_euclid() + test_double_half();
     printf("%s\n", bad ? "SEQ 1.5.5 TEST FAILED" : "seq 1.5.5 tests passed");
     return bad != 0;
 }
