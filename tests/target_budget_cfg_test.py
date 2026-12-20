@@ -34,6 +34,17 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["cyclic_rejected"], 1)
         self.assertEqual(result["noncyclic_rejected"], 0)
 
+    def test_rejected_only_head_counterfactual_removes_legacy_loop_weight(self):
+        insns = [(0x100, "entry", 1),
+                 (0x102, "body", 2),
+                 (0x104, "if (r0 != 0) goto -2 <fn+0x2 : 102 >", 3),
+                 (0x106, "exit", 4)]
+        baseline = cfg.legacy_candidate_summary(insns)
+        adjusted = cfg.legacy_cost_without_rejected_heads(insns, {0x102})
+        self.assertEqual(baseline["cost"], 2)
+        self.assertEqual(adjusted["cost"], 0)
+        self.assertEqual(adjusted["heads"], 0)
+
     def test_legacy_candidate_summary_reports_address_only_backedge(self):
         insns = [(0x100, "entry", 1),
                  (0x102, "if (r0 != 0) goto -2 <fm1_alnk0_irq : 100 >", 2),
