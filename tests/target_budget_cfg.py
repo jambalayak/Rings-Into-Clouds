@@ -321,6 +321,31 @@ def analyze(insns, graph):
 
 
 
+
+def legacy_branch_classification(insns, graph, positions):
+    """Classify each legacy conditional backward branch by CFG dominance."""
+    dom, reachable, _ = dominators(graph)
+    candidates = []
+    for index, (address, text, _) in enumerate(insns):
+        match = PRODUCTION["TARGET"].search(text)
+        if not match:
+            continue
+        target = int(match.group(1), 16)
+        if target >= address or target not in positions:
+            continue
+        head = positions[target]
+        natural = head in dom.get(index, set()) and head in graph.get(index, set())
+        candidates.append((address, target, natural))
+    return {
+        "branches": len(candidates),
+        "natural": sum(1 for _, _, natural in candidates if natural),
+        "rejected": sum(1 for _, _, natural in candidates if not natural),
+        "rejected_examples": [(address, target) for address, target, natural in candidates
+                              if not natural][:12],
+    }
+
+
+
 def legacy_candidate_summary(insns):
     """Summarize address-only loop candidates used by the legacy estimator."""
     rows = [(address, text) for address, text, _ in insns]
@@ -372,10 +397,19 @@ def main(argv=None):
             graph, _ = build_cfg(insns, blocks, tables)
             result = analyze(insns, graph)
             legacy = legacy_candidate_summary(insns)
+            _, positions = build_cfg(insns, blocks, tables)
+            branch_class = legacy_branch_classification(insns, graph, positions)
             if legacy["cost"] != result["cost"]:
                 print(f"cfg: {name}: legacy address heuristic cost {legacy['cost']} "
                       f"({legacy['heads']} backward-target heads / {legacy['spans']} merged spans); "
                       f"CFG natural loops {result['loops']} heads, cost {result['cost']}")
+                print(f"cfg: {name}: legacy conditional backward branches "
+                      f"{branch_class['branches']}: {branch_class['natural']} natural, "
+                      f"{branch_class['rejected']} rejected by CFG dominance")
+                if branch_class["rejected_examples"]:
+                    examples = ", ".join(f"{source:x}->{target:x}"
+                                          for source, target in branch_class["rejected_examples"])
+                    print(f"cfg: {name}: rejected branch examples {examples}")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
