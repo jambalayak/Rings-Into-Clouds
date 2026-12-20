@@ -275,7 +275,10 @@ def strongly_connected_components(graph, reachable, entry=0):
     irreducible = []
     for component in components:
         cyclic = len(component) > 1 or any(node in graph[node] for node in component)
-        entries = {node for node in component if pred[node] - component}
+        # Only reachable predecessors can enter the reachable SCC. Ignoring
+        # this filter lets dead code manufacture false multi-entry regions.
+        entries = {node for node in component
+                   if (pred[node] - component) & reachable}
         if entry in component:
             entries.add(entry)
         if cyclic and len(entries) > 1:
