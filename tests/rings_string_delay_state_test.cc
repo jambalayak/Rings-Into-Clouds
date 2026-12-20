@@ -14,6 +14,9 @@ int main() {
   in[0] = 1.0f;
   string.Process(in, out, aux, 64);
 
+  double tail_output_energy = 0.0;
+  double tail_output_peak = 0.0;
+  size_t tail_output_samples = 0;
   for (size_t block = 0; block < 8; ++block) {
     for (size_t i = 0; i < 64; ++i) {
       in[i] = 0.0f;
@@ -21,6 +24,16 @@ int main() {
       aux[i] = 0.0f;
     }
     string.Process(in, out, aux, 64);
+    for (size_t i = 0; i < 64; ++i) {
+      const double main_sample = static_cast<double>(out[i]);
+      const double aux_sample = static_cast<double>(aux[i]);
+      tail_output_energy += main_sample * main_sample + aux_sample * aux_sample;
+      const double main_magnitude = std::fabs(main_sample);
+      const double aux_magnitude = std::fabs(aux_sample);
+      if (main_magnitude > tail_output_peak) tail_output_peak = main_magnitude;
+      if (aux_magnitude > tail_output_peak) tail_output_peak = aux_magnitude;
+      tail_output_samples += 2;
+    }
   }
 
   const double main_energy = string.HostMainDelaySumSquares();
@@ -31,6 +44,16 @@ int main() {
   }
   if (!(stiffness_energy > 0.0) || !std::isfinite(stiffness_energy)) {
     std::fprintf(stderr, "FAIL: String stiffness delay has no finite stored energy\n");
+    return 1;
+  }
+  const double tail_output_rms = tail_output_samples
+      ? std::sqrt(tail_output_energy / static_cast<double>(tail_output_samples))
+      : 0.0;
+  if (!std::isfinite(tail_output_energy) || !std::isfinite(tail_output_rms) ||
+      !std::isfinite(tail_output_peak) || !(tail_output_energy > 0.0) ||
+      !(tail_output_peak > 0.0)) {
+    std::fprintf(stderr,
+        "FAIL: String stored delay energy did not produce a measurable zero-input output tail\\n");
     return 1;
   }
   const double internal_before = string.HostControlStateSumSquares();
@@ -93,6 +116,9 @@ int main() {
     std::fprintf(stderr, "FAIL: String Init unexpectedly changed low-frequency src_phase_\\n");
     return 1;
   }
-  std::printf("PASS: String delays main=%.9g stiffness=%.9g; internal state %.9g -> %.9g after parameter changes\n", main_after, stiffness_after, internal_before, internal_after);
+  std::printf("PASS: String zero-input tail %lu output samples RMS=%.9g peak=%.9g energy=%.9g; stored main delay=%.9g stiffness delay=%.9g; internal state %.9g -> %.9g after parameter changes\\n",
+      static_cast<unsigned long>(tail_output_samples), tail_output_rms,
+      tail_output_peak, tail_output_energy, main_energy, stiffness_energy,
+      internal_before, internal_after);
   return 0;
 }
