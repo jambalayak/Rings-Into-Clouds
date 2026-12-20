@@ -250,6 +250,48 @@ void TestMidiBulkReleaseUsesChannelAndSourceNoteOwner() {
           "invalid MIDI bulk release changed allocator state");
 }
 
+void TestMidiBulkReleaseSupportsMultipleSourceNotes() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init multi-note MIDI mask allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t first =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 62, 48);
+  const ric_rings_note_group_t second =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 63, 52);
+  const ric_rings_note_group_t other_channel =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 190, 60);
+  const ric_rings_note_group_t keyboard =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 8, 64);
+  Require(GroupAllocatorApplyGroup(&state, first, 128u, &result),
+          "allocate first selected MIDI source note");
+  Require(GroupAllocatorApplyGroup(&state, second, 128u, &result),
+          "allocate second selected MIDI source note");
+  Require(GroupAllocatorApplyGroup(&state, other_channel, 128u, &result),
+          "allocate same source note on another channel");
+  Require(GroupAllocatorApplyGroup(&state, keyboard, 128u, &result),
+          "allocate keyboard owner beside MIDI owners");
+
+  uint8_t mask[RIC_RINGS_MIDI_OWNER_MASK_BYTES] = {};
+  Require(ric_rings_midi_owner_mask_set(mask, 61u), "set first MIDI source-note bit");
+  Require(ric_rings_midi_owner_mask_set(mask, 62u), "set second MIDI source-note bit");
+  ric_rings_midi_bulk_release_t release = {};
+  Require(ric_rings_midi_bulk_release_build(&release, 128u, 13u, 0u, mask),
+          "build multi-note channel-zero MIDI release");
+  Require(GroupAllocatorReleaseMidiMask(&state, release, 128u),
+          "apply multi-note channel-zero MIDI release");
+
+  Require(!state.voices[0].owned && !state.voices[1].owned,
+          "multi-note mask did not release both selected source-note owners");
+  Require(state.voices[0].tail_active && state.voices[1].tail_active,
+          "multi-note mask cleared selected DSP tails");
+  Require(state.voices[2].owned && state.voices[2].owner_id == 190u &&
+          state.voices[2].source == RIC_RINGS_NOTE_SOURCE_MIDI,
+          "multi-note mask crossed MIDI channel boundary");
+  Require(state.voices[3].owned &&
+          state.voices[3].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD,
+          "multi-note mask affected keyboard ownership");
+}
+
 void TestSampleOffsetUsesActualBlockLength() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 2), "init block-boundary allocator");
@@ -382,6 +424,7 @@ int main() {
   TestOwnerIdsAreScopedToSource();
   TestReleaseAllPreservesTailState();
   TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
+  TestMidiBulkReleaseSupportsMultipleSourceNotes();
   TestInvalidStateAndPolyphony();
   TestMalformedGroupsRejectedAtomically();
   TestMalformedVoiceStateFailsClosed();
