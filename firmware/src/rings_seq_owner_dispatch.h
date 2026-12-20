@@ -6,9 +6,9 @@
 #include <stdint.h>
 #include "rings_seq_owner_transaction.h"
 
-/* Build and validate against a private state copy first. The sequencer lane is
- * restored if staging fails; persistent owner state is published only after
- * every note operation has entered the transaction. This keeps logical chord
+/* Build and validate against a private state copy first. Staging preflights
+ * and prepares every operation before its failure-free lane commit; persistent
+ * owner state is published only after that commit. This keeps logical chord
  * ownership and the block's event list in lockstep. */
 static inline int ric_rings_seq_owner_dispatch(
     ric_rings_event_transaction_t *tx,
