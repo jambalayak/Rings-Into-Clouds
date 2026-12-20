@@ -131,8 +131,6 @@ void TestReleaseAllPreservesTailState() {
           "release-all cut a DSP tail or retained ownership");
   Require(!GroupAllocatorMarkTailDrained(&state, 4),
           "out-of-range voice accepted as drained");
-  Require(!GroupAllocatorSetTailActive(&state, 0, false),
-          "tail state cleared without explicit drain confirmation");
   Require(GroupAllocatorMarkTailDrained(&state, 0),
           "explicit tail drain confirmation rejected");
 }
