@@ -159,6 +159,7 @@ static void fm1_main(void)
         fm1_cpu1_start();
     }
 #endif
+    master_reverb_init();              /* clear/init the fixed reverb pool before the audio ISR */
     audio_init();
     usb_start();
 #if FELUCCA_UART
