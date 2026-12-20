@@ -100,6 +100,14 @@ class GraphTests(unittest.TestCase):
         dom, _, _ = cfg.dominators(graph)
         self.assertNotIn(1, dom[4])
 
+    def test_unreachable_predecessor_does_not_create_scc_entry(self):
+        # Node 4 is dead code. Its edge into the reachable cycle must not
+        # make the cycle appear irreducible or multi-entry.
+        graph = {0: {1}, 1: {2}, 2: {1, 3}, 3: set(), 4: {2}}
+        _, reachable, _ = cfg.dominators(graph)
+        _, irreducible = cfg.strongly_connected_components(graph, reachable)
+        self.assertEqual(irreducible, [])
+
 
 class StructuredBlockTests(unittest.TestCase):
     def write_listing(self, text):
