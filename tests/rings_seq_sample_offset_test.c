@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include "../firmware/src/rings_seq_sample_offset.h"
+#include "../firmware/src/rings_note_group_source.h"
 
 int main(void)
 {
@@ -102,6 +103,25 @@ int main(void)
         assert(!ric_seq_internal_gate_after_onset(64u, 1u, 64u, &at, &remaining));
         assert(!ric_seq_internal_gate_after_onset(20u, UINT32_MAX, 64u, &at, &remaining));
         assert(!ric_seq_internal_gate_after_onset(20u, 1u, 0u, &at, &remaining));
+    }
+
+    /* The internal-clock event offset survives the final sequencer-to-Rings
+     * adapter unchanged, rather than being reset to block offset zero. */
+    {
+        ric_rings_note_group_t groups[3];
+        uint8_t group_count = 0u;
+        const uint8_t old_chord[] = {60u, 64u};
+        const uint8_t next_chord[] = {62u, 65u};
+        assert(ric_seq_internal_due_offset(10u, 40u, 25u, 30u,
+                                           8u, 64u, &at));
+        assert(at == 23u);
+        assert(ric_rings_seq_build_step_transition(groups, &group_count,
+            64u, at, 1u, 96u, old_chord, 2u, next_chord, 2u, 0u, 0u));
+        assert(group_count == 2u);
+        assert(groups[0].kind == RIC_RINGS_NOTE_OFF);
+        assert(groups[1].kind == RIC_RINGS_NOTE_ON);
+        assert(groups[0].sample_offset == 23u);
+        assert(groups[1].sample_offset == 23u);
     }
 
     /* Unsigned wrap is not silently interpreted as a valid interval. */
