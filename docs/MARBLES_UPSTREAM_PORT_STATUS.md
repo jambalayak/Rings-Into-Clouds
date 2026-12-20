@@ -39,6 +39,10 @@ The upstream compile gate does not yet prove:
 - independent per-project save/load of all required generator state;
 - RAM, pool and worst-case audio-block CPU fit.
 
+## Adapter implementation contract
+
+The detailed interface, timing/reset requirements, output mapping and host-test acceptance gates are recorded in [MARBLES_UPSTREAM_ADAPTER_CONTRACT.md](MARBLES_UPSTREAM_ADAPTER_CONTRACT.md). That contract is intentionally separate from the compile-gate status: it is a testable implementation specification, not a claim that runtime integration is complete.
+
 ## Safe integration sequence
 
 1. Keep the current firmware audio path unchanged while building a portable adapter around upstream `TGenerator` and `XYGenerator`.
