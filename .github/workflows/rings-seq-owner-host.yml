@@ -1,0 +1,36 @@
+name: Sequencer owner chord-group host test
+
+on:
+  push:
+    branches:
+      - fix/sequencer-owner-chord-groups
+    paths:
+      - "firmware/src/rings_seq_owner_transaction.h"
+      - "firmware/src/rings_seq_owner_transition.h"
+      - "firmware/src/rings_event_transaction.h"
+      - "firmware/src/rings_note_group_source.h"
+      - "firmware/src/rings_note_group_batch.h"
+      - "firmware/src/rings_note_event_batch.h"
+      - "firmware/src/rings_midi_bulk_release.h"
+      - "firmware/src/rings_note_owner_ids.h"
+      - "tests/rings_seq_owner_transaction_test.c"
+      - ".github/workflows/rings-seq-owner-host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sequencer-owner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v7
+      - name: Compile sequencer owner chord-group test
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_seq_owner_transaction_test.c \
+            -o /tmp/rings_seq_owner_transaction_test
+      - name: Run sequencer owner chord-group test
+        run: /tmp/rings_seq_owner_transaction_test
