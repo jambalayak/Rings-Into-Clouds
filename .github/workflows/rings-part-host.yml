@@ -38,6 +38,8 @@ on:
       - "firmware/src/rings_stereo_render.h"
       - "tests/rings_stereo_render_test.c"
       - "tests/rings_stream_bridge_abi_test.cc"
+      - "tests/live_part_mapping_test.c"
+      - "firmware/src/core.h"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "firmware/src/rings_note_event_batch.h"
       - "firmware/src/rings_note_group_batch.h"
@@ -388,6 +390,20 @@ jobs:
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_stream_bridge_test.cc -o /tmp/rings_stream_bridge_test
           /tmp/rings_stream_bridge_test
+
+      - name: Compile and run two-live-part and CPU2 ownership contracts
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror \
+            -o /tmp/live_part_mapping_legacy tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_legacy
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror \
+            -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_CPU2=1 \
+            -o /tmp/live_part_mapping_ric_cpu2 tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_ric_cpu2
+          cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -Werror \
+            -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_CPU2=0 \
+            -o /tmp/live_part_mapping_ric_single_core tests/live_part_mapping_test.c
+          /tmp/live_part_mapping_ric_single_core
 
       - name: Compile and run the Rings independent OUT/AUX stereo mixer test
         run: |
