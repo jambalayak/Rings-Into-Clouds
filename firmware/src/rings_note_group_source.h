@@ -92,6 +92,86 @@ static inline int ric_rings_note_group_build_keyboard(
         velocity, notes, note_count);
 }
 
+
+/* Build a chord-to-chord transition without losing the old pitch set.
+ * For a slide, common pitches are rearticulated under the existing owner;
+ * added pitches start and removed pitches end. For a non-slide, all old
+ * pitches end before the new chord starts. Empty groups are omitted.
+ * The output array and count are committed only after every group validates.
+ */
+static inline int ric_rings_note_group_build_transition(
+    ric_rings_note_group_t out[3], uint8_t *out_count,
+    uint32_t block_samples, uint32_t sample_offset, uint8_t source,
+    uint16_t owner_id, uint8_t velocity,
+    const uint8_t *old_notes, uint32_t old_count,
+    const uint8_t *new_notes, uint32_t new_count, uint8_t slide)
+{
+    ric_rings_note_group_t candidate[3];
+    uint8_t off_notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    uint8_t retrigger_notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    uint8_t on_notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    uint32_t off_count = 0u, retrigger_count = 0u, on_count = 0u;
+    uint32_t i, j;
+    uint8_t count = 0u;
+
+    if (!out || !out_count || !owner_id || !velocity || velocity > 127u ||
+        (source != RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+         source != RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR) ||
+        old_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
+        new_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
+        (old_count && !old_notes) || (new_count && !new_notes) ||
+        !new_count || slide > 1u)
+        return 0;
+
+    for (i = 0u; i < old_count; ++i) {
+        if (old_notes[i] > 127u) return 0;
+        for (j = 0u; j < i; ++j)
+            if (old_notes[j] == old_notes[i]) return 0;
+    }
+    for (i = 0u; i < new_count; ++i) {
+        if (new_notes[i] > 127u) return 0;
+        for (j = 0u; j < i; ++j)
+            if (new_notes[j] == new_notes[i]) return 0;
+    }
+
+    for (i = 0u; i < old_count; ++i) {
+        for (j = 0u; j < new_count && new_notes[j] != old_notes[i]; ++j)
+            ;
+        if (slide && j < new_count)
+            retrigger_notes[retrigger_count++] = old_notes[i];
+        else
+            off_notes[off_count++] = old_notes[i];
+    }
+    for (i = 0u; i < new_count; ++i) {
+        for (j = 0u; j < old_count && old_notes[j] != new_notes[i]; ++j)
+            ;
+        if (j == old_count)
+            on_notes[on_count++] = new_notes[i];
+    }
+
+    if (off_count && !ric_rings_note_group_build(&candidate[count],
+            block_samples, sample_offset, RIC_RINGS_NOTE_OFF, source,
+            owner_id, 0u, off_notes, off_count))
+        return 0;
+    if (off_count) ++count;
+    if (retrigger_count && !ric_rings_note_group_build(&candidate[count],
+            block_samples, sample_offset, RIC_RINGS_NOTE_RETRIGGER, source,
+            owner_id, velocity, retrigger_notes, retrigger_count))
+        return 0;
+    if (retrigger_count) ++count;
+    if (on_count && !ric_rings_note_group_build(&candidate[count],
+            block_samples, sample_offset, RIC_RINGS_NOTE_ON, source,
+            owner_id, velocity, on_notes, on_count))
+        return 0;
+    if (on_count) ++count;
+
+    if (!count) return 0;
+    for (i = 0u; i < count; ++i) out[i] = candidate[i];
+    *out_count = count;
+    return 1;
+}
+
+
 #ifdef __cplusplus
 }
 #endif
