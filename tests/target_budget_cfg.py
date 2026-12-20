@@ -289,11 +289,13 @@ def strongly_connected_components(graph, reachable, entry=0):
 def analyze(insns, graph):
     dom, reachable, predecessors = dominators(graph)
     loops_by_head = {}
+    latches_by_head = collections.defaultdict(set)
     backedges = []
     for tail, successors in graph.items():
         for head in successors:
             if head in dom.get(tail, set()):
                 backedges.append((tail, head))
+                latches_by_head[head].add(tail)
                 body = {head, tail}
                 work = [tail]
                 while work:
@@ -334,7 +336,14 @@ def analyze(insns, graph):
             "loops": len(loops_by_head), "loop": loop_instructions, "div": divides,
             "call": calls, "cost": cost, "irreducible": irreducible,
             "depths": [depth.get(node, 0) for node in range(len(insns))],
-            "loop_headers": loop_headers}
+            "loop_headers": loop_headers,
+            "loop_details": {
+                head: {
+                    "latches": sorted(latches_by_head[head]),
+                    "body": sorted(body),
+                }
+                for head, body in loops_by_head.items()
+            }}
 
 
 
@@ -632,6 +641,21 @@ def main(argv=None):
                                 headers = result["loop_headers"][start_index]
                                 rendered = ", ".join(f"{head:x}" for head in headers) or "none"
                                 print(f"cfg: {name}: range {start:x}-{end:x} CFG natural-loop headers: {rendered}")
+                        for head, detail in sorted(result["loop_details"].items()):
+                            latches = ", ".join(f"{insns[node][0]:x}" for node in detail["latches"])
+                            body_nodes = detail["body"]
+                            groups = []
+                            for node in body_nodes:
+                                if not groups or node != groups[-1][-1] + 1:
+                                    groups.append([node])
+                                else:
+                                    groups[-1].append(node)
+                            body_ranges = ", ".join(
+                                f"{insns[group[0]][0]:x}-{insns[group[-1]][0]:x}"
+                                for group in groups)
+                            print(f"cfg: {name}: natural loop header {insns[head][0]:08x}; "
+                                  f"latches [{latches}]; body {len(body_nodes)} instructions; "
+                                  f"ranges [{body_ranges}]")
             if result["reachable"] != result["insns"]:
                 raise ValueError(f"{name}: {result['insns'] - result['reachable']} decoded instructions are unreachable")
             irr = sum(len(component) for component, _ in result["irreducible"])
