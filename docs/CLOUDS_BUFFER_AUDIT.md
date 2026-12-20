@@ -97,9 +97,23 @@ initialised again. The product's separate final stereo reverb remains a
 production integration requirement; bypassing Clouds' internal reverb in
 Spectral does not by itself provide that master effect.
 
-The pinned host harness now passes all four mode preparations and an actual
-Spectral processing block. This verifies the host implementation path, not
-target allocator alignment, linker placement, POOL/RAM margins, worst-case
-processing cost, persistent-state transitions or FM-1 audio output. The next
-gate is a full pi32v2 compile of the overlaid Rings/Clouds sources, followed by
-the actual firmware diagnostic link and memory-map review.
+The pinned host harness passed all four mode preparations and an actual
+Spectral processing block (workflow run 50691810632; 51 steps). The full
+pi32v2 firmware diagnostic link produced a linker map and measured:
+
+- RAM `.data + .bss`: 59,468 B of 73,728 B; **14,260 B free**.
+- POOL: 336,464 B of 368,640 B; **32,176 B free**.
+- The Rings/Clouds ABI's retained storage symbols include a 61,296-byte Rings
+  Part, 1,832-byte Strummer, 8,684-byte Clouds processor and the
+  118,912-byte `ric_clouds_buffer_pool`.
+
+The diagnostic image is 613,440 B and exceeds the XIP/app slot by 31,876 B.
+That is expected for this deliberately additive RIC_LINK diagnostic, which
+still includes the broad legacy firmware; it is not a shippable package.
+The first run's post-link checker also failed because it still expected the
+retired `ric_clouds_large_buffer` and `ric_clouds_small_buffer` symbols.
+That checker has now been updated to require and size the shared pool instead.
+The corrected checker is being re-run in CI. These measurements establish
+linker placement and RAM/POOL headroom for this diagnostic, not worst-case DSP
+processing cost, hardware audio output, or final product memory after legacy
+feature removal.
