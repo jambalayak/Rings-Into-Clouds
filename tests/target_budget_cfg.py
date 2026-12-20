@@ -543,7 +543,7 @@ def main(argv=None):
                     node_text = ", ".join(f"{address:x}" for address in component_addresses[:16])
                     suffix = " ..." if len(component_addresses) > 16 else ""
                     entry_text = ", ".join(f"{address:x}" for address in entry_addresses) or "none"
-                    print(f"cfg: {name}: rejected edges in cyclic SCC ({len(component)} nodes); "
+                    print(f"cfg: {name}: rejected edges inside cyclic SCC (not necessarily loop backedges; {len(component)} nodes); "
                           f"external entries [{entry_text}]; edges [{edge_text}]; "
                           f"members [{node_text}{suffix}]")
                 if branch_class["rejected_only_targets"]:
