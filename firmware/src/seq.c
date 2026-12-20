@@ -1897,6 +1897,9 @@ static void events_block(uint32_t n)
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
 #endif
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+    ric_rings_seq_sample_offset = 0u;
+#endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     ric_midi_transport_timeline_init(&marbles_midi_timeline);
