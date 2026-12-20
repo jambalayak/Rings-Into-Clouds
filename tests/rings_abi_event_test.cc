@@ -88,7 +88,7 @@ void TestCloudsLifecycle() {
             "Clouds default parameter mailbox was not initialised");
     Require(ric_clouds_set_mode(4u) == -1,
             "invalid Clouds mode was accepted");
-    for (uint32_t mode = 0u; mode < 3u; ++mode) {
+    for (uint32_t mode = 0u; mode < 4u; ++mode) {
         for (size_t i = 0; i < 64u; ++i)
             output[i] = 1234;
         Require(ric_clouds_set_mode(mode) == 0,
@@ -99,16 +99,16 @@ void TestCloudsLifecycle() {
                     "Clouds processed after mode change but before Prepare");
         Require(ric_clouds_prepare() == 0,
                 "Clouds Prepare failed for valid playback mode");
-        /* This harness validates lifecycle gating and preparation. Actual
-         * audio processing remains a separate integration test because the
-         * product-sized workspace has not yet passed a dedicated memory audit. */
     }
-    /* Spectral currently has only 32 KiB per channel. Its pinned 4096-point
-     * phase vocoder needs at least 53,056 B per channel for two magnitude
-     * textures plus phase storage. Reject it before upstream Prepare can
-     * index an empty texture array. */
-    Require(ric_clouds_set_mode(3u) == -1,
-            "Spectral mode accepted with undersized workspace");
+
+    /* Spectral uses both halves of the same pool and skips the unused
+     * internal FX workspace/reverb. Exercise the actual phase-vocoder path. */
+    for (size_t i = 0; i < 64u; ++i)
+        output[i] = 0;
+    ric_clouds_process(input, output, 32u);
+    for (size_t i = 0; i < 64u; ++i)
+        Require(output[i] >= -32768 && output[i] <= 32767,
+                "Spectral processing produced an invalid sample");
 }
 
 void TestInvalidEventsDoNotTouchOutput() {
