@@ -303,6 +303,20 @@ def main():
             obj = BUILD / (str(rel).replace("/", "__") + ".o")
             obj.parent.mkdir(parents=True, exist_ok=True)
             invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
+    # Marbles' distributions.h uses std::upper_bound but omits <algorithm>.
+    # Supply a build-only overlay; never edit the pinned upstream submodule.
+    marbles_header_original = eur / "marbles/random/distributions.h"
+    marbles_header = patch_root / "marbles/random/distributions.h"
+    marbles_header.parent.mkdir(parents=True, exist_ok=True)
+    marbles_header_text = marbles_header_original.read_text()
+    if "#include <algorithm>" not in marbles_header_text:
+        include_anchor = '#define MARBLES_RANDOM_DISTRIBUTIONS_H_'
+        if include_anchor not in marbles_header_text:
+            raise SystemExit("expected upstream Marbles distributions header guard was not found")
+        marbles_header_text = marbles_header_text.replace(
+            include_anchor, include_anchor + "\\n\\n#include <algorithm>", 1)
+    marbles_header.write_text(marbles_header_text)
+
     # Compile the pinned Marbles algorithm core for pi32v2 as an isolated gate.
     # Do not compile the STM32 application wrapper, drivers, UI, or storage backend,
     # and do not add these objects to the Rings/Clouds firmware link manifest.
