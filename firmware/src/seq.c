@@ -1584,18 +1584,13 @@ static void seq_tick_external_phase(track_t *t, uint32_t n, uint32_t gate_n,
 {
     uint32_t period, len, top;
     if (t->seq_n && !t->seq_hold) {
-        if (!t->seq_off || t->seq_off < gate_n) {
+        uint32_t gate_offset;
+        if (ric_rings_external_seq_gate_advance(&t->seq_off, gate_n,
+                gate_sample_offset, &gate_offset)) {
 #if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
-            ric_rings_seq_sample_offset = (uint16_t)gate_sample_offset +
-                (uint16_t)t->seq_off;
+            ric_rings_seq_sample_offset = (uint16_t)gate_offset;
 #endif
             seq_release(t);
-        } else if (t->seq_off == gate_n) {
-            /* Expiry at the exclusive segment end belongs to the next
-             * segment (or next audio block), never this segment's origin. */
-            t->seq_off = 0u;
-        } else {
-            t->seq_off -= gate_n;
         }
     }
     if (!song.playing)
