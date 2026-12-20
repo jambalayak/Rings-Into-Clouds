@@ -55,6 +55,51 @@ static inline bool ScheduleMarblesGateEvents(
   return true;
 }
 
+
+/* Consume one bounded Rings Part block from the absolute scheduler into the
+ * existing event transaction. The current Part transaction supports two
+ * strums per block; excess due events reject the whole transfer unchanged. */
+static inline bool ConsumeMarblesGateEventsForRingsBlock(
+    ric_rings_event_scheduler_t* scheduler,
+    ric_rings_event_transaction_t* transaction,
+    uint32_t block_samples) {
+  if (!scheduler || !transaction || !block_samples ||
+      block_samples > RIC_RINGS_PART_MAX_CHUNK ||
+      transaction->midi.block_samples != block_samples ||
+      !ric_rings_event_scheduler_valid(scheduler)) {
+    return false;
+  }
+
+  ric_rings_event_scheduler_t pending_scheduler = *scheduler;
+  ric_rings_event_transaction_t pending_transaction = *transaction;
+  if (!ric_rings_event_transaction_validate(&pending_transaction)) {
+    return false;
+  }
+
+  for (uint32_t offset = 0; offset < block_samples; ++offset) {
+    const uint8_t mask = ric_rings_event_take_due(&pending_scheduler);
+    if (mask) {
+      uint8_t trigger = 0u;
+      if (mask & MARBLES_TRIGGER_MASK_T1) trigger |= RIC_RINGS_STRUM_T1;
+      if (mask & MARBLES_TRIGGER_MASK_T2) trigger |= RIC_RINGS_STRUM_T2;
+      if (!ric_rings_event_push_strum(&pending_transaction, offset, trigger)) {
+        return false;
+      }
+    }
+    if (!ric_rings_event_advance(&pending_scheduler, 1u)) {
+      return false;
+    }
+  }
+
+  if (!ric_rings_event_scheduler_valid(&pending_scheduler) ||
+      !ric_rings_event_transaction_validate(&pending_transaction)) {
+    return false;
+  }
+  *scheduler = pending_scheduler;
+  *transaction = pending_transaction;
+  return true;
+}
+
 }  // namespace ric
 
 #endif  // RIC_MARBLES_GATE_SCHEDULER_BRIDGE_H
