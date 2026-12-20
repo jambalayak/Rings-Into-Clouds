@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "firmware/cxx/marbles_upstream_adapter.h"
+#include "firmware/cxx/marbles_gate_flags.h"
 #include "marbles/random/random_generator.h"
 
 namespace {
@@ -191,6 +192,51 @@ void TestExternalClockRequirementsAreIndependent() {
           "internal T and XY clocks rejected after external validation checks");
 }
 
+
+void TestMidiClockGateFlagsPreserveSampleOffsets() {
+  ric_marbles_gate_flags_state_t state = {};
+  ric_marbles_gate_flags_init(&state);
+  const uint32_t offsets[] = {2u, 7u};
+  stmlib::GateFlags flags[8] = {};
+  Require(ric_marbles_gate_flags_render(&state, offsets, 2u, 8u, flags),
+          "valid MIDI clock offsets rejected");
+  Require(flags[0] == stmlib::GATE_FLAG_LOW &&
+          flags[1] == stmlib::GATE_FLAG_LOW &&
+          flags[2] == (stmlib::GATE_FLAG_RISING | stmlib::GATE_FLAG_HIGH) &&
+          flags[3] == stmlib::GATE_FLAG_FALLING &&
+          flags[7] == (stmlib::GATE_FLAG_RISING | stmlib::GATE_FLAG_HIGH),
+          "MIDI clock GateFlags did not retain exact sample offsets");
+  Require(state.high, "last-sample pulse did not retain HIGH state across block");
+
+  const uint32_t next_offsets[] = {3u};
+  stmlib::GateFlags next[5] = {};
+  Require(ric_marbles_gate_flags_render(&state, next_offsets, 1u, 5u, next),
+          "next MIDI clock block rejected");
+  Require(next[0] == stmlib::GATE_FLAG_FALLING &&
+          next[1] == stmlib::GATE_FLAG_LOW &&
+          next[2] == stmlib::GATE_FLAG_LOW &&
+          next[3] == (stmlib::GATE_FLAG_RISING | stmlib::GATE_FLAG_HIGH) &&
+          next[4] == stmlib::GATE_FLAG_FALLING,
+          "MIDI clock pulse state did not cross block boundary correctly");
+  Require(!state.high, "completed pulse left GateFlags HIGH");
+}
+
+void TestMidiClockGateFlagsRejectMalformedOffsetsAtomically() {
+  ric_marbles_gate_flags_state_t state = {};
+  ric_marbles_gate_flags_init(&state);
+  const uint32_t invalid[] = {4u, 3u};
+  stmlib::GateFlags flags[8];
+  std::memset(flags, 0x5a, sizeof(flags));
+  const stmlib::GateFlags before[8] = {
+      flags[0], flags[1], flags[2], flags[3],
+      flags[4], flags[5], flags[6], flags[7]};
+  Require(!ric_marbles_gate_flags_render(&state, invalid, 2u, 8u, flags),
+          "unordered MIDI clock offsets were accepted");
+  Require(!state.high, "malformed MIDI clock offsets mutated gate state");
+  Require(std::memcmp(flags, before, sizeof(flags)) == 0,
+          "malformed MIDI clock offsets modified output buffer");
+}
+
 }  // namespace
 
 int main() {
@@ -198,6 +244,8 @@ int main() {
   TestRejectedOversizeDoesNotAdvanceState();
   TestBlockSplitEquivalence();
   TestExternalClockRequirementsAreIndependent();
+  TestMidiClockGateFlagsPreserveSampleOffsets();
+  TestMidiClockGateFlagsRejectMalformedOffsetsAtomically();
   std::puts("PASS: pinned upstream Marbles T/XY runtime adapter host tests");
   return 0;
 }
