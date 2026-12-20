@@ -257,8 +257,19 @@ int main(void)
     assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
     assert(action.kind == RIC_RINGS_ACTION_RELEASE_ALL);
     assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+    /* Fail-closed is terminal for this block: late producer writes cannot
+     * turn a release-only recovery transaction back into a partial note set. */
+    g = group(1u, RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 67u);
+    assert(!ric_rings_event_push_midi(&tx, &g));
+    assert(!ric_rings_event_push_keyboard(&tx, &g));
+    assert(!ric_rings_event_push_strum(&tx, 1u, RIC_RINGS_STRUM_T1));
+    ric_rings_event_request_release_all_at(&tx, 2u);
+    ric_rings_event_request_release_all(&tx);
+    assert(ric_rings_event_transaction_validate(&tx));
+    assert(tx.midi.count == 0u && tx.keyboard.count == 0u &&
+           tx.release_all_count == 0u && tx.strum.count == 0u);
 
-    printf("transaction: bytes=%u note_groups=%u strums=%u\n",
+    printf("transaction: bytes=%u note_groups=%u strums=%u\\n",
            (unsigned)sizeof(ric_rings_event_transaction_t), total,
            RIC_RINGS_STRUM_CAPACITY);
     return 0;
