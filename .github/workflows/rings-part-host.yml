@@ -61,6 +61,7 @@ on:
       - "firmware/src/rings_seq_sample_offset.h"
       - "tests/rings_arp_timing_test.c"
       - "tests/rings_seq_external_bound_test.c"
+      - "tests/rings_external_seq_offset_test.c"
       - "tests/rings_keyboard_event_bound_test.c"
       - "tests/rings_marbles_event_bound_test.c"
       - "firmware/src/rings_arp_timing.h"
