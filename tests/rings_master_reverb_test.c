@@ -20,7 +20,7 @@ int main(void)
     int16_t input[2u * 256u], output[2u * 256u];
     int16_t tail[2u * 256u];
     uint64_t early_energy = 0, late_energy = 0;
-    assert(sizeof(r.delay) == 7416u);
+    assert(sizeof(r.delay) == 8728u);
     ric_master_reverb_init(&r);
     ric_master_reverb_set_params(&r, 30000u, 6000u, 32768u, 16384u);
 
