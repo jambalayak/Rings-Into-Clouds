@@ -310,11 +310,7 @@ def main():
     marbles_header.parent.mkdir(parents=True, exist_ok=True)
     marbles_header_text = marbles_header_original.read_text()
     if "#include <algorithm>" not in marbles_header_text:
-        include_anchor = '#define MARBLES_RANDOM_DISTRIBUTIONS_H_'
-        if include_anchor not in marbles_header_text:
-            raise SystemExit("expected upstream Marbles distributions header guard was not found")
-        marbles_header_text = marbles_header_text.replace(
-            include_anchor, include_anchor + "\\n\\n#include <algorithm>", 1)
+        marbles_header_text = "#include <algorithm>\\n" + marbles_header_text
     marbles_header.write_text(marbles_header_text)
 
     # Compile the pinned Marbles algorithm core for pi32v2 as an isolated gate.
