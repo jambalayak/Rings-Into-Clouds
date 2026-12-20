@@ -303,14 +303,29 @@ def main():
             obj = BUILD / (str(rel).replace("/", "__") + ".o")
             obj.parent.mkdir(parents=True, exist_ok=True)
             invoke([*common, "-c", str(rel), "-o", str(obj.relative_to(ROOT))])
-    # Marbles' distributions.h uses std::upper_bound but omits <algorithm>.
-    # Supply a build-only overlay; never edit the pinned upstream submodule.
+    # Marbles' distributions.h uses std::upper_bound but the FM-1 target build
+    # intentionally uses -nostdinc++ and has no standard C++ algorithm header.
+    # Replace that one operation with an equivalent bounded binary search in a
+    # build-only overlay; never edit the pinned upstream submodule.
     marbles_header_original = eur / "marbles/random/distributions.h"
     marbles_header = patch_root / "marbles/random/distributions.h"
     marbles_header.parent.mkdir(parents=True, exist_ok=True)
     marbles_header_text = marbles_header_original.read_text()
-    if "#include <algorithm>" not in marbles_header_text:
-        marbles_header_text = "#include <algorithm>\n" + marbles_header_text
+    upper_bound_call = "    int n = std::upper_bound(&cdf_[1], &cdf_[num_tokens_ + 1], u) - &cdf_[0];"
+    upper_bound_replacement = """    int lower = 1;
+    int upper = num_tokens_ + 1;
+    while (lower < upper) {
+      int middle = lower + (upper - lower) / 2;
+      if (u < cdf_[middle]) {
+        upper = middle;
+      } else {
+        lower = middle + 1;
+      }
+    }
+    int n = lower;"""
+    if upper_bound_call not in marbles_header_text:
+        raise SystemExit("expected pinned Marbles upper_bound call was not found")
+    marbles_header_text = marbles_header_text.replace(upper_bound_call, upper_bound_replacement, 1)
     marbles_header.write_text(marbles_header_text)
 
     # Compile the pinned Marbles algorithm core for pi32v2 as an isolated gate.
@@ -335,9 +350,8 @@ def main():
     # The existing Rings/Clouds compile pass uses -DTEST for its portable
     # compatibility overlays. Marbles must be checked in production mode:
     # the stmlib overlay above already replaces target-incompatible ARM asm.
-    # Quoted includes resolve beside the upstream source before -I overlays, so
-    # force-include the missing standard declaration ahead of every Marbles TU.
-    marbles_common = [arg for arg in common if arg != "-DTEST"] + ["-include", "algorithm"]
+    # Compile with the production target flags, without the host-test define.
+    marbles_common = [arg for arg in common if arg != "-DTEST"]
     for src in marbles_sources:
         rel = src.relative_to(ROOT)
         obj = marbles_build / (str(rel).replace("/", "__") + ".o")
