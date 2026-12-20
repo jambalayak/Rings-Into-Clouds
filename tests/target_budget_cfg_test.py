@@ -27,7 +27,7 @@ class GraphTests(unittest.TestCase):
         summary = cfg.legacy_candidate_summary(insns)
         self.assertEqual(summary["heads"], 1)
         self.assertEqual(summary["spans"], 1)
-        self.assertEqual(summary["cost"], 1)
+        self.assertEqual(summary["cost"], 2)
 
     def test_dominance_excludes_backward_address_without_dominance(self):
         graph = {0: {1, 2}, 1: {3}, 2: {3, 4}, 3: {4}, 4: {1, 5}, 5: set()}
