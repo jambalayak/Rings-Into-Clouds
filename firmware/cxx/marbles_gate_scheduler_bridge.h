@@ -10,6 +10,7 @@
 #include "marbles_gate_events.h"
 #include "../src/marbles_routing.h"
 #include "../src/rings_event_scheduler.h"
+#include "../src/rings_event_transaction.h"
 
 namespace ric {
 
