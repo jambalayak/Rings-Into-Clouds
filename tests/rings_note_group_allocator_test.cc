@@ -257,6 +257,15 @@ void TestMalformedVoiceStateFailsClosed() {
   state.voices[1].tail_active = 1u;
   Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
           "tail state outside configured polyphony accepted");
+
+  Require(GroupAllocatorInit(&state, 2), "init duplicate-owner-pitch allocator");
+  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u};
+  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u};
+  before = state;
+  Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
+          "duplicate pitch in saved owner state accepted");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "duplicate owner-pitch state was modified");
 }
 
 void TestInvalidStateAndPolyphony() {
