@@ -40,8 +40,8 @@ jobs:
         run: /tmp/rings_note_group_allocator_test
       - name: Compile Rings strum event coalescer tests
         run: |
-          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \\
-            tests/rings_strum_event_coalescer_test.c \\
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_strum_event_coalescer_test.c \
             -o /tmp/rings_strum_event_coalescer_test
       - name: Run Rings strum event coalescer tests
         run: /tmp/rings_strum_event_coalescer_test
