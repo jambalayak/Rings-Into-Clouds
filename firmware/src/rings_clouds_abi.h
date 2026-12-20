@@ -88,8 +88,8 @@ int32_t ric_rings_process_events(const ric_rings_performance_t *performance_stat
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
-/* Select one of the four pinned Clouds modes (0..3); Prepare must then run
- * outside the audio interrupt before Process is allowed to advance DSP state. */
+/* Select a pinned Clouds mode (0..3); returns -1 if current workspace cannot
+ * safely prepare that mode. Prepare must run outside the audio interrupt. */
 int32_t ric_clouds_set_mode(uint32_t mode);
 int32_t ric_clouds_prepare(void);
 /* No-op until DSP init and a successful Prepare; maximum 32 stereo frames. */
