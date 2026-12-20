@@ -111,7 +111,7 @@ static inline void ric_master_reverb_process(ric_master_reverb_t *r,
         for (uint32_t i = 0; i < 4u; ++i) {
             int32_t target = ric_reverb_mul_q15(f[i], r->decay_q15);
             int32_t alpha = 32768 - r->damping_q15;
-            r->damp_state[i] += (int32_t)(((int64_t)(target - r->damp_state[i]) * alpha) >> 15);
+            r->damp_state[i] += ((target - r->damp_state[i]) * alpha) >> 15;
             int32_t v = bypass ? 0 : inj[i];
             r->delay[i][r->write_pos[i]] =
                 ric_reverb_sat16(v + r->damp_state[i]);
@@ -123,9 +123,9 @@ static inline void ric_master_reverb_process(ric_master_reverb_t *r,
         int32_t wet_gain = r->mix_q15;
         int32_t dry_gain = 32768 - wet_gain;
         out_lr[2u * n] = ric_reverb_sat16(
-            ((int64_t)l * dry_gain + (int64_t)wet_l * wet_gain) >> 15);
+            (l * dry_gain + wet_l * wet_gain) >> 15);
         out_lr[2u * n + 1u] = ric_reverb_sat16(
-            ((int64_t)rr * dry_gain + (int64_t)wet_r * wet_gain) >> 15);
+            (rr * dry_gain + wet_r * wet_gain) >> 15);
     }
 }
 
