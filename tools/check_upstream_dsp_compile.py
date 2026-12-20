@@ -73,6 +73,20 @@ def main():
         raise SystemExit("expected upstream Clouds debug-pin include was not found")
     clouds_patched.write_text("\n".join(line for line in clouds_text.splitlines() if line.strip() != debug_include) + "\n")
 
+    # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
+    # and Spectral playback modes, including their filters, pitch shifting, and persistent
+    # state. Remove any stale granular-only header overlay from earlier experimental builds.
+    clouds_header_original = eur / "clouds/dsp/granular_processor.h"
+    clouds_header_patched = patch_root / "clouds/dsp/granular_processor.h"
+    clouds_header_patched.unlink(missing_ok=True)
+    clouds_header = clouds_header_original.read_text()
+    for mode in ("PLAYBACK_MODE_GRANULAR", "PLAYBACK_MODE_STRETCH",
+                 "PLAYBACK_MODE_LOOPING_DELAY", "PLAYBACK_MODE_SPECTRAL"):
+        if mode not in clouds_header:
+            raise SystemExit("pinned Clouds mode is missing: " + mode)
+    if "playback_mode_ = playback_mode;" not in clouds_header:
+        raise SystemExit("pinned Clouds mode setter does not preserve mode selection")
+
     # Generate the product-owned Clouds Spectral workspace overlay in the same
     # source-patch tree used by the target compiler. The pinned submodule remains untouched.
     clouds_header_patched = patch_root / "clouds/dsp/granular_processor.h"
@@ -91,19 +105,6 @@ def main():
     if clouds_overlay.returncode:
         raise SystemExit("Clouds target overlay failed")
 
-    # Preserve the complete stock Clouds processor: Granular, Stretch, Looping Delay,
-    # and Spectral playback modes, including their filters, pitch shifting, and persistent
-    # state. Remove any stale granular-only header overlay from earlier experimental builds.
-    clouds_header_original = eur / "clouds/dsp/granular_processor.h"
-    clouds_header_patched = patch_root / "clouds/dsp/granular_processor.h"
-    clouds_header_patched.unlink(missing_ok=True)
-    clouds_header = clouds_header_original.read_text()
-    for mode in ("PLAYBACK_MODE_GRANULAR", "PLAYBACK_MODE_STRETCH",
-                 "PLAYBACK_MODE_LOOPING_DELAY", "PLAYBACK_MODE_SPECTRAL"):
-        if mode not in clouds_header:
-            raise SystemExit("pinned Clouds mode is missing: " + mode)
-    if "playback_mode_ = playback_mode;" not in clouds_header:
-        raise SystemExit("pinned Clouds mode setter does not preserve mode selection")
 
     # Memory-only experiment: store Rings' eight String and stiffness delay lines as Q3.13.
     # This overlay is used only by the compile/size probe and the unconnected C ABI memory
