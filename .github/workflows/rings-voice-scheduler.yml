@@ -9,6 +9,8 @@ on:
       - "tests/rings_voice_event_scheduler_test.cc"
       - "firmware/src/rings_note_group_allocator.h"
       - "tests/rings_note_group_allocator_test.cc"
+      - "firmware/src/rings_strum_event_coalescer.h"
+      - "tests/rings_strum_event_coalescer_test.c"
       - ".github/workflows/rings-voice-scheduler.yml"
   workflow_dispatch:
 
@@ -36,3 +38,10 @@ jobs:
             -o /tmp/rings_note_group_allocator_test
       - name: Run note-group allocator tests
         run: /tmp/rings_note_group_allocator_test
+      - name: Compile Rings strum event coalescer tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \\
+            tests/rings_strum_event_coalescer_test.c \\
+            -o /tmp/rings_strum_event_coalescer_test
+      - name: Run Rings strum event coalescer tests
+        run: /tmp/rings_strum_event_coalescer_test
