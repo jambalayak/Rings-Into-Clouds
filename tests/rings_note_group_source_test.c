@@ -157,6 +157,14 @@ int main(void)
         assert(groups[0].kind == RIC_RINGS_NOTE_OFF && groups[0].note_count == 3u);
         assert(groups[1].kind == RIC_RINGS_NOTE_ON && groups[1].note_count == 3u);
 
+        /* A slide to a fully shared chord is a single owner-preserving
+         * retrigger; no empty OFF or ON groups are emitted. */
+        assert(ric_rings_note_group_build_transition(groups, &count, 64u, 13u,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 9u, 100u,
+            old_chord, 3u, old_chord, 3u, 1u));
+        assert(count == 1u && groups[0].kind == RIC_RINGS_NOTE_RETRIGGER);
+        assert(groups[0].note_count == 3u && groups[0].owner_id == 9u);
+
         memcpy(saved, groups, sizeof(saved));
         count = 0xA5u;
         assert(!ric_rings_note_group_build_transition(groups, &count, 64u, 64u,
