@@ -278,11 +278,13 @@ void TestUpstreamGateOutputsBecomeSampleOffsetEvents() {
   Require(!state.t1_high && !state.t2_high,
           "gate extractor did not retain final LOW state");
 
-  const bool spanning[] = {true, false, true, true};
+  const bool spanning[] = {true, false, true, false,
+                           true, true, false, false};
   Require(ric::ExtractMarblesGateEvents(spanning, 2u, &state, &events),
           "first block gate extraction failed");
-  Require(events.t1_count == 1u && events.t1[0] == 0u,
-          "first block T1 edge missing");
+  Require(events.t1_count == 1u && events.t1[0] == 0u &&
+          events.t2_count == 0u,
+          "first block T1 edge missing or unexpected T2 edge");
   Require(ric::ExtractMarblesGateEvents(spanning + 2, 2u, &state, &events),
           "second block gate extraction failed");
   Require(events.t1_count == 0u && events.t2_count == 1u &&
