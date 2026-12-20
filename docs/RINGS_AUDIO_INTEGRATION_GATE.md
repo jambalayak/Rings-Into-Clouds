@@ -1,0 +1,79 @@
+# Rings Audio Integration Gate
+
+Status: design and verification gate; no production audio route is attached yet.
+
+## Verified current boundary
+
+- The firmware mixer calls the existing per-track renderer, which produces a mono
+  integer buffer. It then applies the legacy per-track distortion/insert path,
+  spread/mute handling, level and pan before adding the result to the stereo mix.
+- The Rings C ABI exposes a part-level renderer with separate `out` and `aux`
+  float buffers, plus a stereo Clouds processor using interleaved 16-bit frames.
+- The C ABI is currently rooted for linking only. The boot path does not construct,
+  initialise, prepare or process Rings or Clouds.
+- The production engine table still reserves the Rings engine ID. This must remain
+  so until the live audio path and all lifecycle gates are proven.
+
+## Required product signal path
+
+```text
+Track 1 sequencer / keyboard / MIDI
+        -> Rings event transaction
+        -> Rings part renderer (stereo)
+        -> optional Clouds (stereo, bypassable)
+        -> stereo mix
+Track 2 drum sequencer / drum renderer (independent)
+        -> stereo mix
+stereo mix -> master reverb -> master protection / output
+```
+
+The exact reverb insertion point must be selected from the existing master-effects
+architecture and verified; the removed Rings String-and-Reverb model is not a
+substitute for the product's retained master reverb.
+
+## Integration requirements
+
+1. **Dedicated ownership:** Rings state, buffers and event consumption belong to
+   CPU1. Rings must never be handed to CPU2 by the part scheduler.
+2. **Stereo preservation:** Rings left/right output must remain stereo through
+   Clouds and the mix. Do not fold it into the existing mono track buffer or apply
+   mono-only track distortion/insert processing to it.
+3. **Track isolation:** only live Track 1 may feed Rings. Track 2 drum events must
+   remain in the drum renderer and must never enter the Rings event transaction.
+4. **Event timing:** consume staged events in sample order, including coincident
+   gate release and strum boundaries. Reject malformed/out-of-range events before
+   mutating DSP state or output buffers.
+5. **Rate and block conversion:** explicitly define FM-1 audio rate, Rings DSP rate,
+   Clouds rate, frame counts, converter latency, and block-boundary carry. Do not
+   assume the C ABI's maximum Rings chunk is the FM-1 audio block size.
+6. **Lifecycle:** construct and initialise once before audio starts; perform
+   allocation and Clouds preparation outside the audio interrupt; define reset,
+   project-load and model-change behaviour; never lazily construct in the ISR.
+7. **Clouds bypass:** bypass must be click-safe and preserve a direct Rings stereo
+   route. Clouds processing and its buffers must not be required for Rings-only use.
+8. **Reverb:** retain one product reverb in the final stereo effects path, with
+   bounded CPU and memory use. Do not restore the retired sixth Rings model.
+9. **Failure behaviour:** an unavailable or invalid Rings adapter must not make the
+   engine selectable or silently fall back to an unrelated legacy synth.
+10. **Build proof:** link the actual adapter into a target firmware image, inspect
+    RAM/POOL/XIP margins, run host regressions for event and stereo routing, then
+    validate the packaged image in Harbour. Harbour ticks are not hardware CPU
+    cycles; hardware performance remains unproven until measured on device.
+
+## Exit criteria
+
+- A real Track 1 Rings renderer is called from the production audio path.
+- Track 1's five supported models render; unsupported model IDs are rejected.
+- Track 1 stereo output reaches optional Clouds and then the master stereo path.
+- Track 2 drums remain independent and cannot trigger Rings.
+- The retained master reverb is present and tested.
+- Runtime selection is enabled only after the above are true and all legacy engines
+  are excluded from the product-facing engine list and build.
+- Target build, memory report, regression results and Harbour package are recorded.
+
+## Current blocker
+
+The present C ABI is a useful DSP boundary but not an audio integration. The next
+implementation must add a dedicated stereo part path and explicit rate/block
+bridging; routing Rings through the existing mono `track_render()` path would
+discard the stereo contract and mix it with legacy per-track effects.
