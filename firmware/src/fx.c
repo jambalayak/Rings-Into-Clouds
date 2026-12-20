@@ -662,8 +662,8 @@ static void mix_block(int32_t *out, uint32_t n)
     if (scope_mix)
         scope_take_mix(n);
     if (perf) {
-        /* perf_master() already applies the master reverb after protection. */
         perf_master(out, n);
+        master_reverb_block(out, n);
         return;
     }
     for (i = 0; i < n; i++) {
