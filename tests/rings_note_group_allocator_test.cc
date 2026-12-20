@@ -42,6 +42,14 @@ void TestChordAllocatesAtomically() {
   Require(state.voices[0].owned && state.voices[1].owned &&
           state.voices[0].note == 48 && state.voices[1].note == 55,
           "chord ownership or pitch assignment incorrect");
+
+  // A DSP drain acknowledgement must never release a voice that still has
+  // a logical owner, even when its tail flag is set.
+  const GroupAllocatorState before_drain_ack = state;
+  Require(!GroupAllocatorMarkTailDrained(&state, 0u),
+          "owned chord voice accepted a tail-drained acknowledgement");
+  Require(std::memcmp(&state, &before_drain_ack, sizeof(state)) == 0,
+          "rejected drain acknowledgement changed owned voice state");
 }
 
 void TestInsufficientCapacityDoesNotPartiallyAllocate() {
