@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Host-only tests for atomic Rings note-group allocation; no DSP integration.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "firmware/src/rings_note_group_allocator.h"
+
+namespace {
+using namespace ric::rings_event;
+
+void Require(bool condition, const char* message) {
+  if (!condition) {
+    std::fprintf(stderr, "FAIL: %s\n", message);
+    std::exit(1);
+  }
+}
+
+ric_rings_note_group_t Group(uint8_t kind, uint8_t source, uint16_t owner,
+                             uint8_t a, uint8_t b = 0, uint8_t count = 1) {
+  ric_rings_note_group_t group = {};
+  group.sample_offset = 0;
+  group.owner_id = owner;
+  group.kind = kind;
+  group.source = source;
+  group.note_count = count;
+  group.velocity = kind == RIC_RINGS_NOTE_OFF ? 0u : 100u;
+  group.notes[0] = a;
+  group.notes[1] = b;
+  return group;
+}
+
+void TestChordAllocatesAtomically() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init four-voice allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t chord =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 17, 48, 55, 2);
+  Require(GroupAllocatorApplyGroup(&state, chord, &result),
+          "two-note chord allocation rejected");
+  Require(result.count == 2 && result.voices[0] == 0 &&
+          result.voices[1] == 1, "chord was not allocated as one group");
+  Require(state.voices[0].owned && state.voices[1].owned &&
+          state.voices[0].note == 48 && state.voices[1].note == 55,
+          "chord ownership or pitch assignment incorrect");
+}
+
+void TestInsufficientCapacityDoesNotPartiallyAllocate() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 2), "init two-voice allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t chord =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 9, 60, 64, 3);
+  const GroupAllocatorState before = state;
+  result.count = 77;
+  Require(!GroupAllocatorApplyGroup(&state, chord, &result),
+          "oversized chord unexpectedly allocated");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "failed chord allocation partially changed voices");
+  Require(result.count == 77, "failed allocation modified result");
+}
+
+void TestNoteOffReleasesOwnerButKeepsTailBusy() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 2), "init tail test allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 31, 50, 57, 2);
+  const ric_rings_note_group_t off =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 31, 50, 57, 2);
+  Require(GroupAllocatorApplyGroup(&state, on, &result), "allocate tail test chord");
+  Require(GroupAllocatorApplyGroup(&state, off, &result), "release tail test chord");
+  Require(!state.voices[0].owned && !state.voices[1].owned,
+          "NOTE_OFF did not release logical ownership");
+  Require(state.voices[0].tail_active && state.voices[1].tail_active,
+          "NOTE_OFF incorrectly cleared DSP tail state");
+
+  const GroupAllocatorState before = state;
+  const ric_rings_note_group_t next =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 32, 62, 69, 2);
+  Require(!GroupAllocatorApplyGroup(&state, next, &result),
+          "allocator reused voices with audible tails");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "tail-blocked allocation changed state");
+
+  Require(GroupAllocatorMarkTailDrained(&state, 0), "mark first tail drained");
+  Require(GroupAllocatorMarkTailDrained(&state, 1), "mark second tail drained");
+  Require(GroupAllocatorApplyGroup(&state, next, &result),
+          "allocator did not reuse fully drained voices");
+}
+
+void TestOwnerAndSourceIsolationAndRetrigger() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init owner isolation allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 12, 44, 51, 2);
+  Require(GroupAllocatorApplyGroup(&state, on, &result), "allocate MIDI owner");
+  ric_rings_note_group_t wrong_source =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 12, 44, 51, 2);
+  const GroupAllocatorState before = state;
+  Require(!GroupAllocatorApplyGroup(&state, wrong_source, &result),
+          "different source released MIDI owner");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "wrong-source release mutated allocator");
+
+  ric_rings_note_group_t retrigger =
+      Group(RIC_RINGS_NOTE_RETRIGGER, RIC_RINGS_NOTE_SOURCE_MIDI, 12, 44, 51, 2);
+  Require(GroupAllocatorApplyGroup(&state, retrigger, &result),
+          "matching owner retrigger rejected");
+  Require(result.count == 2 && state.voices[0].owned && state.voices[1].owned,
+          "retrigger lost group ownership");
+
+  ric_rings_note_group_t partial_off =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 12, 44, 52, 2);
+  const GroupAllocatorState before_partial = state;
+  Require(!GroupAllocatorApplyGroup(&state, partial_off, &result),
+          "partial/mismatched chord release accepted");
+  Require(std::memcmp(&state, &before_partial, sizeof(state)) == 0,
+          "partial chord release changed state");
+}
+
+void TestReleaseAllPreservesTailState() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init release-all allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR, 88, 67, 0, 1);
+  Require(GroupAllocatorApplyGroup(&state, on, &result), "allocate release-all note");
+  Require(GroupAllocatorReleaseAll(&state), "release all owners");
+  Require(!state.voices[0].owned && state.voices[0].tail_active,
+          "release-all cut a DSP tail or retained ownership");
+  Require(!GroupAllocatorMarkTailDrained(&state, 4),
+          "out-of-range voice accepted as drained");
+  Require(!GroupAllocatorSetTailActive(&state, 0, false),
+          "tail state cleared without explicit drain confirmation");
+  Require(GroupAllocatorMarkTailDrained(&state, 0),
+          "explicit tail drain confirmation rejected");
+}
+
+void TestInvalidStateAndPolyphony() {
+  GroupAllocatorState state = {};
+  Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
+  Require(GroupAllocatorInit(&state, 1), "init mono allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t chord =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 3, 60, 64, 2);
+  Require(!GroupAllocatorApplyGroup(&state, chord, &result),
+          "mono allocator accepted two-note chord");
+}
+
+}  // namespace
+
+int main() {
+  TestChordAllocatesAtomically();
+  TestInsufficientCapacityDoesNotPartiallyAllocate();
+  TestNoteOffReleasesOwnerButKeepsTailBusy();
+  TestOwnerAndSourceIsolationAndRetrigger();
+  TestReleaseAllPreservesTailState();
+  TestInvalidStateAndPolyphony();
+  std::puts("Rings note-group allocator tests passed");
+  return 0;
+}
