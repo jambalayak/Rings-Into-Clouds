@@ -1028,6 +1028,7 @@ static void seq_start(void)
  * separate from seq_notes[] so drum-lane hits can never become Rings notes. */
 static uint8_t ric_rings_seq_chord[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
 static uint8_t ric_rings_seq_chord_count;
+static uint16_t ric_rings_seq_sample_offset;
 
 static int ric_rings_seq_is_live_track(const track_t *t)
 {
@@ -1041,7 +1042,7 @@ static void ric_rings_seq_stage_release(const track_t *t)
     uint32_t block_samples = ric_rings_event_transaction_storage.sequencer.block_samples;
     if (!ric_rings_seq_is_live_track(t) || !n) return;
     if (!block_samples || !ric_rings_note_group_build_sequencer(&group,
-            block_samples, 0u, RIC_RINGS_NOTE_OFF, 1u, 0u,
+            block_samples, ric_rings_seq_sample_offset, RIC_RINGS_NOTE_OFF, 1u, 0u,
             ric_rings_seq_chord, n)) {
         ric_rings_event_transaction_storage.sequencer.count = 0u;
         ric_rings_event_transaction_storage.sequencer.overflow = 1u;
@@ -1067,7 +1068,7 @@ static void ric_rings_seq_stage_step(const track_t *t,
         return;
     }
     if (!ric_rings_seq_build_step_transition(groups, &count, block_samples,
-            0u, 1u, velocity, ric_rings_seq_chord,
+            ric_rings_seq_sample_offset, 1u, velocity, ric_rings_seq_chord,
             ric_rings_seq_chord_count, notes, pitched_count, skip_mask, slide)) {
         /* An all-skipped pitched chord is a release, not a silent owner leak. */
         ric_rings_seq_stage_release(t);
@@ -1449,6 +1450,9 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
 static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
 {
     uint32_t period, len, elapsed = 0u;
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+    ric_rings_seq_sample_offset = 0u;
+#endif
     if (t->seq_n && !t->seq_hold && !t->seq_off)
         seq_release(t);
     if (!song.playing) {
@@ -1474,6 +1478,9 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
         if (carry > n)
             carry = n;
         elapsed = carry ? n - carry : 0u;
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+        ric_rings_seq_sample_offset = (uint16_t)elapsed;
+#endif
         t->seq_pos = 0u;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, 1u, len);
@@ -1496,6 +1503,9 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
          * the step boundary. Keep the existing mutation helpers authoritative. */
         if (t->seq_n && !t->seq_hold && !t->seq_off)
             seq_release(t);
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+        ric_rings_seq_sample_offset = (uint16_t)elapsed;
+#endif
         if (t->nd_late | t->nd_early)
             seq_nd_due(t, period, len, cur_len, n);
         while (t->rat_left && seq_ratchet(t, period))
@@ -1551,8 +1561,12 @@ static void seq_tick_internal(track_t *t, uint32_t n, uint32_t gate_n)
             elapsed += delta;
             if (t->seq_n && !t->seq_hold) {
                 if (t->seq_off <= delta) {
-                    if (delta < block_remaining)
+                    if (delta < block_remaining) {
+#if FELUCCA_RIC_RUNTIME && FELUCCA_RIC_EVENT_STAGING
+                        ric_rings_seq_sample_offset = (uint16_t)elapsed;
+#endif
                         seq_release(t);
+                    }
                     else
                         t->seq_off = 0u; /* exact block-end release is next block offset zero */
                 } else {
