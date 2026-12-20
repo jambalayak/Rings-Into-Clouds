@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - work/marbles-upstream-port
     paths:
       - 'tests/mod_test.c'
       - '.github/workflows/quick-host-tests.yml'
@@ -48,6 +49,7 @@ on:
       - 'firmware/src/rings_midi_seq_event_cursor.h'
       - 'firmware/src/rings_seq_sample_offset.h'
       - 'firmware/src/rings_seq_segment_walker.h'
+      - 'firmware/src/rings_external_seq_segment.h'
       - 'tests/rings_seq_segment_walker_test.c'
       - 'tests/seq155_test.c'
       - 'tests/marbles_*.c'
