@@ -333,6 +333,7 @@ class CostAnalysisTests(unittest.TestCase):
         self.assertEqual(result["loops"], 2)
         self.assertEqual(result["loop_headers"][3], [0x104, 0x108])
         self.assertEqual(result["depths"][3], 2)
+
     def test_nested_natural_loops_apply_fourfold_inner_weight(self):
         insns = self.make_insns("entry", "outer", "inner", "latch", "exit")
         graph = {0: {1}, 1: {2, 4}, 2: {3}, 3: {2, 1}, 4: set()}
