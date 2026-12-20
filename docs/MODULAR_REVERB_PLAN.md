@@ -39,9 +39,17 @@ matrix, damping, decay, size and wet-mix controls. Its state is caller-owned
 and statically allocatable; it performs no allocation or locking. Bypass stops
 new excitation while allowing the stored wet tail to continue.
 
-A host regression test is in `tests/rings_master_reverb_test.c` and is running
-in the pinned host CI workflow. This is an isolated DSP prototype only:
-it is **not yet connected** to the master audio path, has no product UI or
-patch persistence, and has not been measured for target CPU cost, target
-placement, decay quality or audio-deadline safety. Do not describe the final
-reverb requirement as complete until those integration and target gates pass.
+A host regression test in `tests/rings_master_reverb_test.c` passes as
+part of the pinned host workflow (run 50695496520). The core is now connected
+to the master stereo output in `firmware/src/fx.c`, after master protection
+and before the metronome click. `firmware/src/main.c` initialises and clears
+its fixed `.pool` allocation before starting the audio ISR. The current
+product defaults are 25% wet, 0.90 feedback/decay coefficient, moderate
+damping and full delay size.
+
+This is the first audible-path integration, not final acceptance: no user
+control or patch persistence is wired yet, and target link placement/POOL
+headroom, worst-case CPU cost, decay quality, tail/bypass behaviour in the
+actual mixer, and audio-deadline safety still need verification. The reverb
+core supports tail-preserving bypass, but the current master route leaves it
+enabled. Do not describe the reverb as release-ready until those gates pass.
