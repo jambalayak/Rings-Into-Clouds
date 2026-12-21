@@ -51,6 +51,7 @@ static void render(rings::ResonatorModel model, bool event_path,
 
 int main() {
   const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_MODAL,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
       rings::RESONATOR_MODEL_STRING,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED};
