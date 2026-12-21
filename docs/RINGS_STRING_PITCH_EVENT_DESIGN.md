@@ -76,7 +76,10 @@ String implementation. The pinned Rings and stmlib submodules remain unchanged.
 - A Part-level ProcessWithPitchEvents() path now feeds the cursor for the
   String, Sympathetic String, and Quantized Sympathetic String models at
   polyphony 1. The Part NoteFilter still updates once per original block.
-- A C ABI pitch-event entry point has been added for this restricted path.
+- A combined Part pitch+strum timeline now drives both the String frequency
+  cursor and Plucker trigger cursor. A coincident strum uses the pitch event at
+  that sample, with pitch ordered before strum.
+- The C ABI exposes both a pitch-only wrapper and a combined pitch/strum timeline.
 
 Host regression coverage checks exact pre-event output continuity,
 post-event response, malformed-timeline rejection, all three String-based Part
