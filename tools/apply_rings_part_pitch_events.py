@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add a bounded single-voice Part pitch-event path for Rings String models."""
+"""Add bounded sample-positioned Part pitch events for Rings models."""
 from pathlib import Path
 import os
 
@@ -44,8 +44,8 @@ header = once(header, """  bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
       const StrumEvent* events, size_t event_count);
-  // Sample-positioned pitch changes for Modal and String-based models.
-  // Initially restricted to one voice; no Part/NoteFilter block splitting.
+  // Sample-positioned pitch changes for the active voice in 1/2/4-voice Parts.
+  // Combined pitch/strum timelines remain single-voice until span routing exists.
   bool ProcessWithPitchEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
@@ -385,8 +385,8 @@ bool Part::ProcessWithPitchAndStrumEvents(
     size_t pitch_event_count,
     const StrumEvent* strum_events,
     size_t strum_event_count) {
-  if (!size || size > kMaxBlockSize || bypass_ || polyphony_ != 1 ||
-      performance_state.strum ||
+  if (!size || size > kMaxBlockSize || bypass_ ||
+      (polyphony_ != 1 && strum_event_count) || performance_state.strum ||
       (!pitch_event_count && !strum_event_count) ||
       pitch_event_count > kMaxBlockSize || strum_event_count > 2u ||
       (pitch_event_count && !pitch_events) ||
@@ -442,11 +442,12 @@ source = source.replace(marker, pitch_api + marker, 1)
 old_modal_call_tail = "? modal_frequency_event_counts[voice] : 0);"
 new_modal_call_tail = (
     "? modal_frequency_event_counts[voice] : 0,\n"
-    "              pitch_events, pitch_event_count);")
+    "              voice == active_voice_ ? pitch_events : NULL,\n"
+    "              voice == active_voice_ ? pitch_event_count : 0);")
 if source.count(old_modal_call_tail) != 3:
     raise SystemExit("expected three Modal renderer call sites")
 source = source.replace(old_modal_call_tail, new_modal_call_tail)
 
 part_h_path.write_text(header)
 part_cc_path.write_text(source)
-print("Applied single-voice sample-accurate pitch events to Rings String Part.")
+print("Applied active-voice sample-accurate pitch events to Rings Part.")
