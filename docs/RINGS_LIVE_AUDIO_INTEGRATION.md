@@ -1444,3 +1444,11 @@ T1/T2, multiple changes, bypass, and block-to-block continuity.
 This was source inspection and documentation only. No event renderer was
 enabled or exposed, and no DSP, firmware, target timing, or audio behavior
 was changed.
+
+## Part-level FMVoice pitch-event gate (2026-12-21)
+
+The direct FMVoice frequency/trigger cursor tests pass, including a two-event timeline with a sample-zero anchor and a later pitch target. The direct cursor preserves samples before the later event exactly.
+
+The Part-level FMVoice adapter is **not yet accepted**. Its all-model Part regression produces different FMVoice OUT/AUX samples before a later pitch event, even when both test paths start from the same two-event timeline and the FMVoice internal exciter is disabled. The observed mismatch is larger than the permitted exact-equality gate. This is an integration-layer failure, not evidence that the direct FMVoice cursor itself fails.
+
+Do not weaken the pre-event equality assertion or connect this Part FMVoice event path to production audio until the cause is identified. The temporary trace instrumentation was removed. Next isolate the Part FMVoice renderer setup/state from the direct FMVoice cursor, preserving upstream frequency, ratio, brightness, feedback, position, and damping setup and proving the no-event / constant-event path before retesting a future pitch event.
