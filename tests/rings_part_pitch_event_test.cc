@@ -78,14 +78,9 @@ int main() {
     float event_aux[12 * rings::kMaxBlockSize] = {};
     render(model, false, baseline_out, baseline_aux);
     render(model, true, event_out, event_aux);
-    // FMVoice's Part-level frequency setup differs from the cursor's
-    // direct entry point by a few float-rounding bits; keep this tolerance
-    // below 2e-8 while all other models remain bit-identical.
-    const float pre_event_tolerance =
-        model == rings::RESONATOR_MODEL_FM_VOICE ? 2.0e-8f : 0.0f;
     for (uint32_t i = 0; i < 12u; ++i) {
-      if (std::fabs(event_out[i] - baseline_out[i]) > pre_event_tolerance ||
-          std::fabs(event_aux[i] - baseline_aux[i]) > pre_event_tolerance) {
+      if (event_out[i] != baseline_out[i] ||
+          event_aux[i] != baseline_aux[i]) {
         std::fprintf(stderr,
             "pre-event mismatch model=%d sample=%u out %.9g/%.9g aux %.9g/%.9g\\n",
             static_cast<int>(model), i, event_out[i], baseline_out[i],
