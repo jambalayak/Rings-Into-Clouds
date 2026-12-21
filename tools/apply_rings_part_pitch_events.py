@@ -212,8 +212,30 @@ pitch_api = """bool Part::ProcessWithPitchEvents(
 
 """
 source = once(source, """void Part::ProcessInternal(
-""", pitch_api + """void Part::ProcessInternal(
-""", "pitch API insertion")
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size,
+    size_t modal_strum_offset,
+    size_t modal_second_strum_offset,
+    const StrumEvent* trigger_events,
+    size_t trigger_event_count,
+    const PitchEvent* pitch_events,
+    size_t pitch_event_count) {""", pitch_api + """void Part::ProcessInternal(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size,
+    size_t modal_strum_offset,
+    size_t modal_second_strum_offset,
+    const StrumEvent* trigger_events,
+    size_t trigger_event_count,
+    const PitchEvent* pitch_events,
+    size_t pitch_event_count) {""", "pitch API insertion")
 
 part_h_path.write_text(header)
 part_cc_path.write_text(source)
