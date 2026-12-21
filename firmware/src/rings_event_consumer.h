@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Bounded bridge from validated block transactions to per-voice DSP commands.
+// This adapter does not render audio; the caller consumes commands at offsets.
+#ifndef RIC_RINGS_EVENT_CONSUMER_H_
+#define RIC_RINGS_EVENT_CONSUMER_H_
+
+#include <stddef.h>
+#include <stdint.h>
+#include "rings_event_transaction.h"
+#include "rings_note_group_allocator.h"
+
+namespace ric {
+namespace rings_event {
+
+enum {
+  kVoiceCommandNoteOn = 1u,
+  kVoiceCommandNoteOff = 2u,
+  kVoiceCommandRetrigger = 3u,
+  kVoiceCommandStrum = 4u
+};
+
+struct VoiceCommand {
+  uint16_t sample_offset;
+  uint16_t owner_id;
+  uint8_t kind;
+  uint8_t source;
+  uint8_t voice;
+  uint8_t note;
+  uint8_t velocity;
+  uint8_t trigger_mask;
+};
+
+// Consume exactly one globally ordered transaction action.
+// Returns 1 when an action was consumed, 0 at end-of-block, and -1 on error.
+// On error, cursor, allocator, output array, and output_count remain unchanged.
+// The caller owns all storage; no heap or unbounded work is used.
+inline int ConsumeNextAction(
+    const ric_rings_event_transaction_t& transaction,
+    ric_rings_event_cursor_t* cursor,
+    GroupAllocatorState* allocator,
+    VoiceCommand* output,
+    size_t output_capacity,
+    size_t* output_count) {
+  if (!cursor || !allocator || !output_count ||
+      !transaction.validated || !GroupAllocatorValid(*allocator) ||
+      *output_count > output_capacity ||
+      (output_capacity && !output)) return -1;
+
+  ric_rings_event_cursor_t next_cursor = *cursor;
+  GroupAllocatorState next_allocator = *allocator;
+  ric_rings_event_action_t action = {};
+  if (!ric_rings_event_transaction_next(
+          &transaction, &next_cursor, &action)) return 0;
+
+  VoiceCommand pending[RIC_RINGS_NOTE_GROUP_MAX_NOTES > 4u ? 4u : RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
+  size_t pending_count = 0;
+
+  if (action.kind == RIC_RINGS_ACTION_NOTE_GROUP) {
+    GroupAllocation allocation = {};
+    if (!GroupAllocatorApplyGroup(
+            &next_allocator, action.group, transaction.midi.block_samples,
+            &allocation)) return -1;
+    uint8_t command_kind = action.group.kind == RIC_RINGS_NOTE_ON
+        ? kVoiceCommandNoteOn
+        : (action.group.kind == RIC_RINGS_NOTE_OFF
+            ? kVoiceCommandNoteOff : kVoiceCommandRetrigger);
+    for (size_t i = 0; i < allocation.count; ++i) {
+      VoiceCommand& command = pending[pending_count++];
+      command.sample_offset = action.sample_offset;
+      command.owner_id = action.group.owner_id;
+      command.kind = command_kind;
+      command.source = action.group.source;
+      command.voice = allocation.voices[i];
+      command.note = action.group.notes[i];
+      command.velocity = action.group.velocity;
+    }
+  } else if (action.kind == RIC_RINGS_ACTION_STRUM) {
+    VoiceCommand& command = pending[pending_count++];
+    command.sample_offset = action.sample_offset;
+    command.kind = kVoiceCommandStrum;
+    command.voice = 0xffu;
+    command.trigger_mask = action.strum.trigger_mask;
+  } else if (action.kind == RIC_RINGS_ACTION_RELEASE_ALL) {
+    for (size_t voice = 0; voice < next_allocator.polyphony; ++voice) {
+      const GroupVoice& owned = next_allocator.voices[voice];
+      if (!owned.owned) continue;
+      VoiceCommand& command = pending[pending_count++];
+      command.sample_offset = action.sample_offset;
+      command.owner_id = owned.owner_id;
+      command.kind = kVoiceCommandNoteOff;
+      command.source = owned.source;
+      command.voice = static_cast<uint8_t>(voice);
+      command.note = owned.note;
+      command.velocity = 0u;
+    }
+    if (!GroupAllocatorReleaseAll(&next_allocator)) return -1;
+  } else if (action.kind == RIC_RINGS_ACTION_MIDI_RELEASE_MASK) {
+    const ric_rings_midi_bulk_release_t& release = action.midi_bulk;
+    for (size_t voice = 0; voice < next_allocator.polyphony; ++voice) {
+      const GroupVoice& owned = next_allocator.voices[voice];
+      if (!owned.owned || owned.source != RIC_RINGS_NOTE_SOURCE_MIDI)
+        continue;
+      const uint16_t zero_based = static_cast<uint16_t>(owned.owner_id - 1u);
+      const uint8_t channel = static_cast<uint8_t>(zero_based / 128u);
+      const uint8_t source_note = static_cast<uint8_t>(zero_based % 128u);
+      if (channel != release.channel ||
+          !ric_rings_midi_owner_mask_has(release.owners, source_note)) continue;
+      VoiceCommand& command = pending[pending_count++];
+      command.sample_offset = action.sample_offset;
+      command.owner_id = owned.owner_id;
+      command.kind = kVoiceCommandNoteOff;
+      command.source = owned.source;
+      command.voice = static_cast<uint8_t>(voice);
+      command.note = owned.note;
+      command.velocity = 0u;
+    }
+    if (!GroupAllocatorReleaseMidiMask(
+            &next_allocator, release, transaction.midi.block_samples))
+      return -1;
+  } else {
+    return -1;
+  }
+
+  if (pending_count > output_capacity - *output_count) return -1;
+  for (size_t i = 0; i < pending_count; ++i)
+    output[*output_count + i] = pending[i];
+  *output_count += pending_count;
+  *cursor = next_cursor;
+  *allocator = next_allocator;
+  return 1;
+}
+
+}  // namespace rings_event
+}  // namespace ric
+
+#endif  // RIC_RINGS_EVENT_CONSUMER_H_
