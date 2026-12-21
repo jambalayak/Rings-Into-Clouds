@@ -59,6 +59,21 @@ int main(void)
     assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 0u);
     assert(s.rendered == 50u); /* stale advance cannot jump to the next edge */
 
+    /* Preserve the runtime's 8–80 ms measured-interval acceptance window.
+     * Rejected fast/slow intervals still advance one pulse and move the
+     * timestamp origin, while interpolation retains the last valid interval. */
+    ric_midi_clock_sample_phase_init(&s, unit, 1000u);
+    ric_midi_clock_sample_phase_pulse_filtered(&s, 10000u, 800u, 8000u);
+    ric_midi_clock_sample_phase_pulse_filtered(&s, 10500u, 800u, 8000u);
+    assert(s.pos == unit && s.last_pulse_ticks == 10500u);
+    assert(s.interval_ticks == 1000u); /* too fast: retain nominal */
+    ric_midi_clock_sample_phase_pulse_filtered(&s, 11500u, 800u, 8000u);
+    assert(s.pos == 2u * unit && s.interval_ticks == 1000u);
+    ric_midi_clock_sample_phase_pulse_filtered(&s, 20000u, 800u, 8000u);
+    assert(s.pos == 3u * unit && s.interval_ticks == 1000u); /* too slow */
+    ric_midi_clock_sample_phase_pulse_filtered(&s, 25000u, 800u, 8000u);
+    assert(s.pos == 4u * unit && s.interval_ticks == 5000u);
+
     /* Start returns to step zero; Continue retains the rendered phase. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
     ric_midi_clock_sample_phase_pulse(&s, 1000u);
