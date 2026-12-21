@@ -1342,3 +1342,58 @@ The new reducer and timeline tests both pass in pinned-Rings host workflow
 This remains a host-tested event-planning layer: it does not yet call the
 Rings Part, map MIDI note numbers to native Rings note units, split DSP calls,
 or connect the mixer. No production audio route is enabled.
+
+### Part-call adapter source audit (21 December 2026)
+
+The pinned source inspection now closes the scalar-note unit question. In
+rings::Part::Process(), the frequency calculation is:
+
+```cpp
+float note = note_[voice] + performance_state.tonic + performance_state.fm;
+float frequency = SemitonesToRatio(note - 69.0f) * a3;
+```
+
+Therefore the reducer's MIDI note number is already in the native semitone
+coordinate system: for an untransposed input, assign
+PerformanceState.note = float(selected_midi_note), with tonic and fm carrying
+separate product offsets. Do not convert MIDI note to Hz, normalised pitch,
+or volts at this boundary. A4/MIDI 69 is the DSP's frequency reference (a3).
+
+This does not make the existing Part API sample-accurate for pitch changes.
+Part::Process() calls NoteFilter::Process() once per invocation, updates voice
+allocation only from the block-level strum flag, then renders the whole
+supplied block. Repeatedly calling it on event-delimited segments would
+advance the NoteFilter and its median/delay history more often, restart
+model interpolation/configuration cadence, and change DSP behavior. It is
+not an acceptable substitute for a sample-offset pitch consumer.
+
+The current additive ProcessWithStrumEvents() overlay is also not that
+consumer: its event payload carries only T1/T2 source masks, not a pitch or
+note-owner transition. Its existing documented two-event support is limited
+to single-voice Modal. The firmware C ABI currently exposes only those strum
+events to the Part renderer.
+
+Required next implementation boundary:
+
+1. Keep the existing reducer's output in MIDI semitone units and preserve
+   source/owner identity outside the Part.
+2. Extend the product-owned pinned-source overlay with a block-context event
+   API that accepts ordered scalar-pitch changes and T1/T2 strums together.
+   It must advance NoteFilter once per original block, not once per
+   event-delimited call, and preserve the active voice/strum semantics.
+3. Dispatch each event immediately before its sample is rendered while
+   retaining continuous resonator, string, plucker, FM envelope, filter,
+   interpolator and limiter state. Model-specific trigger hooks must cover
+   all five product models.
+4. Validate no-event equivalence against legacy Part::Process(),
+   offset-zero equivalence, exact event placement, multiple ordered events,
+   coincident T1/T2, 1/2/4 polyphony, bypass and parameter continuity against
+   the actual pinned C++ DSP before exposing this API through the firmware ABI.
+5. Only then connect the timeline adapter. Do not allocate its multi-kilobyte
+   object on the audio stack; determine persistent .pool/static placement
+   and verify target RAM/link reserves.
+
+The source audit established the pitch units and identified the precise API
+gap. It did not change the pinned submodule, add a renderer API, or connect
+the timeline to audio. No firmware behavior or target-performance claim
+changes as a result.
