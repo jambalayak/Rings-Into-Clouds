@@ -10,7 +10,7 @@ int main() {
   assert(ric_dsp_init(48000u, 20000u) == 0);
   assert(ric_rings_set_polyphony(1u) == 0);
 
-  const uint32_t models[] = {1u, 2u, 4u};
+  const uint32_t models[] = {0u, 1u, 2u, 4u};
   const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
   ric_rings_performance_t state = {
       0u, 0u, 0u, 0u, 0.0f, 81.0f, 0.0f, 0};
