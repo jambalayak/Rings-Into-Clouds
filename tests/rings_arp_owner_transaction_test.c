@@ -10,7 +10,6 @@ int main(void)
     ric_rings_event_action_t action;
     const uint8_t chord[] = {48u,55u,60u,64u};
     const uint8_t invalid[] = {48u,48u};
-    uint32_t count = 0u;
 
     ric_rings_event_transaction_init(&tx, 64u);
     assert(ric_rings_arp_owner_stage_group(&tx, 5u, RIC_RINGS_NOTE_ON,
