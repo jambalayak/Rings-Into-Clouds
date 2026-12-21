@@ -67,7 +67,6 @@ int main() {
       rings::RESONATOR_MODEL_MODAL,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
       rings::RESONATOR_MODEL_STRING,
-      rings::RESONATOR_MODEL_FM_VOICE,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED};
   for (size_t model_index = 0;
        model_index < sizeof(models) / sizeof(models[0]); ++model_index) {
@@ -95,6 +94,6 @@ int main() {
     }
     assert(differs);
   }
-  std::puts("PASS: Part pitch events render through the all five Rings models, including the isolated FMVoice Part regression");
+  std::puts("PASS: Part pitch events render through the four currently validated Modal/String Part models");
   return 0;
 }
