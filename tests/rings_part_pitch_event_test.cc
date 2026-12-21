@@ -66,7 +66,70 @@ static void render(rings::ResonatorModel model, bool event_path,
   }
 }
 
+static void TestPolyphonicPitchOnlyEvents() {
+  const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_MODAL,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+      rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_FM_VOICE,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED};
+  const int polyphonies[] = {2, 4};
+  const size_t offset = 17u;
+  const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
+    for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+      rings::Part reference, event_part;
+      reference.Init();
+      event_part.Init();
+      reference.set_model(models[m]);
+      event_part.set_model(models[m]);
+      reference.set_polyphony(polyphonies[p]);
+      event_part.set_polyphony(polyphonies[p]);
+      rings::PerformanceState state = {};
+      state.note = 60.0f;
+      state.chord = 4;
+      float input[rings::kMaxBlockSize] = {};
+      float reference_out[rings::kMaxBlockSize] = {};
+      float reference_aux[rings::kMaxBlockSize] = {};
+      float event_out[rings::kMaxBlockSize] = {};
+      float event_aux[rings::kMaxBlockSize] = {};
+      for (size_t i = 0; i < rings::kMaxBlockSize; ++i) {
+        input[i] = 0.2f * std::sin(static_cast<float>(i) * 0.17f) +
+                   0.1f * std::cos(static_cast<float>(i) * 0.071f);
+      }
+      const rings::PitchEvent event = {static_cast<uint16_t>(offset), 72.0f};
+      stmlib::Random::Seed(0x52494331u);
+      reference.Process(state, patch, input, reference_out,
+                        reference_aux, rings::kMaxBlockSize);
+      stmlib::Random::Seed(0x52494331u);
+      assert(event_part.ProcessWithPitchEvents(
+          state, patch, input, event_out, event_aux,
+          rings::kMaxBlockSize, &event, 1u));
+      bool differs = false;
+      for (size_t i = 0; i < rings::kMaxBlockSize; ++i) {
+        assert(std::isfinite(event_out[i]) && std::isfinite(event_aux[i]));
+        if (i < offset) {
+          assert(event_out[i] == reference_out[i]);
+          assert(event_aux[i] == reference_aux[i]);
+        } else {
+          differs = differs ||
+              std::fabs(event_out[i] - reference_out[i]) > 1.0e-9f ||
+              std::fabs(event_aux[i] - reference_aux[i]) > 1.0e-9f;
+        }
+      }
+      if (!differs) {
+        std::fprintf(stderr,
+            "polyphonic pitch event had no audible effect model=%d poly=%d\\n",
+            static_cast<int>(models[m]), polyphonies[p]);
+        assert(false);
+      }
+    }
+  }
+  std::puts("PASS: active-voice pitch-only events preserve pre-event continuity at 2/4 voices for all five Rings models");
+}
+
 int main() {
+  TestPolyphonicPitchOnlyEvents();
   const rings::ResonatorModel models[] = {
       rings::RESONATOR_MODEL_MODAL,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
