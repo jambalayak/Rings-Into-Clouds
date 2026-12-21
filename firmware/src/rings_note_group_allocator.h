@@ -34,7 +34,7 @@ struct GroupAllocation {
 
 inline bool GroupAllocatorInit(GroupAllocatorState* state,
                                uint8_t polyphony) {
-  if (!state || (polyphony != 1u && polyphony != 2u && polyphony != 4u))
+  if (!state || polyphony < 1u || polyphony > kGroupAllocatorVoices)
     return false;
   GroupAllocatorState pending = {};
   pending.polyphony = polyphony;
@@ -43,8 +43,8 @@ inline bool GroupAllocatorInit(GroupAllocatorState* state,
 }
 
 inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
-  if (state.polyphony != 1u && state.polyphony != 2u &&
-      state.polyphony != 4u) return false;
+  if (state.polyphony < 1u ||
+      state.polyphony > kGroupAllocatorVoices) return false;
   for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
     const GroupVoice& voice = state.voices[i];
     if (voice.owned > 1u || voice.tail_active > 1u) return false;
