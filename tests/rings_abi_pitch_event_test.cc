@@ -62,6 +62,6 @@ int main() {
   state.strum = 1u;
   assert(ric_rings_process_pitch_events(
       &state, &patch, input, out, aux, 24u, &event, 1u) == -1);
-  std::puts("PASS: C ABI pitch-event adapter, three String models, and atomic invalid-input rejection");
+  std::puts("PASS: C ABI pitch-event adapter, Modal and String models, combined pitch/T1 timeline, and atomic invalid-input rejection");
   return 0;
 }
