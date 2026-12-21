@@ -35,6 +35,46 @@ sample offset is block_samples - 1.
 This is not repeated whole-Part processing. The Part's block-level effects,
 input/output handoff and limiter are not segmented.
 
+## Upstream polyphony semantics (pinned source audit)
+
+The upstream value is a count of persistent DSP voice lanes, not a promise
+that every model behaves like a conventional independent MIDI-note allocator.
+The event/owner layer must preserve the original lane behaviour while allowing
+the product's note-group sources to address lanes explicitly.
+
+Observed in the pinned `Part::Process()` / `ProcessInternal()`:
+
+- `Init()` defaults to one lane. `set_polyphony()` clamps the requested value
+  to four and seeds newly enabled lane notes from lane zero with a small
+  per-lane offset. The product selector accepts 1, 2, 3 and 4.
+- At each strum, the outgoing active lane receives the NoteFilter's stable
+  note; the incoming active lane receives the current filtered note. For
+  polyphony 2 or 4, the active lane advances round-robin. For polyphony 3,
+  upstream uses the fixed ping pattern `{1, 0, 2, 1, 0, 2, 1, 0}`.
+- Every configured lane is rendered on every block. Only the active lane
+  receives the live external input and the active-lane trigger. Other lanes
+  receive zero excitation but continue processing, which is how their
+  resonator tails persist.
+- With polyphony greater than one, upstream dispatches odd lanes to AUX and
+  even lanes to OUT. Do not silently replace this with a mono sum if matching
+  module output behaviour is required.
+- Sympathetic and quantized-sympathetic modes divide the eight string objects
+  among lanes: `num_strings = 2 * kMaxPolyphony / polyphony`, with string
+  object index `voice + string * polyphony`. Thus polyphony changes both the
+  lane count and the per-lane sympathetic-string configuration.
+- Modal allocates one resonator per lane and reduces each resonator's
+  resolution as polyphony rises. FM Voice allocates one FMVoice per lane.
+  String-family models allocate Plucker state per lane.
+
+Implication for the event renderer: a four-lane implementation must retain
+four continuously advancing model states, lane-specific pitch/trigger state,
+the original 3-lane ping-pong order, and the OUT/AUX lane routing. A source-
+aware owner allocator may sit above these lanes, but it must not redefine
+upstream's polyphony setting or reset/reconfigure the DSP lanes on note events.
+The source's complete NOTE_ON/OFF groups are an additional product capability;
+they are not evidence that stock Eurorack Part already implements arbitrary
+independent MIDI chord ownership.
+
 ## Per-voice state
 
 Each of the four DSP voices needs persistent state independent of the currently
