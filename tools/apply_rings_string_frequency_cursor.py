@@ -50,8 +50,10 @@ header = once(header, """  void Process(const float* in, float* out, float* aux,
       const float* in, float* out, float* aux, size_t size,
       const FrequencyEvent* events, size_t event_count);
   """, "String public API")
-header = once(header, """  void ProcessInternal(const float* in, float* out, float* aux, size_t size);
-  """, """  void ProcessInternal(const float* in, float* out, float* aux, size_t size,
+header = once(header, """  template<bool enable_dispersion>
+  void ProcessInternal(const float* in, float* out, float* aux, size_t size);
+  """, """  template<bool enable_dispersion>
+  void ProcessInternal(const float* in, float* out, float* aux, size_t size,
                        const FrequencyEvent* events, size_t event_count);
   """, "String internal API")
 source = once(source, """    const float* in,
@@ -127,7 +129,6 @@ source = once(source, """    in++;
     ++sample_index;
   }
 }""", "sample cursor increment")
-# Declare the event cursor before the render loop.
 source = once(source, """  ParameterInterpolator damping_compensation_modulation(
       &previous_damping_compensation_,
       1.0f - Interpolate(lut_svf_shift, damping_cutoff, 1.0f),
@@ -140,7 +141,9 @@ source = once(source, """  ParameterInterpolator damping_compensation_modulation
   size_t next_event_ = 0;
 
   while (size--) {""", "event cursor declaration")
-# Replace public Process wrapper and append validated API.
+source = once(source, """  while (size--) {
+    src_phase_ += src_ratio;""", """  while (size--) {
+    if (events && event_count) {# Replace public Process wrapper and append validated API.
 source = once(source, """void String::Process(const float* in, float* out, float* aux, size_t size) {
   if (enable_dispersion_) {
     ProcessInternal<true>(in, out, aux, size);
