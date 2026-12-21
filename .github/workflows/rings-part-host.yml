@@ -118,6 +118,26 @@ jobs:
         run: python3 tools/apply_rings_fm_event_cursor.py
       - name: Apply sample-positioned FMVoice pitch cursor
         run: python3 tools/apply_rings_fm_pitch_events.py
+      - name: Print generated FMVoice pitch-event renderer for timing audit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("third_party/eurorack/rings/dsp/fm_voice.cc").read_text()
+          start = source.find("bool FMVoice::ProcessWithPitchEvents(")
+          if start < 0:
+              raise SystemExit("generated pitch-event method not found")
+          brace = source.find("{", start)
+          depth = 0
+          for end in range(brace, len(source)):
+              if source[end] == "{": depth += 1
+              elif source[end] == "}":
+                  depth -= 1
+                  if depth == 0:
+                      print(source[start:end + 1])
+                      break
+          else:
+              raise SystemExit("generated pitch-event method is unterminated")
+          PY
       - name: Apply sample-positioned Plucker trigger cursor
         run: python3 tools/apply_rings_plucker_event_cursor.py
       - name: Compile and run FMVoice sample-positioned pitch-event tests
