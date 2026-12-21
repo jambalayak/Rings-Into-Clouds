@@ -78,6 +78,8 @@ on:
       - "tests/rings_fm_voice_pitch_event_test.cc"
       - "tests/rings_fm_event_cursor_test.cc"
       - "tools/apply_rings_plucker_event_cursor.py"
+      - "tools/apply_rings_per_voice_scratch.py"
+      - "tests/rings_part_per_voice_scratch_test.cc"
       - "tools/apply_rings_filter_state_test_accessors.py"
       - "tools/prepare_rings_drain_state_host_tree.py"
       - "tests/rings_plucker_drain_state_test.cc"
@@ -147,6 +149,8 @@ jobs:
           PY
       - name: Apply sample-positioned Plucker trigger cursor
         run: python3 tools/apply_rings_plucker_event_cursor.py
+      - name: Split Rings working buffers per voice
+        run: python3 tools/apply_rings_per_voice_scratch.py
       - name: Compile and run FMVoice sample-positioned pitch-event tests
         run: |
           mapfile -t sources < <(
@@ -156,6 +160,15 @@ jobs:
             tests/rings_fm_voice_pitch_event_test.cc "${sources[@]}" \
             third_party/eurorack/rings/resources.cc -o /tmp/rings_fm_voice_pitch_event_test
           /tmp/rings_fm_voice_pitch_event_test
+      - name: Compile and run per-voice scratch tests across all five Rings models
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_part_per_voice_scratch_test.cc "${sources[@]}" \
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_part_per_voice_scratch_test
+          /tmp/rings_part_per_voice_scratch_test
       - name: Compile and run one-voice Part FMVoice/Plucker event tests
         run: |
           mapfile -t sources < <(
