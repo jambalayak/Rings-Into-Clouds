@@ -4,9 +4,11 @@
 #include <cmath>
 #include <cstdio>
 #include "rings/dsp/part.h"
+#include "stmlib/utils/random.h"
 
 static void render(rings::ResonatorModel model, bool event_path,
                    float* out, float* aux) {
+  stmlib::Random::Seed(0x52494331u);
   rings::Part part;
   part.Init();
   part.set_model(model);
