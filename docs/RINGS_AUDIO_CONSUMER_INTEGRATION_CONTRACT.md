@@ -213,3 +213,11 @@ the pinned Rings DSP, attach the C ABI to `mix_part()`, or enable engine ID
 voice-local excitation/sympathetic/noise scratch, per-voice owner and trigger
 state, and one full-block render with event-bounded per-voice spans. Clouds
 remains bypassed for that first dry renderer.
+
+## Voice-local Rings working buffers (21 December 2026)
+
+The pinned upstream `rings::Part` already owns separate stateful DSP objects for each voice: Modal resonators, FM voices, excitation filters, Pluckers, string banks and LFOs. Its five block-sized working buffers were shared across the voice loop: resonator input, sympathetic feedback input, noise burst, output and auxiliary output. Sharing the sympathetic feedback and transient scratch across sequential voice renders risks one voice consuming another voice's intermediate data.
+
+The project-owned `tools/apply_rings_per_voice_scratch.py` overlay changes those five working buffers to `[kMaxPolyphony][kMaxBlockSize]` and indexes each with the current voice. It does not split a DSP block into repeated partial `Part::Process` calls: each voice's filter, resonator/string/FM/plucker state continues through the complete block. The new host test exercises finite, non-silent two-voice renders for all five product models.
+
+This is an isolated DSP preparation step only. It does not connect the C ABI to `audio.c`, does not replace `mix_block()`, does not enable a product engine slot, and does not yet produce Rings audio in the firmware. The added per-voice scratch storage must be measured in the FM-1 target build before it can be accepted; no memory budget or baseline is changed here.
