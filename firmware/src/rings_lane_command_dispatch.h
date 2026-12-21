@@ -16,6 +16,10 @@ static const uint8_t kGlobalCommandVoice = 0xffu;
 struct LaneCommandSchedule {
   VoiceCommand lanes[kGroupAllocatorVoices][kLaneDispatchMaxCommands];
   VoiceCommand global[kLaneDispatchMaxCommands];
+  // Stable merged stream for renderers that must interleave lane events and
+  // global actions (notably strums) at the original sample offsets.
+  VoiceCommand ordered[kLaneDispatchMaxCommands];
+  uint8_t ordered_count;
   uint8_t lane_counts[kGroupAllocatorVoices];
   uint8_t global_count;
   uint8_t polyphony;
@@ -41,6 +45,9 @@ inline bool BuildLaneCommandSchedule(
     const VoiceCommand& command = commands[i];
     if (i && command.sample_offset < previous_offset) return false;
     previous_offset = command.sample_offset;
+    // Keep the original cross-lane/global ordering as well as the indexes
+    // below. Per-lane lists alone cannot reconstruct interleaved actions.
+    pending.ordered[pending.ordered_count++] = command;
 
     if (command.kind == kVoiceCommandStrum) {
       if (command.voice != kGlobalCommandVoice ||
