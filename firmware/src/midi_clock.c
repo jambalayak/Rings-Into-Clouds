@@ -21,7 +21,7 @@ static uint32_t midi_clock_nominal_interval_ticks(void)
 }
 
 static __attribute__((noinline)) void midi_clock_transport(
-    uint32_t status, uint32_t ms, uint32_t ticks)
+    uint32_t status, uint32_t ms)
 {
     uint32_t nominal = midi_clock_nominal_interval_ticks();
     if (status == 0xFAu) {                         /* Start: step zero */
@@ -41,7 +41,6 @@ static __attribute__((noinline)) void midi_clock_transport(
     } else if (status == 0xFCu) {
         seq_stop();
     }
-    (void)ticks; /* transport boundary is carried by the following first pulse */
 }
 
 static uint32_t midi_clock_scale(uint32_t value, uint32_t new_period, uint32_t old_period)
