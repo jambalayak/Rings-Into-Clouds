@@ -12,6 +12,7 @@ on:
       - "tests/target_budget.py"
       - "firmware/src/rings_clouds_abi.h"
       - "tools/check_upstream_dsp_compile.py"
+      - "tools/apply_rings_string_frequency_cursor.py"
       - "tools/build.py"
       - ".github/workflows/rings-clouds-target-link.yml"
   workflow_dispatch:
