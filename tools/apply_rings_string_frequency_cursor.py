@@ -21,22 +21,14 @@ def once(text, old, new, label):
 if "ProcessWithFrequencyEvents(" in header or "Retarget(float new_value" in interp:
     raise SystemExit("String frequency cursor overlay already applied")
 
-interp = once(interp, """  inline float Next() {
-    value_ += increment_;
-    return value_;
-  }
-  """, """  inline float Next() {
-    value_ += increment_;
-    return value_;
-  }
-
-  // Retarget the active ramp from its current cursor value.
+interp = once(interp, """  inline float subsample(float t) {""", """  // Retarget the active ramp from its current cursor value.
   inline void Retarget(float new_value, size_t remaining) {
     increment_ = remaining
         ? (new_value - value_) / static_cast<float>(remaining)
         : 0.0f;
   }
-  """, "ParameterInterpolator cursor")
+
+  inline float subsample(float t) {""", "ParameterInterpolator cursor")
 
 header = once(header, """  void Process(const float* in, float* out, float* aux, size_t size);
   """, """  void Process(const float* in, float* out, float* aux, size_t size);
