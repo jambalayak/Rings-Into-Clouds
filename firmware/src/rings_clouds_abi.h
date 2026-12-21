@@ -97,6 +97,12 @@ int32_t ric_rings_process_pitch_events(
     const ric_rings_patch_t *patch,
     const float *input, float *out, float *aux, uint32_t frames,
     const ric_rings_pitch_event_t *events, uint32_t event_count);
+int32_t ric_rings_process_timeline(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_pitch_event_t *pitch_events, uint32_t pitch_event_count,
+    const ric_rings_strum_event_t *strum_events, uint32_t strum_event_count);
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
