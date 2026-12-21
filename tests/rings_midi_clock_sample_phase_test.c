@@ -57,6 +57,23 @@ int main(void)
     assert(s.last_pulse_ticks == 1100u);
     assert(s.interval_ticks == 100u);
 
+    /* Start returns to step zero; Continue retains the rendered phase. */
+    ric_midi_clock_sample_phase_init(&s, unit, 100u);
+    ric_midi_clock_sample_phase_pulse(&s, 1000u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 50u);
+    ric_midi_clock_sample_phase_start(&s, unit, 100u);
+    assert(s.pos == 0u && s.rendered == 0u && !s.have_pulse);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1100u) == 0u);
+    ric_midi_clock_sample_phase_pulse(&s, 1200u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1250u) == 50u);
+    ric_midi_clock_sample_phase_continue(&s, unit, 100u);
+    assert(s.pos == 50u && s.rendered == 50u && !s.have_pulse);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1300u) == 0u);
+    ric_midi_clock_sample_phase_pulse(&s, 1400u);
+    assert(s.pos == 50u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1450u) == 50u);
+    assert(s.rendered == 100u);
+
     /* Multiple pulses in one block remain ordered and land on exact edges. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
     ric_midi_clock_sample_phase_pulse(&s, 100u);
