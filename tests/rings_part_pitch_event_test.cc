@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Part-level test: note events reach all three String-based Rings models.
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include "rings/dsp/part.h"
+
+static void render(rings::ResonatorModel model, bool event_path,
+                   float* out, float* aux) {
+  rings::Part part;
+  part.Init();
+  part.set_model(model);
+  part.set_polyphony(1);
+  rings::PerformanceState state = {};
+  state.note = 81.0f;
+  state.tonic = 0.0f;
+  state.fm = 0.0f;
+  state.chord = 0;
+  state.strum = false;
+  state.internal_exciter = false;
+  state.internal_strum = false;
+  state.internal_note = false;
+  const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float input[rings::kMaxBlockSize] = {};
+  float block_out[rings::kMaxBlockSize] = {};
+  float block_aux[rings::kMaxBlockSize] = {};
+  input[0] = 0.8f;
+  const rings::PitchEvent event = {12u, 93.0f};
+
+  for (uint32_t block = 0; block < 12u; ++block) {
+    if (block == 0u && event_path) {
+      assert(part.ProcessWithPitchEvents(
+          state, patch, input, block_out, block_aux,
+          rings::kMaxBlockSize, &event, 1u));
+    } else {
+      if (block > 0u && event_path) state.note = 93.0f;
+      part.Process(state, patch, input, block_out, block_aux,
+                   rings::kMaxBlockSize);
+    }
+    for (uint32_t i = 0; i < rings::kMaxBlockSize; ++i) {
+      assert(std::isfinite(block_out[i]));
+      assert(std::isfinite(block_aux[i]));
+      out[block * rings::kMaxBlockSize + i] = block_out[i];
+      aux[block * rings::kMaxBlockSize + i] = block_aux[i];
+    }
+    for (uint32_t i = 0; i < rings::kMaxBlockSize; ++i) input[i] = 0.0f;
+  }
+}
+
+int main() {
+  for (int model = rings::RESONATOR_MODEL_SYMPATHETIC_STRING;
+       model <= rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED; ++model) {
+    if (model == rings::RESONATOR_MODEL_STRING_AND_REVERB) continue;
+    float baseline_out[12 * rings::kMaxBlockSize] = {};
+    float baseline_aux[12 * rings::kMaxBlockSize] = {};
+    float event_out[12 * rings::kMaxBlockSize] = {};
+    float event_aux[12 * rings::kMaxBlockSize] = {};
+    render(static_cast<rings::ResonatorModel>(model), false,
+           baseline_out, baseline_aux);
+    render(static_cast<rings::ResonatorModel>(model), true,
+           event_out, event_aux);
+    for (uint32_t i = 0; i < 12u; ++i) {
+      assert(event_out[i] == baseline_out[i]);
+      assert(event_aux[i] == baseline_aux[i]);
+    }
+    bool differs = false;
+    for (uint32_t i = 12u; i < 12u * rings::kMaxBlockSize; ++i) {
+      differs = differs || std::fabs(event_out[i] - baseline_out[i]) > 1.0e-9f ||
+                            std::fabs(event_aux[i] - baseline_aux[i]) > 1.0e-9f;
+    }
+    assert(differs);
+  }
+  std::puts("PASS: Part pitch events render through String, Sympathetic String, and Quantized Sympathetic String");
+  return 0;
+}
