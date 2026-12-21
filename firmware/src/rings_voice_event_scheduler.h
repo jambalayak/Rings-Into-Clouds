@@ -227,6 +227,58 @@ inline bool BuildVoiceExcitation(uint8_t polyphony, const VoiceSpan* spans,
   return true;
 }
 
+ 
+// Select the exact strum events that trigger one voice. Rings rotates the
+// allocator before rendering the event sample, so the incoming voice owns the
+// trigger. Validate the complete transition chain and capacity before writing
+// either the event array or count.
+inline bool BuildVoiceTriggerEvents(
+    uint8_t polyphony, uint8_t initial_owner,
+    const Transition* transitions, size_t transition_count,
+    size_t block_samples, uint8_t voice, Event* events,
+    size_t event_capacity, size_t* event_count) {
+  if (!event_count || !events || polyphony == 0 ||
+      polyphony > kMaxVoices || initial_owner >= polyphony ||
+      voice >= polyphony || block_samples == 0 ||
+      transition_count > kMaxEventsPerBlock ||
+      (transition_count && !transitions)) {
+    return false;
+  }
+
+  size_t required = 0;
+  uint8_t owner = initial_owner;
+  uint16_t previous_offset = 0;
+  for (size_t i = 0; i < transition_count; ++i) {
+    const Transition& transition = transitions[i];
+    if (transition.sample_offset >= block_samples ||
+        (i && transition.sample_offset <= previous_offset) ||
+        transition.source_mask == 0 ||
+        (transition.source_mask & ~0x03u) != 0 ||
+        transition.previous_voice != owner ||
+        transition.previous_voice >= polyphony ||
+        transition.active_voice >= polyphony ||
+        !IsFinite(transition.stable_note) ||
+        !IsFinite(transition.current_note)) {
+      return false;
+    }
+    previous_offset = transition.sample_offset;
+    owner = transition.active_voice;
+    if (owner == voice) ++required;
+  }
+  if (required > event_capacity) return false;
+
+  size_t written = 0;
+  for (size_t i = 0; i < transition_count; ++i) {
+    const Transition& transition = transitions[i];
+    if (transition.active_voice != voice) continue;
+    events[written++] = Event{
+        transition.sample_offset, transition.source_mask,
+        transition.stable_note, transition.current_note};
+  }
+  *event_count = written;
+  return true;
+}
+
 // Per-voice note changes accompany ownership spans. A transition writes the
 // stable note to the outgoing voice, then the current note to the incoming
 // voice. For one-voice retriggers both writes target the same voice and order
