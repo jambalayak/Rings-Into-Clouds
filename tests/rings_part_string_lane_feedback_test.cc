@@ -47,9 +47,9 @@ void TestLaneFeedbackIsIndependent() {
     energy1 += lane1[i] * lane1[i];
     difference += std::fabs(lane0[i] - lane1[i]);
   }
-  Require(energy1 > 1.0e-12f, "newly strummed lane should generate feedback");
+  Require(energy0 > 1.0e-12f, "active lane should generate sympathetic feedback");
   Require(difference > 1.0e-6f, "lane feedback buffers must not alias");
-  Require(energy0 < energy1, "inactive lane must not receive active lane excitation");
+  Require(energy1 < 1.0e-12f, "inactive lane must not receive active lane excitation");
 }
 }
 int main() {
