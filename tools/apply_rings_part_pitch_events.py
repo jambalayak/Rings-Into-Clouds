@@ -163,11 +163,15 @@ source = once(source, """  if (frequency_event_count) {
 source = once(source, """  v.set_frequency(frequency);""", """  // ProcessInternal may have advanced note_[voice] to the final event pitch.
   // Seed FMVoice from the pitch active at sample zero before replaying events.
   float initial_frequency = frequency;
-  if (pitch_event_count && pitch_events[0].sample_offset == 0u) {
+  if (pitch_event_count && pitch_events[0].sample_offset == 0u &&
+      pitch_events[0].note != performance_state.note) {
     const float initial_note = pitch_events[0].note +
         performance_state.tonic + performance_state.fm;
     initial_frequency = SemitonesToRatio(initial_note - 69.0f) * a3;
   }
+  // When sample zero repeats Part's requested note, retain Part's filtered
+  // frequency exactly. The cursor's matching sample-zero anchor is then a
+  // true no-op, preserving the stock FMVoice interpolator state.
   v.set_frequency(initial_frequency);""", "FMVoice sample-zero frequency seed")
 
 source = once(source, """  if (performance_state.internal_exciter &&
