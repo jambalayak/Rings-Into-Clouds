@@ -493,6 +493,12 @@ jobs:
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_event_consumer_test.cc -o /tmp/rings_event_consumer_test
           /tmp/rings_event_consumer_test
 
+      - name: Compile and run preflighted Rings note-group timeline tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            tests/rings_note_group_timeline_test.cc -o /tmp/rings_note_group_timeline_test
+          /tmp/rings_note_group_timeline_test
+
       - name: Compile and run sequencer owner transaction adapter tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_seq_owner_transaction_test.c -o /tmp/rings_seq_owner_transaction_test
