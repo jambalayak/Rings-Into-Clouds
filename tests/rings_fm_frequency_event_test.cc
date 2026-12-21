@@ -38,7 +38,7 @@ int main() {
     assert(event_aux[i] == base_aux[i]);
   }
   bool differs = false;
-  for (size_t i = 24u; i < 24u; ++i) {
+  for (size_t i = 12u; i < 24u; ++i) {
     assert(std::isfinite(event_out[i]));
     assert(std::isfinite(event_aux[i]));
     differs = differs || event_out[i] != base_out[i] ||
