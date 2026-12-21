@@ -17,8 +17,10 @@ on:
       - "firmware/src/marbles_rings_adapter.h"
       - "firmware/src/marbles_rings_trigger_bridge.h"
       - "firmware/src/rings_event_transaction.h"
+      - "firmware/src/rings_midi_transport_timeline.h"
       - "firmware/src/rings_note_group_batch.h"
       - "tests/rings_event_transaction_test.c"
+      - "tests/rings_midi_transport_timeline_test.c"
       - "tests/marbles_transport_test.c"
       - "tests/marbles_engine_test.c"
       - "tests/marbles_outputs_test.c"
@@ -75,4 +77,7 @@ jobs:
       - name: Run Rings event transaction tests
         run: /tmp/rings_event_transaction_test
 
-
+      - name: Compile MIDI transport timeline tests
+        run: cc -Ifirmware/src -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/rings_midi_transport_timeline_test tests/rings_midi_transport_timeline_test.c
+      - name: Run MIDI transport timeline tests
+        run: /tmp/rings_midi_transport_timeline_test
