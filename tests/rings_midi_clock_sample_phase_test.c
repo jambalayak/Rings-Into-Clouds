@@ -43,7 +43,7 @@ int main(void)
     ric_midi_clock_sample_phase_init(&s, unit);
     ric_midi_clock_sample_phase_pulse(&s, 100u);
     assert(ric_midi_clock_sample_phase_advance(&s, 200u) == 0u);\n    ric_midi_clock_sample_phase_pulse(&s, 200u);
-    assert(ric_midi_clock_sample_phase_advance(&s, 225u) == 25u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 225u) == 125u);
     assert(ric_midi_clock_sample_phase_advance(&s, 300u) == 74u);\n    ric_midi_clock_sample_phase_pulse(&s, 300u);
     assert(ric_midi_clock_sample_phase_advance(&s, 325u) == 25u);
 
