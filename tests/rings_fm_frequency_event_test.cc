@@ -13,8 +13,8 @@ int main() {
   const float initial = 1000.0f / rings::kSampleRate;
   baseline.set_frequency(initial);
   changed.set_frequency(initial);
-  baseline.set_ratio(1.0f);
-  changed.set_ratio(1.0f);
+  baseline.set_ratio(0.43f);
+  changed.set_ratio(0.43f);
   baseline.set_brightness(0.62f);
   changed.set_brightness(0.62f);
   baseline.set_damping(0.31f);
@@ -27,7 +27,7 @@ int main() {
   float base_aux[64] = {};
   float event_out[64] = {};
   float event_aux[64] = {};
-  input[0] = 0.8f;
+  for (size_t i = 0; i < 64u; ++i) input[i] = 0.8f;
   const rings::FMVoiceFrequencyEvent event = {
       24u, 2000.0f / rings::kSampleRate, 1.0f};
   assert(changed.ProcessWithFrequencyAndTriggerEvents(
@@ -49,7 +49,7 @@ int main() {
   rings::FMVoice combined;
   combined.Init();
   combined.set_frequency(initial);
-  combined.set_ratio(1.0f);
+  combined.set_ratio(0.43f);
   combined.set_brightness(0.62f);
   combined.set_damping(0.31f);
   combined.set_feedback_amount(0.5f);
