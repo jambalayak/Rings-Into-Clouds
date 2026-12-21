@@ -26,8 +26,10 @@ int main() {
 
   float silence[24] = {}, warm_base_out[24] = {}, warm_base_aux[24] = {};
   float warm_event_out[24] = {}, warm_event_aux[24] = {};
-  baseline.Process(silence, warm_base_out, warm_base_aux, 24u);
-  changed.Process(silence, warm_event_out, warm_event_aux, 24u);
+  assert(baseline.ProcessWithFrequencyAndTriggerEvents(
+      silence, warm_base_out, warm_base_aux, 24u, NULL, 0u, NULL, 0u));
+  assert(changed.ProcessWithFrequencyAndTriggerEvents(
+      silence, warm_event_out, warm_event_aux, 24u, NULL, 0u, NULL, 0u));
 
   float input[24] = {};
   float base_out[24] = {};
@@ -39,7 +41,8 @@ int main() {
       12u, 1760.0f / rings::kSampleRate, 1.0f};
   assert(changed.ProcessWithFrequencyAndTriggerEvents(
       input, event_out, event_aux, 24u, NULL, 0u, &event, 1u));
-  baseline.Process(input, base_out, base_aux, 24u);
+  assert(baseline.ProcessWithFrequencyAndTriggerEvents(
+      input, base_out, base_aux, 24u, NULL, 0u, NULL, 0u));
   for (size_t i = 0; i < 12u; ++i) {
     assert(event_out[i] == base_out[i]);
     assert(event_aux[i] == base_aux[i]);
