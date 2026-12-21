@@ -427,7 +427,7 @@ if marker not in source:
     raise SystemExit("Part::ProcessInternal definition marker missing")
 source = source.replace(marker, pitch_api + marker, 1)
 
-source = '#include <stdio.h>\\n' + source
+source = '#include <stdio.h>\n' + source
 
 # Pass the scalar pitch timeline through all Modal renderer call sites.
 old_modal_call_tail = "? modal_frequency_event_counts[voice] : 0);"
