@@ -1319,3 +1319,26 @@ that note to Rings' native `PerformanceState.note` units, merging every
 transaction action at its sample offset, and splitting the actual Part calls
 are still separate integration work. This reducer is not yet called by the
 audio path, and engine ID 15 remains disabled.
+
+
+### Sample-ordered pitch timeline adapter (21 December 2026)
+
+Added `firmware/src/rings_pitch_timeline.h`. Given a validated event
+transaction, it walks the existing transaction cursor in its established
+order and reduces each note group, MIDI bulk-release mask, RELEASE-ALL and
+T1/T2 strum into a caller-owned sample-offset timeline. Same-offset keyboard,
+MIDI FIFO, sequencer and ARP ordering is retained; strums follow note updates.
+The timeline capacity is derived from the validated transaction lane bounds
+(233 actions maximum, including a block-start RELEASE-ALL).
+
+The builder works on a copy of the ownership reducer and commits that state
+only after every action has been reduced successfully. Its timeline output is
+valid only when the function returns success. The host test covers same-sample
+ordering, strum observing the pitch selected at that offset, channel release,
+block-start RELEASE-ALL and rejection of an unvalidated transaction.
+
+The new reducer and timeline tests both pass in pinned-Rings host workflow
+[50700344276](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50700344276).
+This remains a host-tested event-planning layer: it does not yet call the
+Rings Part, map MIDI note numbers to native Rings note units, split DSP calls,
+or connect the mixer. No production audio route is enabled.
