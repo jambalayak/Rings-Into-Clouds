@@ -7,6 +7,7 @@ on:
       - feature/marbles-complete-generator
       - diagnostic/marbles-disabled-fast-path
       - diagnostic/target-cost-cfg-audit
+      - baseline/marbles-midi-cost-audit-clean
     paths:
       - "firmware/src/audio.c"
       - "firmware/src/fx.c"
@@ -39,25 +40,20 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
-
       - name: Test target-cost loop detection and CLI
         run: python3 tests/target_budget_test.py
-
       - name: Test CFG target-cost diagnostic and budget comparison
         run: |
           python3 -m py_compile tests/target_budget_cfg.py tests/target_budget_cfg_test.py
           python3 tests/target_budget_cfg_test.py
-
       - name: Prepare Python build dependencies
         run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install Pillow fonttools
           echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
-
       - name: Install JieLi target toolchain
         run: tools/get_toolchain.sh
-
       - name: Install pinned AC79 SDK
         run: |
           SDK_DIR="${HOME}/fw-AC79_AIoT_SDK"
@@ -81,17 +77,13 @@ jobs:
           test -d "${SDK_DIR}/.git"
           echo "JIELI_TOOLCHAIN=${HOME}/.jieli/toolchain" >> "${GITHUB_ENV}"
           echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
-
       - name: Build FM-1 target disassembly (CPU2 enabled)
         run: FELUCCA_CPU2=1 ./build.sh
-
       - name: Check CPU2 target instruction-cost budget
         run: python3 tests/target_budget.py build/felucca.dis tests/target_budget_cpu2.txt
-
       - name: Compare CFG candidate against CPU2 budget (report only)
         if: always() && hashFiles('build/felucca.dis') != ''
         run: python3 tests/target_budget_cfg.py build/felucca.dis --compare-budget tests/target_budget_cpu2.txt
-
       - name: Preserve target audit evidence
         if: always()
         uses: actions/upload-artifact@v4
