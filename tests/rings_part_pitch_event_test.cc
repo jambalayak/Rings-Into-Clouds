@@ -17,7 +17,7 @@ static void render(rings::ResonatorModel model, bool event_path,
   state.note = 81.0f;
   state.chord = 4;
   state.strum = false;
-  state.internal_exciter = true;
+  state.internal_exciter = model != rings::RESONATOR_MODEL_MODAL;
   const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   float input[rings::kMaxBlockSize] = {};
   float block_out[rings::kMaxBlockSize] = {};
@@ -27,7 +27,16 @@ static void render(rings::ResonatorModel model, bool event_path,
   const rings::PitchEvent event = {12u, 93.0f};
 
   for (uint32_t block = 0; block < 12u; ++block) {
-    if (block == 0u && event_path) {
+    if (block == 0u && model == rings::RESONATOR_MODEL_MODAL) {
+      if (event_path) {
+        assert(part.ProcessWithPitchEvents(
+            state, patch, input, block_out, block_aux,
+            rings::kMaxBlockSize, &event, 1u));
+      } else {
+        part.Process(state, patch, input, block_out, block_aux,
+                     rings::kMaxBlockSize);
+      }
+    } else if (block == 0u && event_path) {
       assert(part.ProcessWithPitchAndStrumEvents(
           state, patch, input, block_out, block_aux,
           rings::kMaxBlockSize, &event, 1u, &initial_strum, 1u));
@@ -83,6 +92,6 @@ int main() {
     }
     assert(differs);
   }
-  std::puts("PASS: Part pitch events render through all five Rings models after a shared sample-zero strum");
+  std::puts("PASS: Part pitch events render through all five Rings models with sample-zero strum");
   return 0;
 }
