@@ -221,8 +221,7 @@ source = once(source, """  int32_t num_strings = 1;
   float frequencies[kNumStrings];
   const bool sympathetic_model =
       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
-      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED ||
-      model_ == RESONATOR_MODEL_FM_VOICE;
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED;
   const float sympathetic_parameter =
       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING
           ? patch.structure : 2.0f + performance_state.chord;
