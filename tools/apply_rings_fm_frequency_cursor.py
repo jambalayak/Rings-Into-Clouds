@@ -142,6 +142,13 @@ wrapper = """bool FMVoice::ProcessWithTriggerEvents(
 }"""
 source = source.replace(old_trigger_method, combined + "\n\n" + wrapper, 1)
 
+source = once(source, """  carrier_phase_ = 0;
+  modulator_phase_ = 0;
+  gain_ = 0.0f;""", """  carrier_phase_ = 0;
+  modulator_phase_ = 0;
+  previous_sample_ = 0.0f;
+  gain_ = 0.0f;""", "FMVoice previous sample initialization")
+
 header_path.write_text(header)
 source_path.write_text(source)
 print("Applied FMVoice frequency/trigger cursor over the stock sample loop.")
