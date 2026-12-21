@@ -292,6 +292,7 @@ def main():
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
         ROOT / "tools" / "apply_rings_string_frequency_cursor.py",
+        ROOT / "tools" / "apply_rings_part_pitch_events.py",
     ]
     # build.py and the target-link workflow may already have expanded this
     # header in the pinned source tree before it was copied. Apply it here
