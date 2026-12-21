@@ -422,7 +422,7 @@ source = source.replace(marker, pitch_api + marker, 1)
 
 source = '#include <stdio.h>\n' + source
 source = once(source, """  FMVoice& v = fm_voice_[voice];""", """#ifdef TEST
-  std::fprintf(stderr, "FM Part voice=%d pitch_count=%u note=%.9g frequency=%.9g offset=%u\\n",
+  fprintf(stderr, "FM Part voice=%d pitch_count=%u note=%.9g frequency=%.9g offset=%u\\n",
           voice, static_cast<unsigned>(pitch_event_count), note_[voice],
           frequency, pitch_event_count ? pitch_events[0].sample_offset : 0u);
 #endif
