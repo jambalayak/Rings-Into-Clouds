@@ -1759,7 +1759,9 @@ static void events_block(uint32_t n)
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     uint8_t marbles_timeline_starts = 0u;
     /* Initialise before MIDI input so disabled Marbles can skip its timeline
-     * capture without changing standard sequencer MIDI-clock handling. */
+     * capture without changing standard sequencer MIDI-clock handling.
+     * The Start/Continue summary is collected in the same pass, avoiding a
+     * second scan of the captured events when Marbles is enabled. */
     marbles_runtime_init();
     ric_midi_transport_timeline_init(&marbles_midi_timeline);
     if (midi_clock.mode != clock_mode) {
