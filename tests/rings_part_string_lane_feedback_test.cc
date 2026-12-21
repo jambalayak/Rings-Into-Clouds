@@ -13,10 +13,15 @@ namespace {
 const size_t kSamples = rings::kMaxBlockSize;
 class Fixture {
  public:
-  Fixture() { std::memset(storage_, 0, sizeof(storage_)); part_ = new (storage_) rings::Part(); }
+  Fixture() {
+    std::memset(storage_, 0, sizeof(storage_));
+    part_ = new (storage_) rings::Part();
+    part_->Init(reverb_buffer_);
+  }
   ~Fixture() { part_->~Part(); }
   rings::Part* get() { return part_; }
  private:
+  uint16_t reverb_buffer_[32768] = {};
   alignas(rings::Part) unsigned char storage_[sizeof(rings::Part)];
   rings::Part* part_;
 };
@@ -26,7 +31,6 @@ void Require(bool ok, const char* message) {
 void TestLaneFeedbackIsIndependent() {
   Fixture fixture;
   rings::Part* part = fixture.get();
-  uint16_t reverb_buffer[32768] = {};\n  part->Init(reverb_buffer);
   part->set_model(rings::RESONATOR_MODEL_SYMPATHETIC_STRING);
   part->set_polyphony(4);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
