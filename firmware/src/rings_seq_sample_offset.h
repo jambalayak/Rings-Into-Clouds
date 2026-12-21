@@ -114,4 +114,45 @@ static inline int ric_seq_internal_gate_release_offset(
     return 0;
 }
 
+/* Map a phase threshold in an externally-clocked segment to physical audio samples. The phase interval is the sequencer's
+ * post-grid-advance interval, while physical_samples is the elapsed audio
+ * span represented by that interval. Integer scaling is bounded and the
+ * segment end remains exclusive. */
+static inline int ric_seq_external_segment_offset(
+    uint32_t phase_before,
+    uint32_t phase_after,
+    uint32_t threshold,
+    uint32_t block_elapsed_samples,
+    uint32_t physical_samples,
+    uint32_t block_samples,
+    uint32_t *sample_offset)
+{
+    uint32_t phase_span, relative, scaled;
+    if (!sample_offset || !block_samples || block_samples > 65535u ||
+        block_elapsed_samples >= block_samples ||
+        physical_samples > block_samples - block_elapsed_samples ||
+        phase_after < phase_before)
+        return 0;
+    phase_span = phase_after - phase_before;
+    if (!phase_span) {
+        if (threshold > phase_before)
+            return 0;
+        relative = 0u;
+    } else if (threshold <= phase_before) {
+        relative = 0u;
+    } else {
+        uint32_t phase_relative = threshold - phase_before;
+        if (phase_relative >= phase_span)
+            return 0;
+        scaled = (uint32_t)(((uint64_t)phase_relative * physical_samples) / phase_span);
+        relative = scaled;
+    }
+    if (relative >= physical_samples && physical_samples)
+        relative = physical_samples - 1u;
+    if (!physical_samples)
+        return 0;
+    *sample_offset = block_elapsed_samples + relative;
+    return *sample_offset < block_samples;
+}
+
 #endif
