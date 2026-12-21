@@ -44,7 +44,6 @@ static void render(rings::ResonatorModel model, bool event_path,
           state, patch, input, block_out, block_aux,
           rings::kMaxBlockSize, events, count, &initial_strum, 1u));
     } else {
-      if (block > 0u && event_path) state.note = 93.0f;
       part.Process(state, patch, input, block_out, block_aux,
                    rings::kMaxBlockSize);
     }
