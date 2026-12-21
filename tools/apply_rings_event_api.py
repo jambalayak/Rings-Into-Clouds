@@ -729,7 +729,7 @@ implementation = once(implementation, """  if (event_count == 2 &&
       (model_ != RESONATOR_MODEL_MODAL || polyphony_ != 1)) return false;
   if (events[0].sample_offset != 0 &&
       (model_ != RESONATOR_MODEL_MODAL ||
-       (polyphony_ != 1 && polyphony_ != 2 && polyphony_ != 4))) return false;""", """  const bool single_voice_cursor_model = polyphony_ == 1 &&
+       (polyphony_ < 1 || polyphony_ > 4))) return false;""", """  const bool single_voice_cursor_model = polyphony_ == 1 &&
       (model_ == RESONATOR_MODEL_FM_VOICE ||
        model_ == RESONATOR_MODEL_STRING ||
        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
