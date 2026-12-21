@@ -58,7 +58,7 @@ if init_end < 0:
     raise SystemExit("unterminated FMVoice::Init")
 init_method = source[init_begin:init_end]
 init_method = once(init_method, "  fm_amount_ = 0.0f;", 
-                   "  fm_amount_ = 0.0f;\\n  previous_sample_ = 0.0f;",
+                   "  fm_amount_ = 0.0f;\n  previous_sample_ = 0.0f;",
                    "initialize FMVoice previous sample")
 source = source[:init_begin] + init_method + source[init_end:]
 FOLLOWER_HEADER = DSP / "follower.h"
