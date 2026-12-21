@@ -316,6 +316,38 @@ extern "C" int32_t ric_rings_process_events(
         event_count ? native_events : NULL, event_count) ? 0 : -1;
 }
 
+extern "C" int32_t ric_rings_process_pitch_events(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_pitch_event_t *events, uint32_t event_count)
+{
+    if (!ric_dsp_initialised ||
+        !ric_rings_valid_performance(performance_state) ||
+        !ric_rings_valid_patch(patch) || !input || !out || !aux ||
+        !frames || frames > rings::kMaxBlockSize ||
+        !events || !event_count || event_count > rings::kMaxBlockSize)
+        return -1;
+
+    rings::PitchEvent native_events[rings::kMaxBlockSize] = {};
+    for (uint32_t i = 0; i < event_count; ++i) {
+        if (events[i].reserved ||
+            events[i].sample_offset >= frames ||
+            (i && events[i].sample_offset <= events[i - 1u].sample_offset) ||
+            !(events[i].note >= 0.0f && events[i].note <= 127.0f))
+            return -1;
+        native_events[i].sample_offset = events[i].sample_offset;
+        native_events[i].note = events[i].note;
+    }
+
+    const rings::PerformanceState state =
+        ric_rings_to_cpp(*performance_state);
+    const rings::Patch product_patch = ric_rings_to_cpp(*patch);
+    return rings_part()->ProcessWithPitchEvents(
+        state, product_patch, input, out, aux, frames,
+        native_events, event_count) ? 0 : -1;
+}
+
 extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                                       const ric_rings_patch_t *patch,
                                       const float *input, float *out, float *aux, uint32_t frames)
