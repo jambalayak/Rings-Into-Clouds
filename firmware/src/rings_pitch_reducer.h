@@ -156,8 +156,12 @@ static inline int ric_rings_pitch_reducer_apply_group(
         } else {
             if (group->kind == RIC_RINGS_NOTE_RETRIGGER ||
                 free_slot < 0 || next.count >= RIC_RINGS_PITCH_OWNER_CAPACITY) {
+                uint32_t k;
                 state->overflow = 1u;
                 state->count = 0u;
+                state->selected.valid = 0u;
+                for (k = 0u; k < RIC_RINGS_PITCH_OWNER_CAPACITY; ++k)
+                    state->owners[k].active = 0u;
                 return 0;
             }
             next.owners[free_slot].owner_id = group->owner_id;
@@ -193,8 +197,13 @@ static inline int ric_rings_pitch_reducer_midi_release(
         ric_rings_pitch_owner_t *o = &next.owners[i];
         uint16_t owner;
         if (!o->active || o->source != RIC_RINGS_NOTE_SOURCE_MIDI) continue;
-        owner = ric_rings_midi_owner_id(event->channel, o->note);
-        if (o->owner_id == owner && ric_rings_midi_owner_mask_has(event->owners, o->note)) {
+        {
+            const uint16_t first = (uint16_t)(event->channel * 128u + 1u);
+            const uint16_t last = (uint16_t)(first + 127u);
+            if (o->owner_id < first || o->owner_id > last) continue;
+            owner = (uint16_t)(o->owner_id - first);
+        }
+        if (ric_rings_midi_owner_mask_has(event->owners, owner)) {
             o->active = 0u;
             --next.count;
         }
