@@ -34,7 +34,11 @@ static void um_byte(uint32_t b)
     if (b >= 0xF8u) {
         if (b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu) {
             if (midi_enqueue(0xFu | b << 8, 2u)) {
-                ric_midi_in_ticks[(mi_w - 1u) % 64u] = fm1_ticks();
+#if FELUCCA_RIC_RUNTIME
+    #if FELUCCA_RIC_RUNTIME
+            ric_midi_in_ticks[(mi_w - 1u) % 64u] = fm1_ticks();
+#endif
+#endif
                 um.msgs++;
             }
             else
