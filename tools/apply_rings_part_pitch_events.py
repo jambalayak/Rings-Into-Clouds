@@ -196,16 +196,6 @@ source = once(source, """  if (performance_state.internal_exciter &&
         trigger_cursor_count,
         pitch_event_count ? frequency_cursor_events : NULL,
         pitch_event_count);
-#ifdef TEST
-    fprintf(stderr, "FM cursor ok=%u trigger=%u pitch=%u size=%u offset=%u freq=%.9g glide=%.9g\\n",
-            static_cast<unsigned>(fm_event_ok),
-            static_cast<unsigned>(trigger_cursor_count),
-            static_cast<unsigned>(pitch_event_count),
-            static_cast<unsigned>(size),
-            pitch_event_count ? frequency_cursor_events[0].sample_offset : 0u,
-            pitch_event_count ? frequency_cursor_events[0].frequency : 0.0f,
-            pitch_event_count ? frequency_cursor_events[0].glide : 0.0f);
-#endif
     if (!fm_event_ok) {
       v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
     }
@@ -432,17 +422,6 @@ marker = "void Part::ProcessInternal("
 if marker not in source:
     raise SystemExit("Part::ProcessInternal definition marker missing")
 source = source.replace(marker, pitch_api + marker, 1)
-
-source = '#include <stdio.h>\n' + source
-source = once(source, """  FMVoice& v = fm_voice_[voice];""", """#ifdef TEST
-  fprintf(stderr, "FM Part voice=%d active=%d pitch_count=%u trigger_count=%u internal=%u note=%.9g frequency=%.9g in0=%.9g offset=%u\\n",
-          voice, active_voice_, static_cast<unsigned>(pitch_event_count),
-          static_cast<unsigned>(trigger_event_count),
-          static_cast<unsigned>(performance_state.internal_exciter), note_[voice],
-          frequency, resonator_input_[0],
-          pitch_event_count ? pitch_events[0].sample_offset : 0u);
-#endif
-  FMVoice& v = fm_voice_[voice];""", "FMVoice pitch debug trace")
 
 # Pass the scalar pitch timeline through all Modal renderer call sites.
 old_modal_call_tail = "? modal_frequency_event_counts[voice] : 0);"
