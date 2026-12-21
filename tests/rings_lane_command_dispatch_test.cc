@@ -29,7 +29,8 @@ static void TestRoutesCommandsToPersistentLanes() {
   Require(BuildLaneCommandSchedule(4u, commands, 5u, &schedule),
           "valid command schedule rejected");
   Require(schedule.polyphony == 4u && schedule.lane_counts[0] == 2u &&
-          schedule.lane_counts[2] == 2u && schedule.global_count == 1u,
+          schedule.lane_counts[2] == 2u && schedule.global_count == 1u &&
+          schedule.ordered_count == 5u,
           "commands routed to wrong persistent lanes");
   Require(schedule.lanes[0][0].sample_offset == 2u &&
           schedule.lanes[0][1].sample_offset == 20u &&
@@ -39,6 +40,12 @@ static void TestRoutesCommandsToPersistentLanes() {
   Require(schedule.global[0].sample_offset == 5u &&
           schedule.global[0].trigger_mask == 3u,
           "global strum lost sample position or source mask");
+  Require(schedule.ordered[0].voice == 0u &&
+          schedule.ordered[1].voice == 2u &&
+          schedule.ordered[2].kind == kVoiceCommandStrum &&
+          schedule.ordered[3].kind == kVoiceCommandRetrigger &&
+          schedule.ordered[4].kind == kVoiceCommandNoteOff,
+          "merged schedule lost cross-lane/global transaction order");
 }
 static void TestEqualOffsetOrderIsStable() {
   VoiceCommand commands[3] = {
