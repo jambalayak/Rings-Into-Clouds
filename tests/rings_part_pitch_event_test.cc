@@ -77,6 +77,6 @@ int main() {
     }
     assert(differs);
   }
-  std::puts("PASS: Part pitch events render through String, Sympathetic String, and Quantized Sympathetic String");
+  std::puts("PASS: Part pitch events render through Modal and all three String-based models");
   return 0;
 }
