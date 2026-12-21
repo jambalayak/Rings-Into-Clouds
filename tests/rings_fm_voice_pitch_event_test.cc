@@ -2,11 +2,18 @@
 // Direct pinned-FMVoice tests for sample-positioned pitch retargeting.
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include "rings/dsp/fm_voice.h"
 #include "stmlib/utils/random.h"
 namespace {
 const size_t kBlock = 24;
+void InitVoice(rings::FMVoice* voice) {
+  // Upstream FMVoice::Init() leaves previous_sample_ untouched. Clear the
+  // object first so independent test voices begin from identical DSP state.
+  std::memset(voice, 0, sizeof(*voice));
+  voice->Init();
+}
 void Require(bool ok, const char* message) {
   if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
@@ -23,7 +30,7 @@ void Compare(const float* a, const float* b, size_t begin, size_t end,
 }
 void TestNoEventIsExact() {
   rings::FMVoice legacy, cursor;
-  legacy.Init(); cursor.Init();
+  InitVoice(&legacy); InitVoice(&cursor);
   legacy.set_frequency(0.011f); cursor.set_frequency(0.011f);
   legacy.TriggerInternalEnvelope(); cursor.TriggerInternalEnvelope();
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
@@ -37,7 +44,7 @@ void TestNoEventIsExact() {
 void TestOffset(size_t offset) {
   std::fprintf(stderr, "Testing pitch event offset %zu\n", offset);
   rings::FMVoice reference, changed;
-  reference.Init(); changed.Init();
+  InitVoice(&reference); InitVoice(&changed);
   reference.set_frequency(0.009f); changed.set_frequency(0.009f);
   reference.set_ratio(0.63f); changed.set_ratio(0.63f);
   reference.TriggerInternalEnvelope(); changed.TriggerInternalEnvelope();
@@ -65,7 +72,7 @@ void TestOffset(size_t offset) {
 }
 void TestNoOpEventBaseline() {
   rings::FMVoice reference, cursor;
-  reference.Init(); cursor.Init();
+  InitVoice(&reference); InitVoice(&cursor);
   reference.set_frequency(0.009f); cursor.set_frequency(0.009f);
   reference.set_ratio(0.63f); cursor.set_ratio(0.63f);
   reference.TriggerInternalEnvelope(); cursor.TriggerInternalEnvelope();
@@ -83,7 +90,7 @@ void TestNoOpEventBaseline() {
 }
 void TestFuturePitchDoesNotLeakBeforeOffset() {
   rings::FMVoice noop, future;
-  noop.Init(); future.Init();
+  InitVoice(&noop); InitVoice(&future);
   noop.set_frequency(0.009f); future.set_frequency(0.009f);
   noop.set_ratio(0.63f); future.set_ratio(0.63f);
   noop.TriggerInternalEnvelope(); future.TriggerInternalEnvelope();
@@ -103,7 +110,7 @@ void TestFuturePitchDoesNotLeakBeforeOffset() {
 }
 void TestInvalidTimelineIsAtomic() {
   rings::FMVoice rejected, control;
-  rejected.Init(); control.Init();
+  InitVoice(&rejected); InitVoice(&control);
   rejected.set_frequency(0.012f); control.set_frequency(0.012f);
   rejected.TriggerInternalEnvelope(); control.TriggerInternalEnvelope();
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
