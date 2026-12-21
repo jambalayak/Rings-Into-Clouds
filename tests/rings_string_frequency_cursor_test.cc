@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include "rings/dsp/string.h"
+#include "stmlib/utils/random.h"
 
 int main() {
   rings::String baseline;
@@ -46,6 +47,48 @@ int main() {
                           event_aux[i] != base_aux[i];
   }
   assert(differs);
+
+  // Multiple events with dispersion enabled must not let the later
+  // pitch change alter samples before its own offset.
+  rings::String dispersed_baseline;
+  rings::String dispersed_changed;
+  dispersed_baseline.Init(true);
+  dispersed_changed.Init(true);
+  const float part_initial = 880.0f / rings::kSampleRate;
+  const float part_target = 1760.0f / rings::kSampleRate;
+  const float part_dispersion = (0.43f - 0.26f) * 1.35135f;
+  for (rings::String* string : {&dispersed_baseline, &dispersed_changed}) {
+    string->set_frequency(part_initial);
+    string->set_dispersion(part_dispersion);
+    string->set_brightness(0.61f);
+    string->set_damping(0.28f);
+    string->set_position(0.72f);
+  }
+  float dispersed_base_out[64] = {}, dispersed_base_aux[64] = {};
+  float dispersed_event_out[64] = {}, dispersed_event_aux[64] = {};
+  const rings::String::FrequencyEvent start_event = {
+      0u, part_initial, 1.0f};
+  const rings::String::FrequencyEvent multiple_events[2] = {
+      {0u, part_initial, 1.0f}, {12u, part_target, 1.0f}};
+  stmlib::Random::Seed(0x52494331u);
+  assert(dispersed_baseline.ProcessWithFrequencyEvents(
+      input, dispersed_base_out, dispersed_base_aux, 64u,
+      &start_event, 1u));
+  stmlib::Random::Seed(0x52494331u);
+  assert(dispersed_changed.ProcessWithFrequencyEvents(
+      input, dispersed_event_out, dispersed_event_aux, 64u,
+      multiple_events, 2u));
+  for (size_t i = 0; i < 12u; ++i) {
+    assert(dispersed_event_out[i] == dispersed_base_out[i]);
+    assert(dispersed_event_aux[i] == dispersed_base_aux[i]);
+  }
+  bool multiple_event_differs = false;
+  for (size_t i = 12u; i < 64u; ++i) {
+    multiple_event_differs = multiple_event_differs ||
+        dispersed_event_out[i] != dispersed_base_out[i] ||
+        dispersed_event_aux[i] != dispersed_base_aux[i];
+  }
+  assert(multiple_event_differs);
 
   // Invalid order is rejected before output or DSP state is touched.
   rings::String rejected;
