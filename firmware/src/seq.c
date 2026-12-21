@@ -1746,7 +1746,7 @@ static void events_block(uint32_t n)
                             &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_STOP);
                     if (status == 0xFAu || status == 0xFBu || status == 0xFCu) {
                         if (song.playing)
-                            clock_pending_grid += midi_clock_advance(ms);
+                            clock_pending_grid += midi_clock_advance(event_ticks);
                         {
                             uint32_t elapsed = event_offset >= clock_segment_offset
                                 ? event_offset - clock_segment_offset : 0u;
