@@ -195,8 +195,13 @@ source = once(source, """  if (performance_state.internal_exciter &&
     const float event_note = pitch_events[i].note +
         performance_state.tonic + performance_state.fm;
     frequency_cursor_events[i].sample_offset = pitch_events[i].sample_offset;
+    // Match Part's filtered starting frequency when the sample-zero event
+    // represents the same requested note. Later events remain absolute targets.
     frequency_cursor_events[i].frequency =
-        SemitonesToRatio(event_note - 69.0f) * a3;
+        (i == 0u && pitch_events[i].sample_offset == 0u &&
+         pitch_events[i].note == performance_state.note)
+            ? frequency
+            : SemitonesToRatio(event_note - 69.0f) * a3;
     frequency_cursor_events[i].glide = 1.0f;
   }
   const bool fm_event_ok = v.ProcessWithFrequencyAndTriggerEvents(
