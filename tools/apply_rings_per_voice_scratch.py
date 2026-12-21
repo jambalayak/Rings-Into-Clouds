@@ -35,7 +35,7 @@ for name in buffers:
     if source.count(name) == 0:
         raise SystemExit("missing source use for " + name)
     source = re.sub(
-        r"\\b" + re.escape(name) + r"\\b(?!\\[voice\\])",
+        r"\b" + re.escape(name) + r"\b(?!\[voice\])",
         name + "[voice]",
         source)
 
