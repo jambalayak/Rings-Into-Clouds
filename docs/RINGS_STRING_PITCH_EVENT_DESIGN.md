@@ -73,13 +73,14 @@ String implementation. The pinned Rings and stmlib submodules remain unchanged.
   upstream cursor cadence below the delay-line minimum-frequency threshold.
 - The legacy no-event String::Process() path continues through the same
   original render math with a null event list.
-- A Part-level ProcessWithPitchEvents() path now feeds the cursor for the
-  String, Sympathetic String, and Quantized Sympathetic String models at
-  polyphony 1. The Part NoteFilter still updates once per original block.
-- A combined Part pitch+strum timeline now drives both the String frequency
-  cursor and Plucker trigger cursor. A coincident strum uses the pitch event at
-  that sample, with pitch ordered before strum.
-- The C ABI exposes both a pitch-only wrapper and a combined pitch/strum timeline.
+- A Part-level ProcessWithPitchEvents() path now feeds the cursor for Modal,
+  String, Sympathetic String, and Quantized Sympathetic String at polyphony 1.
+  Modal uses the existing Resonator frequency-event cursor; the Part NoteFilter
+  still updates once per original block.
+- For the three String-based models, a combined Part pitch+strum timeline drives
+  both the String frequency cursor and Plucker trigger cursor. A coincident
+  strum uses the pitch event at that sample, with pitch ordered before strum.
+- The C ABI exposes a pitch-only wrapper and a combined pitch/strum timeline.
 
 Host regression coverage checks exact pre-event output continuity,
 post-event response, malformed-timeline rejection, all three String-based Part
