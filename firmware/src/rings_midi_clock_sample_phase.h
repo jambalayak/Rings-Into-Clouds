@@ -66,6 +66,9 @@ static inline uint32_t ric_midi_clock_sample_phase_advance(
     if (!s || !s->have_pulse || !s->interval_ticks || !s->pulse_units)
         return 0u;
     elapsed = now_ticks - s->last_pulse_ticks;
+    /* A timestamp from before the pulse is stale, not a timer-wrap delta.
+     * Valid wraparound deltas remain below half the uint32_t range. */
+    if (elapsed >= 0x80000000u) return 0u;
     if (elapsed > s->interval_ticks) elapsed = s->interval_ticks;
     offset = (uint32_t)(((uint64_t)elapsed * s->pulse_units) /
                         s->interval_ticks);
