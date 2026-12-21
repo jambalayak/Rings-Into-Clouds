@@ -47,8 +47,11 @@ void TestOffset(size_t offset) {
   reference->set_frequency(0.009f); changed->set_frequency(0.009f);
   reference->set_ratio(0.63f); changed->set_ratio(0.63f);
   reference->TriggerInternalEnvelope(); changed->TriggerInternalEnvelope();
-  Require(reference->DebugStateEquals(*changed),
-          "FM voices differ in initialized member state before warm-up");
+  const char* initial_difference = reference->DebugStateDifference(*changed);
+  if (initial_difference) {
+    std::fprintf(stderr, "FM initial state differs: %s\\n", initial_difference);
+    std::exit(1);
+  }
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
   Fill(in);
   // Verify both independently initialized voices produce identical warm-up
@@ -61,8 +64,11 @@ void TestOffset(size_t offset) {
           "FM voices differ during identical warm-up (main)");
   Compare(warm_aux_a, warm_aux_b, 0, kBlock,
           "FM voices differ during identical warm-up (aux)");
-  Require(reference->DebugStateEquals(*changed),
-          "FM voice member state differs after identical warm-up");
+  const char* warm_difference = reference->DebugStateDifference(*changed);
+  if (warm_difference) {
+    std::fprintf(stderr, "FM warm-up state differs: %s\\n", warm_difference);
+    std::exit(1);
+  }
   reference->Process(in, a, aa, kBlock);
   rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.027f};
   Require(changed->ProcessWithPitchEvents(in, b, ba, kBlock, &event, 1),
