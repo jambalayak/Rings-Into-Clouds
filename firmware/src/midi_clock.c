@@ -1,28 +1,39 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Adapted from MIDI clock contributions by ChanceTheMaker and keremimo (2026).
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Audio ISR state. Input timestamps keep USB/TRS jitter outside the render loop.
- * pos/rendered use fixed musical units (GRID per quarter), independent of BPM.
- * Sequencers/ARPs convert those units with fractional carries; tempo changes
- * cannot change the clock's accumulated musical phase. */
+/* Audio ISR state. Musical position is advanced in fixed GRID units while
+ * pulse interpolation uses the same 24 MHz TIMER4 timestamps as audio blocks.
+ * Millisecond time remains for the six-pulse BPM estimator and loss watchdog. */
+#define MIDI_CLOCK_TIMER_HZ 24000000u
+#define MIDI_CLOCK_MIN_INTERVAL_TICKS (8u * (MIDI_CLOCK_TIMER_HZ / 1000u))
+#define MIDI_CLOCK_MAX_INTERVAL_TICKS (80u * (MIDI_CLOCK_TIMER_HZ / 1000u))
+
 static struct {
-    uint32_t pos, rendered, last_ms, start_ms, interval_ms;
-    uint32_t pulse_units, interp_q8, tempo_ms;
-    uint8_t mode, have_pulse, tempo_valid, tempo_n;
+    uint32_t last_ms, start_ms, tempo_ms;
+    uint8_t mode, tempo_valid, tempo_n;
+    ric_midi_clock_sample_phase_t phase;
 } midi_clock;
 
-static __attribute__((noinline)) void midi_clock_transport(uint32_t status, uint32_t ms)
+static uint32_t midi_clock_nominal_interval_ticks(void)
 {
+    return (uint32_t)(((uint64_t)beat_samples() * MIDI_CLOCK_TIMER_HZ) /
+                      ((uint64_t)FS * 24u));
+}
+
+static __attribute__((noinline)) void midi_clock_transport(
+    uint32_t status, uint32_t ms, uint32_t ticks)
+{
+    uint32_t nominal = midi_clock_nominal_interval_ticks();
     if (status == 0xFAu) {                         /* Start: step zero */
-        midi_clock.pos = midi_clock.rendered = 0;
-        midi_clock.have_pulse = midi_clock.tempo_valid = 0;
-        midi_clock.interval_ms = 0;
+        ric_midi_clock_sample_phase_start(
+            &midi_clock.phase, MIDI_CLOCK_GRID / 24u, nominal);
+        midi_clock.tempo_valid = 0u;
         midi_clock.start_ms = ms;
         seq_start();
     } else if (status == 0xFBu) {                  /* Continue: preserve the step */
-        midi_clock.pos = midi_clock.rendered;
-        midi_clock.have_pulse = midi_clock.tempo_valid = 0;
-        midi_clock.interval_ms = 0;
+        ric_midi_clock_sample_phase_continue(
+            &midi_clock.phase, MIDI_CLOCK_GRID / 24u, nominal);
+        midi_clock.tempo_valid = 0u;
         midi_clock.start_ms = ms;
         if (!song.playing)
             motion_begin();
@@ -30,6 +41,7 @@ static __attribute__((noinline)) void midi_clock_transport(uint32_t status, uint
     } else if (status == 0xFCu) {
         seq_stop();
     }
+    (void)ticks; /* transport boundary is carried by the following first pulse */
 }
 
 static uint32_t midi_clock_scale(uint32_t value, uint32_t new_period, uint32_t old_period)
@@ -47,7 +59,8 @@ static uint32_t midi_clock_scale_phase(uint32_t value, uint32_t new_period, uint
     return ric_midi_grid_scale_phase(value, new_period, old_period, &grid->remainder);
 }
 
-static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
+static __attribute__((noinline)) void midi_clock_pulse(
+    uint32_t ms, uint32_t ticks)
 {
     if (!midi_clock.tempo_valid) {
         midi_clock.tempo_valid = 1;
@@ -71,7 +84,7 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
                         trk[i].seq_pos = midi_clock_scale_phase(trk[i].seq_pos, new_period, old_period, &midi_seq_grid[i]);
                     if (trk[i].seq_off)
                         trk[i].seq_off = midi_clock_scale(trk[i].seq_off, new_period, old_period);
-                    if (trk[i].nd_late)            /* (NUDGE: the latched plays, seq_pos + 1, with the step) */
+                    if (trk[i].nd_late)
                         trk[i].nd_late = midi_clock_scale(trk[i].nd_late - 1u, new_period, old_period) + 1u;
                     if (trk[i].nd_early)
                         trk[i].nd_early = midi_clock_scale(trk[i].nd_early - 1u, new_period, old_period) + 1u;
@@ -82,7 +95,7 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
                     if (trk[i].arp_off)
                         trk[i].arp_off = midi_clock_scale(trk[i].arp_off, new_period, old_period);
                 }
-                if (clk_pos != CLK_START)          /* (the metronome's beat as the steps) */
+                if (clk_pos != CLK_START)
                     clk_pos = midi_clock_scale_phase(clk_pos, new_beat / 4u, old_beat / 4u, &midi_click_grid);
                 beat_pos = midi_clock_scale_phase(beat_pos, new_beat, old_beat, &midi_beat_grid);
             }
@@ -91,7 +104,7 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
         }
     }
     if (song.playing) {
-        if (!midi_clock.have_pulse) {
+        if (!midi_clock.phase.have_pulse) {
             /* Enter a fresh start before later clocks in the same queue are
              * consumed; the start sentinel must not discard their progress. */
             for (uint32_t i = 0; i < NTRK; i++) {
@@ -99,37 +112,14 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
                 if (trk[i].arp_pos == 0xFFFFFFFu) arp_step(&trk[i], 0, 0);
             }
         }
-        if (midi_clock.have_pulse) {
-            uint32_t interval = ms - midi_clock.last_ms;
-            if (interval >= 8u && interval <= 80u)
-                midi_clock.interval_ms = interval;
-            midi_clock.pos += MIDI_CLOCK_GRID / 24u;
-        }
-        midi_clock.have_pulse = 1;
+        ric_midi_clock_sample_phase_pulse_filtered(
+            &midi_clock.phase, ticks,
+            MIDI_CLOCK_MIN_INTERVAL_TICKS, MIDI_CLOCK_MAX_INTERVAL_TICKS);
     }
-    midi_clock.pulse_units = MIDI_CLOCK_GRID / 24u;
-    if (!midi_clock.interval_ms)
-        midi_clock.interval_ms = beat_samples() * 1000u / ((uint32_t)FS * 24u);
-    midi_clock.interp_q8 = midi_clock.pulse_units * 256u / midi_clock.interval_ms;
     midi_clock.last_ms = ms;
 }
 
-static uint32_t midi_clock_advance(uint32_t now)
+static uint32_t midi_clock_advance(uint32_t now_ticks)
 {
-    uint32_t target, elapsed, offset, n;
-    if (!midi_clock.have_pulse)
-        return 0;
-    elapsed = now - midi_clock.last_ms;
-    /* Interpolate to the next pulse, never across it before it arrives. */
-    if (elapsed > midi_clock.interval_ms)
-        elapsed = midi_clock.interval_ms;
-    offset = elapsed * midi_clock.interp_q8 >> 8;
-    if (offset >= midi_clock.pulse_units)
-        offset = midi_clock.pulse_units - 1u;
-    target = midi_clock.pos + offset;
-    n = (int32_t)(target - midi_clock.rendered) > 0 ? target - midi_clock.rendered : 0u;
-    if (n > MIDI_CLOCK_GRID / 2u)
-        n = MIDI_CLOCK_GRID / 2u;
-    midi_clock.rendered += n;
-    return n;
+    return ric_midi_clock_sample_phase_advance(&midi_clock.phase, now_ticks);
 }
