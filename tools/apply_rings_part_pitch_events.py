@@ -65,6 +65,26 @@ header = once(header, """      const StrumEvent* trigger_events,
       size_t pitch_event_count);
   void RenderFMVoice(""", "String renderer declaration")
 
+header = once(header, """  void RenderFMVoice(
+      int32_t voice,
+      const PerformanceState& performance_state,
+      const Patch& patch,
+      float frequency,
+      float filter_cutoff,
+      size_t size,
+      const StrumEvent* trigger_events,
+      size_t trigger_event_count);""", """  void RenderFMVoice(
+      int32_t voice,
+      const PerformanceState& performance_state,
+      const Patch& patch,
+      float frequency,
+      float filter_cutoff,
+      size_t size,
+      const StrumEvent* trigger_events,
+      size_t trigger_event_count,
+      const PitchEvent* pitch_events,
+      size_t pitch_event_count);""", "FMVoice pitch-event declaration")
+
 header = once(header, """      const StrumEvent* trigger_events, size_t trigger_event_count);
   void RenderModalVoice(""", """      const StrumEvent* trigger_events, size_t trigger_event_count,
       const PitchEvent* pitch_events, size_t pitch_event_count);
@@ -80,6 +100,14 @@ source = once(source, """    const Resonator::FrequencyEvent* frequency_events,
     size_t frequency_event_count,
     const PitchEvent* pitch_events,
     size_t pitch_event_count) {""", "Modal renderer definition")
+
+source = once(source, """    const StrumEvent* trigger_events,
+    size_t trigger_event_count) {
+  FMVoice& v = fm_voice_[voice];""", """    const StrumEvent* trigger_events,
+    size_t trigger_event_count,
+    const PitchEvent* pitch_events,
+    size_t pitch_event_count) {
+  FMVoice& v = fm_voice_[voice];""", "FMVoice renderer definition")
 
 source = once(source, """    const StrumEvent* trigger_events,
     size_t trigger_event_count) {
@@ -131,6 +159,46 @@ source = once(source, """  if (frequency_event_count) {
   } else {
     r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }""", "Modal renderer pitch-event dispatch")
+
+source = once(source, """  if (performance_state.internal_exciter &&
+      voice == active_voice_ && trigger_event_count) {
+    FMVoiceTriggerEvent events[2];
+    for (size_t i = 0; i < trigger_event_count; ++i) {
+      events[i].sample_offset = trigger_events[i].sample_offset;
+    }
+    v.ProcessWithTriggerEvents(
+        resonator_input_, out_buffer_, aux_buffer_, size,
+        events, trigger_event_count);
+  } else {
+    v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+  }""", """  FMVoiceTriggerEvent trigger_cursor_events[2];
+  size_t trigger_cursor_count = 0;
+  if (performance_state.internal_exciter &&
+      voice == active_voice_ && trigger_event_count) {
+    for (size_t i = 0; i < trigger_event_count; ++i) {
+      trigger_cursor_events[i].sample_offset = trigger_events[i].sample_offset;
+    }
+    trigger_cursor_count = trigger_event_count;
+  }
+  FMVoiceFrequencyEvent frequency_cursor_events[kMaxBlockSize];
+  for (size_t i = 0; i < pitch_event_count; ++i) {
+    const float event_note = pitch_events[i].note +
+        performance_state.tonic + performance_state.fm;
+    frequency_cursor_events[i].sample_offset = pitch_events[i].sample_offset;
+    frequency_cursor_events[i].frequency =
+        SemitonesToRatio(event_note - 69.0f) * a3;
+    frequency_cursor_events[i].glide = 1.0f;
+  }
+  if (trigger_cursor_count || pitch_event_count) {
+    v.ProcessWithFrequencyAndTriggerEvents(
+        resonator_input_, out_buffer_, aux_buffer_, size,
+        trigger_cursor_count ? trigger_cursor_events : NULL,
+        trigger_cursor_count,
+        pitch_event_count ? frequency_cursor_events : NULL,
+        pitch_event_count);
+  } else {
+    v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+  }""", "FMVoice combined frequency/trigger dispatch")
 
 source = once(source, """  int32_t num_strings = 1;
   float frequencies[kNumStrings];
@@ -264,6 +332,16 @@ source = once(source, """      RenderStringVoice(
           voice == active_voice_ ? pitch_events : NULL,
           voice == active_voice_ ? pitch_event_count : 0);""", "String pitch-event dispatch")
 
+source = once(source, """      RenderFMVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size,
+          voice == active_voice_ ? trigger_events : NULL,
+          voice == active_voice_ ? trigger_event_count : 0);""", """      RenderFMVoice(
+          voice, performance_state, patch, frequency, filter_cutoff, size,
+          voice == active_voice_ ? trigger_events : NULL,
+          voice == active_voice_ ? trigger_event_count : 0,
+          voice == active_voice_ ? pitch_events : NULL,
+          voice == active_voice_ ? pitch_event_count : 0);""", "FMVoice pitch-event dispatch")
+
 pitch_api = """bool Part::ProcessWithPitchEvents(
     const PerformanceState& performance_state,
     const Patch& patch,
@@ -300,7 +378,8 @@ bool Part::ProcessWithPitchAndStrumEvents(
   const bool string_model =
       model_ == RESONATOR_MODEL_STRING ||
       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
-      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED;
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED ||
+      model_ == RESONATOR_MODEL_FM_VOICE;
   const bool modal_pitch_only =
       model_ == RESONATOR_MODEL_MODAL && strum_event_count == 0u &&
       pitch_event_count <= ric::rings_event::kMaxNoteChangesPerVoice;
