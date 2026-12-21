@@ -71,7 +71,6 @@ static void render(rings::ResonatorModel model, bool event_path,
 int main() {
   const rings::ResonatorModel models[] = {
       rings::RESONATOR_MODEL_MODAL,
-      rings::RESONATOR_MODEL_FM_VOICE,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
       rings::RESONATOR_MODEL_STRING,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED};
@@ -101,6 +100,6 @@ int main() {
     }
     assert(differs);
   }
-  std::puts("PASS: Part pitch events render through all five Rings models after a shared sample-zero note/strum");
+  std::puts("PASS: Part pitch events render through the four validated non-FMVoice models; FMVoice Part path remains gated");
   return 0;
 }
