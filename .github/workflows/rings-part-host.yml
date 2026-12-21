@@ -57,6 +57,8 @@ on:
       - "tests/marbles_rings_trigger_bridge_test.c"
       - "firmware/src/rings_note_group_source.h"
       - "firmware/src/rings_event_consumer.h"
+      - "firmware/src/rings_lane_command_dispatch.h"
+      - "tests/rings_lane_command_dispatch_test.cc"
       - "tests/rings_event_consumer_test.cc"
       - "firmware/src/rings_note_owner_ids.h"
       - "firmware/src/rings_seq_owner_transition.h"
@@ -142,6 +144,12 @@ jobs:
           PY
       - name: Apply sample-positioned Plucker trigger cursor
         run: python3 tools/apply_rings_plucker_event_cursor.py
+      - name: Compile and run bounded per-lane command dispatcher tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_lane_command_dispatch_test.cc \
+            -o /tmp/rings_lane_command_dispatch_test
+          /tmp/rings_lane_command_dispatch_test
       - name: Compile and run FMVoice sample-positioned pitch-event tests
         run: |
           mapfile -t sources < <(
