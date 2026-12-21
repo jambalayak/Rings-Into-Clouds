@@ -10,7 +10,7 @@ int main() {
   assert(ric_dsp_init(48000u, 20000u) == 0);
   assert(ric_rings_set_polyphony(1u) == 0);
 
-  const uint32_t models[] = {0u, 1u, 2u, 4u};
+  const uint32_t models[] = {0u, 1u, 2u, 3u, 4u};
   const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
   ric_rings_performance_t state = {
       0u, 0u, 0u, 0u, 0.0f, 81.0f, 0.0f, 0};
@@ -39,6 +39,21 @@ int main() {
   for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
   input[0] = 0.8f;
   const ric_rings_strum_event_t strum = {12u, 1u, 0u};
+  for (uint32_t j = 0; j < 24u; ++j) out[j] = aux[j] = 0.0f;
+  assert(ric_rings_process_timeline(
+      &state, &patch, input, out, aux, 24u,
+      &event, 1u, &strum, 1u) == 0);
+  for (uint32_t j = 0; j < 24u; ++j) {
+    assert(std::isfinite(out[j]));
+    assert(std::isfinite(aux[j]));
+  }
+
+  // FM Voice shares the same pitch+T1 timeline, using its own frequency
+  // cursor and internal-envelope trigger at the coincident sample.
+  assert(ric_rings_set_model(3u) == 0);
+  state.internal_exciter = 1u;
+  for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
+  input[0] = 0.8f;
   for (uint32_t j = 0; j < 24u; ++j) out[j] = aux[j] = 0.0f;
   assert(ric_rings_process_timeline(
       &state, &patch, input, out, aux, 24u,
