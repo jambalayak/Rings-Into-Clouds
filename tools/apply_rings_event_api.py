@@ -104,16 +104,6 @@ resonator_implementation = once(
   "\n" + resonator_event + "}  // namespace rings",
   "resonator event implementation")
 
-header = once(header, "  void Init(uint16_t* reverb_buffer);", """  void Init(uint16_t* reverb_buffer);
-#ifdef TEST
-  void HostCopySympatheticFeedback(int32_t voice, float* destination,
-                                   size_t size) const {
-    for (size_t i = 0; i < size; ++i) {
-      destination[i] = sympathetic_resonator_input_[voice][i];
-    }
-  }
-#endif""", "public lane feedback test accessor")
-
 // One source or a coincident T1|T2 pair at a sample position.
 struct StrumEvent {
   uint16_t sample_offset;
@@ -121,7 +111,15 @@ struct StrumEvent {
 };
 
 """, "namespace")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. One non-zero Modal event supports polyphony 1-4; two events support polyphony 1 only.
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """#ifdef TEST
+  void HostCopySympatheticFeedback(int32_t voice, float* destination,
+                                   size_t size) const {
+    for (size_t i = 0; i < size; ++i) {
+      destination[i] = sympathetic_resonator_input_[voice][i];
+    }
+  }
+#endif
+  // Additive host API. One non-zero Modal event supports polyphony 1-4; two events support polyphony 1 only.
   bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
