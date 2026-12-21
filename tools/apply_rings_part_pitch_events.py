@@ -435,8 +435,8 @@ source = source.replace(marker, pitch_api + marker, 1)
 
 source = '#include <stdio.h>\n' + source
 source = once(source, """  FMVoice& v = fm_voice_[voice];""", """#ifdef TEST
-  fprintf(stderr, "FM Part voice=%d pitch_count=%u trigger_count=%u internal=%u note=%.9g frequency=%.9g in0=%.9g offset=%u\\n",
-          voice, static_cast<unsigned>(pitch_event_count),
+  fprintf(stderr, "FM Part voice=%d active=%d pitch_count=%u trigger_count=%u internal=%u note=%.9g frequency=%.9g in0=%.9g offset=%u\\n",
+          voice, active_voice_, static_cast<unsigned>(pitch_event_count),
           static_cast<unsigned>(trigger_event_count),
           static_cast<unsigned>(performance_state.internal_exciter), note_[voice],
           frequency, resonator_input_[0],
