@@ -149,7 +149,7 @@ jobs:
           PY
       - name: Apply sample-positioned Plucker trigger cursor
         run: python3 tools/apply_rings_plucker_event_cursor.py
-      - name: Split all five Rings working buffers per voice
+      - name: Apply corrected per-voice scratch index overlay
         run: python3 tools/apply_rings_per_voice_scratch.py
       - name: Compile and run FMVoice sample-positioned pitch-event tests
         run: |
