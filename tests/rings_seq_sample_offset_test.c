@@ -60,6 +60,22 @@ int main(void)
     assert(ric_seq_internal_due_offset(10u, 40u, 25u, 30u, 40u, 64u, &at));
     assert(at == 55u); /* cumulative offset after an earlier step */
 
+    /* External-clock phase units map proportionally into physical samples.
+     * A second segment accumulates its physical block offset; its end is
+     * exclusive, and a zero-phase segment has no threshold progression. */
+    assert(ric_seq_external_segment_offset(100u, 200u, 150u, 0u, 40u, 64u, &at));
+    assert(at == 20u);
+    assert(ric_seq_external_segment_offset(200u, 240u, 220u, 40u, 24u, 64u, &at));
+    assert(at == 52u);
+    at = 77u;
+    assert(!ric_seq_external_segment_offset(100u, 200u, 200u, 0u, 40u, 64u, &at));
+    assert(at == 77u);
+    assert(!ric_seq_external_segment_offset(100u, 100u, 101u, 0u, 40u, 64u, &at));
+    assert(!ric_seq_external_segment_offset(100u, 100u, 100u, 0u, 0u, 64u, &at));
+    assert(!ric_seq_external_segment_offset(100u, 200u, 150u, 40u, 25u, 64u, &at));
+    assert(at == 77u);
+    assert(!ric_seq_external_segment_offset(200u, 100u, 150u, 0u, 40u, 64u, &at));
+
     /* Gate expiry is sample-positioned; exact block-end expiry is deferred. */
     {
         uint32_t remaining = 99u;
