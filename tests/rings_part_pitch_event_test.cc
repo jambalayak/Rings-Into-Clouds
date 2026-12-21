@@ -48,16 +48,20 @@ static void render(rings::ResonatorModel model, bool event_path,
 }
 
 int main() {
-  for (int model = rings::RESONATOR_MODEL_SYMPATHETIC_STRING;
-       model <= rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED; ++model) {
-    if (model == rings::RESONATOR_MODEL_STRING_AND_REVERB) continue;
+  const rings::ResonatorModel models[] = {
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+      rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED};
+  for (size_t model_index = 0;
+       model_index < sizeof(models) / sizeof(models[0]); ++model_index) {
+    const rings::ResonatorModel model = models[model_index];
     float baseline_out[12 * rings::kMaxBlockSize] = {};
     float baseline_aux[12 * rings::kMaxBlockSize] = {};
     float event_out[12 * rings::kMaxBlockSize] = {};
     float event_aux[12 * rings::kMaxBlockSize] = {};
-    render(static_cast<rings::ResonatorModel>(model), false,
+    render(model, false,
            baseline_out, baseline_aux);
-    render(static_cast<rings::ResonatorModel>(model), true,
+    render(model, true,
            event_out, event_aux);
     for (uint32_t i = 0; i < 12u; ++i) {
       assert(event_out[i] == baseline_out[i]);
