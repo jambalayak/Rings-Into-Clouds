@@ -316,36 +316,67 @@ extern "C" int32_t ric_rings_process_events(
         event_count ? native_events : NULL, event_count) ? 0 : -1;
 }
 
+extern "C" int32_t ric_rings_process_timeline(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_pitch_event_t *pitch_events, uint32_t pitch_event_count,
+    const ric_rings_strum_event_t *strum_events, uint32_t strum_event_count)
+{
+    if (!ric_dsp_initialised ||
+        !ric_rings_valid_performance(performance_state) ||
+        !ric_rings_valid_patch(patch) || !input || !out || !aux ||
+        !frames || frames > rings::kMaxBlockSize ||
+        (!pitch_event_count && !strum_event_count) ||
+        pitch_event_count > rings::kMaxBlockSize || strum_event_count > 2u ||
+        (pitch_event_count && !pitch_events) ||
+        (strum_event_count && !strum_events))
+        return -1;
+
+    rings::PitchEvent native_pitch_events[rings::kMaxBlockSize] = {};
+    for (uint32_t i = 0; i < pitch_event_count; ++i) {
+        if (pitch_events[i].reserved ||
+            pitch_events[i].sample_offset >= frames ||
+            (i && pitch_events[i].sample_offset <=
+                      pitch_events[i - 1u].sample_offset) ||
+            !(pitch_events[i].note >= 0.0f &&
+              pitch_events[i].note <= 127.0f))
+            return -1;
+        native_pitch_events[i].sample_offset = pitch_events[i].sample_offset;
+        native_pitch_events[i].note = pitch_events[i].note;
+    }
+
+    rings::StrumEvent native_strum_events[2] = {};
+    for (uint32_t i = 0; i < strum_event_count; ++i) {
+        if (strum_events[i].reserved || !strum_events[i].source_mask ||
+            (strum_events[i].source_mask & ~3u) ||
+            strum_events[i].sample_offset >= frames ||
+            (i && strum_events[i].sample_offset <
+                      strum_events[i - 1u].sample_offset))
+            return -1;
+        native_strum_events[i].sample_offset = strum_events[i].sample_offset;
+        native_strum_events[i].source_mask = strum_events[i].source_mask;
+    }
+
+    const rings::PerformanceState state =
+        ric_rings_to_cpp(*performance_state);
+    const rings::Patch product_patch = ric_rings_to_cpp(*patch);
+    return rings_part()->ProcessWithPitchAndStrumEvents(
+        state, product_patch, input, out, aux, frames,
+        pitch_event_count ? native_pitch_events : NULL, pitch_event_count,
+        strum_event_count ? native_strum_events : NULL, strum_event_count)
+        ? 0 : -1;
+}
+
 extern "C" int32_t ric_rings_process_pitch_events(
     const ric_rings_performance_t *performance_state,
     const ric_rings_patch_t *patch,
     const float *input, float *out, float *aux, uint32_t frames,
     const ric_rings_pitch_event_t *events, uint32_t event_count)
 {
-    if (!ric_dsp_initialised ||
-        !ric_rings_valid_performance(performance_state) ||
-        !ric_rings_valid_patch(patch) || !input || !out || !aux ||
-        !frames || frames > rings::kMaxBlockSize ||
-        !events || !event_count || event_count > rings::kMaxBlockSize)
-        return -1;
-
-    rings::PitchEvent native_events[rings::kMaxBlockSize] = {};
-    for (uint32_t i = 0; i < event_count; ++i) {
-        if (events[i].reserved ||
-            events[i].sample_offset >= frames ||
-            (i && events[i].sample_offset <= events[i - 1u].sample_offset) ||
-            !(events[i].note >= 0.0f && events[i].note <= 127.0f))
-            return -1;
-        native_events[i].sample_offset = events[i].sample_offset;
-        native_events[i].note = events[i].note;
-    }
-
-    const rings::PerformanceState state =
-        ric_rings_to_cpp(*performance_state);
-    const rings::Patch product_patch = ric_rings_to_cpp(*patch);
-    return rings_part()->ProcessWithPitchEvents(
-        state, product_patch, input, out, aux, frames,
-        native_events, event_count) ? 0 : -1;
+    return ric_rings_process_timeline(
+        performance_state, patch, input, out, aux, frames,
+        events, event_count, NULL, 0u);
 }
 
 extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
