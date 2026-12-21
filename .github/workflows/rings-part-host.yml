@@ -38,6 +38,7 @@ on:
       - "firmware/src/rings_stereo_render.h"
       - "tests/rings_stereo_render_test.c"
       - "tests/rings_stream_bridge_abi_test.cc"
+      - "tests/rings_abi_pitch_event_test.cc"
       - "tests/live_part_mapping_test.c"
       - "firmware/src/core.h"
       - "firmware/src/rings_voice_event_scheduler.h"
@@ -236,6 +237,23 @@ jobs:
             third_party/eurorack/clouds/resources.cc \
             -o /tmp/rings_abi_event_test
           /tmp/rings_abi_event_test
+      - name: Compile and run the Rings pitch-event C ABI test
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/clouds/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
+            -Ifirmware/src \
+            tests/rings_abi_pitch_event_test.cc firmware/cxx/rings_clouds_abi.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/clouds/resources.cc \
+            -o /tmp/rings_abi_pitch_event_test
+          /tmp/rings_abi_pitch_event_test
       - name: Compile and run the streaming bridge against the real Rings C ABI
         run: |
           mapfile -t sources < <(
