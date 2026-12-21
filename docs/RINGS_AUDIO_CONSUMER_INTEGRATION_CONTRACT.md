@@ -188,3 +188,28 @@ consumer must still apply each group atomically at its original sample offset.
 A producer adapter change and its transition tests belong in the producer
 workstream; this consumer branch documents the gate and does not alter the
 producer-owned transition or adapter files.
+
+
+## Preflighted streaming note-group timeline (21 December 2026)
+
+Added `firmware/src/rings_note_group_timeline.h` and
+`tests/rings_note_group_timeline_test.cc` on the isolated dry-consumer branch.
+
+The new timeline performs a complete allocation preflight against a private
+copy of the current four-voice ownership/tail state before any DSP or sample
+rate converter can advance. It then exposes a streaming cursor that returns
+one transaction action at a time with at most four commands of caller-owned
+scratch. A chord remains one atomic same-offset action; release and bulk
+release preserve DSP tail occupancy. Tail-drained acknowledgements remain
+available after the event cursor reaches block end.
+
+The pinned Rings host workflow now includes this test and the isolated branch
+in its trigger filters. No workflow run is visible for these commits yet, so
+the new test is not reported as passing.
+
+This is the preflight/command boundary only. It does not render audio, modify
+the pinned Rings DSP, attach the C ABI to `mix_part()`, or enable engine ID
+15. The next implementation step is the separate upstream `Part` refactor:
+voice-local excitation/sympathetic/noise scratch, per-voice owner and trigger
+state, and one full-block render with event-bounded per-voice spans. Clouds
+remains bypassed for that first dry renderer.
