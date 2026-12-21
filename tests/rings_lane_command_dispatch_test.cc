@@ -1,0 +1,82 @@
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "rings_lane_command_dispatch.h"
+
+using namespace ric::rings_event;
+
+static void Require(bool ok, const char* message) {
+  if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
+}
+static VoiceCommand Note(uint16_t offset, uint8_t kind, uint8_t voice,
+                         uint16_t owner, uint8_t note) {
+  VoiceCommand c = {};
+  c.sample_offset = offset; c.kind = kind; c.voice = voice;
+  c.owner_id = owner; c.note = note; c.velocity = 100u;
+  return c;
+}
+static void TestRoutesCommandsToPersistentLanes() {
+  VoiceCommand commands[5] = {};
+  commands[0] = Note(2u, kVoiceCommandNoteOn, 0u, 11u, 60u);
+  commands[1] = Note(2u, kVoiceCommandNoteOn, 2u, 11u, 64u);
+  commands[2].sample_offset = 5u;
+  commands[2].kind = kVoiceCommandStrum;
+  commands[2].voice = kGlobalCommandVoice;
+  commands[2].trigger_mask = 3u;
+  commands[3] = Note(9u, kVoiceCommandRetrigger, 2u, 11u, 64u);
+  commands[4] = Note(20u, kVoiceCommandNoteOff, 0u, 11u, 60u);
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(4u, commands, 5u, &schedule),
+          "valid command schedule rejected");
+  Require(schedule.polyphony == 4u && schedule.lane_counts[0] == 2u &&
+          schedule.lane_counts[2] == 2u && schedule.global_count == 1u,
+          "commands routed to wrong persistent lanes");
+  Require(schedule.lanes[0][0].sample_offset == 2u &&
+          schedule.lanes[0][1].sample_offset == 20u &&
+          schedule.lanes[2][0].sample_offset == 2u &&
+          schedule.lanes[2][1].kind == kVoiceCommandRetrigger,
+          "per-lane event order or sample offsets changed");
+  Require(schedule.global[0].sample_offset == 5u &&
+          schedule.global[0].trigger_mask == 3u,
+          "global strum lost sample position or source mask");
+}
+static void TestEqualOffsetOrderIsStable() {
+  VoiceCommand commands[3] = {
+    Note(7u, kVoiceCommandNoteOff, 1u, 22u, 60u),
+    Note(7u, kVoiceCommandNoteOn, 1u, 23u, 67u),
+    Note(7u, kVoiceCommandRetrigger, 1u, 24u, 72u)
+  };
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(3u, commands, 3u, &schedule),
+          "equal-offset command group rejected");
+  Require(schedule.lane_counts[1] == 3u &&
+          schedule.lanes[1][0].kind == kVoiceCommandNoteOff &&
+          schedule.lanes[1][1].kind == kVoiceCommandNoteOn &&
+          schedule.lanes[1][2].kind == kVoiceCommandRetrigger,
+          "same-sample transaction ordering was not preserved");
+}
+static void TestInvalidScheduleIsAtomic() {
+  VoiceCommand commands[2] = {
+    Note(4u, kVoiceCommandNoteOn, 0u, 31u, 60u),
+    Note(3u, kVoiceCommandNoteOff, 0u, 31u, 60u)
+  };
+  LaneCommandSchedule schedule = {};
+  std::memset(&schedule, 0x5a, sizeof(schedule));
+  LaneCommandSchedule before = schedule;
+  Require(!BuildLaneCommandSchedule(4u, commands, 2u, &schedule),
+          "descending sample offsets accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "invalid schedule partially modified output");
+  commands[1] = Note(5u, kVoiceCommandNoteOn, 4u, 32u, 64u);
+  Require(!BuildLaneCommandSchedule(4u, commands, 2u, &schedule),
+          "out-of-range lane accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "invalid lane partially modified output");
+}
+int main() {
+  TestRoutesCommandsToPersistentLanes();
+  TestEqualOffsetOrderIsStable();
+  TestInvalidScheduleIsAtomic();
+  std::puts("Rings lane command dispatch tests: PASS");
+  return 0;
+}
