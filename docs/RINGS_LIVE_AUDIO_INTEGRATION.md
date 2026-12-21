@@ -1397,3 +1397,50 @@ The source audit established the pitch units and identified the precise API
 gap. It did not change the pinned submodule, add a renderer API, or connect
 the timeline to audio. No firmware behavior or target-performance claim
 changes as a result.
+### Per-model pitch-event feasibility audit (21 December 2026)
+
+Further inspection of the exact pinned Part and model primitives confirms
+that a correct pitch-event API must be implemented below Part::Process(),
+not by adding another C ABI wrapper around the current block snapshot.
+
+- NoteFilter::Process() is a block-rate state update. It performs one median
+  update and one adaptive-lag update per call, then Part copies its resulting
+  scalar note into the active voice. Calling it once per timeline event would
+  make filter time depend on event count rather than elapsed samples.
+- Modal Resonator::Process() computes modal filter coefficients once per
+  call and interpolates position over the entire call. The existing frequency
+  cursor primitive recomputes coefficients at an event, but Part currently
+  calculates and supplies only one frequency per voice for the block.
+- String::ProcessInternal() computes delay, damping, dispersion and cutoff
+  from one frequency/parameter snapshot, then interpolates selected values
+  over the full call. A pitch event needs a state-continuous delay/frequency
+  cursor; splitting calls changes interpolation ramps and random-noise
+  consumption boundaries.
+- FMVoice::Process() owns a per-sample envelope/operator loop and currently
+  receives one frequency setting for the block. Its trigger cursor can
+  articulate T1/T2, but it does not currently accept a frequency timeline.
+- Sympathetic and quantized-sympathetic models derive their string-frequency
+  arrays from the shared tonic, voice note and chord setting before each
+  voice render. Their event path must update those derived frequencies at
+  the exact boundary without reinitialising or discontinuing string state.
+
+The existing overlay is therefore only a partial articulation prototype:
+Modal has a limited event-aware resonator path, and single-voice FMVoice and
+Plucker paths have trigger cursors. It is not a five-model pitch-event API;
+the public C ABI still carries one block-wide PerformanceState.note and
+block-wide patch/tonic/FM/chord values. Do not connect the reducer timeline
+to this interface yet.
+
+Implementation acceptance criteria are now explicit: a single validated
+ordered event stream must carry scalar pitch targets and T1/T2 articulation;
+the Part must preserve one block-rate NoteFilter update while model renderers
+consume pitch/trigger changes at exact sample positions. No-event output
+must remain bit-identical (or have a justified documented tolerance) to the
+pinned legacy path. Tests must compare event placement and state continuity
+for Modal, Sympathetic String, Inharmonic String, FM Voice and Quantized
+Sympathetic Strings, at supported polyphonies 1/2/4, including coincident
+T1/T2, multiple changes, bypass, and block-to-block continuity.
+
+This was source inspection and documentation only. No event renderer was
+enabled or exposed, and no DSP, firmware, target timing, or audio behavior
+was changed.
