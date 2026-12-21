@@ -261,3 +261,43 @@ milestone.
 
 This audit changes documentation only. It does not modify the firmware,
 enable a Rings engine ID, change target budgets, or claim audible FM-1 output.
+
+## Sequencer staging timing boundary (21 December 2026)
+
+A direct call-site trace of `seq_tick()`, `seq_play()`, `seq_nd_due()`,
+`seq_step()`, and `seq_ratchet()` confirms that the sequencer owner planner
+cannot yet be connected by simply calling its staging adapter from
+`seq_step()`.
+
+The planner correctly describes the logical owner transitions (NOTE replaces
+the prior chord, SLIDE retains the owner while changing its pitch set, TIE
+retains the gate, RELEASE relinquishes the chord, and RATCHET retriggers the
+same owner). However, `seq_step()` currently receives only the musical step
+period and index; it does not receive the absolute sample offset within the
+current audio block.
+
+That missing offset is not always zero:
+
+- Normal sequencer steps can be delayed by `nd_late` or played early through
+  `nd_early` in `seq_nd_due()`.
+- Ratchet repeats are fired from the evolving `seq_pos` in
+  `seq_ratchet()`, not necessarily at the step boundary.
+- External-clock processing calls `seq_tick()` in bounded clock segments;
+  each segment has a distinct offset within the enclosing audio block.
+- The same `seq_step()` function is also used by stopped-transport step
+  audition, which must not accidentally stage live Rings transaction events.
+
+Therefore, staging at offset zero, or deriving the offset from the step index
+alone, would mis-time nudges and ratchets and could reorder coincident events.
+The safe producer change must explicitly propagate an enclosing-block sample
+base through the normal and external-clock `seq_tick()` paths, then combine
+that base with the exact local due position when `seq_nd_due()` and
+`seq_ratchet()` invoke a step. Step audition must remain outside the live
+transaction. The producer adapter must also coalesce contiguous same-owner
+operations into complete chord groups before pushing the sequencer lane, as
+required by the allocator compatibility gate above.
+
+No sequencer source was changed in this step. The sequencer transaction lane
+remains unpopulated, and the audio consumer remains disabled. This is a
+specific timing-interface requirement for the producer implementation, not
+evidence that sequencer staging or audible Rings playback is complete.
