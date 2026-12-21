@@ -188,6 +188,45 @@ inline bool BuildVoiceSpans(uint8_t polyphony, uint8_t initial_owner,
   return true;
 }
 
+// Materialise one voice's external excitation into a reusable scratch buffer.
+// The caller may reuse the same scratch buffer for each voice, keeping RAM
+// bounded while every renderer still processes the complete block (and thus
+// retains its independent filter/resonator tails). Validation is completed
+// before output is touched.
+inline bool BuildVoiceExcitation(uint8_t polyphony, const VoiceSpan* spans,
+                                 size_t span_count, uint8_t voice,
+                                 const float* input, float* output,
+                                 size_t block_samples) {
+  if (!spans || !input || !output || input == output ||
+      polyphony == 0 || polyphony > kMaxVoices || voice >= polyphony ||
+      block_samples == 0 || span_count == 0 ||
+      span_count > kMaxEventsPerBlock + 1u) {
+    return false;
+  }
+  size_t expected_begin = 0;
+  for (size_t i = 0; i < span_count; ++i) {
+    if (spans[i].begin_sample != expected_begin ||
+        spans[i].end_sample <= spans[i].begin_sample ||
+        spans[i].end_sample > block_samples || spans[i].voice >= polyphony) {
+      return false;
+    }
+    expected_begin = spans[i].end_sample;
+  }
+  if (expected_begin != block_samples) return false;
+
+  for (size_t sample = 0; sample < block_samples; ++sample) {
+    output[sample] = 0.0f;
+  }
+  for (size_t i = 0; i < span_count; ++i) {
+    if (spans[i].voice != voice) continue;
+    for (size_t sample = spans[i].begin_sample;
+         sample < spans[i].end_sample; ++sample) {
+      output[sample] = input[sample];
+    }
+  }
+  return true;
+}
+
 // Per-voice note changes accompany ownership spans. A transition writes the
 // stable note to the outgoing voice, then the current note to the incoming
 // voice. For one-voice retriggers both writes target the same voice and order
