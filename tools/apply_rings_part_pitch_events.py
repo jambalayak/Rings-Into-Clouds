@@ -422,9 +422,12 @@ source = source.replace(marker, pitch_api + marker, 1)
 
 source = '#include <stdio.h>\n' + source
 source = once(source, """  FMVoice& v = fm_voice_[voice];""", """#ifdef TEST
-  fprintf(stderr, "FM Part voice=%d pitch_count=%u note=%.9g frequency=%.9g offset=%u\\n",
-          voice, static_cast<unsigned>(pitch_event_count), note_[voice],
-          frequency, pitch_event_count ? pitch_events[0].sample_offset : 0u);
+  fprintf(stderr, "FM Part voice=%d pitch_count=%u trigger_count=%u internal=%u note=%.9g frequency=%.9g in0=%.9g offset=%u\\n",
+          voice, static_cast<unsigned>(pitch_event_count),
+          static_cast<unsigned>(trigger_event_count),
+          static_cast<unsigned>(performance_state.internal_exciter), note_[voice],
+          frequency, resonator_input_[0],
+          pitch_event_count ? pitch_events[0].sample_offset : 0u);
 #endif
   FMVoice& v = fm_voice_[voice];""", "FMVoice pitch debug trace")
 
