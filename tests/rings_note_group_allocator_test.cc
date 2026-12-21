@@ -431,9 +431,34 @@ void TestPhysicalOwnerIdDomainsFailClosed() {
           "invalid keyboard owner ID changed allocator state");
 }
 
+void TestThreeVoicePolyphonyMatchesUpstreamRange() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 3), "init three-voice allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t triad =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 301, 48, 55, 3);
+  // Fill the third pitch explicitly; Group() initializes only its first two.
+  ric_rings_note_group_t chord = triad;
+  chord.notes[2] = 64u;
+  Require(GroupAllocatorApplyGroup(&state, chord, 128u, &result),
+          "three-note chord rejected at polyphony three");
+  Require(result.count == 3u && result.voices[0] == 0u &&
+          result.voices[1] == 1u && result.voices[2] == 2u,
+          "three-note chord did not occupy three voices");
+  const ric_rings_note_group_t extra =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 21, 72);
+  const GroupAllocatorState before = state;
+  Require(!GroupAllocatorApplyGroup(&state, extra, 128u, &result),
+          "three-voice allocator accepted a fourth simultaneous note");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "failed fourth-note allocation changed state");
+  Require(GroupAllocatorInit(&state, 4), "init four-voice maximum");
+}
+
 void TestInvalidStateAndPolyphony() {
   GroupAllocatorState state = {};
-  Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
+  Require(!GroupAllocatorInit(&state, 0), "zero polyphony accepted");
+  Require(!GroupAllocatorInit(&state, 5), "polyphony above upstream maximum accepted");
   Require(GroupAllocatorInit(&state, 1), "init mono allocator");
   GroupAllocation result = {};
   const ric_rings_note_group_t chord =
@@ -454,6 +479,7 @@ int main() {
   TestReleaseAllPreservesTailState();
   TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
   TestMidiBulkReleaseSupportsMultipleSourceNotes();
+  TestThreeVoicePolyphonyMatchesUpstreamRange();
   TestInvalidStateAndPolyphony();
   TestPhysicalOwnerIdDomainsFailClosed();
   TestMalformedGroupsRejectedAtomically();
