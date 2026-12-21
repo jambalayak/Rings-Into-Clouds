@@ -53,6 +53,14 @@ on:
       - 'tests/rings_seq_segment_walker_test.c'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
+      - 'firmware/src/rings_event_consumer.h'
+      - 'firmware/src/rings_note_group_allocator.h'
+      - 'firmware/src/rings_lane_command_dispatch.h'
+      - 'firmware/src/rings_lane_command_cursor.h'
+      - 'tests/rings_event_consumer_test.cc'
+      - 'tests/rings_note_group_allocator_test.cc'
+      - 'tests/rings_lane_command_dispatch_test.cc'
+      - 'tests/rings_lane_command_cursor_test.cc'
   workflow_dispatch:
 
 permissions:
@@ -201,6 +209,18 @@ jobs:
           mkdir -p build/host
           c++ -std=c++11 -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_voice_event_scheduler_test tests/rings_voice_event_scheduler_test.cc
           build/host/rings_voice_event_scheduler_test
+
+      - name: Run owner-aware Rings event consumer and lane routing regressions
+        run: |
+          mkdir -p build/host
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_note_group_allocator_test tests/rings_note_group_allocator_test.cc
+          build/host/rings_note_group_allocator_test
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_event_consumer_test tests/rings_event_consumer_test.cc
+          build/host/rings_event_consumer_test
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_lane_command_dispatch_test tests/rings_lane_command_dispatch_test.cc
+          build/host/rings_lane_command_dispatch_test
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -Ifirmware/src -o build/host/rings_lane_command_cursor_test tests/rings_lane_command_cursor_test.cc
+          build/host/rings_lane_command_cursor_test
 
       - name: Run modulation matrix host test
         run: |
