@@ -66,6 +66,37 @@ int main(void)
     plan.ops[0].owner_id=0u;
     assert(!ric_rings_seq_owner_stage_plan(&tx,0u,&plan,100u));
     assert(tx.sequencer.count==0u);
+    /* Combined adapter commits owner state only after all groups fit. */
+    {
+        ric_rings_seq_owner_state_t atomic_state;
+        ric_rings_note_group_t filler;
+        uint8_t single=48u;
+        uint32_t i;
+        ric_rings_seq_owner_state_init(&atomic_state);
+        ric_rings_event_transaction_init(&tx,32u);
+        assert(ric_rings_seq_owner_transition_stage(&tx,&atomic_state,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,21u,first,3u,2u,96u));
+        assert(atomic_state.owner_id==21u && atomic_state.count==3u);
+        ric_rings_event_transaction_init(&tx,32u);
+        assert(ric_rings_seq_owner_transition_stage(&tx,&atomic_state,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,22u,slide,3u,4u,96u));
+        assert(atomic_state.owner_id==22u && atomic_state.count==3u);
+        ric_rings_event_transaction_init(&tx,32u);
+        assert(ric_rings_note_group_build(&filler,32u,0u,RIC_RINGS_NOTE_ON,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER,99u,80u,&single,1u));
+        for(i=0u;i<RIC_RINGS_SEQ_GROUP_CAPACITY-2u;i++)
+            assert(ric_rings_event_push_sequencer(&tx,&filler));
+        {
+            ric_rings_seq_owner_state_t before=atomic_state;
+            assert(!ric_rings_seq_owner_transition_stage(&tx,&atomic_state,
+                RIC_RINGS_SEQ_TRANSITION_NOTE,23u,first,3u,5u,100u));
+            assert(tx.failed_closed && tx.release_all);
+            assert(atomic_state.owner_id==before.owner_id &&
+                   atomic_state.count==before.count &&
+                   atomic_state.notes[0]==before.notes[0]);
+        }
+    }
+
     puts("Rings sequencer owner transaction adapter: PASS");
     return 0;
 }
