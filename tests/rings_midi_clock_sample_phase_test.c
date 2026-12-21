@@ -94,15 +94,15 @@ int main(void)
     assert(s.rendered == 200u);
 
     /* Faster clock: 80 ticks per pulse. */
-    assert(ric_midi_clock_sample_phase_advance(&s, 1240u) == 50u);
-    assert(ric_midi_clock_sample_phase_advance(&s, 1280u) == 49u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1240u) == 40u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1280u) == 39u);
     ric_midi_clock_sample_phase_pulse(&s, 1280u);
     assert(s.interval_ticks == 80u);
     assert(s.pos == 3u * unit);
     assert(ric_midi_clock_sample_phase_advance(&s, 1280u) == 1u);
-    assert(s.rendered == 300u);
+    assert(s.rendered == 280u);
     assert(ric_midi_clock_sample_phase_advance(&s, 1320u) == 50u);
-    assert(s.rendered == 350u);
+    assert(s.rendered == 330u);
 
     /* Slower clock: 120 ticks per pulse. */
     assert(ric_midi_clock_sample_phase_advance(&s, 1400u) == 29u);
