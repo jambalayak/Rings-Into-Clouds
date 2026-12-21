@@ -17,7 +17,9 @@ static void render(rings::ResonatorModel model, bool event_path,
   state.note = 81.0f;
   state.chord = 4;
   state.strum = false;
-  state.internal_exciter = model != rings::RESONATOR_MODEL_MODAL;
+  state.internal_exciter =
+      model != rings::RESONATOR_MODEL_MODAL &&
+      model != rings::RESONATOR_MODEL_FM_VOICE;
   const rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   float input[rings::kMaxBlockSize] = {};
   float block_out[rings::kMaxBlockSize] = {};
@@ -30,7 +32,9 @@ static void render(rings::ResonatorModel model, bool event_path,
   const rings::StrumEvent initial_strum = {0u, 1u};
 
   for (uint32_t block = 0; block < 12u; ++block) {
-    if (block == 0u && model == rings::RESONATOR_MODEL_MODAL) {
+    if (block == 0u &&
+        (model == rings::RESONATOR_MODEL_MODAL ||
+         model == rings::RESONATOR_MODEL_FM_VOICE)) {
       const rings::PitchEvent* events =
           event_path ? changed_pitch : baseline_pitch;
       const size_t count = 2u;
