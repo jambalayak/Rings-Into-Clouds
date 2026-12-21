@@ -107,13 +107,21 @@ int main() {
            "FMVoice Part event produced no post-offset response");
   RunModel(rings::RESONATOR_MODEL_STRING,
            "Plucker Part event produced no post-offset response");
+  RunModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+           "Sympathetic String Part event produced no post-offset response");
+  RunModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+           "Quantized Sympathetic String Part event produced no post-offset response");
   RunTwoEvents(rings::RESONATOR_MODEL_FM_VOICE,
                "FMVoice Part ignored its second sample event", true);
-  // Both Part-level Plucker triggers carry the same note and parameters;
-  // retriggering an active noise burst need not change samples in this block.
-  // The dedicated Plucker cursor test exercises distinct event parameters.
+  // Repeated Part-level Plucker triggers can preserve the same output for
+  // this fixed note/parameter set. The cursor tests cover distinct trigger
+  // parameters; these model cases still verify ordering and pre-offset safety.
   RunTwoEvents(rings::RESONATOR_MODEL_STRING,
-               "Plucker Part ignored its second sample event", false);
-  std::puts("One-voice Rings Part FMVoice/Plucker sample-event tests: PASS");
+               "String Part ignored its second sample event", false);
+  RunTwoEvents(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+               "Sympathetic String Part ignored its second sample event", false);
+  RunTwoEvents(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+               "Quantized Sympathetic String Part ignored its second sample event", false);
+  std::puts("One-voice Rings Part FMVoice/String/Sympathetic sample-event tests: PASS");
   return 0;
 }
