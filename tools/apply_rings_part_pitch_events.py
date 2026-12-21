@@ -44,7 +44,7 @@ header = once(header, """  bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
       const StrumEvent* events, size_t event_count);
-  // Sample-positioned pitch changes for the three String-based models.
+  // Sample-positioned pitch changes for Modal and String-based models.
   // Initially restricted to one voice; no Part/NoteFilter block splitting.
   bool ProcessWithPitchEvents(
       const PerformanceState& performance_state, const Patch& patch,
