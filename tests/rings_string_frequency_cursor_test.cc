@@ -10,7 +10,7 @@ int main() {
   rings::String changed;
   baseline.Init(false);
   changed.Init(false);
-  const float initial = 220.0f / rings::kSampleRate;
+  const float initial = 1000.0f / rings::kSampleRate;
   baseline.set_frequency(initial);
   changed.set_frequency(initial);
   baseline.set_dispersion(0.0f);
@@ -29,7 +29,7 @@ int main() {
   float event_aux[64] = {};
   input[0] = 0.7f;
   const rings::String::FrequencyEvent event = {
-      24u, 440.0f / rings::kSampleRate, 1.0f};
+      24u, 2000.0f / rings::kSampleRate, 1.0f};
   assert(changed.ProcessWithFrequencyEvents(
       input, event_out, event_aux, 64u, &event, 1u));
   baseline.Process(input, base_out, base_aux, 64u);
@@ -54,7 +54,7 @@ int main() {
   float reject_out[64] = {};
   float reject_aux[64] = {};
   const rings::String::FrequencyEvent invalid[2] = {
-      {30u, 440.0f / rings::kSampleRate, 1.0f},
+      {30u, 2000.0f / rings::kSampleRate, 1.0f},
       {29u, 330.0f / rings::kSampleRate, 1.0f}};
   assert(!rejected.ProcessWithFrequencyEvents(
       input, reject_out, reject_aux, 64u, invalid, 2u));
