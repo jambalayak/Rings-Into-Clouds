@@ -781,6 +781,19 @@ implementation = once(implementation, """      RenderStringVoice(
           "Part Plucker event dispatch")
 
 
+header = once(header, "  float sympathetic_resonator_input_[kMaxBlockSize];", "  float sympathetic_resonator_input_[kMaxPolyphony][kMaxBlockSize];", "lane-local sympathetic feedback storage")
+header = once(header, """#ifdef TEST
+  float host_voice_input_[kMaxPolyphony][kMaxBlockSize];""", """#ifdef TEST
+  void HostCopySympatheticFeedback(int32_t voice, float* destination,
+                                   size_t size) const {
+    for (size_t i = 0; i < size; ++i) {
+      destination[i] = sympathetic_resonator_input_[voice][i];
+    }
+  }
+  float host_voice_input_[kMaxPolyphony][kMaxBlockSize];""", "lane feedback host accessor")
+implementation = once(implementation, "input = sympathetic_resonator_input_;", "input = sympathetic_resonator_input_[voice];", "lane-local sympathetic input")
+implementation = once(implementation, "sympathetic_resonator_input_[i] = gain * sum;", "sympathetic_resonator_input_[voice][i] = gain * sum;", "lane-local sympathetic feedback write")
+
 PART_H.write_text(header)
 PART_CC.write_text(implementation)
 RESONATOR_H.write_text(resonator_header)
