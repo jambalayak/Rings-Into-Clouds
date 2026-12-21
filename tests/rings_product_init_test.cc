@@ -39,11 +39,11 @@ void TestSelectors() {
     Require(ric_rings_product_model_supported(model), "one of the five Rings models was rejected");
   Require(!ric_rings_product_model_supported(5u), "legacy String-and-Reverb model was accepted");
   Require(!ric_rings_product_model_supported(0xffffffffu), "out-of-range model was accepted");
-  const uint32_t valid[] = {1u, 2u, 4u};
+  const uint32_t valid[] = {1u, 2u, 3u, 4u};
   for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i)
     Require(ric_rings_product_polyphony_supported(valid[i]), "valid Rings polyphony was rejected");
   Require(!ric_rings_product_polyphony_supported(0u), "zero polyphony was accepted");
-  Require(!ric_rings_product_polyphony_supported(3u), "three-voice polyphony was accepted");
+
   Require(!ric_rings_product_polyphony_supported(8u), "eight-voice polyphony was accepted");
 }
 
@@ -55,7 +55,7 @@ void TestNoReverbInitialisation() {
       rings::RESONATOR_MODEL_FM_VOICE,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED
   };
-  const int polyphonies[] = {1, 2, 4};
+  const int polyphonies[] = {1, 2, 3, 4};
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
     for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
       PartFixture fixture;
@@ -86,6 +86,6 @@ void TestNoReverbInitialisation() {
 int main() {
   TestSelectors();
   TestNoReverbInitialisation();
-  std::puts("PASS: five product Rings models, 1/2/4 voices, no reverb buffer");
+  std::puts("PASS: five product Rings models, 1/2/3/4 voices, no reverb buffer");
   return 0;
 }
