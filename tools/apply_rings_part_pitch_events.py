@@ -211,31 +211,10 @@ pitch_api = """bool Part::ProcessWithPitchEvents(
 }
 
 """
-source = once(source, """void Part::ProcessInternal(
-    const PerformanceState& performance_state,
-    const Patch& patch,
-    const float* in,
-    float* out,
-    float* aux,
-    size_t size,
-    size_t modal_strum_offset,
-    size_t modal_second_strum_offset,
-    const StrumEvent* trigger_events,
-    size_t trigger_event_count,
-    const PitchEvent* pitch_events,
-    size_t pitch_event_count) {""", pitch_api + """void Part::ProcessInternal(
-    const PerformanceState& performance_state,
-    const Patch& patch,
-    const float* in,
-    float* out,
-    float* aux,
-    size_t size,
-    size_t modal_strum_offset,
-    size_t modal_second_strum_offset,
-    const StrumEvent* trigger_events,
-    size_t trigger_event_count,
-    const PitchEvent* pitch_events,
-    size_t pitch_event_count) {""", "pitch API insertion")
+marker = "void Part::ProcessInternal("
+if marker not in source:
+    raise SystemExit("Part::ProcessInternal definition marker missing")
+source = source.replace(marker, pitch_api + marker, 1)
 
 part_h_path.write_text(header)
 part_cc_path.write_text(source)
