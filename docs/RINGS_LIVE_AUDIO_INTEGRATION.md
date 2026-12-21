@@ -30,6 +30,26 @@ Harbour/hardware playback until the gates below are implemented and tested.
   matches the product decision to ship one Rings instrument, not two.
 - `rings_stream_bridge.h` already keeps independent OUT/AUX streams through
   the rate converter, but its result is not consumed by the production mixer.
+- The bridge's current event input is deliberately narrower than the validated
+  block transaction: it accepts only T1/T2 strum source masks. It does not
+  consume note groups, RELEASE-ALL, or MIDI owner-release masks. Its Strummer
+  state is processed once for the whole converted block, and the same
+  `ric_rings_performance_t` snapshot is then used for every Part chunk. Passing
+  only the transaction's strum lane would silently drop pitch/gate changes;
+  treating a note group as a strum would be musically wrong.
+- The next event-consumer layer must merge the transaction in sample order,
+  translate note-group ownership into the Rings pitch/performance state, and
+  split Part processing at every note/performance boundary as well as T1/T2
+  boundaries. RELEASE-ALL and MIDI release masks must clear only their owned
+  input pitches, not reset the Part/Strummer or truncate the resonator tail.
+  Equal-offset ordering remains keyboard, MIDI FIFO (including ordered bulk
+  releases), sequencer, ARP, then T1/T2. The existing transaction cursor
+  already supplies this order; the missing piece is the stateful Rings-side
+  note-owner/pitch reducer and its DSP-call adapter.
+- The transaction's note-source enum contains MIDI, keyboard, sequencer and
+  ARP only. Drum lane hits are excluded by the sequencer adapter before
+  publication; they must continue to the independent Track 2 drum renderer
+  and must never be converted into Rings note groups.
 - `fm1_main()` currently calls only `ric_dsp_link_anchor()` for link
   retention. DSP construction/initialisation is intentionally absent.
 - `tools/build.py` adds the Rings/Clouds C++ objects only for
