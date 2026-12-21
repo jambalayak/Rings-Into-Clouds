@@ -100,7 +100,7 @@ void TestReleaseAllPreservesAllTails() {
   ric_rings_event_transaction_init(&tx, 32u);
   ric_rings_note_group_t on = Group(RIC_RINGS_NOTE_ON, 51u, 60u, 67u);
   Require(ric_rings_event_push_sequencer(&tx, &on), "stage release-all chord");
-  ric_rings_event_request_release_all(&tx);
+  ric_rings_event_request_release_all_at(&tx, 12u);
   Require(ric_rings_event_transaction_validate(&tx), "validate release-all transaction");
   GroupAllocatorState allocator = {};
   Require(GroupAllocatorInit(&allocator, 4u), "init release-all allocator");
@@ -115,7 +115,7 @@ void TestReleaseAllPreservesAllTails() {
           "consume release-all");
   Require(count == 4u && commands[2].kind == kVoiceCommandNoteOff &&
           commands[3].kind == kVoiceCommandNoteOff &&
-          commands[2].sample_offset == 0u && commands[3].sample_offset == 0u,
+          commands[2].sample_offset == 12u && commands[3].sample_offset == 12u,
           "release-all did not emit one OFF per owned voice");
   for (size_t i = 0; i < 2u; ++i)
     Require(!allocator.voices[i].owned && allocator.voices[i].tail_active,
