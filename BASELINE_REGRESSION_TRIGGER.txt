@@ -1,0 +1,1 @@
+Temporary diagnostic trigger. Firmware source is unchanged from diagnostic/target-cost-cfg-audit.
