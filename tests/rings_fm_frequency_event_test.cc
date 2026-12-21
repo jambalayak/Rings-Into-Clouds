@@ -10,7 +10,7 @@ int main() {
   rings::FMVoice changed;
   baseline.Init();
   changed.Init();
-  const float initial = 1000.0f / rings::kSampleRate;
+  const float initial = 880.0f / rings::kSampleRate;
   baseline.set_frequency(initial);
   changed.set_frequency(initial);
   baseline.set_ratio(0.43f);
@@ -31,7 +31,7 @@ int main() {
   float event_aux[24] = {};
   input[0] = 0.8f;
   const rings::FMVoiceFrequencyEvent event = {
-      12u, 2000.0f / rings::kSampleRate, 1.0f};
+      12u, 1760.0f / rings::kSampleRate, 1.0f};
   assert(changed.ProcessWithFrequencyAndTriggerEvents(
       input, event_out, event_aux, 24u, NULL, 0u, &event, 1u));
   baseline.Process(input, base_out, base_aux, 24u);
@@ -76,7 +76,7 @@ int main() {
   float reject_aux[24] = {};
   const rings::FMVoiceFrequencyEvent invalid[2] = {
       {15u, 2000.0f / rings::kSampleRate, 1.0f},
-      {14u, 1500.0f / rings::kSampleRate, 1.0f}};
+      {14u, 1320.0f / rings::kSampleRate, 1.0f}};
   assert(!rejected.ProcessWithFrequencyAndTriggerEvents(
       input, reject_out, reject_aux, 24u, NULL, 0u, invalid, 2u));
   for (size_t i = 0; i < 24u; ++i) {
