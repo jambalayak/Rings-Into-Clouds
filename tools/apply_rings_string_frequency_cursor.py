@@ -161,8 +161,7 @@ bool String::ProcessWithFrequencyEvents(
     if (event.sample_offset >= size ||
         (i && event.sample_offset <= previous) ||
         !(event.frequency > 0.0f && event.frequency < 0.49f) ||
-        !(event.glide >= 0.0f && event.glide <= 1.0f) ||
-        !std::isfinite(event.frequency) || !std::isfinite(event.glide)) {
+        !(event.glide >= 0.0f && event.glide <= 1.0f)) {
       return false;
     }
     previous = event.sample_offset;
