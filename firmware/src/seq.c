@@ -1761,7 +1761,7 @@ static void events_block(uint32_t n)
     /* Runtime init historically occurs after MIDI input in this block. Keep
      * that first-block behaviour while skipping timeline capture thereafter
      * whenever Marbles is disabled. */
-    uint8_t marbles_timeline_capture = (uint8_t)(marbles_runtime_ready && marbles_ui.enabled);
+    uint8_t marbles_timeline_capture = (uint8_t)(!marbles_runtime_ready || marbles_ui.enabled);
     ric_midi_transport_timeline_init(&marbles_midi_timeline);
     if (midi_clock.mode != clock_mode) {
         seq_stop();
