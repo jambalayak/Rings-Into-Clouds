@@ -24,6 +24,12 @@ static void render(rings::ResonatorModel model, bool event_path,
   float input[rings::kMaxBlockSize] = {};
   float block_out[rings::kMaxBlockSize] = {};
   float block_aux[rings::kMaxBlockSize] = {};
+  // Give both fresh Part instances the same silent block, matching the
+  // FMVoice cursor's established-state regression and real block continuity.
+  float warm_out[rings::kMaxBlockSize] = {};
+  float warm_aux[rings::kMaxBlockSize] = {};
+  part.Process(state, patch, input, warm_out, warm_aux,
+               rings::kMaxBlockSize);
   input[0] = 0.8f;
   const rings::PitchEvent baseline_pitch[2] = {
       {0u, 81.0f}, {12u, 81.0f}};
