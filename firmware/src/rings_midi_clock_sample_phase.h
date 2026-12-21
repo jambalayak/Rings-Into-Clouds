@@ -80,9 +80,12 @@ static inline uint32_t ric_midi_clock_sample_phase_advance(
     return delta;
 }
 
-/* Call after advancing to this pulse's exact timer timestamp. */
-static inline void ric_midi_clock_sample_phase_pulse(
-    ric_midi_clock_sample_phase_t *s, uint32_t pulse_ticks)
+/* Call after advancing to this pulse's exact timer timestamp. A valid
+ * forward pulse always advances musical phase. Only intervals inside the
+ * caller's legacy acceptance window replace the interpolation interval. */
+static inline void ric_midi_clock_sample_phase_pulse_filtered(
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_ticks,
+    uint32_t min_interval_ticks, uint32_t max_interval_ticks)
 {
     uint32_t interval;
     if (!s) return;
@@ -93,11 +96,19 @@ static inline void ric_midi_clock_sample_phase_pulse(
          * valid forward intervals are strictly less than half the range. */
         if (!interval || interval >= 0x80000000u)
             return;
-        s->interval_ticks = interval;
+        if (interval >= min_interval_ticks && interval <= max_interval_ticks)
+            s->interval_ticks = interval;
         s->pos += s->pulse_units;
     }
     s->last_pulse_ticks = pulse_ticks;
     s->have_pulse = 1u;
+}
+
+/* Unfiltered convenience form for standalone phase tests and adapters. */
+static inline void ric_midi_clock_sample_phase_pulse(
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_ticks)
+{
+    ric_midi_clock_sample_phase_pulse_filtered(s, pulse_ticks, 1u, 0x7FFFFFFFu);
 }
 
 #endif
