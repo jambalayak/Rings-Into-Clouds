@@ -63,8 +63,12 @@ static inline void ric_midi_clock_sample_phase_pulse(
     if (!s) return;
     if (s->have_pulse) {
         interval = pulse_ticks - s->last_pulse_ticks;
-        if (interval && interval < 0x80000000u)
-            s->interval_ticks = interval;
+        /* A duplicate or out-of-order timestamp must not move the phase
+         * origin backwards. Unsigned subtraction still accepts timer wrap;
+         * valid forward intervals are strictly less than half the range. */
+        if (!interval || interval >= 0x80000000u)
+            return;
+        s->interval_ticks = interval;
         s->pos += s->pulse_units;
     }
     s->last_pulse_ticks = pulse_ticks;
