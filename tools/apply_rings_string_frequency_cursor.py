@@ -109,15 +109,26 @@ source = once(source, """  while (size--) {
           damping_cutoff_event +=
               to_infinite * (128.0f - damping_cutoff_event);
         }
-        const size_t remaining = block_size - sample_index;
-        delay_modulation.Retarget(event_delay, remaining);
+        // These cursors advance only when the string delay line consumes
+        // a source sample. At sub-11.7 Hz, count actual future crossings,
+        // not output frames, so retargeting preserves the upstream ramp rate.
+        size_t remaining_updates = 0;
+        float phase_cursor = src_phase_;
+        for (size_t frame = sample_index; frame < block_size; ++frame) {
+          phase_cursor += src_ratio;
+          if (phase_cursor > 1.0f) {
+            phase_cursor -= 1.0f;
+            ++remaining_updates;
+          }
+        }
+        delay_modulation.Retarget(event_delay, remaining_updates);
         fir_damping_filter_.Configure(
-            damping_coefficient_event, brightness_event, remaining);
+            damping_coefficient_event, brightness_event, remaining_updates);
         iir_damping_filter_.set_f_q<FREQUENCY_ACCURATE>(
             damping_f_event, 0.5f);
         damping_compensation_modulation.Retarget(
             1.0f - Interpolate(lut_svf_shift, damping_cutoff_event, 1.0f),
-            remaining);
+            remaining_updates);
         ++next_event_;
       }
     }
