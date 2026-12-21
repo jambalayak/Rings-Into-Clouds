@@ -195,6 +195,13 @@ source = once(source, """  if (performance_state.internal_exciter &&
       trigger_cursor_count,
       pitch_event_count ? frequency_cursor_events : NULL,
       pitch_event_count);
+#ifdef TEST
+  fprintf(stderr, "FMPart n=%u note=%.9g freq=%.9g event0=%.9g event1=%.9g in0=%.9g\\n",
+          static_cast<unsigned>(pitch_event_count), note_[voice], frequency,
+          pitch_event_count ? frequency_cursor_events[0].frequency : 0.0f,
+          pitch_event_count > 1u ? frequency_cursor_events[1].frequency : 0.0f,
+          resonator_input_[0]);
+#endif
   if (!fm_event_ok) {
     v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }""", "FMVoice combined frequency/trigger dispatch")
@@ -418,6 +425,8 @@ marker = "void Part::ProcessInternal("
 if marker not in source:
     raise SystemExit("Part::ProcessInternal definition marker missing")
 source = source.replace(marker, pitch_api + marker, 1)
+
+source = '#include <stdio.h>\n' + source
 
 # Pass the scalar pitch timeline through all Modal renderer call sites.
 old_modal_call_tail = "? modal_frequency_event_counts[voice] : 0);"
