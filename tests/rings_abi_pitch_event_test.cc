@@ -32,6 +32,22 @@ int main() {
     for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
   }
 
+  // Coincident pitch and T1 events share one timeline. The Part maps the
+  // strum to the pitch active at that sample, not the block-start pitch.
+  assert(ric_rings_set_model(2u) == 0);
+  state.internal_exciter = 1u;
+  for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
+  input[0] = 0.8f;
+  const ric_rings_strum_event_t strum = {12u, 1u, 0u};
+  for (uint32_t j = 0; j < 24u; ++j) out[j] = aux[j] = 0.0f;
+  assert(ric_rings_process_timeline(
+      &state, &patch, input, out, aux, 24u,
+      &event, 1u, &strum, 1u) == 0);
+  for (uint32_t j = 0; j < 24u; ++j) {
+    assert(std::isfinite(out[j]));
+    assert(std::isfinite(aux[j]));
+  }
+
   // The ABI rejects malformed timelines before touching caller buffers.
   const ric_rings_pitch_event_t invalid[2] = {
       {15u, 0u, 90.0f}, {14u, 0u, 91.0f}};
