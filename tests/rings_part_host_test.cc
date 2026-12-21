@@ -508,7 +508,7 @@ void TestModalPolyphonicOffsetTiming() {
           Require(ei[offset] != ri[offset],
                   "newly allocated Modal voice did not receive its event-sample impulse");
         }
-        if (exciter && polyphonies[p] == 4 && voice == 2) {
+        if (exciter && polyphonies[p] >= 3 && voice == 2) {
           Require(ei[0] == ri[0],
                   "inactive Modal voice received a block-start impulse");
         }
@@ -828,7 +828,7 @@ void TestUnsupportedModelPolyphonyRejectionMatrix() {
       rings::RESONATOR_MODEL_FM_VOICE,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
   };
-  const int polyphonies[] = {1, 2, 4};
+  const int polyphonies[] = {1, 2, 3, 4};
   rings::StrumEvent delayed = {17, 1};
   rings::StrumEvent distinct[2] = {{7, 1}, {17, 2}};
   for (size_t m = 0; m < sizeof(models) / sizeof(models[0]); ++m) {
