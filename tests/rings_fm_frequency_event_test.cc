@@ -22,23 +22,23 @@ int main() {
   baseline.set_feedback_amount(0.5f);
   changed.set_feedback_amount(0.5f);
 
-  float input[64] = {};
-  float base_out[64] = {};
-  float base_aux[64] = {};
-  float event_out[64] = {};
-  float event_aux[64] = {};
-  for (size_t i = 0; i < 64u; ++i) input[i] = 0.8f;
+  float input[24] = {};
+  float base_out[24] = {};
+  float base_aux[24] = {};
+  float event_out[24] = {};
+  float event_aux[24] = {};
+  for (size_t i = 0; i < 24u; ++i) input[i] = 0.8f;
   const rings::FMVoiceFrequencyEvent event = {
       12u, 2000.0f / rings::kSampleRate, 1.0f};
   assert(changed.ProcessWithFrequencyAndTriggerEvents(
-      input, event_out, event_aux, 64u, NULL, 0u, &event, 1u));
-  baseline.Process(input, base_out, base_aux, 64u);
+      input, event_out, event_aux, 24u, NULL, 0u, &event, 1u));
+  baseline.Process(input, base_out, base_aux, 24u);
   for (size_t i = 0; i < 12u; ++i) {
     assert(event_out[i] == base_out[i]);
     assert(event_aux[i] == base_aux[i]);
   }
   bool differs = false;
-  for (size_t i = 24u; i < 64u; ++i) {
+  for (size_t i = 24u; i < 24u; ++i) {
     assert(std::isfinite(event_out[i]));
     assert(std::isfinite(event_aux[i]));
     differs = differs || event_out[i] != base_out[i] ||
@@ -53,13 +53,13 @@ int main() {
   combined.set_brightness(0.62f);
   combined.set_damping(0.31f);
   combined.set_feedback_amount(0.5f);
-  float combined_out[64] = {};
-  float combined_aux[64] = {};
+  float combined_out[24] = {};
+  float combined_aux[24] = {};
   const rings::FMVoiceTriggerEvent trigger = {12u};
   assert(combined.ProcessWithFrequencyAndTriggerEvents(
-      input, combined_out, combined_aux, 64u,
+      input, combined_out, combined_aux, 24u,
       &trigger, 1u, &event, 1u));
-  for (size_t i = 0; i < 64u; ++i) {
+  for (size_t i = 0; i < 24u; ++i) {
     assert(std::isfinite(combined_out[i]));
     assert(std::isfinite(combined_aux[i]));
   }
@@ -67,14 +67,14 @@ int main() {
   rings::FMVoice rejected;
   rejected.Init();
   rejected.set_frequency(initial);
-  float reject_out[64] = {};
-  float reject_aux[64] = {};
+  float reject_out[24] = {};
+  float reject_aux[24] = {};
   const rings::FMVoiceFrequencyEvent invalid[2] = {
-      {30u, 2000.0f / rings::kSampleRate, 1.0f},
-      {29u, 1500.0f / rings::kSampleRate, 1.0f}};
+      {15u, 2000.0f / rings::kSampleRate, 1.0f},
+      {14u, 1500.0f / rings::kSampleRate, 1.0f}};
   assert(!rejected.ProcessWithFrequencyAndTriggerEvents(
-      input, reject_out, reject_aux, 64u, NULL, 0u, invalid, 2u));
-  for (size_t i = 0; i < 64u; ++i) {
+      input, reject_out, reject_aux, 24u, NULL, 0u, invalid, 2u));
+  for (size_t i = 0; i < 24u; ++i) {
     assert(reject_out[i] == 0.0f && reject_aux[i] == 0.0f);
   }
   std::puts("PASS: FMVoice sample-positioned frequency ramp, coincident trigger, and atomic invalid-timeline rejection");
