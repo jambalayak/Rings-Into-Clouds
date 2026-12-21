@@ -94,8 +94,15 @@ static inline void ric_midi_clock_sample_phase_pulse_filtered(
         /* A duplicate or out-of-order timestamp must not move the phase
          * origin backwards. Unsigned subtraction still accepts timer wrap;
          * valid forward intervals are strictly less than half the range. */
-        if (!interval || interval >= 0x80000000u)
+        if (interval >= 0x80000000u)
             return;
+        /* Multiple valid pulses can share one timer tick (or one legacy
+         * millisecond). Count each pulse, but keep the last distinct origin
+         * and the prior interval until time advances again. */
+        if (!interval) {
+            s->pos += s->pulse_units;
+            return;
+        }
         if (interval >= min_interval_ticks && interval <= max_interval_ticks)
             s->interval_ticks = interval;
         s->pos += s->pulse_units;
