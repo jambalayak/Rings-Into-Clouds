@@ -254,6 +254,55 @@ void TestPerVoiceExcitationRouting() {
 }
 
  
+void TestProductPolyphonyExcitationRouting() {
+  const uint8_t polyphonies[] = {1, 2, 4};
+  const float input[16] = {
+      0.125f, 0.25f, 0.375f, 0.5f,
+      0.625f, 0.75f, 0.875f, 1.0f,
+      1.125f, 1.25f, 1.375f, 1.5f,
+      1.625f, 1.75f, 1.875f, 2.0f
+  };
+  for (size_t p = 0; p < sizeof(polyphonies); ++p) {
+    const uint8_t polyphony = polyphonies[p];
+    State state;
+    Require(Init(&state, polyphony), "init product polyphony excitation");
+    Event events[2] = {
+      {3, 1, 48.0f, 52.0f},
+      {10, 2, 52.0f, 55.0f}
+    };
+    Transition transitions[2] = {};
+    Require(ProcessBlock(&state, 57.0f, events, 2, 16, transitions),
+            "product polyphony transitions rejected");
+    VoiceSpan spans[kMaxEventsPerBlock + 1u] = {};
+    size_t span_count = 0;
+    Require(BuildVoiceSpans(polyphony, 0, transitions, 2, 16,
+                            spans, kMaxEventsPerBlock + 1u, &span_count),
+            "product polyphony spans rejected");
+    for (uint8_t voice = 0; voice < polyphony; ++voice) {
+      float scratch[16];
+      Require(BuildVoiceExcitation(polyphony, spans, span_count, voice,
+                                   input, scratch, 16),
+              "product polyphony excitation routing rejected");
+      for (size_t sample = 0; sample < 16; ++sample) {
+        bool owned = false;
+        for (size_t span = 0; span < span_count; ++span) {
+          if (spans[span].voice == voice &&
+              sample >= spans[span].begin_sample &&
+              sample < spans[span].end_sample) {
+            owned = true;
+            break;
+          }
+        }
+        Require(scratch[sample] == (owned ? input[sample] : 0.0f),
+                "product polyphony excitation sample routed incorrectly");
+        Require(input[sample] == 0.125f * static_cast<float>(sample + 1u),
+                "per-voice routing modified the shared source input");
+      }
+    }
+  }
+}
+
+ 
 void TestPerVoiceTriggerSelection() {
   const uint8_t polyphonies[] = {2, 4};
   for (size_t p = 0; p < sizeof(polyphonies); ++p) {
@@ -521,6 +570,7 @@ int main() {
   TestInputOwnershipChangesOnEventSample();
   TestMaterialisedVoiceSpans();
   TestPerVoiceExcitationRouting();
+  TestProductPolyphonyExcitationRouting();
   TestPerVoiceTriggerSelection();
   TestPerVoiceNoteTimeline();
   TestFrequencyEventNormalization();
