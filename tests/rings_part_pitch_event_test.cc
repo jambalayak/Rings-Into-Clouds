@@ -30,7 +30,7 @@ static void render(rings::ResonatorModel model, bool event_path,
     if (block == 0u && event_path) {
       assert(part.ProcessWithPitchAndStrumEvents(
           state, patch, input, block_out, block_aux,
-          rings::kMaxBlockSize, &initial_strum, 1u, &event, 1u));
+          rings::kMaxBlockSize, &event, 1u, &initial_strum, 1u));
     } else if (block == 0u) {
       assert(part.ProcessWithStrumEvents(
           state, patch, input, block_out, block_aux,
