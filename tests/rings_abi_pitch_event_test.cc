@@ -10,7 +10,7 @@ int main() {
   assert(ric_dsp_init(48000u, 20000u) == 0);
   assert(ric_rings_set_polyphony(1u) == 0);
 
-  const uint32_t models[] = {0u, 1u, 2u, 4u};
+  const uint32_t models[] = {0u, 1u, 2u, 3u, 4u};
   const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
   ric_rings_performance_t state = {
       0u, 0u, 0u, 0u, 0.0f, 81.0f, 0.0f, 0};
@@ -48,27 +48,7 @@ int main() {
     assert(std::isfinite(aux[j]));
   }
 
-  // FM Voice's direct frequency cursor is tested separately, but its
-  // Part-level adapter remains gated until pre-event continuity is proven.
-  // The C ABI must reject both pitch-only and combined timelines atomically.
-  assert(ric_rings_set_model(3u) == 0);
-  state.internal_exciter = 1u;
-  for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
-  input[0] = 0.8f;
-  for (uint32_t j = 0; j < 24u; ++j) out[j] = 0.25f, aux[j] = -0.25f;
-  assert(ric_rings_process_pitch_events(
-      &state, &patch, input, out, aux, 24u, &event, 1u) == -1);
-  for (uint32_t j = 0; j < 24u; ++j) {
-    assert(out[j] == 0.25f);
-    assert(aux[j] == -0.25f);
-  }
-  assert(ric_rings_process_timeline(
-      &state, &patch, input, out, aux, 24u,
-      &event, 1u, &strum, 1u) == -1);
-  for (uint32_t j = 0; j < 24u; ++j) {
-    assert(out[j] == 0.25f);
-    assert(aux[j] == -0.25f);
-  }
+  // FMVoice is exercised by the Part-level pitch-event ABI loop above.
 
   // The ABI rejects malformed timelines before touching caller buffers.
   const ric_rings_pitch_event_t invalid[2] = {
@@ -84,6 +64,6 @@ int main() {
   state.strum = 1u;
   assert(ric_rings_process_pitch_events(
       &state, &patch, input, out, aux, 24u, &event, 1u) == -1);
-  std::puts("PASS: C ABI pitch events for validated models, FMVoice fail-closed gate, combined String pitch/T1 timeline, and atomic invalid-input rejection");
+  std::puts("PASS: C ABI pitch events for all five Rings models, combined String pitch/T1 timeline, and atomic invalid-input rejection");
   return 0;
 }
