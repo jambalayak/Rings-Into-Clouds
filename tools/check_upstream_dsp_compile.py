@@ -278,11 +278,20 @@ def main():
     overlay_env = os.environ.copy()
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
+    parameter_interpolator_original = (
+        ROOT / "third_party" / "stmlib" / "dsp" / "parameter_interpolator.h")
+    parameter_interpolator_patched = (
+        patch_root / "stmlib" / "dsp" / "parameter_interpolator.h")
+    parameter_interpolator_patched.parent.mkdir(parents=True, exist_ok=True)
+    parameter_interpolator_patched.write_text(
+        parameter_interpolator_original.read_text())
+    overlay_env["STMLIB_DSP_ROOT"] = str(patch_root / "stmlib/dsp")
     overlays = [
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
+        ROOT / "tools" / "apply_rings_string_frequency_cursor.py",
     ]
     # build.py and the target-link workflow may already have expanded this
     # header in the pinned source tree before it was copied. Apply it here
