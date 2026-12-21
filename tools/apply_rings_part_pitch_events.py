@@ -50,6 +50,11 @@ header = once(header, """  bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
       const PitchEvent* events, size_t event_count);
+  bool ProcessWithPitchAndStrumEvents(
+      const PerformanceState& performance_state, const Patch& patch,
+      const float* in, float* out, float* aux, size_t size,
+      const PitchEvent* pitch_events, size_t pitch_event_count,
+      const StrumEvent* strum_events, size_t strum_event_count);
 """, "Part public pitch-event API")
 
 header = once(header, """      const StrumEvent* trigger_events,
@@ -139,6 +144,31 @@ source = once(source, """    s.set_frequency(frequencies[string], glide);
       s.Process(input, out_buffer_, aux_buffer_, size);
     }""", "String frequency-event dispatch")
 
+source = once(source, """        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].frequency = frequency;
+        events[i].cutoff = filter_cutoff * 8.0f;
+        events[i].position = patch.position;""", """        float trigger_note = note_[voice];
+        for (size_t pitch_index = 0;
+             pitch_index < pitch_event_count; ++pitch_index) {
+          if (pitch_events[pitch_index].sample_offset <=
+              trigger_events[i].sample_offset) {
+            trigger_note = pitch_events[pitch_index].note;
+          } else {
+            break;
+          }
+        }
+        float trigger_frequency = SemitonesToRatio(
+            trigger_note + performance_state.tonic + performance_state.fm -
+            69.0f) * a3;
+        float cutoff = patch.brightness * (2.0f - patch.brightness);
+        float trigger_cutoff = min(
+            trigger_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
+            0.499f);
+        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].frequency = trigger_frequency;
+        events[i].cutoff = trigger_cutoff * 8.0f;
+        events[i].position = patch.position;""", "pitch-aware Plucker trigger events")
+
 source = once(source, """  }
 }
 
@@ -189,9 +219,28 @@ pitch_api = """bool Part::ProcessWithPitchEvents(
     size_t size,
     const PitchEvent* events,
     size_t event_count) {
-  if (!size || size > kMaxBlockSize || !events ||
-      !event_count || event_count > kMaxBlockSize ||
-      bypass_ || polyphony_ != 1 || performance_state.strum) {
+  return ProcessWithPitchAndStrumEvents(
+      performance_state, patch, in, out, aux, size,
+      events, event_count, NULL, 0);
+}
+
+bool Part::ProcessWithPitchAndStrumEvents(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size,
+    const PitchEvent* pitch_events,
+    size_t pitch_event_count,
+    const StrumEvent* strum_events,
+    size_t strum_event_count) {
+  if (!size || size > kMaxBlockSize || bypass_ || polyphony_ != 1 ||
+      performance_state.strum ||
+      (!pitch_event_count && !strum_event_count) ||
+      pitch_event_count > kMaxBlockSize || strum_event_count > 2u ||
+      (pitch_event_count && !pitch_events) ||
+      (strum_event_count && !strum_events)) {
     return false;
   }
   if (model_ != RESONATOR_MODEL_STRING &&
@@ -199,17 +248,28 @@ pitch_api = """bool Part::ProcessWithPitchEvents(
       model_ != RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
     return false;
   }
-  uint16_t previous_offset = 0;
-  for (size_t i = 0; i < event_count; ++i) {
-    if (events[i].sample_offset >= size ||
-        (i && events[i].sample_offset <= previous_offset) ||
-        !(events[i].note >= 0.0f && events[i].note <= 127.0f)) {
+  uint16_t previous_pitch_offset = 0;
+  for (size_t i = 0; i < pitch_event_count; ++i) {
+    if (pitch_events[i].sample_offset >= size ||
+        (i && pitch_events[i].sample_offset <= previous_pitch_offset) ||
+        !(pitch_events[i].note >= 0.0f && pitch_events[i].note <= 127.0f)) {
       return false;
     }
-    previous_offset = events[i].sample_offset;
+    previous_pitch_offset = pitch_events[i].sample_offset;
+  }
+  uint16_t previous_strum_offset = 0;
+  for (size_t i = 0; i < strum_event_count; ++i) {
+    if (strum_events[i].sample_offset >= size ||
+        !strum_events[i].source_mask ||
+        (strum_events[i].source_mask & ~3u) ||
+        (i && strum_events[i].sample_offset < previous_strum_offset)) {
+      return false;
+    }
+    previous_strum_offset = strum_events[i].sample_offset;
   }
   ProcessInternal(performance_state, patch, in, out, aux, size,
-                  0, size, NULL, 0, events, event_count);
+                  0, size, strum_events, strum_event_count,
+                  pitch_events, pitch_event_count);
   return true;
 }
 
