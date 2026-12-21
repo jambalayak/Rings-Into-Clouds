@@ -31,6 +31,7 @@ extern ric_rings_event_transaction_t ric_rings_event_transaction_storage;
 #endif
 static uint8_t ric_rings_keyboard_staged[27];
 #endif
+#include "rings_midi_clock_sample_phase.h"
 #include "rings_midi_grid_timeline.h"
 
 /* Shared CPU1 staging queue. Rings consumes this only after the source adapters
@@ -1706,6 +1707,7 @@ static void events_block(uint32_t n)
         uint32_t st = status & 0xF0u, ch = status & 0x0Fu;
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
+        uint32_t event_ticks = ric_midi_in_ticks[at];
 #if FELUCCA_RIC_RUNTIME
         uint32_t event_offset = marbles_transport_ticks_to_block_offset(
             ric_audio_block_start_ticks, ric_midi_in_ticks[at], 544u, n);
@@ -1719,7 +1721,7 @@ static void events_block(uint32_t n)
                     (void)ric_midi_transport_timeline_push(
                         &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CLOCK);
                     if (song.playing)
-                        clock_pending_grid += midi_clock_advance(ms);
+                        clock_pending_grid += midi_clock_advance(event_ticks);
                     /* midi_clock_pulse rescales every live phase on its sixth
                      * valid pulse. Flush the old-tempo span before that edit. */
                     if (midi_clock.tempo_valid && midi_clock.tempo_n == 5u) {
@@ -1731,7 +1733,7 @@ static void events_block(uint32_t n)
                         if (event_offset > clock_segment_offset)
                             clock_segment_offset = event_offset;
                     }
-                    midi_clock_pulse(ms);
+                    midi_clock_pulse(ms, event_ticks);
                 } else {
                     if (status == 0xFAu)
                         (void)ric_midi_transport_timeline_push(
@@ -1764,14 +1766,14 @@ static void events_block(uint32_t n)
     if (clock_mode) {
         seq_n = 0;
         if (song.playing) {
-            uint32_t last = midi_clock.have_pulse ? midi_clock.last_ms : midi_clock.start_ms;
+            uint32_t last = midi_clock.phase.have_pulse ? midi_clock.last_ms : midi_clock.start_ms;
             if (fm1_ms - last > 500u) {
                 seq_stop();                         /* cable loss must not leave a running held note */
                 midi_clock.tempo_valid = 0;
                 clock_lost = (uint8_t)clock_mode;
                 clock_pending_grid = 0u;
             } else {
-                clock_pending_grid += midi_clock_advance(fm1_ms);
+                clock_pending_grid += midi_clock_advance(ric_audio_block_start_ticks + n * 544u);
                 {
                     uint32_t elapsed = n >= clock_segment_offset
                         ? n - clock_segment_offset : 0u;
