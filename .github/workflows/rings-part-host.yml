@@ -1,6 +1,7 @@
 name: Pinned Rings C++ host harness
 # Trigger allocator checkpoint declaration-order regression run
 # Re-run sequencer owner transaction adapter after indentation warning fix.
+# Re-run ARP owner transaction adapter after unused test variable cleanup.
 
 on:
   push:
