@@ -32,6 +32,28 @@ int main() {
     for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
   }
 
+  // The public C ABI must expose the Part's active-voice pitch-event
+  // support at the Eurorack Rings polyphony settings, not just mono.
+  const uint32_t polyphonies[] = {2u, 4u};
+  for (uint32_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    assert(ric_rings_set_polyphony(polyphonies[p]) == 0);
+    for (uint32_t i = 0; i < sizeof(models) / sizeof(models[0]); ++i) {
+      assert(ric_rings_set_model(models[i]) == 0);
+      for (uint32_t j = 0; j < 24u; ++j) {
+        input[j] = out[j] = aux[j] = 0.0f;
+      }
+      input[0] = 0.8f;
+      assert(ric_rings_process_pitch_events(
+          &state, &patch, input, out, aux, 24u, &event, 1u) == 0);
+      for (uint32_t j = 0; j < 24u; ++j) {
+        assert(std::isfinite(out[j]));
+        assert(std::isfinite(aux[j]));
+      }
+    }
+  }
+  assert(ric_rings_set_polyphony(1u) == 0);
+  std::puts("PASS: C ABI accepts active-voice pitch events at 1/2/4 voices for all five Rings models");
+
   // Coincident pitch and T1 events share one timeline. The Part maps the
   // strum to the pitch active at that sample, not the block-start pitch.
   assert(ric_rings_set_model(2u) == 0);
