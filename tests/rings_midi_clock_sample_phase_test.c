@@ -41,7 +41,7 @@ int main(void)
     assert(ric_midi_clock_sample_phase_advance(&s, 0x00000030u) == 49u);
     assert(s.rendered == 199u);
 
-    /* Duplicate and stale timestamps are ignored without rewinding origin. */
+    /* Coincident pulses count; stale timestamps do not rewind the origin. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
     ric_midi_clock_sample_phase_pulse(&s, 1000u);
     ric_midi_clock_sample_phase_pulse(&s, 1000u);
