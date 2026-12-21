@@ -56,3 +56,38 @@ T1/T2 articulation remains a separate event at the same sample boundary. The Par
 - Invalid events must be rejected before any output or DSP state changes.
 
 This String cursor is only one model-level component. It does not complete Modal, FM Voice, Part-level event dispatch, the firmware C ABI, the production mixer route, or target CPU/memory verification. Keep engine ID 15 disabled until all five retained models and the full route pass their gates.
+
+
+## Implementation checkpoint — 2026-12-21
+
+The first continuous String cursor is now implemented as a product-owned overlay
+(tools/apply_rings_string_frequency_cursor.py) against the pinned upstream
+String implementation. The pinned Rings and stmlib submodules remain unchanged.
+
+- String::ProcessWithFrequencyEvents() validates the full ordered event list
+  before mutating state or output.
+- Each event applies the upstream per-string glide rule, then retargets delay,
+  FIR damping, IIR damping coefficients, and damping-compensation interpolation
+  without splitting the sample loop or resetting delay/filter/random state.
+- Retarget ramp lengths count actual source-sample crossings. This preserves
+  upstream cursor cadence below the delay-line minimum-frequency threshold.
+- The legacy no-event String::Process() path continues through the same
+  original render math with a null event list.
+- A Part-level ProcessWithPitchEvents() path now feeds the cursor for the
+  String, Sympathetic String, and Quantized Sympathetic String models at
+  polyphony 1. The Part NoteFilter still updates once per original block.
+- A C ABI pitch-event entry point has been added for this restricted path.
+
+Host regression coverage checks exact pre-event output continuity,
+post-event response, malformed-timeline rejection, all three String-based Part
+models, and C ABI validation. These are host tests, not hardware audio tests.
+
+### Remaining limitations
+
+- Part-level pitch events are currently restricted to one voice and the three
+  String-based models.
+- The C ABI pitch-event entry point is pitch-only and requires strum == 0;
+  coincident pitch and T1/T2 events are not yet merged into one Part timeline.
+- Modal and FM Voice still need Part-level pitch-event integration.
+- The production FM-1 audio route remains disconnected. No target audio-quality,
+  real-time performance, or hardware claim is made by these host tests.
