@@ -15,12 +15,12 @@ int main() {
   changed.set_frequency(initial);
   baseline.set_ratio(0.43f);
   changed.set_ratio(0.43f);
-  baseline.set_brightness(0.62f);
-  changed.set_brightness(0.62f);
-  baseline.set_damping(0.31f);
-  changed.set_damping(0.31f);
-  baseline.set_feedback_amount(0.5f);
-  changed.set_feedback_amount(0.5f);
+  baseline.set_brightness(0.61f);
+  changed.set_brightness(0.61f);
+  baseline.set_damping(0.28f);
+  changed.set_damping(0.28f);
+  baseline.set_feedback_amount(0.72f);\n  baseline.set_position(0.0f);\n  changed.set_position(0.0f);
+  changed.set_feedback_amount(0.72f);\n  baseline.set_position(0.0f);\n  changed.set_position(0.0f);
 
   float input[24] = {};
   float base_out[24] = {};
@@ -50,9 +50,9 @@ int main() {
   combined.Init();
   combined.set_frequency(initial);
   combined.set_ratio(0.43f);
-  combined.set_brightness(0.62f);
-  combined.set_damping(0.31f);
-  combined.set_feedback_amount(0.5f);
+  combined.set_brightness(0.61f);
+  combined.set_damping(0.28f);
+  combined.set_feedback_amount(0.72f);\n  baseline.set_position(0.0f);\n  changed.set_position(0.0f);
   float combined_out[24] = {};
   float combined_aux[24] = {};
   const rings::FMVoiceTriggerEvent trigger = {12u};
