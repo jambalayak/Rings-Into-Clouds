@@ -113,7 +113,7 @@ struct StrumEvent {
 };
 
 """, "namespace")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. One non-zero Modal event supports polyphony 1/2/4; two events support polyphony 1 only.
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. One non-zero Modal event supports polyphony 1-4; two events support polyphony 1 only.
   bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
@@ -376,7 +376,7 @@ event_api = """bool Part::ProcessWithStrumEvents(
       (model_ != RESONATOR_MODEL_MODAL || polyphony_ != 1)) return false;
   if (events[0].sample_offset != 0 &&
       (model_ != RESONATOR_MODEL_MODAL ||
-       (polyphony_ != 1 && polyphony_ != 2 && polyphony_ != 4))) return false;
+       (polyphony_ < 1 || polyphony_ > 4))) return false;
   const size_t second_offset =
       event_count == 2 ? events[1].sample_offset : size;
   PerformanceState event_state = performance_state;
@@ -739,7 +739,7 @@ implementation = once(implementation, """  if (event_count == 2 &&
       !single_voice_cursor_model) return false;
   if (events[0].sample_offset != 0 &&
       !(model_ == RESONATOR_MODEL_MODAL &&
-        (polyphony_ == 1 || polyphony_ == 2 || polyphony_ == 4)) &&
+        (polyphony_ >= 1 && polyphony_ <= 4)) &&
       !single_voice_cursor_model) return false;""", "single-voice cursor model validation")
 
 implementation = once(implementation, """  ProcessInternal(event_state, patch, in, out, aux, size,
