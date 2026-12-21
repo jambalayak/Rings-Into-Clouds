@@ -35,8 +35,6 @@ int main() {
   assert(changed.ProcessWithFrequencyAndTriggerEvents(
       input, event_out, event_aux, 24u, NULL, 0u, &event, 1u));
   baseline.Process(input, base_out, base_aux, 24u);
-  std::fprintf(stderr, "FM direct pre-event sample0 %.9g / %.9g\\n",
-               event_out[0], base_out[0]);
   for (size_t i = 0; i < 12u; ++i) {
     assert(event_out[i] == base_out[i]);
     assert(event_aux[i] == base_aux[i]);
