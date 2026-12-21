@@ -57,6 +57,8 @@ on:
       - "tests/rings_seq_sample_offset_test.c"
       - "firmware/src/rings_midi_clock_sample_phase.h"
       - "tests/rings_midi_clock_sample_phase_test.c"
+      - "firmware/src/rings_midi_grid_timeline.h"
+      - "tests/rings_midi_grid_timeline_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
       - "tests/rings_arp_timing_test.c"
       - "tests/rings_seq_external_bound_test.c"
@@ -490,6 +492,11 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_arp_timing_test.c -o /tmp/rings_arp_timing_test
           /tmp/rings_arp_timing_test
+      - name: Compile and run tempo-boundary MIDI grid phase tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_midi_grid_timeline_test.c -o /tmp/rings_midi_grid_timeline_test
+          /tmp/rings_midi_grid_timeline_test
+
       - name: Compile and run sample-domain external MIDI clock phase tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_midi_clock_sample_phase_test.c -o /tmp/rings_midi_clock_sample_phase_test
