@@ -69,9 +69,7 @@ source = once(source, """    const float* in,
   const size_t block_size = size;
   size_t sample_index = 0;
   float delay = 1.0f / frequency_;""", "ProcessInternal signature")
-source = once(source, """  while (size--) {
-    src_phase_ += src_ratio;""", """  while (size--) {
-    if (events && event_count) {
+
       while (next_event_ < event_count &&
              events[next_event_].sample_offset == sample_index) {
         const FrequencyEvent& event = events[next_event_];
@@ -152,6 +150,7 @@ source = once(source, """  ParameterInterpolator damping_compensation_modulation
   size_t next_event_ = 0;
 
   while (size--) {""", "event cursor declaration")
+
 source = once(source, """  while (size--) {
     src_phase_ += src_ratio;""", """  while (size--) {
     if (events && event_count) {# Replace public Process wrapper and append validated API.
