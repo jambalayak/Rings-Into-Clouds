@@ -81,6 +81,26 @@ void TestNoOpEventBaseline() {
   Compare(a, b, 0, 1, "no-op event changed pre-offset main output");
   Compare(aa, ba, 0, 1, "no-op event changed pre-offset aux output");
 }
+void TestFuturePitchDoesNotLeakBeforeOffset() {
+  rings::FMVoice noop, future;
+  noop.Init(); future.Init();
+  noop.set_frequency(0.009f); future.set_frequency(0.009f);
+  noop.set_ratio(0.63f); future.set_ratio(0.63f);
+  noop.TriggerInternalEnvelope(); future.TriggerInternalEnvelope();
+  float in[kBlock], warm_a[kBlock], warm_aa[kBlock], warm_b[kBlock], warm_ba[kBlock];
+  float a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
+  Fill(in);
+  noop.Process(in, warm_a, warm_aa, kBlock);
+  future.Process(in, warm_b, warm_ba, kBlock);
+  rings::FMVoicePitchEvent same = {1, 0.009f};
+  rings::FMVoicePitchEvent changed = {1, 0.027f};
+  Require(noop.ProcessWithPitchEvents(in, a, aa, kBlock, &same, 1),
+          "no-op event render rejected");
+  Require(future.ProcessWithPitchEvents(in, b, ba, kBlock, &changed, 1),
+          "future-pitch event render rejected");
+  Compare(a, b, 0, 1, "future pitch leaked into pre-offset main output");
+  Compare(aa, ba, 0, 1, "future pitch leaked into pre-offset aux output");
+}
 void TestInvalidTimelineIsAtomic() {
   rings::FMVoice rejected, control;
   rejected.Init(); control.Init();
@@ -100,6 +120,7 @@ void TestInvalidTimelineIsAtomic() {
 int main() {
   TestNoEventIsExact();
   TestNoOpEventBaseline();
+  TestFuturePitchDoesNotLeakBeforeOffset();
   TestOffset(0); TestOffset(1); TestOffset(11); TestOffset(kBlock - 1);
   TestInvalidTimelineIsAtomic();
   std::puts("FMVoice sample-positioned pitch-event tests: PASS");
