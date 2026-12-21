@@ -219,6 +219,40 @@ void TestMaterialisedVoiceSpans() {
 }
 
  
+void TestPerVoiceExcitationRouting() {
+  const float input[12] = {
+      0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f,
+      0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f
+  };
+  const VoiceSpan spans[3] = {
+      {0, 3, 0}, {3, 8, 1}, {8, 12, 2}
+  };
+  float scratch[12];
+  const float expected[3][12] = {
+      {0.1f, 0.2f, 0.3f, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+      {0, 0, 0, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, 0, 0.9f, 1.0f, 1.1f, 1.2f}
+  };
+  for (uint8_t voice = 0; voice < 3; ++voice) {
+    Require(BuildVoiceExcitation(3, spans, 3, voice, input, scratch, 12),
+            "valid per-voice excitation routing rejected");
+    for (size_t sample = 0; sample < 12; ++sample) {
+      Require(scratch[sample] == expected[voice][sample],
+              "excitation sample routed to the wrong voice or offset");
+    }
+  }
+
+  float untouched[12];
+  for (size_t i = 0; i < 12; ++i) untouched[i] = -7.0f;
+  const VoiceSpan broken[2] = {{0, 3, 0}, {4, 12, 1}};
+  Require(!BuildVoiceExcitation(2, broken, 2, 0, input, untouched, 12),
+          "gap in excitation ownership accepted");
+  for (size_t i = 0; i < 12; ++i) {
+    Require(untouched[i] == -7.0f,
+            "invalid excitation routing modified scratch output");
+  }
+}
+
 void TestPerVoiceNoteTimeline() {
   const uint8_t polyphonies[] = {1, 2, 4};
   for (size_t p = 0; p < sizeof(polyphonies); ++p) {
@@ -419,6 +453,7 @@ int main() {
   TestOrderedEventsAndPolyphony();
   TestInputOwnershipChangesOnEventSample();
   TestMaterialisedVoiceSpans();
+  TestPerVoiceExcitationRouting();
   TestPerVoiceNoteTimeline();
   TestFrequencyEventNormalization();
   TestThreeVoicePingPatternCompatibility();
