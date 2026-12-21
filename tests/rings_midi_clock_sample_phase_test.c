@@ -45,19 +45,19 @@ int main(void)
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
     ric_midi_clock_sample_phase_pulse(&s, 1000u);
     ric_midi_clock_sample_phase_pulse(&s, 1000u);
-    assert(s.pos == 0u);
+    assert(s.pos == unit); /* coincident but distinct pulse is still counted */
     assert(s.last_pulse_ticks == 1000u);
     ric_midi_clock_sample_phase_pulse(&s, 900u);
-    assert(s.pos == 0u);
+    assert(s.pos == unit); /* stale/out-of-order pulse is ignored */
     assert(s.last_pulse_ticks == 1000u);
     assert(s.interval_ticks == 100u);
-    assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 50u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 150u);
     ric_midi_clock_sample_phase_pulse(&s, 1100u);
-    assert(s.pos == unit);
+    assert(s.pos == 2u * unit);
     assert(s.last_pulse_ticks == 1100u);
     assert(s.interval_ticks == 100u);
     assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 0u);
-    assert(s.rendered == 50u); /* stale advance cannot jump to the next edge */
+    assert(s.rendered == 150u); /* stale advance cannot jump to the next edge */
 
     /* Preserve the runtime's 8–80 ms measured-interval acceptance window.
      * Rejected fast/slow intervals still advance one pulse and move the
