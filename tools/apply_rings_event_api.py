@@ -104,7 +104,15 @@ resonator_implementation = once(
   "\n" + resonator_event + "}  // namespace rings",
   "resonator event implementation")
 
-header = once(header, "namespace rings {\n", """namespace rings {
+header = once(header, "  void Init(uint16_t* reverb_buffer);", """  void Init(uint16_t* reverb_buffer);
+#ifdef TEST
+  void HostCopySympatheticFeedback(int32_t voice, float* destination,
+                                   size_t size) const {
+    for (size_t i = 0; i < size; ++i) {
+      destination[i] = sympathetic_resonator_input_[voice][i];
+    }
+  }
+#endif""", "public lane feedback test accessor")
 
 // One source or a coincident T1|T2 pair at a sample position.
 struct StrumEvent {
@@ -784,12 +792,6 @@ implementation = once(implementation, """      RenderStringVoice(
 header = once(header, "  float sympathetic_resonator_input_[kMaxBlockSize];", "  float sympathetic_resonator_input_[kMaxPolyphony][kMaxBlockSize];", "lane-local sympathetic feedback storage")
 header = once(header, """#ifdef TEST
   float host_voice_input_[kMaxPolyphony][kMaxBlockSize];""", """#ifdef TEST
-  void HostCopySympatheticFeedback(int32_t voice, float* destination,
-                                   size_t size) const {
-    for (size_t i = 0; i < size; ++i) {
-      destination[i] = sympathetic_resonator_input_[voice][i];
-    }
-  }
   float host_voice_input_[kMaxPolyphony][kMaxBlockSize];""", "lane feedback host accessor")
 implementation = once(implementation, "input = sympathetic_resonator_input_;", "input = sympathetic_resonator_input_[voice];", "lane-local sympathetic input")
 implementation = once(implementation, "sympathetic_resonator_input_[i] = gain * sum;", "sympathetic_resonator_input_[voice][i] = gain * sum;", "lane-local sympathetic feedback write")
