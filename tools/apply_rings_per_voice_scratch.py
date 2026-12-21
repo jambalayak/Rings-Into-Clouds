@@ -16,11 +16,18 @@ if "resonator_input_[kMaxPolyphony][kMaxBlockSize]" in header:
 
 buffers = (
     "resonator_input_",
-    "sympathetic_resonator_input_",
     "noise_burst_buffer_",
     "out_buffer_",
     "aux_buffer_",
 )
+# Sympathetic feedback is indexed by physical string (voice + string * polyphony),
+# not by the current voice alone. Give each string its own block.
+old = "float sympathetic_resonator_input_[kMaxBlockSize];"
+new = "float sympathetic_resonator_input_[kNumStrings][kMaxBlockSize];"
+if header.count(old) != 1:
+    raise SystemExit("unexpected sympathetic buffer declaration")
+header = header.replace(old, new, 1)
+
 for name in buffers:
     old = "float " + name + "[kMaxBlockSize];"
     new = "float " + name + "[kMaxPolyphony][kMaxBlockSize];"
