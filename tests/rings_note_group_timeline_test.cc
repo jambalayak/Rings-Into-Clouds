@@ -67,6 +67,11 @@ static void TestPreflightAndStreamingOrder() {
   assert(NoteGroupTimelineNext(&timeline, commands, 4u, &count) == 0);
   assert(timeline.finished && count == 0u);
   assert(NoteGroupTimelineNext(&timeline, commands, 4u, &count) == -1);
+  // The DSP can report a quiet tail after the event cursor reaches block end.
+  assert(NoteGroupTimelineMarkTailDrained(&timeline, 0u));
+  assert(NoteGroupTimelineMarkTailDrained(&timeline, 1u));
+  assert(!timeline.allocator.voices[0].tail_active &&
+         !timeline.allocator.voices[1].tail_active);
 }
 
 static void TestPreflightRejectsBeforeTimelineMutation() {
