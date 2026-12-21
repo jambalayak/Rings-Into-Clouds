@@ -253,6 +253,73 @@ void TestPerVoiceExcitationRouting() {
   }
 }
 
+ 
+void TestPerVoiceTriggerSelection() {
+  const uint8_t polyphonies[] = {2, 4};
+  for (size_t p = 0; p < sizeof(polyphonies); ++p) {
+    State state;
+    Require(Init(&state, polyphonies[p]), "init trigger-selection state");
+    Event source_events[2] = {
+      {4, 1, 60.0f, 62.0f},
+      {12, 2, 62.0f, 65.0f}
+    };
+    Transition transitions[2] = {};
+    Require(ProcessBlock(&state, 60.0f, source_events, 2, 20,
+                         transitions),
+            "build trigger-selection transitions");
+
+    for (uint8_t voice = 0; voice < polyphonies[p]; ++voice) {
+      Event selected[2] = {};
+      size_t selected_count = 99;
+      Require(BuildVoiceTriggerEvents(
+                  polyphonies[p], 0, transitions, 2, 20, voice,
+                  selected, 2, &selected_count),
+              "valid per-voice trigger selection rejected");
+      size_t expected_count = 0;
+      for (size_t event = 0; event < 2; ++event) {
+        if (transitions[event].active_voice == voice) {
+          Require(expected_count < selected_count,
+                  "incoming voice trigger was omitted");
+          Require(selected[expected_count].sample_offset ==
+                      transitions[event].sample_offset &&
+                  selected[expected_count].source_mask ==
+                      transitions[event].source_mask &&
+                  selected[expected_count].stable_note ==
+                      transitions[event].stable_note &&
+                  selected[expected_count].current_note ==
+                      transitions[event].current_note,
+                  "selected trigger metadata changed");
+          ++expected_count;
+        }
+      }
+      Require(selected_count == expected_count,
+              "voice received an unrelated trigger");
+    }
+  }
+
+  Event untouched[1] = {{91, 2, 93.0f, 94.0f}};
+  size_t untouched_count = 77;
+  Transition invalid[2] = {
+    {4, 1, 0, 1, 60.0f, 62.0f},
+    {12, 2, 0, 0, 62.0f, 65.0f}
+  };
+  Require(!BuildVoiceTriggerEvents(2, 0, invalid, 2, 20, 1,
+                                   untouched, 1, &untouched_count),
+          "broken trigger transition chain accepted");
+  Require(untouched_count == 77 && untouched[0].sample_offset == 91,
+          "invalid trigger timeline modified caller output");
+
+  Transition valid[2] = {
+    {4, 1, 0, 1, 60.0f, 62.0f},
+    {12, 2, 1, 0, 62.0f, 65.0f}
+  };
+  Require(!BuildVoiceTriggerEvents(2, 0, valid, 2, 20, 1,
+                                   untouched, 0, &untouched_count),
+          "insufficient trigger capacity accepted");
+  Require(untouched_count == 77 && untouched[0].sample_offset == 91,
+          "capacity failure modified trigger output");
+}
+
 void TestPerVoiceNoteTimeline() {
   const uint8_t polyphonies[] = {1, 2, 4};
   for (size_t p = 0; p < sizeof(polyphonies); ++p) {
@@ -454,6 +521,7 @@ int main() {
   TestInputOwnershipChangesOnEventSample();
   TestMaterialisedVoiceSpans();
   TestPerVoiceExcitationRouting();
+  TestPerVoiceTriggerSelection();
   TestPerVoiceNoteTimeline();
   TestFrequencyEventNormalization();
   TestThreeVoicePingPatternCompatibility();
