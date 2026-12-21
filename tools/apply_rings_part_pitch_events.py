@@ -150,8 +150,12 @@ const int32_t kPingPattern[] = {""", """  }
 
 const int32_t kPingPattern[] = {""", "retain final pitch for next block")
 
-source = once(source, """    const StrumEvent* trigger_events,
-    size_t trigger_event_count) {""", """    const StrumEvent* trigger_events,
+source = once(source, """    size_t modal_strum_offset,
+    size_t modal_second_strum_offset,
+    const StrumEvent* trigger_events,
+    size_t trigger_event_count) {""", """    size_t modal_strum_offset,
+    size_t modal_second_strum_offset,
+    const StrumEvent* trigger_events,
     size_t trigger_event_count,
     const PitchEvent* pitch_events,
     size_t pitch_event_count) {""", "ProcessInternal definition")
