@@ -104,7 +104,12 @@ static inline uint8_t ric_rings_seq_owner_apply(ric_rings_seq_owner_state_t *s,
         j=n;
         for(i=0;i<old_n;i++){uint32_t k;for(k=0;k<n&&notes[k]!=s->notes[i];k++);if(k==n){
             if(p->ops[j].kind!=RIC_RINGS_SEQ_OWNER_OFF||p->ops[j].owner_id!=s->owner_id||
-               p->ops[j].note!=s->notes[i]) return RIC_RINGS_SEQ_OWNER_INVALID; j++;}}
+               p->ops[j].note!=s->notes[i]) {
+                return RIC_RINGS_SEQ_OWNER_INVALID;
+            }
+            j++;
+        }
+    }
         s->count=(uint8_t)n;for(i=0;i<n;i++)s->notes[i]=notes[i];return RIC_RINGS_SEQ_OWNER_OK;
     }
     if(tr!=RIC_RINGS_SEQ_TRANSITION_NOTE&&tr!=RIC_RINGS_SEQ_TRANSITION_RATCHET)
