@@ -23,7 +23,8 @@ static void render(rings::ResonatorModel model, bool event_path,
   float block_out[rings::kMaxBlockSize] = {};
   float block_aux[rings::kMaxBlockSize] = {};
   input[0] = 0.8f;
-  const rings::PitchEvent initial_pitch = {0u, 81.0f};
+  const rings::PitchEvent baseline_pitch[2] = {
+      {0u, 81.0f}, {12u, 81.0f}};
   const rings::PitchEvent changed_pitch[2] = {
       {0u, 81.0f}, {12u, 93.0f}};
   const rings::StrumEvent initial_strum = {0u, 1u};
@@ -31,8 +32,8 @@ static void render(rings::ResonatorModel model, bool event_path,
   for (uint32_t block = 0; block < 12u; ++block) {
     if (block == 0u && model == rings::RESONATOR_MODEL_MODAL) {
       const rings::PitchEvent* events =
-          event_path ? changed_pitch : &initial_pitch;
-      const size_t count = event_path ? 2u : 1u;
+          event_path ? changed_pitch : baseline_pitch;
+      const size_t count = 2u;
       assert(part.ProcessWithPitchEvents(
           state, patch, input, block_out, block_aux,
           rings::kMaxBlockSize, events, count));
