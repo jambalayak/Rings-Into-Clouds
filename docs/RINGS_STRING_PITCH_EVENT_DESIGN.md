@@ -104,8 +104,8 @@ Part pitch-event renderer, and C ABI adapter with the pi32v2 toolchain. The
 linker symbol report contains String::ProcessWithFrequencyEvents(),
 Part::ProcessWithPitchEvents(), and ric_rings_process_pitch_events().
 
-The diagnostic image was 617,040 B and exceeded the application XIP slot by
-35,476 B. RAM .data+.bss was 59,468 B of 73,728 B (14,260 B free); POOL was
+The diagnostic image was 617,376 B and exceeded the application XIP slot by
+35,812 B. RAM .data+.bss was 59,468 B of 73,728 B (14,260 B free); POOL was
 345,232 B of 368,640 B (23,408 B free). This is not a final firmware-fit
 result. The report-only static estimate for fm1_alnk0_irq was 10,236 against
 the existing 4,196 budget (+144%); it is not a cycle measurement. No target
