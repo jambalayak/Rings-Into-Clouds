@@ -221,3 +221,43 @@ The pinned upstream `rings::Part` already owns separate stateful DSP objects for
 The project-owned `tools/apply_rings_per_voice_scratch.py` overlay changes those five working buffers to `[kMaxPolyphony][kMaxBlockSize]` and indexes each with the current voice. It does not split a DSP block into repeated partial `Part::Process` calls: each voice's filter, resonator/string/FM/plucker state continues through the complete block. The new host test exercises finite, non-silent two-voice renders for all five product models.
 
 This is an isolated DSP preparation step only. It does not connect the C ABI to `audio.c`, does not replace `mix_block()`, does not enable a product engine slot, and does not yet produce Rings audio in the firmware. The added per-voice scratch storage must be measured in the FM-1 target build before it can be accepted; no memory budget or baseline is changed here.
+
+## Producer and mixer boundary audit (21 December 2026)
+
+The next integration gate was traced against the current branch source. The event
+transaction has separate keyboard, MIDI, sequencer, ARP, strum, and release-all
+lanes, but the current producer wiring is incomplete:
+
+- The physical-key path stages a complete keyboard chord group in
+  `key_on()` / `key_off()`. Its transaction owner is the physical key, and
+  the saved chord is reused for release.
+- Panic/release-all is staged for a Rings project track.
+- The legacy `input_on_at()` / `input_off_at()` path still writes the older
+  `ric_rings_note_event_batch`; it does not populate the new transaction.
+- The sequencer's `seq_tick()` note-on, tie, slide, ratchet and release
+  transitions still call the legacy `trk_note_on()` /
+  `trk_note_off_owned()` path. The ARP's `arp_fire()` / `arp_off()` path
+  does the same. Neither currently stages its transaction lane.
+- MIDI note input is routed through `midi_event()` and the legacy note-owner
+  path; the new MIDI group and bulk-release transaction lanes are not yet
+  populated by that path.
+- Marbles currently publishes a control-rate event snapshot
+  (`marbles_event_offset/note/gate/pulse/step`); that snapshot is not yet
+  translated into a Rings note-group transaction or the Rings strum lane.
+- `fx.c:mix_block()` calls `events_block(n)` and then mixes the legacy
+  track renderer. It has no Rings consumer call. The ABI implementation
+  retains a global `rings::Part`, but no audio-mixer call invokes its
+  event-aware processing entry point.
+
+Therefore a valid transaction today is not yet a complete representation
+of what the existing sequencer, ARP, MIDI and Marbles can play. Connecting the
+consumer now would silently omit those sources and is not safe. The required
+order is to stage each producer's complete owner transition (including saved
+chord identity, ties/slides, ratchets, overlapping MIDI owners, and releases),
+validate/preflight the combined transaction, then invoke the Rings renderer
+from the Rings track's mixer slot. Preserve the existing drum track, stereo
+mix/master and reverb path; Clouds remains bypassed for the first dry-output
+milestone.
+
+This audit changes documentation only. It does not modify the firmware,
+enable a Rings engine ID, change target budgets, or claim audible FM-1 output.
