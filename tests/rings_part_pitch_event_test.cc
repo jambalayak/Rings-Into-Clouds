@@ -29,6 +29,18 @@ static void render(rings::ResonatorModel model, bool event_path,
   input[0] = 0.8f;
   const rings::PitchEvent event = {12u, 93.0f};
 
+  if (model == rings::RESONATOR_MODEL_FM_VOICE) {
+    // Establish the same active voice before comparing a later in-block pitch
+    // change; an unstruck Part has no active FMVoice input lane yet.
+    float warm_in[rings::kMaxBlockSize] = {};
+    float warm_out[rings::kMaxBlockSize] = {};
+    float warm_aux[rings::kMaxBlockSize] = {};
+    state.strum = true;
+    part.Process(state, patch, warm_in, warm_out, warm_aux,
+                 rings::kMaxBlockSize);
+    state.strum = false;
+  }
+
   for (uint32_t block = 0; block < 12u; ++block) {
     if (block == 0u && event_path) {
       assert(part.ProcessWithPitchEvents(
