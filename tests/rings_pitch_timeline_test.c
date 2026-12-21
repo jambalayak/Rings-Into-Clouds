@@ -15,7 +15,7 @@ static ric_rings_note_group_t make_group(uint16_t offset, uint8_t kind,
 
 int main(void)
 {
-    ric_rings_event_transaction_t tx;
+    ric_rings_event_transaction_t tx = {0};
     ric_rings_pitch_reducer_t state, before;
     ric_rings_pitch_timeline_t timeline, untouched;
     ric_rings_note_group_t g;
