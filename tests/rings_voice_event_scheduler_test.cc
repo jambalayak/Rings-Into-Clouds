@@ -220,7 +220,7 @@ void TestMaterialisedVoiceSpans() {
 
  
 void TestPerVoiceExcitationRouting() {
-  const float input[12] = {
+  float input[12] = {
       0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f,
       0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f
   };
