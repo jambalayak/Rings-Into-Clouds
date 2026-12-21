@@ -190,12 +190,25 @@ source = once(source, """  if (performance_state.internal_exciter &&
     frequency_cursor_events[i].glide = 1.0f;
   }
   if (trigger_cursor_count || pitch_event_count) {
-    v.ProcessWithFrequencyAndTriggerEvents(
+    const bool fm_event_ok = v.ProcessWithFrequencyAndTriggerEvents(
         resonator_input_, out_buffer_, aux_buffer_, size,
         trigger_cursor_count ? trigger_cursor_events : NULL,
         trigger_cursor_count,
         pitch_event_count ? frequency_cursor_events : NULL,
         pitch_event_count);
+#ifdef TEST
+    fprintf(stderr, "FM cursor ok=%u trigger=%u pitch=%u size=%u offset=%u freq=%.9g glide=%.9g\\n",
+            static_cast<unsigned>(fm_event_ok),
+            static_cast<unsigned>(trigger_cursor_count),
+            static_cast<unsigned>(pitch_event_count),
+            static_cast<unsigned>(size),
+            pitch_event_count ? frequency_cursor_events[0].sample_offset : 0u,
+            pitch_event_count ? frequency_cursor_events[0].frequency : 0.0f,
+            pitch_event_count ? frequency_cursor_events[0].glide : 0.0f);
+#endif
+    if (!fm_event_ok) {
+      v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+    }
   } else {
     v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }""", "FMVoice combined frequency/trigger dispatch")
