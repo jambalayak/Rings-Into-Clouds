@@ -73,3 +73,5 @@ jobs:
         run: cc -I. -std=c99 -Wall -Wextra -Werror -O2 -o /tmp/rings_event_transaction_test tests/rings_event_transaction_test.c
       - name: Run Rings event transaction tests
         run: /tmp/rings_event_transaction_test
+
+
