@@ -43,6 +43,12 @@ void TestOffset(size_t offset) {
   reference.TriggerInternalEnvelope(); changed.TriggerInternalEnvelope();
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
   Fill(in);
+  // Init() intentionally leaves previous_sample_ untouched. Warm both voices
+  // with identical input so the comparison starts from deterministic state.
+  float warm_out_a[kBlock], warm_aux_a[kBlock];
+  float warm_out_b[kBlock], warm_aux_b[kBlock];
+  reference.Process(in, warm_out_a, warm_aux_a, kBlock);
+  changed.Process(in, warm_out_b, warm_aux_b, kBlock);
   reference.Process(in, a, aa, kBlock);
   rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.027f};
   Require(changed.ProcessWithPitchEvents(in, b, ba, kBlock, &event, 1),
