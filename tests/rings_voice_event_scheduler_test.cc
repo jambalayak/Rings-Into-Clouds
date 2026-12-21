@@ -251,6 +251,25 @@ void TestPerVoiceExcitationRouting() {
     Require(untouched[i] == -7.0f,
             "invalid excitation routing modified scratch output");
   }
+
+  const VoiceSpan overlap[2] = {{0, 7, 0}, {6, 12, 1}};
+  Require(!BuildVoiceExcitation(2, overlap, 2, 0, input, untouched, 12),
+          "overlapping excitation ownership accepted");
+  const VoiceSpan out_of_range[2] = {{0, 6, 0}, {6, 13, 1}};
+  Require(!BuildVoiceExcitation(2, out_of_range, 2, 0, input, untouched, 12),
+          "out-of-range excitation ownership accepted");
+  Require(!BuildVoiceExcitation(2, spans, 3, 2, input, untouched, 12),
+          "voice outside polyphony accepted");
+  Require(!BuildVoiceExcitation(3, spans, 3, 0, input, untouched, 0),
+          "empty excitation block accepted");
+  Require(!BuildVoiceExcitation(3, spans, 3, 0, input, input, 12),
+          "in-place excitation routing accepted");
+  for (size_t i = 0; i < 12; ++i) {
+    Require(untouched[i] == -7.0f,
+            "invalid excitation request modified scratch output");
+    Require(input[i] == 0.1f * static_cast<float>(i + 1u),
+            "invalid excitation request modified source input");
+  }
 }
 
  
