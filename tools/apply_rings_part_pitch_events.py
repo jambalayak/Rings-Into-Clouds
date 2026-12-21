@@ -203,8 +203,7 @@ pitch_api = """bool Part::ProcessWithPitchEvents(
   for (size_t i = 0; i < event_count; ++i) {
     if (events[i].sample_offset >= size ||
         (i && events[i].sample_offset <= previous_offset) ||
-        !(events[i].note >= 0.0f && events[i].note <= 127.0f) ||
-        !std::isfinite(events[i].note)) {
+        !(events[i].note >= 0.0f && events[i].note <= 127.0f)) {
       return false;
     }
     previous_offset = events[i].sample_offset;
