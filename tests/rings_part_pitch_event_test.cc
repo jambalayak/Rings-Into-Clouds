@@ -39,8 +39,8 @@ static void render(rings::ResonatorModel model, bool event_path,
           rings::kMaxBlockSize, events, count));
     } else if (block == 0u) {
       const rings::PitchEvent* events =
-          event_path ? changed_pitch : &initial_pitch;
-      const size_t count = event_path ? 2u : 1u;
+          event_path ? changed_pitch : baseline_pitch;
+      const size_t count = 2u;
       assert(part.ProcessWithPitchAndStrumEvents(
           state, patch, input, block_out, block_aux,
           rings::kMaxBlockSize, events, count, &initial_strum, 1u));
