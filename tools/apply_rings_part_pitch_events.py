@@ -420,9 +420,9 @@ if marker not in source:
     raise SystemExit("Part::ProcessInternal definition marker missing")
 source = source.replace(marker, pitch_api + marker, 1)
 
-source = source.replace('#include <cmath>', '#include <cmath>\\n#include <stdio.h>')
+source = source.replace('#include <cmath>', '#include <cmath>\n#include <stdio.h>')
 source = once(source, """  FMVoice& v = fm_voice_[voice];""", """#ifdef TEST
-  fprintf(stderr, "FM Part voice=%d pitch_count=%u note=%.9g frequency=%.9g offset=%u\\n",
+  fprintf(stderr, "FM Part voice=%d pitch_count=%u note=%.9g frequency=%.9g offset=%u\n",
           voice, static_cast<unsigned>(pitch_event_count), note_[voice],
           frequency, pitch_event_count ? pitch_events[0].sample_offset : 0u);
 #endif
