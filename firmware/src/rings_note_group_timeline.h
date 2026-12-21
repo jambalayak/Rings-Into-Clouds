@@ -107,7 +107,7 @@ inline int NoteGroupTimelineNext(
 // quiet. Logical NOTE_OFF never clears tail occupancy.
 inline bool NoteGroupTimelineMarkTailDrained(
     NoteGroupTimeline* timeline, uint8_t voice_index) {
-  return timeline && timeline->preflight_valid && !timeline->finished &&
+  return timeline && timeline->preflight_valid &&
       GroupAllocatorMarkTailDrained(&timeline->allocator, voice_index);
 }
 
