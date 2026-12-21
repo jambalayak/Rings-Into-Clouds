@@ -1757,6 +1757,10 @@ static void events_block(uint32_t n)
 #endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
+    uint8_t marbles_timeline_starts = 0u;
+    /* Initialise before MIDI input so disabled Marbles can skip its timeline
+     * capture without changing standard sequencer MIDI-clock handling. */
+    marbles_runtime_init();
     ric_midi_transport_timeline_init(&marbles_midi_timeline);
     if (midi_clock.mode != clock_mode) {
         seq_stop();
@@ -1875,8 +1879,9 @@ static void events_block(uint32_t n)
         if (status >= 0xF8u) {
             if (clock_mode == source) {
                 if (status == 0xF8u) {
-                    (void)ric_midi_transport_timeline_push(
-                        &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CLOCK);
+                    if (marbles_ui.enabled)
+                        (void)ric_midi_transport_timeline_push(
+                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CLOCK);
                     if (song.playing)
                         clock_pending_grid += midi_clock_advance(ms);
                     /* midi_clock_pulse rescales every live phase on its sixth
@@ -1892,15 +1897,20 @@ static void events_block(uint32_t n)
                     }
                     midi_clock_pulse(ms);
                 } else {
-                    if (status == 0xFAu)
-                        (void)ric_midi_transport_timeline_push(
-                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_START);
-                    else if (status == 0xFBu)
-                        (void)ric_midi_transport_timeline_push(
-                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CONTINUE);
-                    else if (status == 0xFCu)
-                        (void)ric_midi_transport_timeline_push(
-                            &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_STOP);
+                    if (marbles_ui.enabled) {
+                        if (status == 0xFAu) {
+                            marbles_timeline_starts = 1u;
+                            (void)ric_midi_transport_timeline_push(
+                                &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_START);
+                        } else if (status == 0xFBu) {
+                            marbles_timeline_starts = 1u;
+                            (void)ric_midi_transport_timeline_push(
+                                &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_CONTINUE);
+                        } else if (status == 0xFCu) {
+                            (void)ric_midi_transport_timeline_push(
+                                &marbles_midi_timeline, event_offset, n, RIC_MIDI_TRANSPORT_STOP);
+                        }
+                    }
                     if (status == 0xFAu || status == 0xFBu || status == 0xFCu) {
                         if (song.playing)
                             clock_pending_grid += midi_clock_advance(ms);
@@ -1961,7 +1971,6 @@ static void events_block(uint32_t n)
     /* Follow the sequencer's actual RUN/STOP and selected clock source.
      * External MIDI is replayed in FIFO order so transport commands delimit
      * the pulses that advance Marbles, even when several share one block. */
-    marbles_runtime_init();
     if (!marbles_ui.enabled) {
         (void)marbles_transport_disable(&marbles_transport, &marbles_due_queue,
                                         &marbles_runtime_playing);
@@ -1972,12 +1981,7 @@ static void events_block(uint32_t n)
                                              (uint8_t)(clock_mode != 0u));
         marbles_timed_event_queue_advance(&marbles_due_queue, n);
         if (clock_mode) {
-            uint8_t timeline_starts = 0u, timeline_flags;
-            for (i = 0u; i < marbles_midi_timeline.count; ++i) {
-                uint8_t kind = marbles_midi_timeline.events[i].kind;
-                if (kind == RIC_MIDI_TRANSPORT_START || kind == RIC_MIDI_TRANSPORT_CONTINUE)
-                    timeline_starts = 1u;
-            }
+            uint8_t timeline_flags;
             /* UI start/restart is a block-start action. A MIDI Start/Continue
              * must instead take effect at its captured position in the timeline. */
             if (marbles_restart) {
@@ -1985,7 +1989,7 @@ static void events_block(uint32_t n)
                 marbles_timed_event_queue_init(&marbles_due_queue);
                 marbles_generator_reset();
                 marbles_runtime_playing = 1u;
-            } else if (!marbles_runtime_playing && song.playing && !timeline_starts &&
+            } else if (!marbles_runtime_playing && song.playing && !marbles_timeline_starts &&
                        !marbles_midi_timeline.overflow) {
                 /* Marbles may be enabled while the song is already running. */
                 marbles_transport_start(&marbles_transport);
