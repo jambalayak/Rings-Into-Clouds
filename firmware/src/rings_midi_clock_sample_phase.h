@@ -15,13 +15,13 @@ typedef struct {
 } ric_midi_clock_sample_phase_t;
 
 static inline void ric_midi_clock_sample_phase_init(
-    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units)
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units,\n    uint32_t nominal_interval_ticks)
 {
     if (!s) return;
     s->pos = 0u;
     s->rendered = 0u;
     s->last_pulse_ticks = 0u;
-    s->interval_ticks = 0u;
+    s->interval_ticks = nominal_interval_ticks;
     s->pulse_units = pulse_units;
     s->have_pulse = 0u;
 }
