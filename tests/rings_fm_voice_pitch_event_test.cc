@@ -49,7 +49,7 @@ void TestOffset(size_t offset) {
   reference->TriggerInternalEnvelope(); changed->TriggerInternalEnvelope();
   const char* initial_difference = reference->DebugStateDifference(*changed);
   if (initial_difference) {
-    std::fprintf(stderr, "FM initial state differs: %s\\n", initial_difference);
+    std::fprintf(stderr, "FM initial state differs: %s\n", initial_difference);
     std::exit(1);
   }
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
@@ -66,7 +66,7 @@ void TestOffset(size_t offset) {
           "FM voices differ during identical warm-up (aux)");
   const char* warm_difference = reference->DebugStateDifference(*changed);
   if (warm_difference) {
-    std::fprintf(stderr, "FM warm-up state differs: %s\\n", warm_difference);
+    std::fprintf(stderr, "FM warm-up state differs: %s\n", warm_difference);
     std::exit(1);
   }
   reference->Process(in, a, aa, kBlock);

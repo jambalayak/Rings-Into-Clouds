@@ -41,6 +41,26 @@ header = once(header, """  void Init();
   void Init();
   void Process(""", "FMVoice debug state accessor")
 source = SOURCE.read_text()
+init_begin = source.find("void FMVoice::Init()")
+if init_begin < 0:
+    raise SystemExit("missing FMVoice::Init")
+init_brace = source.find("{", init_begin)
+init_depth = 0
+init_end = -1
+for i in range(init_brace, len(source)):
+    if source[i] == "{": init_depth += 1
+    elif source[i] == "}":
+        init_depth -= 1
+        if init_depth == 0:
+            init_end = i + 1
+            break
+if init_end < 0:
+    raise SystemExit("unterminated FMVoice::Init")
+init_method = source[init_begin:init_end]
+init_method = once(init_method, "  fm_amount_ = 0.0f;", 
+                   "  fm_amount_ = 0.0f;\\n  previous_sample_ = 0.0f;",
+                   "initialize FMVoice previous sample")
+source = source[:init_begin] + init_method + source[init_end:]
 FOLLOWER_HEADER = DSP / "follower.h"
 follower_header = FOLLOWER_HEADER.read_text()
 follower_header = once(follower_header, """ private:
