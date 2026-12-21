@@ -14,7 +14,7 @@ static inline int ric_rings_product_model_supported(uint32_t model)
 
 static inline int ric_rings_product_polyphony_supported(uint32_t polyphony)
 {
-    return polyphony == 1u || polyphony == 2u || polyphony == 4u;
+    return polyphony >= 1u && polyphony <= 4u;
 }
 
 #endif
