@@ -323,3 +323,20 @@ behind host tests. It should consume the existing `VoiceCommand` stream
 without calling `Part::Process()` recursively or changing polyphony during
 playback. The five model renderers can then adopt that common dispatch
 contract while retaining their distinct excitation algorithms.
+
+
+## Pinned DSP block-interpolator audit (2026-12-21)
+
+A source-level check at the pinned upstream commit confirms that a naive per-event call to the existing model `Process()` methods is not a safe way to implement sample-accurate lane events:
+
+- `Part::Process()` performs its note-filter update once per block, then iterates all configured voices. It owns one shared `resonator_input_`, `sympathetic_resonator_input_`, `noise_burst_buffer_`, `out_buffer_`, and `aux_buffer_`; the shared scratch is overwritten serially for each voice. Independent owner voices therefore need lane-local excitation and feedback scratch, not merely a command-to-lane lookup.
+- `Resonator::Process()` constructs `ParameterInterpolator position(&previous_position_, position_, size)` for the supplied call. Splitting one block into several calls changes the interpolator's ramp length and updates its previous-value state at each segment boundary. A correct event path must preserve a single block-wide parameter trajectory while allowing frequency changes at exact event samples.
+- `FMVoice::Process()` constructs block-length interpolators for carrier increment, modulator increment, brightness, and feedback. It also derives the modulator frequency from the carrier frequency at call entry. Calling it once per event segment changes those ramps and can change FM ratio behaviour. The existing FM pitch-event overlay is the relevant pattern: keep one uninterrupted sample loop and retarget the active ramp at the event sample, preserving phase, feedback and envelope state.
+- `String::Process()` delegates to `ProcessInternal<true/false>()`; it is not a stateless span wrapper. Its internal delay and parameter state must be inspected and given an event-aware full-block loop before any segmented-call strategy is accepted.
+- The Part-level output accumulation, optional reverb path and limiter are block-scoped. They must remain single-pass after all lane renders, with the product-only configuration continuing to exclude the retired String-and-Reverb model while retaining the separate product reverb effect.
+
+### Renderer implementation consequence
+
+The next implementation should not be a generic loop that calls each existing `Process()` method on `[begin,end)` spans. It must introduce event-aware per-model sample loops (or equivalent cursors) that initialise block interpolators once, consume bounded lane events inside the uninterrupted loop, and preserve the no-event path exactly. Modal frequency events, FM pitch/trigger events, Plucker trigger events, and String delay/dispersion/damping events need separate model-specific treatment. The String and sympathetic-string path is the largest unresolved risk because each lane owns multiple coupled String instances and per-lane feedback scratch.
+
+This audit is a design constraint, not a claim that the full renderer is implemented. The production consumer remains disconnected until all five model paths have event-aware tests, no-event equivalence, offset-boundary continuity, and target RAM/CPU/stack measurements.
