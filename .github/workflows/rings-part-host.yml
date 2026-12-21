@@ -55,6 +55,8 @@ on:
       - "tests/rings_note_group_batch_test.c"
       - "tests/rings_note_event_batch_test.c"
       - "tests/rings_seq_sample_offset_test.c"
+      - "firmware/src/rings_midi_clock_sample_phase.h"
+      - "tests/rings_midi_clock_sample_phase_test.c"
       - "firmware/src/rings_seq_sample_offset.h"
       - "tests/rings_arp_timing_test.c"
       - "tests/rings_seq_external_bound_test.c"
@@ -488,6 +490,11 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_arp_timing_test.c -o /tmp/rings_arp_timing_test
           /tmp/rings_arp_timing_test
+      - name: Compile and run sample-domain external MIDI clock phase tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_midi_clock_sample_phase_test.c -o /tmp/rings_midi_clock_sample_phase_test
+          /tmp/rings_midi_clock_sample_phase_test
+
       - name: Compile and run internal sequencer sample-offset tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_seq_sample_offset_test.c -o /tmp/rings_seq_sample_offset_test
