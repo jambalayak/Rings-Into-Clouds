@@ -273,3 +273,53 @@ the refactor, inspect each helper's block-size assumptions and interpolation
 setup (including SVF, String, Resonator, FMVoice, Plucker and NoteFilter).
 Add segment-equivalence tests and target measurements. The full Part-level
 reverb and limiter must remain single-pass.
+
+## Current implementation boundary audit (2026-12-21)
+
+The pinned-source review confirms that the existing event work is still a set of
+bounded primitives and partial model overlays, not a connected owner-aware
+four-lane renderer:
+
+- `rings_event_consumer.h` converts validated transaction actions into
+  per-voice commands and commits allocator/cursor state atomically. It does
+  not call Rings DSP methods or own DSP lane state.
+- The Part strum-event overlay adds sample-positioned strum handling. The
+  Modal timeline overlay can build per-lane pitch-frequency events for
+  Resonators. This is useful groundwork, but its timeline is derived from the
+  Part's strum/NoteFilter path; it is not yet driven by arbitrary
+  `VoiceCommand` NOTE_ON/OFF ownership transitions.
+- FMVoice has sample-positioned trigger and pitch helper APIs. Plucker has a
+  sample-positioned trigger helper. These APIs do not by themselves provide
+  independent note ownership, lane-local excitation routing, or a complete
+  Part-level dispatch path.
+- In the pinned Part renderer, `active_voice_` still selects the only lane
+  receiving the external input and the only lane receiving the normal
+  internal-exciter strum. The other configured lanes render zero excitation
+  so their existing tails continue. That stock behaviour must remain the
+  no-event compatibility path, but it cannot represent four independently
+  held owner voices without the planned lane-local event/input layer.
+
+### Integration gate
+
+Do not describe the audio consumer as integrated until all of these are true:
+
+1. Every accepted NOTE_ON/OFF/RETRIGGER command is dispatched to the
+   addressed persistent DSP lane at its original sample offset.
+2. Each lane has independent pitch/owner/release state and excitation scratch;
+   a note-off releases ownership without clearing that lane's DSP tail.
+3. All configured lanes render exactly one block of samples per Part call,
+   including lanes with no event in that block.
+4. Modal, Sympathetic String, String, FM Voice, and Quantized Sympathetic
+   String each have model-correct lane trigger and pitch handling.
+5. Existing stock polyphony 1/2/3/4 lane setup, the three-lane ping pattern,
+   sympathetic string-slot mapping, and odd/even OUT/AUX routing remain
+   covered by regression tests.
+6. No-event rendering remains equivalent to the pinned upstream path, and
+   offset events pass boundary, continuity, target-cost, RAM, and stack tests.
+
+The next implementation unit should therefore be a bounded Part-level
+per-lane command dispatcher and lane-local render state, introduced first
+behind host tests. It should consume the existing `VoiceCommand` stream
+without calling `Part::Process()` recursively or changing polyphony during
+playback. The five model renderers can then adopt that common dispatch
+contract while retaining their distinct excitation algorithms.
