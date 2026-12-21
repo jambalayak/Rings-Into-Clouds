@@ -6,6 +6,7 @@ on:
       - feature/marbles-complete-generator
       - diagnostic/marbles-disabled-fast-path
       - diagnostic/target-cost-cfg-audit
+      - optimisation/marbles-disabled-midi-overhead
     paths:
       - "firmware/src/marbles_transport.h"
       - "firmware/src/seq.c"
