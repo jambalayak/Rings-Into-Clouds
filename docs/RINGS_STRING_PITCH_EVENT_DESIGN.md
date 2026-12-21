@@ -16,7 +16,7 @@ Calling `String::Process()` once per event-delimited span is not equivalent to o
 
 Add an additive, product-owned API to the generated String source overlay:
 
-- Input is one original block, plus a bounded, strictly increasing array of `{sample_offset, frequency}` events.
+- Input is one original block, plus a bounded, strictly increasing array of `{sample_offset, frequency, glide}` events. `frequency` is the target normalized frequency; `glide` is the per-string coefficient used by the existing two-argument `String::set_frequency()`.
 - Validate the complete array before changing String state or output.
 - Offsets are in `[0, size)`; frequencies must be finite and in the same normalized cycles/sample units accepted by `String::set_frequency()`.
 - At an event sample, install the new frequency-dependent targets before processing that sample.
@@ -30,7 +30,7 @@ The event path must be a single sample loop, not a loop over calls to `Process()
 1. Initialize the same block-level parameter targets as the upstream implementation.
 2. Represent each existing `ParameterInterpolator` ramp with an equivalent local value and increment. The update order must match upstream exactly: increment first, then consume the value. This permits a pitch event to retarget the delay and damping-compensation ramps from their current values over the remaining samples without restarting any DSP state.
 3. Keep position and dispersion ramps on their original block trajectory; pitch events do not reset those controls.
-4. At each pitch event, recompute the frequency-dependent targets from the new frequency using the same upstream equations and operation order: constrained delay, source ratio, RT60/damping coefficient, noise filter, damping cutoff, IIR cutoff and damping-compensation target.
+4. At each pitch event, first apply the existing per-string glide rule to the String's current `frequency_` (`frequency_ += glide * (target - frequency_)`). This matters because Part uses different glide coefficients for sympathetic strings. Then recompute the frequency-dependent targets from that resulting frequency using the same upstream equations and operation order: constrained delay, source ratio, RT60/damping coefficient, noise filter, damping cutoff, IIR cutoff and damping-compensation target.
 5. Retarget delay and damping-compensation ramps from their current cursor values across the remaining block. Preserve `src_phase_`; a pitch event must not restart the low-frequency interpolation phase.
 6. Reconfigure `DampingFilter` from its current internal damping/brightness values for the remaining span, using its existing `Configure()` semantics. Update IIR coefficients without resetting the SVF state.
 7. Leave all per-sample dispersion-noise draws, delay-line reads/writes, DC blocking, and OUT/AUX crossfades in one uninterrupted sample loop. No event may consume or skip a random draw by changing loop structure.
@@ -39,7 +39,7 @@ The local cursor must be checked against the upstream `ParameterInterpolator::Ne
 
 ## Part-level integration
 
-The Part event renderer must calculate per-voice base frequency from the scalar note timeline, tonic and FM offsets. For the Sympathetic and Quantized Sympathetic models, each pitch event must also recompute the complete derived string-frequency array using the existing chord/structure rules. Each String object receives its own frequency cursor; its internal state remains continuous across events.
+The Part event renderer must calculate per-voice base frequency from the scalar note timeline, tonic and FM offsets. For the Sympathetic and Quantized Sympathetic models, each pitch event must also recompute the complete derived string-frequency array using the existing chord/structure rules. Each String object receives its own frequency/glide cursor; its internal state remains continuous across events. Preserve the current per-string glide calculation: the primary string normally uses coefficient 1, while additional sympathetic strings derive glide from brightness.
 
 T1/T2 articulation remains a separate event at the same sample boundary. The Part must preserve one NoteFilter update per original block and must not invoke the whole Part once per event. Coincident pitch and strum actions need a documented stable ordering, with the selected pitch applied before articulation at that sample.
 
