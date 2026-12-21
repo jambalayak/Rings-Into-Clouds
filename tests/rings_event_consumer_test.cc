@@ -174,6 +174,6 @@ int main() {
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
   TestMidiBulkReleaseUsesOriginalInputIdentity();
-  std::puts("Rings transaction-to-voice-command consumer tests: PASS");
+  std::puts("Rings transaction consumer chord/strum/release-all/MIDI tests: PASS");
   return 0;
 }
