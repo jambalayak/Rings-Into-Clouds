@@ -63,6 +63,24 @@ void TestOffset(size_t offset) {
   }
   Require(changed_after, "FM pitch event did not change post-offset output");
 }
+void TestNoOpEventBaseline() {
+  rings::FMVoice reference, cursor;
+  reference.Init(); cursor.Init();
+  reference.set_frequency(0.009f); cursor.set_frequency(0.009f);
+  reference.set_ratio(0.63f); cursor.set_ratio(0.63f);
+  reference.TriggerInternalEnvelope(); cursor.TriggerInternalEnvelope();
+  float in[kBlock], warm_a[kBlock], warm_aa[kBlock], warm_b[kBlock], warm_ba[kBlock];
+  float a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
+  Fill(in);
+  reference.Process(in, warm_a, warm_aa, kBlock);
+  cursor.Process(in, warm_b, warm_ba, kBlock);
+  reference.Process(in, a, aa, kBlock);
+  rings::FMVoicePitchEvent noop = {1, 0.009f};
+  Require(cursor.ProcessWithPitchEvents(in, b, ba, kBlock, &noop, 1),
+          "no-op FM pitch event rejected");
+  Compare(a, b, 0, 1, "no-op event changed pre-offset main output");
+  Compare(aa, ba, 0, 1, "no-op event changed pre-offset aux output");
+}
 void TestInvalidTimelineIsAtomic() {
   rings::FMVoice rejected, control;
   rejected.Init(); control.Init();
@@ -82,6 +100,7 @@ void TestInvalidTimelineIsAtomic() {
 int main() {
   TestNoEventIsExact();
   TestOffset(0); TestOffset(1); TestOffset(11); TestOffset(kBlock - 1);
+  TestNoOpEventBaseline();
   TestInvalidTimelineIsAtomic();
   std::puts("FMVoice sample-positioned pitch-event tests: PASS");
   return 0;
