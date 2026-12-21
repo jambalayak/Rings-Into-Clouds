@@ -104,13 +104,15 @@ resonator_implementation = once(
   "\n" + resonator_event + "}  // namespace rings",
   "resonator event implementation")
 
+header = once(header, "namespace rings {\\n", """namespace rings {
+
 // One source or a coincident T1|T2 pair at a sample position.
 struct StrumEvent {
   uint16_t sample_offset;
   uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
 };
 
-""", "namespace")
+""", "strum event declaration")
 header = once(header, "  inline bool bypass() const { return bypass_; }\n", """#ifdef TEST
   void HostCopySympatheticFeedback(int32_t voice, float* destination,
                                    size_t size) const {
