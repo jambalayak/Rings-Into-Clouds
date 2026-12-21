@@ -107,13 +107,19 @@ loop_events = """  while (size--) {
            frequency_events[frequency_event_index].sample_offset == sample_index) {
       const FMVoiceFrequencyEvent& event =
           frequency_events[frequency_event_index];
-      carrier_frequency_ += event.glide *
-          (event.frequency - carrier_frequency_);
-      modulator_frequency = carrier_frequency_ * SemitonesToRatio(ratio);
-      if (modulator_frequency > 0.5f) modulator_frequency = 0.5f;
-      const size_t remaining = size + 1u;
-      carrier_increment.Retarget(carrier_frequency_, remaining);
-      modulator_increment.Retarget(modulator_frequency, remaining);
+      // Part seeds the voice with the sample-zero pitch before entering
+      // this cursor. Re-applying that identical anchor would restart the
+      // interpolator and perturb the stock render path by rounding alone.
+      // Consume it without retargeting; real sample-zero changes still apply.
+      if (sample_index != 0u || event.frequency != carrier_frequency_) {
+        carrier_frequency_ += event.glide *
+            (event.frequency - carrier_frequency_);
+        modulator_frequency = carrier_frequency_ * SemitonesToRatio(ratio);
+        if (modulator_frequency > 0.5f) modulator_frequency = 0.5f;
+        const size_t remaining = size + 1u;
+        carrier_increment.Retarget(carrier_frequency_, remaining);
+        modulator_increment.Retarget(modulator_frequency, remaining);
+      }
       ++frequency_event_index;
     }
     while (trigger_event_index < trigger_event_count &&
