@@ -69,6 +69,11 @@ header = once(header, """      const StrumEvent* trigger_events, size_t trigger_
   void RenderModalVoice(""", """      const StrumEvent* trigger_events, size_t trigger_event_count,
       const PitchEvent* pitch_events, size_t pitch_event_count);
   void RenderModalVoice(""", "ProcessInternal declaration")
+header = once(header, """      const Resonator::FrequencyEvent* frequency_events,
+      size_t frequency_event_count);""", """      const Resonator::FrequencyEvent* frequency_events,
+      size_t frequency_event_count,
+      const PitchEvent* pitch_events,
+      size_t pitch_event_count);""", "Modal pitch-event renderer declaration")
 
 source = once(source, """    const StrumEvent* trigger_events,
     size_t trigger_event_count) {
