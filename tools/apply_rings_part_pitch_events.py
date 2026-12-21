@@ -196,7 +196,9 @@ source = once(source, """  if (performance_state.internal_exciter &&
       pitch_event_count ? frequency_cursor_events : NULL,
       pitch_event_count);
 #ifdef TEST
-  fprintf(stderr, "FMPart n=%u note=%.9g freq=%.9g event0=%.9g event1=%.9g in0=%.9g\\n",
+  fprintf(stderr, "FMPart voice=%d active=%d internal=%u n=%u note=%.9g freq=%.9g event0=%.9g event1=%.9g in0=%.9g\\n",
+          voice, active_voice_,
+          static_cast<unsigned>(performance_state.internal_exciter),
           static_cast<unsigned>(pitch_event_count), note_[voice], frequency,
           pitch_event_count ? frequency_cursor_events[0].frequency : 0.0f,
           pitch_event_count > 1u ? frequency_cursor_events[1].frequency : 0.0f,
