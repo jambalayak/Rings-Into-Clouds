@@ -344,7 +344,7 @@ source = source.replace(marker, pitch_api + marker, 1)
 # Pass the scalar pitch timeline through all Modal renderer call sites.
 old_modal_call_tail = "? modal_frequency_event_counts[voice] : 0);"
 new_modal_call_tail = (
-    "? modal_frequency_event_counts[voice] : 0,\\n"
+    "? modal_frequency_event_counts[voice] : 0,\n"
     "              pitch_events, pitch_event_count);")
 if source.count(old_modal_call_tail) != 3:
     raise SystemExit("expected three Modal renderer call sites")
