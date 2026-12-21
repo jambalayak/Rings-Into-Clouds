@@ -15,7 +15,7 @@ interp = interp_path.read_text()
 def once(text, old, new, label):
     count = text.count(old)
     if count != 1:
-        raise SystemExit(f"unexpected {label} anchor count: {count}")
+        raise SystemExit("unexpected " + label + " anchor count: " + str(count))
     return text.replace(old, new, 1)
 
 if "ProcessWithFrequencyEvents(" in header or "Retarget(float new_value" in interp:
@@ -30,14 +30,14 @@ interp = once(interp, """  inline float Next() {
     return value_;
   }
 
-  // Retarget an active block ramp from its current cursor value. The caller
-  // supplies the number of output samples remaining, including this sample.
+  // Retarget the active ramp from its current cursor value.
   inline void Retarget(float new_value, size_t remaining) {
     increment_ = remaining
         ? (new_value - value_) / static_cast<float>(remaining)
         : 0.0f;
   }
   """, "ParameterInterpolator cursor")
+
 header = once(header, """  void Process(const float* in, float* out, float* aux, size_t size);
   """, """  void Process(const float* in, float* out, float* aux, size_t size);
 
@@ -56,6 +56,7 @@ header = once(header, """  template<bool enable_dispersion>
   void ProcessInternal(const float* in, float* out, float* aux, size_t size,
                        const FrequencyEvent* events, size_t event_count);
   """, "String internal API")
+
 source = once(source, """    const float* in,
     float* out,
     float* aux,
@@ -70,10 +71,25 @@ source = once(source, """    const float* in,
   size_t sample_index = 0;
   float delay = 1.0f / frequency_;""", "ProcessInternal signature")
 
-      while (next_event_ < event_count &&
-             events[next_event_].sample_offset == sample_index) {
-        const FrequencyEvent& event = events[next_event_];
-        // Preserve upstream's per-string glide rule before deriving targets.
+source = once(source, """  ParameterInterpolator damping_compensation_modulation(
+      &previous_damping_compensation_,
+      1.0f - Interpolate(lut_svf_shift, damping_cutoff, 1.0f),
+      size);
+
+  while (size--) {""", """  ParameterInterpolator damping_compensation_modulation(
+      &previous_damping_compensation_,
+      1.0f - Interpolate(lut_svf_shift, damping_cutoff, 1.0f),
+      size);
+  size_t next_event = 0;
+
+  while (size--) {""", "event cursor declaration")
+
+source = once(source, """  while (size--) {
+    src_phase_ += src_ratio;""", """  while (size--) {
+    if (events && event_count) {
+      while (next_event < event_count &&
+             events[next_event].sample_offset == sample_index) {
+        const FrequencyEvent& event = events[next_event];
         frequency_ += event.glide * (event.frequency - frequency_);
         float event_delay = 1.0f / frequency_;
         CONSTRAIN(event_delay, 4.0f, kDelayLineSize - 4.0f);
@@ -107,9 +123,9 @@ source = once(source, """    const float* in,
           damping_cutoff_event +=
               to_infinite * (128.0f - damping_cutoff_event);
         }
-        // These cursors advance only when the string delay line consumes
-        // a source sample. At sub-11.7 Hz, count actual future crossings,
-        // not output frames, so retargeting preserves the upstream ramp rate.
+
+        // The upstream cursors advance only when the string consumes a
+        // source sample. Count future crossings for sub-11.7 Hz operation.
         size_t remaining_updates = 0;
         float phase_cursor = src_phase_;
         for (size_t frame = sample_index; frame < block_size; ++frame) {
@@ -127,33 +143,18 @@ source = once(source, """    const float* in,
         damping_compensation_modulation.Retarget(
             1.0f - Interpolate(lut_svf_shift, damping_cutoff_event, 1.0f),
             remaining_updates);
-        ++next_event_;
+        ++next_event;
       }
     }
     src_phase_ += src_ratio;""", "sample loop cursor")
-# Keep the source loop's output ordering and state updates unchanged.
+
 source = once(source, """    in++;
   }
 }""", """    in++;
     ++sample_index;
   }
 }""", "sample cursor increment")
-source = once(source, """  ParameterInterpolator damping_compensation_modulation(
-      &previous_damping_compensation_,
-      1.0f - Interpolate(lut_svf_shift, damping_cutoff, 1.0f),
-      size);
 
-  while (size--) {""", """  ParameterInterpolator damping_compensation_modulation(
-      &previous_damping_compensation_,
-      1.0f - Interpolate(lut_svf_shift, damping_cutoff, 1.0f),
-      size);
-  size_t next_event_ = 0;
-
-  while (size--) {""", "event cursor declaration")
-
-source = once(source, """  while (size--) {
-    src_phase_ += src_ratio;""", """  while (size--) {
-    if (events && event_count) {# Replace public Process wrapper and append validated API.
 source = once(source, """void String::Process(const float* in, float* out, float* aux, size_t size) {
   if (enable_dispersion_) {
     ProcessInternal<true>(in, out, aux, size);
@@ -171,7 +172,7 @@ source = once(source, """void String::Process(const float* in, float* out, float
 bool String::ProcessWithFrequencyEvents(
     const float* in, float* out, float* aux, size_t size,
     const FrequencyEvent* events, size_t event_count) {
-  // Validate the complete timeline before mutating String or output state.
+  // Validate the entire timeline before changing String or output state.
   if (!size || !events || !event_count || event_count > size) return false;
   size_t previous = 0;
   for (size_t i = 0; i < event_count; ++i) {
@@ -192,7 +193,8 @@ bool String::ProcessWithFrequencyEvents(
   }
   return true;
 }""", "public Process wrapper")
+
 header_path.write_text(header)
 source_path.write_text(source)
 interp_path.write_text(interp)
-print("Applied validated, continuous String frequency-event cursor overlay.")
+print("Applied validated continuous Rings String frequency-event cursor.")
