@@ -1707,7 +1707,13 @@ static void events_block(uint32_t n)
         uint32_t st = status & 0xF0u, ch = status & 0x0Fu;
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
+#if FELUCCA_RIC_RUNTIME
         uint32_t event_ticks = ric_midi_in_ticks[at];
+#else
+        /* Legacy/host builds have only the queue's millisecond timestamp.
+         * Preserve their timing source while the RIC runtime uses TIMER4. */
+        uint32_t event_ticks = ms * 24000u;
+#endif
 #if FELUCCA_RIC_RUNTIME
         uint32_t event_offset = marbles_transport_ticks_to_block_offset(
             ric_audio_block_start_ticks, ric_midi_in_ticks[at], 544u, n);
@@ -1773,7 +1779,11 @@ static void events_block(uint32_t n)
                 clock_lost = (uint8_t)clock_mode;
                 clock_pending_grid = 0u;
             } else {
+#if FELUCCA_RIC_RUNTIME
                 clock_pending_grid += midi_clock_advance(ric_audio_block_start_ticks + n * 544u);
+#else
+                clock_pending_grid += midi_clock_advance(fm1_ms * 24000u);
+#endif
                 {
                     uint32_t elapsed = n >= clock_segment_offset
                         ? n - clock_segment_offset : 0u;
