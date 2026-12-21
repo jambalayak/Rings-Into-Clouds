@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// C ABI coverage for sample-positioned Rings String pitch events.
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include "rings_clouds_abi.h"
+
+int main() {
+  assert(ric_dsp_construct() == 0);
+  assert(ric_dsp_init(48000u, 20000u) == 0);
+  assert(ric_rings_set_polyphony(1u) == 0);
+
+  const uint32_t models[] = {1u, 2u, 4u};
+  const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  ric_rings_performance_t state = {
+      0u, 0u, 0u, 0u, 0.0f, 81.0f, 0.0f, 0};
+  float input[24] = {};
+  float out[24] = {};
+  float aux[24] = {};
+  input[0] = 0.8f;
+  const ric_rings_pitch_event_t event = {12u, 0u, 93.0f};
+
+  for (uint32_t i = 0; i < sizeof(models) / sizeof(models[0]); ++i) {
+    assert(ric_rings_set_model(models[i]) == 0);
+    for (uint32_t j = 0; j < 24u; ++j) out[j] = aux[j] = 0.0f;
+    assert(ric_rings_process_pitch_events(
+        &state, &patch, input, out, aux, 24u, &event, 1u) == 0);
+    for (uint32_t j = 0; j < 24u; ++j) {
+      assert(std::isfinite(out[j]));
+      assert(std::isfinite(aux[j]));
+    }
+    for (uint32_t j = 0; j < 24u; ++j) input[j] = 0.0f;
+  }
+
+  // The ABI rejects malformed timelines before touching caller buffers.
+  const ric_rings_pitch_event_t invalid[2] = {
+      {15u, 0u, 90.0f}, {14u, 0u, 91.0f}};
+  for (uint32_t j = 0; j < 24u; ++j) out[j] = 0.25f, aux[j] = -0.25f;
+  assert(ric_rings_process_pitch_events(
+      &state, &patch, input, out, aux, 24u, invalid, 2u) == -1);
+  for (uint32_t j = 0; j < 24u; ++j) {
+    assert(out[j] == 0.25f);
+    assert(aux[j] == -0.25f);
+  }
+
+  state.strum = 1u;
+  assert(ric_rings_process_pitch_events(
+      &state, &patch, input, out, aux, 24u, &event, 1u) == -1);
+  std::puts("PASS: C ABI pitch-event adapter, three String models, and atomic invalid-input rejection");
+  return 0;
+}
