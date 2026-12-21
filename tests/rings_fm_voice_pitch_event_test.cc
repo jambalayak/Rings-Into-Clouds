@@ -99,8 +99,8 @@ void TestInvalidTimelineIsAtomic() {
 }
 int main() {
   TestNoEventIsExact();
-  TestOffset(0); TestOffset(1); TestOffset(11); TestOffset(kBlock - 1);
   TestNoOpEventBaseline();
+  TestOffset(0); TestOffset(1); TestOffset(11); TestOffset(kBlock - 1);
   TestInvalidTimelineIsAtomic();
   std::puts("FMVoice sample-positioned pitch-event tests: PASS");
   return 0;
