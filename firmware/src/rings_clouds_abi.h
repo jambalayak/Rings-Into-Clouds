@@ -85,6 +85,18 @@ int32_t ric_rings_process_events(const ric_rings_performance_t *performance_stat
                                  uint32_t frames,
                                  const ric_rings_strum_event_t *events,
                                  uint32_t event_count);
+typedef struct {
+    uint16_t sample_offset;
+    uint16_t reserved;
+    float note;
+} ric_rings_pitch_event_t;
+/* Single-voice String-model pitch timeline. Strum must be false for this
+ * prototype API; combined pitch+strum timelines are a separate integration step. */
+int32_t ric_rings_process_pitch_events(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_pitch_event_t *events, uint32_t event_count);
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
