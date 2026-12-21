@@ -75,6 +75,12 @@ header = once(header, """      const Resonator::FrequencyEvent* frequency_events
       const PitchEvent* pitch_events,
       size_t pitch_event_count);""", "Modal pitch-event renderer declaration")
 
+source = once(source, """    const Resonator::FrequencyEvent* frequency_events,
+    size_t frequency_event_count) {""", """    const Resonator::FrequencyEvent* frequency_events,
+    size_t frequency_event_count,
+    const PitchEvent* pitch_events,
+    size_t pitch_event_count) {""", "Modal renderer definition")
+
 source = once(source, """    const StrumEvent* trigger_events,
     size_t trigger_event_count) {
   // Compute number of strings and frequency.""", """    const StrumEvent* trigger_events,
@@ -82,6 +88,49 @@ source = once(source, """    const StrumEvent* trigger_events,
     const PitchEvent* pitch_events,
     size_t pitch_event_count) {
   // Compute number of strings and frequency.""", "String renderer definition")
+
+source = once(source, """  if (frequency_event_count) {
+    if (!r.ProcessWithFrequencyEvents(
+            resonator_input_, out_buffer_, aux_buffer_, size,
+            frequency_events, frequency_event_count)) {
+      r.set_frequency(frequency);
+      r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+    }
+  } else if (strum_offset > 0) {
+    r.ProcessWithFrequencyEvent(resonator_input_, out_buffer_, aux_buffer_,
+                                size, strum_offset, frequency);
+  } else {
+    r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+  }""", """  if (pitch_event_count) {
+    Resonator::FrequencyEvent pitch_frequency_events[
+        ric::rings_event::kMaxNoteChangesPerVoice];
+    for (size_t event = 0; event < pitch_event_count; ++event) {
+      const float event_note = pitch_events[event].note +
+          performance_state.tonic + performance_state.fm;
+      pitch_frequency_events[event].sample_offset =
+          pitch_events[event].sample_offset;
+      pitch_frequency_events[event].frequency =
+          SemitonesToRatio(event_note - 69.0f) * a3;
+    }
+    if (!r.ProcessWithFrequencyEvents(
+            resonator_input_, out_buffer_, aux_buffer_, size,
+            pitch_frequency_events, pitch_event_count)) {
+      r.set_frequency(frequency);
+      r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+    }
+  } else if (frequency_event_count) {
+    if (!r.ProcessWithFrequencyEvents(
+            resonator_input_, out_buffer_, aux_buffer_, size,
+            frequency_events, frequency_event_count)) {
+      r.set_frequency(frequency);
+      r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+    }
+  } else if (strum_offset > 0) {
+    r.ProcessWithFrequencyEvent(resonator_input_, out_buffer_, aux_buffer_,
+                                size, strum_offset, frequency);
+  } else {
+    r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
+  }""", "Modal renderer pitch-event dispatch")
 
 source = once(source, """  int32_t num_strings = 1;
   float frequencies[kNumStrings];
@@ -291,6 +340,15 @@ marker = "void Part::ProcessInternal("
 if marker not in source:
     raise SystemExit("Part::ProcessInternal definition marker missing")
 source = source.replace(marker, pitch_api + marker, 1)
+
+# Pass the scalar pitch timeline through all Modal renderer call sites.
+old_modal_call_tail = "? modal_frequency_event_counts[voice] : 0);"
+new_modal_call_tail = (
+    "? modal_frequency_event_counts[voice] : 0,\\n"
+    "              pitch_events, pitch_event_count);")
+if source.count(old_modal_call_tail) != 3:
+    raise SystemExit("expected three Modal renderer call sites")
+source = source.replace(old_modal_call_tail, new_modal_call_tail)
 
 part_h_path.write_text(header)
 part_cc_path.write_text(source)
