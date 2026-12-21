@@ -104,7 +104,7 @@ resonator_implementation = once(
   "\n" + resonator_event + "}  // namespace rings",
   "resonator event implementation")
 
-header = once(header, "namespace rings {\\n", """namespace rings {
+header = once(header, "namespace rings {", """namespace rings {
 
 // One source or a coincident T1|T2 pair at a sample position.
 struct StrumEvent {
