@@ -388,7 +388,8 @@ bool Part::ProcessWithPitchAndStrumEvents(
   const bool string_model =
       model_ == RESONATOR_MODEL_STRING ||
       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
-      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED;
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED ||
+      model_ == RESONATOR_MODEL_FM_VOICE;
   const bool modal_pitch_only =
       model_ == RESONATOR_MODEL_MODAL && strum_event_count == 0u &&
       pitch_event_count <= ric::rings_event::kMaxNoteChangesPerVoice;
