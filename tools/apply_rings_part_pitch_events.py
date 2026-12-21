@@ -189,17 +189,13 @@ source = once(source, """  if (performance_state.internal_exciter &&
         SemitonesToRatio(event_note - 69.0f) * a3;
     frequency_cursor_events[i].glide = 1.0f;
   }
-  if (trigger_cursor_count || pitch_event_count) {
-    const bool fm_event_ok = v.ProcessWithFrequencyAndTriggerEvents(
-        resonator_input_, out_buffer_, aux_buffer_, size,
-        trigger_cursor_count ? trigger_cursor_events : NULL,
-        trigger_cursor_count,
-        pitch_event_count ? frequency_cursor_events : NULL,
-        pitch_event_count);
-    if (!fm_event_ok) {
-      v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
-    }
-  } else {
+  const bool fm_event_ok = v.ProcessWithFrequencyAndTriggerEvents(
+      resonator_input_, out_buffer_, aux_buffer_, size,
+      trigger_cursor_count ? trigger_cursor_events : NULL,
+      trigger_cursor_count,
+      pitch_event_count ? frequency_cursor_events : NULL,
+      pitch_event_count);
+  if (!fm_event_ok) {
     v.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }""", "FMVoice combined frequency/trigger dispatch")
 
