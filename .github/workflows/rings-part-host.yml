@@ -492,7 +492,7 @@ jobs:
           /tmp/rings_arp_timing_test
       - name: Compile and run sample-domain external MIDI clock phase tests
         run: |
-          cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_midi_clock_sample_phase_test.c -o /tmp/rings_midi_clock_sample_phase_test
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_midi_clock_sample_phase_test.c -o /tmp/rings_midi_clock_sample_phase_test
           /tmp/rings_midi_clock_sample_phase_test
 
       - name: Compile and run internal sequencer sample-offset tests
