@@ -169,6 +169,23 @@ source = once(source, """        events[i].sample_offset = trigger_events[i].sam
         events[i].cutoff = trigger_cutoff * 8.0f;
         events[i].position = patch.position;""", "pitch-aware Plucker trigger events")
 
+source = once(source, """  fill(&out[0], &out[size], 0.0f);""", """  if (model_ == RESONATOR_MODEL_MODAL && pitch_event_count) {
+    modal_timeline_valid = true;
+    for (int32_t voice = 0; voice < polyphony_; ++voice) {
+      modal_frequency_event_counts[voice] = 0;
+    }
+    modal_frequency_event_counts[active_voice_] = pitch_event_count;
+    for (size_t event = 0; event < pitch_event_count; ++event) {
+      const float event_note = pitch_events[event].note +
+          performance_state.tonic + performance_state.fm;
+      modal_frequency_events[active_voice_][event].sample_offset =
+          pitch_events[event].sample_offset;
+      modal_frequency_events[active_voice_][event].frequency =
+          SemitonesToRatio(event_note - 69.0f) * a3;
+    }
+  }
+  fill(&out[0], &out[size], 0.0f);""", "Modal Part pitch-event dispatch")
+
 source = once(source, """  }
 }
 
@@ -243,9 +260,14 @@ bool Part::ProcessWithPitchAndStrumEvents(
       (strum_event_count && !strum_events)) {
     return false;
   }
-  if (model_ != RESONATOR_MODEL_STRING &&
-      model_ != RESONATOR_MODEL_SYMPATHETIC_STRING &&
-      model_ != RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
+  const bool string_model =
+      model_ == RESONATOR_MODEL_STRING ||
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED;
+  const bool modal_pitch_only =
+      model_ == RESONATOR_MODEL_MODAL && strum_event_count == 0u &&
+      pitch_event_count <= ric::rings_event::kMaxNoteChangesPerVoice;
+  if (!string_model && !modal_pitch_only) {
     return false;
   }
   uint16_t previous_pitch_offset = 0;
@@ -270,6 +292,9 @@ bool Part::ProcessWithPitchAndStrumEvents(
   ProcessInternal(performance_state, patch, in, out, aux, size,
                   0, size, strum_events, strum_event_count,
                   pitch_events, pitch_event_count);
+  if (pitch_event_count) {
+    note_[active_voice_] = pitch_events[pitch_event_count - 1u].note;
+  }
   return true;
 }
 
