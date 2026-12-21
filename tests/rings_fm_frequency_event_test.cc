@@ -29,11 +29,11 @@ int main() {
   float event_aux[64] = {};
   for (size_t i = 0; i < 64u; ++i) input[i] = 0.8f;
   const rings::FMVoiceFrequencyEvent event = {
-      24u, 2000.0f / rings::kSampleRate, 1.0f};
+      12u, 2000.0f / rings::kSampleRate, 1.0f};
   assert(changed.ProcessWithFrequencyAndTriggerEvents(
       input, event_out, event_aux, 64u, NULL, 0u, &event, 1u));
   baseline.Process(input, base_out, base_aux, 64u);
-  for (size_t i = 0; i < 24u; ++i) {
+  for (size_t i = 0; i < 12u; ++i) {
     assert(event_out[i] == base_out[i]);
     assert(event_aux[i] == base_aux[i]);
   }
@@ -55,7 +55,7 @@ int main() {
   combined.set_feedback_amount(0.5f);
   float combined_out[64] = {};
   float combined_aux[64] = {};
-  const rings::FMVoiceTriggerEvent trigger = {24u};
+  const rings::FMVoiceTriggerEvent trigger = {12u};
   assert(combined.ProcessWithFrequencyAndTriggerEvents(
       input, combined_out, combined_aux, 64u,
       &trigger, 1u, &event, 1u));
