@@ -2,6 +2,7 @@
 """Give every Rings voice independent working buffers without splitting its DSP clock."""
 from pathlib import Path
 import os
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 RINGS_DSP = Path(os.environ.get(
@@ -16,18 +17,11 @@ if "resonator_input_[kMaxPolyphony][kMaxBlockSize]" in header:
 
 buffers = (
     "resonator_input_",
+    "sympathetic_resonator_input_",
     "noise_burst_buffer_",
     "out_buffer_",
     "aux_buffer_",
 )
-# Sympathetic feedback is indexed by physical string (voice + string * polyphony),
-# not by the current voice alone. Give each string its own block.
-old = "float sympathetic_resonator_input_[kMaxBlockSize];"
-new = "float sympathetic_resonator_input_[kNumStrings][kMaxBlockSize];"
-if header.count(old) != 1:
-    raise SystemExit("unexpected sympathetic buffer declaration")
-header = header.replace(old, new, 1)
-
 for name in buffers:
     old = "float " + name + "[kMaxBlockSize];"
     new = "float " + name + "[kMaxPolyphony][kMaxBlockSize];"
@@ -35,13 +29,15 @@ for name in buffers:
         raise SystemExit("unexpected declaration count for " + name)
     header = header.replace(old, new, 1)
 
-# All uses of these scratch buffers in Part::ProcessInternal and the three
-# voice renderers occur inside a loop/helper with a live voice index. The
-# DSP objects themselves remain untouched and continue for the full block.
+# Some earlier project overlays already added a voice index to selected
+# accesses. Add it only where absent, including before sample-index brackets.
 for name in buffers:
     if source.count(name) == 0:
         raise SystemExit("missing source use for " + name)
-    source = source.replace(name, name + "[voice]")
+    source = re.sub(
+        r"\\b" + re.escape(name) + r"\\b(?!\\[voice\\])",
+        name + "[voice]",
+        source)
 
 HEADER.write_text(header)
 SOURCE.write_text(source)
