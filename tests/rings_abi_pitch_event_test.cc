@@ -51,6 +51,22 @@ int main() {
       }
     }
   }
+  // Until the DSP can route coincident pitch/strum spans across voice
+  // allocation, the public ABI must reject this combination atomically at
+  // polyphony 2/4 rather than silently applying it to the wrong voice.
+  const ric_rings_strum_event_t poly_strum = {12u, 1u, 0u};
+  for (uint32_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
+    assert(ric_rings_set_polyphony(polyphonies[p]) == 0);
+    for (uint32_t j = 0; j < 24u; ++j) out[j] = 0.25f, aux[j] = -0.25f;
+    assert(ric_rings_process_timeline(
+        &state, &patch, input, out, aux, 24u,
+        &event, 1u, &poly_strum, 1u) == -1);
+    for (uint32_t j = 0; j < 24u; ++j) {
+      assert(out[j] == 0.25f);
+      assert(aux[j] == -0.25f);
+    }
+  }
+
   assert(ric_rings_set_polyphony(1u) == 0);
   std::puts("PASS: C ABI accepts active-voice pitch events at 1/2/4 voices for all five Rings models");
 
