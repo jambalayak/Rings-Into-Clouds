@@ -90,8 +90,8 @@ typedef struct {
     uint16_t reserved;
     float note;
 } ric_rings_pitch_event_t;
-/* Single-voice String-model pitch timeline. Strum must be false for this
- * prototype API; combined pitch+strum timelines are a separate integration step. */
+/* Single-voice Modal/String pitch timeline. The pitch-only wrapper requires
+ * strum == 0; use ric_rings_process_timeline for coincident pitch and T1/T2. */
 int32_t ric_rings_process_pitch_events(
     const ric_rings_performance_t *performance_state,
     const ric_rings_patch_t *patch,
