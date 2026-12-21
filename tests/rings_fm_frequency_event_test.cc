@@ -24,6 +24,11 @@ int main() {
   baseline.set_position(0.0f);
   changed.set_position(0.0f);
 
+  float silence[24] = {}, warm_base_out[24] = {}, warm_base_aux[24] = {};
+  float warm_event_out[24] = {}, warm_event_aux[24] = {};
+  baseline.Process(silence, warm_base_out, warm_base_aux, 24u);
+  changed.Process(silence, warm_event_out, warm_event_aux, 24u);
+
   float input[24] = {};
   float base_out[24] = {};
   float base_aux[24] = {};
