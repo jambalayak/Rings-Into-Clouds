@@ -188,3 +188,63 @@ consumer must still apply each group atomically at its original sample offset.
 A producer adapter change and its transition tests belong in the producer
 workstream; this consumer branch documents the gate and does not alter the
 producer-owned transition or adapter files.
+
+
+## Follow-up source audit: strum capacity and String interpolation (2026-12-22)
+
+### T1/T2 capacity is intentionally two
+
+The transaction contract declares `RIC_RINGS_STRUM_CAPACITY = 2`. This is
+the maximum number of distinct T1/T2 strum actions staged in one source block;
+coincident T1 and T2 are coalesced by the consumer bridge into one
+`source_mask=3` event before the Part API. The C ABI and
+`Part::ProcessWithStrumEvents()` both accept at most two strictly increasing
+physical excitation offsets. This is a matched producer/consumer bound, not
+an accidental truncation of the merged note-action stream.
+
+Other larger limits in `rings_event_transaction.h` apply to different action
+classes: MIDI bulk releases, note groups, and the merged MIDI action order.
+They must not be reinterpreted as a requirement for more than two physical
+strum events. Keep the existing two-event T1/T2 API and its compatibility
+tests unchanged. The owner-aware note-group consumer is a separate DSP
+interface and must not overload the strum-only C ABI.
+
+### Pinned String processing has several coupled block ramps
+
+The pinned `rings/dsp/string.cc` implementation confirms that
+`String::ProcessInternal()` is not safe to segment by calling
+`String::Process()` repeatedly for each event span:
+
+- It computes the block's target delay from `frequency_`, clamps it to the
+  delay-line range, and constructs `ParameterInterpolator` instances for
+  delay, clamped position, dispersion, and damping compensation using the
+  original block length.
+- `ParameterInterpolator::Init()` captures the previous value and computes
+  one fixed increment as `(target - previous) / size`. Its destructor writes
+  the advanced value back to the persistent state. Reconstructing it for each
+  event span changes the ramp slope and final state.
+- Delay and position interpolation advance only when the source-phase
+  accumulator crosses a string update boundary, not necessarily on every
+  output sample. An event cursor must therefore be checked in the outer
+  sample loop while preserving the existing interpolation cadence.
+- `DampingFilter::Configure()` sets block-length brightness and damping
+  increments; the SVF damping filter is configured at block entry. Pitch
+  events can affect derived damping/filter targets as well as the delay target,
+  so simply changing `frequency_` mid-loop is not a complete pitch-event
+  implementation.
+- Dispersion noise, bridge curvature, DC-blocker state, delay-line state,
+  source phase, and the two-sample OUT/AUX crossfade history are persistent.
+  They must remain continuous through every event and across block boundaries.
+
+The required String implementation is one uninterrupted full-block sample
+loop with a bounded per-lane event cursor. At an event sample it must retarget
+the affected ramps from their current interpolated values over the remaining
+block, update pitch-derived filter targets using a defined policy, and retain
+all filter, delay, dispersion, and crossfade state. It must not restart
+`ProcessInternal()` for each event. Tests must compare no-event output and
+state against the existing path, then exercise offsets zero, one, adjacent
+offsets, and the final legal sample with multiple events in one block.
+
+This source audit does not implement or claim the String event renderer. It
+narrows the next DSP work to a model-correct full-block event loop rather than
+generic span processing.
