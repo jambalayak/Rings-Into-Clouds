@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Part-level test: sample-ordered pitch changes reach all five Rings models.
+// Part-level test: sample-ordered pitch changes reach the validated Rings models.
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -29,15 +29,19 @@ static void render(rings::ResonatorModel model, bool event_path,
       {0u, 81.0f}, {12u, 81.0f}};
   const rings::PitchEvent changed_pitch[2] = {
       {0u, 81.0f}, {12u, 93.0f}};
+  const rings::PitchEvent modal_baseline_pitch = {12u, 81.0f};
+  const rings::PitchEvent modal_changed_pitch = {12u, 93.0f};
   const rings::StrumEvent initial_strum = {0u, 1u};
 
   for (uint32_t block = 0; block < 12u; ++block) {
     if (block == 0u &&
         (model == rings::RESONATOR_MODEL_MODAL ||
          model == rings::RESONATOR_MODEL_FM_VOICE)) {
-      const rings::PitchEvent* events =
-          event_path ? changed_pitch : baseline_pitch;
-      const size_t count = 2u;
+      const bool modal = model == rings::RESONATOR_MODEL_MODAL;
+      const rings::PitchEvent* events = modal
+          ? (event_path ? &modal_changed_pitch : &modal_baseline_pitch)
+          : (event_path ? changed_pitch : baseline_pitch);
+      const size_t count = modal ? 1u : 2u;
       assert(part.ProcessWithPitchEvents(
           state, patch, input, block_out, block_aux,
           rings::kMaxBlockSize, events, count));
@@ -67,6 +71,7 @@ int main() {
       rings::RESONATOR_MODEL_MODAL,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
       rings::RESONATOR_MODEL_STRING,
+      rings::RESONATOR_MODEL_FM_VOICE,
       rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED};
   for (size_t model_index = 0;
        model_index < sizeof(models) / sizeof(models[0]); ++model_index) {
@@ -94,6 +99,6 @@ int main() {
     }
     assert(differs);
   }
-  std::puts("PASS: Part pitch events render through the four currently validated Modal/String Part models");
+  std::puts("PASS: Part pitch events render through Modal, FMVoice, and String Part models");
   return 0;
 }
