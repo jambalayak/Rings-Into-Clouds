@@ -54,6 +54,8 @@ on:
       - "firmware/src/rings_note_group_sink.h"
       - "firmware/src/rings_note_owner_ids.h"
       - "firmware/src/rings_note_ownership.h"
+      - "firmware/src/rings_pitch_reducer.h"
+      - "tests/rings_pitch_reducer_test.c"
       - "firmware/src/rings_note_group_expand.h"
       - "tests/rings_note_group_expand_test.c"
       - "firmware/src/rings_note_group_allocator.h"
