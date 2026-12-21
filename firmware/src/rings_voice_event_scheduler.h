@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pure voice-allocation transition layer for the Rings offset-event renderer.
-// This header is intentionally not connected to the firmware audio path yet.
+// Shared voice-allocation timeline primitives for Rings offset-event rendering.
+// Modal consumes these in the Part audio path; non-Modal polyphonic combined
+// pitch/strum rendering is still gated pending per-voice DSP integration.
 #ifndef RIC_RINGS_VOICE_EVENT_SCHEDULER_H_
 #define RIC_RINGS_VOICE_EVENT_SCHEDULER_H_
 
