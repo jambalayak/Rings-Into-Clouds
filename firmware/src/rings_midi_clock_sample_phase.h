@@ -34,6 +34,28 @@ static inline void ric_midi_clock_sample_phase_reset(
     ric_midi_clock_sample_phase_init(s, pulse_units, nominal_interval_ticks);
 }
 
+/* MIDI Start resets musical phase to step zero. */
+static inline void ric_midi_clock_sample_phase_start(
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units,
+    uint32_t nominal_interval_ticks)
+{
+    ric_midi_clock_sample_phase_reset(s, pulse_units, nominal_interval_ticks);
+}
+
+/* MIDI Continue preserves the rendered musical position but discards the
+ * old pulse interval so interpolation restarts from the next clock pulse. */
+static inline void ric_midi_clock_sample_phase_continue(
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units,
+    uint32_t nominal_interval_ticks)
+{
+    if (!s) return;
+    s->pos = s->rendered;
+    s->last_pulse_ticks = 0u;
+    s->interval_ticks = nominal_interval_ticks;
+    s->pulse_units = pulse_units;
+    s->have_pulse = 0u;
+}
+
 /* Advance to a hardware timer timestamp. Interpolation is the exact rational
  * fraction of the pulse interval, not a truncated Q8 millisecond rate.
  * Keep one phase unit in reserve until the next pulse actually arrives. */
