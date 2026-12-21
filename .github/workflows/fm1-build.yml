@@ -48,6 +48,7 @@ on:
       - rings-two-part-rings-drums-exp
       - feature/marbles-complete-generator
       - diagnostic/marbles-disabled-fast-path
+      - optimisation/marbles-disabled-midi-overhead
   workflow_dispatch:
 
 permissions:
