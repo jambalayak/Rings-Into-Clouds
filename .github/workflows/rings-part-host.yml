@@ -299,6 +299,11 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_note_ownership_test.c -o /tmp/rings_note_ownership_test
           /tmp/rings_note_ownership_test
 
+      - name: Compile and run deterministic Rings scalar pitch reducer tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_pitch_reducer_test.c -o /tmp/rings_pitch_reducer_test
+          /tmp/rings_pitch_reducer_test
+
       - name: Compile and run atomic Rings sequencer owner transaction tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_seq_owner_transaction_test.c -o /tmp/rings_seq_owner_transaction_test
