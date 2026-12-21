@@ -1288,3 +1288,34 @@ This API inspection is based on the exact pinned upstream headers and
 `Part::Process()` implementation, not an assumed generic polyphonic synth
 interface. No reducer, production route, or firmware behavior was changed by
 this audit.
+
+
+### Deterministic scalar pitch reducer prototype (21 December 2026)
+
+Added `firmware/src/rings_pitch_reducer.h` as a bounded, host-tested reducer
+for the upstream Part's single scalar pitch input. It stores up to 64 active
+(source, owner ID, pitch) claims and selects the most recently activated owner.
+A chord group receives one shared activation age; when its members tie, the
+highest MIDI pitch is selected deterministically. A note-off removes only the
+matching source/owner/pitch claims, allowing the previous active owner to
+become selected again.
+
+The reducer also:
+- Requires every chord member to exist before accepting RETRIGGER, and
+  applies the retrigger atomically.
+- Uses the MIDI owner ID's physical source-note identity when applying a
+  channel-scoped bulk-release mask. This matters when a chord maps one physical
+  MIDI key to different output pitches.
+- Clears only reducer ownership on RELEASE-ALL; it has no access to or reset
+  operation for the Rings Part, Strummer or resonator tail.
+- Fails closed on owner-capacity exhaustion rather than publishing a partial
+  chord or selected-pitch state.
+
+The 64-owner bound is a prototype ceiling, not a proven maximum for all
+simultaneously held MIDI/keyboard/sequencer/ARP claims. It must be reconciled
+with the producer bounds and target RAM map before production allocation.
+The reducer returns a scalar MIDI note and articulation indication; mapping
+that note to Rings' native `PerformanceState.note` units, merging every
+transaction action at its sample offset, and splitting the actual Part calls
+are still separate integration work. This reducer is not yet called by the
+audio path, and engine ID 15 remains disabled.
