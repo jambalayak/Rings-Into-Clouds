@@ -47,6 +47,9 @@ void TestOffset(size_t offset) {
   reference->set_frequency(0.009f); changed->set_frequency(0.009f);
   reference->set_ratio(0.63f); changed->set_ratio(0.63f);
   reference->TriggerInternalEnvelope(); changed->TriggerInternalEnvelope();
+  Require(std::memcmp(reference_storage, changed_storage,
+                      sizeof(reference_storage)) == 0,
+          "FM voices differ in object storage before warm-up");
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
   Fill(in);
   // Verify both independently initialized voices produce identical warm-up
@@ -59,6 +62,9 @@ void TestOffset(size_t offset) {
           "FM voices differ during identical warm-up (main)");
   Compare(warm_aux_a, warm_aux_b, 0, kBlock,
           "FM voices differ during identical warm-up (aux)");
+  Require(std::memcmp(reference_storage, changed_storage,
+                      sizeof(reference_storage)) == 0,
+          "FM voice object storage differs after identical warm-up");
   reference->Process(in, a, aa, kBlock);
   rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.027f};
   Require(changed->ProcessWithPitchEvents(in, b, ba, kBlock, &event, 1),
