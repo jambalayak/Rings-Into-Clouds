@@ -67,8 +67,14 @@ int main() {
     render(model, true,
            event_out, event_aux);
     for (uint32_t i = 0; i < 12u; ++i) {
-      assert(event_out[i] == baseline_out[i]);
-      assert(event_aux[i] == baseline_aux[i]);
+      if (event_out[i] != baseline_out[i] ||
+          event_aux[i] != baseline_aux[i]) {
+        std::fprintf(stderr,
+            "pre-event mismatch model=%d sample=%u out %.9g/%.9g aux %.9g/%.9g\\n",
+            static_cast<int>(model), i, event_out[i], baseline_out[i],
+            event_aux[i], baseline_aux[i]);
+        assert(false);
+      }
     }
     bool differs = false;
     for (uint32_t i = 12u; i < 12u * rings::kMaxBlockSize; ++i) {
