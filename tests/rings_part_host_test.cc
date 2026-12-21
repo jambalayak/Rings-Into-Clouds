@@ -388,7 +388,7 @@ void TestPolyphonicModalImpulseVoiceIsolation() {
 }
 
 void TestModalTimelineInputOwnership() {
-  const int polyphonies[] = {1, 2, 4};
+  const int polyphonies[] = {1, 2, 3, 4};
   const size_t offsets[] = {0u, 17u, kSamples - 1u};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
     for (size_t o = 0; o < sizeof(offsets) / sizeof(offsets[0]); ++o) {
@@ -454,7 +454,7 @@ void TestModalTimelineInputOwnership() {
 }
 
 void TestModalPolyphonicOffsetTiming() {
-  const int polyphonies[] = {2, 4};
+  const int polyphonies[] = {2, 3, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
     for (int exciter = 0; exciter <= 1; ++exciter) {
       PartFixture reference, event_part;
@@ -518,7 +518,7 @@ void TestModalPolyphonicOffsetTiming() {
 }
 
 void TestPolyphonicModalLastSampleEventTiming() {
-  const int polyphonies[] = {2,  4};
+  const int polyphonies[] = {2, 3, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
     for (int exciter = 0; exciter <= 1; ++exciter) {
       PartFixture reference, event_part;
@@ -610,7 +610,7 @@ void TestPolyphonicModalLastSampleEventTiming() {
 
 
 void TestPolyphonicModalDelayedVoiceRotation() {
-  const int polyphonies[] = {2, 4};
+  const int polyphonies[] = {2, 3, 4};
   for (size_t p = 0; p < sizeof(polyphonies) / sizeof(polyphonies[0]); ++p) {
     const int polyphony = polyphonies[p];
     PartFixture part;
@@ -633,7 +633,8 @@ void TestPolyphonicModalDelayedVoiceRotation() {
           state, patch, input, out, aux, kSamples, NULL, 0),
           "polyphonic Modal voice-rotation warm-up was rejected");
     }
-    const int event_count = polyphony == 2 ? 4 : 5;
+    const int event_count = polyphony == 2 ? 4 : (polyphony == 3 ? 6 : 5);
+    const int expected_three_voice_sequence[] = {1, 0, 2, 1, 0, 2};
     for (int event_index = 0; event_index < event_count; ++event_index) {
       int expected_voice = -1;
       const size_t offset = kSamples - 1;
@@ -645,7 +646,8 @@ void TestPolyphonicModalDelayedVoiceRotation() {
       Require(part->ProcessWithStrumEvents(
           state, patch, input, out, aux, kSamples, &event, 1),
           "polyphonic Modal voice-rotation event was rejected");
-      // The allocator is stateful and polyphony 4 uses a ping pattern.
+      // The upstream allocator uses round-robin for 2/4 voices and its
+      // fixed ping pattern {1, 0, 2, 1, 0, 2, ...} for 3 voices.
       // Read the actual destination selected by this event.
       size_t trace_process_offset = 0, trace_render_offset = 0;
       int trace_event_voice = 0, trace_active_voice = 0;
@@ -654,6 +656,10 @@ void TestPolyphonicModalDelayedVoiceRotation() {
       expected_voice = trace_active_voice;
       Require(expected_voice >= 0 && expected_voice < polyphony,
               "Modal allocator reported an invalid destination voice");
+      if (polyphony == 3) {
+        Require(expected_voice == expected_three_voice_sequence[event_index],
+                "three-voice Modal allocation diverged from upstream ping pattern");
+      }
       for (int voice = 0; voice < polyphony; ++voice) {
         float voice_input[kSamples], filtered[kSamples];
         float voice_out[kSamples], voice_aux[kSamples];
