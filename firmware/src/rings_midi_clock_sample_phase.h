@@ -15,7 +15,8 @@ typedef struct {
 } ric_midi_clock_sample_phase_t;
 
 static inline void ric_midi_clock_sample_phase_init(
-    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units,\n    uint32_t nominal_interval_ticks)
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units,
+    uint32_t nominal_interval_ticks)
 {
     if (!s) return;
     s->pos = 0u;
@@ -27,13 +28,14 @@ static inline void ric_midi_clock_sample_phase_init(
 }
 
 static inline void ric_midi_clock_sample_phase_reset(
-    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units)
+    ric_midi_clock_sample_phase_t *s, uint32_t pulse_units,
+    uint32_t nominal_interval_ticks)
 {
-    ric_midi_clock_sample_phase_init(s, pulse_units);
+    ric_midi_clock_sample_phase_init(s, pulse_units, nominal_interval_ticks);
 }
 
 /* Advance to a hardware timer timestamp. Interpolation is the exact rational
- * fraction of the measured pulse interval, not a truncated Q8 ms rate.
+ * fraction of the pulse interval, not a truncated Q8 millisecond rate.
  * Keep one phase unit in reserve until the next pulse actually arrives. */
 static inline uint32_t ric_midi_clock_sample_phase_advance(
     ric_midi_clock_sample_phase_t *s, uint32_t now_ticks)
@@ -53,8 +55,7 @@ static inline uint32_t ric_midi_clock_sample_phase_advance(
     return delta;
 }
 
-/* Call after advancing to this pulse's exact timer timestamp. The interval
- * is accepted only when nonzero and below half the uint32 timer range. */
+/* Call after advancing to this pulse's exact timer timestamp. */
 static inline void ric_midi_clock_sample_phase_pulse(
     ric_midi_clock_sample_phase_t *s, uint32_t pulse_ticks)
 {
@@ -62,7 +63,8 @@ static inline void ric_midi_clock_sample_phase_pulse(
     if (!s) return;
     if (s->have_pulse) {
         interval = pulse_ticks - s->last_pulse_ticks;
-        if (interval) s->interval_ticks = interval;
+        if (interval && interval < 0x80000000u)
+            s->interval_ticks = interval;
         s->pos += s->pulse_units;
     }
     s->last_pulse_ticks = pulse_ticks;
