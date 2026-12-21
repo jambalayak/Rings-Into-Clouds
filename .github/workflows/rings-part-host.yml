@@ -56,6 +56,8 @@ on:
       - "firmware/src/rings_note_ownership.h"
       - "firmware/src/rings_pitch_reducer.h"
       - "tests/rings_pitch_reducer_test.c"
+      - "firmware/src/rings_pitch_timeline.h"
+      - "tests/rings_pitch_timeline_test.c"
       - "firmware/src/rings_note_group_expand.h"
       - "tests/rings_note_group_expand_test.c"
       - "firmware/src/rings_note_group_allocator.h"
@@ -305,6 +307,11 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_pitch_reducer_test.c -o /tmp/rings_pitch_reducer_test
           /tmp/rings_pitch_reducer_test
+
+      - name: Compile and run atomic sample-ordered Rings pitch timeline tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_pitch_timeline_test.c -o /tmp/rings_pitch_timeline_test
+          /tmp/rings_pitch_timeline_test
 
       - name: Compile and run atomic Rings sequencer owner transaction tests
         run: |
