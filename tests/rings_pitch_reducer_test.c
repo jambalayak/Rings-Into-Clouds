@@ -50,16 +50,24 @@ int main(void)
     assert(r.note==60 && r.valid);
 
     /* Retrigger only articulates an existing owner and changes recency. */
-    g=group(RIC_RINGS_NOTE_ON,RIC_RINGS_NOTE_SOURCE_MIDI,10,72,90);
+    g=group(RIC_RINGS_NOTE_ON,RIC_RINGS_NOTE_SOURCE_MIDI,
+        ric_rings_midi_owner_id(0,72),72,90);
     assert(ric_rings_pitch_reducer_apply_group(&s,&g,64,&r));
     g.kind=RIC_RINGS_NOTE_RETRIGGER;
     assert(ric_rings_pitch_reducer_apply_group(&s,&g,64,&r));
     assert(r.note==72 && r.articulate);
+    g=group(RIC_RINGS_NOTE_ON,RIC_RINGS_NOTE_SOURCE_MIDI,
+        ric_rings_midi_owner_id(1,72),72,85);
+    assert(ric_rings_pitch_reducer_apply_group(&s,&g,64,&r));
 
-    /* Channel-scoped MIDI bulk release must not touch keyboard ownership. */
+    /* Channel-scoped MIDI bulk release uses physical source-note identity
+       and must not touch another channel or keyboard ownership. */
     ric_rings_midi_owner_mask_clear(mask);
     assert(ric_rings_midi_owner_mask_set(mask,72));
     assert(ric_rings_midi_bulk_release_build(&bulk,64,3,0,mask));
+    assert(ric_rings_pitch_reducer_midi_release(&s,&bulk,64,&r));
+    assert(r.note==72 && r.valid);
+    ric_rings_midi_bulk_release_build(&bulk,64,4,1,mask);
     assert(ric_rings_pitch_reducer_midi_release(&s,&bulk,64,&r));
     assert(r.note==60 && r.valid);
 
