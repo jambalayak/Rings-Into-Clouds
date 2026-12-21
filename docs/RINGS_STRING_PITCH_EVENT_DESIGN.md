@@ -91,3 +91,18 @@ models, and C ABI validation. These are host tests, not hardware audio tests.
 - Modal and FM Voice still need Part-level pitch-event integration.
 - The production FM-1 audio route remains disconnected. No target audio-quality,
   real-time performance, or hardware claim is made by these host tests.
+
+
+### FM-1 target compile checkpoint
+
+The target memory-diagnostic run on 2026-12-21 compiled the String cursor,
+Part pitch-event renderer, and C ABI adapter with the pi32v2 toolchain. The
+linker symbol report contains String::ProcessWithFrequencyEvents(),
+Part::ProcessWithPitchEvents(), and ric_rings_process_pitch_events().
+
+The diagnostic image was 616,624 B and exceeded the application XIP slot by
+35,060 B. RAM .data+.bss was 59,468 B of 73,728 B (14,260 B free); POOL was
+345,232 B of 368,640 B (23,408 B free). This is not a final firmware-fit
+result. The report-only static estimate for fm1_alnk0_irq was 10,236 against
+the existing 4,196 budget (+144%); it is not a cycle measurement. No target
+budget baseline was changed.
