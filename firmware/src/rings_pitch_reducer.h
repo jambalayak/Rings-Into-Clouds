@@ -111,6 +111,7 @@ static inline int ric_rings_pitch_reducer_apply_group(
     ric_rings_pitch_reducer_t next;
     ric_rings_pitch_selection_t before;
     uint32_t i, j;
+    uint32_t group_age;
     uint8_t articulate = 0u;
     if (!state || !group || state->overflow ||
         !ric_rings_note_group_valid(group, block_samples)) return 0;
@@ -131,6 +132,7 @@ static inline int ric_rings_pitch_reducer_apply_group(
         }
     }
 
+    group_age = ++next.age_next;
     for (i = 0u; i < group->note_count; ++i) {
         const uint8_t note = group->notes[i];
         int32_t found = -1, free_slot = -1;
@@ -147,7 +149,7 @@ static inline int ric_rings_pitch_reducer_apply_group(
             }
         } else if (found >= 0) {
             if (group->kind == RIC_RINGS_NOTE_RETRIGGER) {
-                next.owners[found].age = ++next.age_next;
+                next.owners[found].age = group_age;
                 next.owners[found].velocity = group->velocity;
                 articulate = 1u;
             }
@@ -162,14 +164,14 @@ static inline int ric_rings_pitch_reducer_apply_group(
             next.owners[free_slot].source = group->source;
             next.owners[free_slot].note = note;
             next.owners[free_slot].velocity = group->velocity;
-            next.owners[free_slot].age = ++next.age_next;
+            next.owners[free_slot].age = group_age;
             next.owners[free_slot].active = 1u;
             ++next.count;
             articulate = 1u;
         }
     }
     ric_rings_pitch_reducer_select(&next);
-    ric_rings_pitch_reducer_result(&before, &next.selected, articulate, result);
+    ric_rings_pitch_reducer_result(&before, &next, articulate, result);
     *state = next;
     return 1;
 }
@@ -198,7 +200,7 @@ static inline int ric_rings_pitch_reducer_midi_release(
         }
     }
     ric_rings_pitch_reducer_select(&next);
-    ric_rings_pitch_reducer_result(&before, &next.selected, 0u, result);
+    ric_rings_pitch_reducer_result(&before, &next, 0u, result);
     *state = next;
     return 1;
 }
@@ -215,7 +217,7 @@ static inline void ric_rings_pitch_reducer_release_all(
     state->count = 0u;
     state->overflow = 0u;
     ric_rings_pitch_reducer_select(state);
-    ric_rings_pitch_reducer_result(&before, &state->selected, 0u, result);
+    ric_rings_pitch_reducer_result(&before, state, 0u, result);
 }
 
 #endif
