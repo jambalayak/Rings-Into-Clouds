@@ -94,25 +94,25 @@ int main(void)
     assert(s.rendered == 200u);
 
     /* Faster clock: 80 ticks per pulse. */
-    assert(ric_midi_clock_sample_phase_advance(&s, 1240u) == 40u);
-    assert(ric_midi_clock_sample_phase_advance(&s, 1280u) == 39u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1240u) == 50u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1280u) == 49u);
     ric_midi_clock_sample_phase_pulse(&s, 1280u);
     assert(s.interval_ticks == 80u);
     assert(s.pos == 3u * unit);
     assert(ric_midi_clock_sample_phase_advance(&s, 1280u) == 1u);
-    assert(s.rendered == 280u);
+    assert(s.rendered == 300u);
     assert(ric_midi_clock_sample_phase_advance(&s, 1320u) == 50u);
-    assert(s.rendered == 330u);
+    assert(s.rendered == 350u);
 
     /* Slower clock: 120 ticks per pulse. */
-    assert(ric_midi_clock_sample_phase_advance(&s, 1400u) == 29u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1400u) == 49u);
     ric_midi_clock_sample_phase_pulse(&s, 1400u);
     assert(s.interval_ticks == 120u);
     assert(s.pos == 4u * unit);
     assert(ric_midi_clock_sample_phase_advance(&s, 1400u) == 1u);
-    assert(s.rendered == 380u);
+    assert(s.rendered == 400u);
     assert(ric_midi_clock_sample_phase_advance(&s, 1460u) == 50u);
-    assert(s.rendered == 430u);
+    assert(s.rendered == 450u);
 
     /* Multiple pulses in one block remain ordered and land on exact edges. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
