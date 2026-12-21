@@ -56,6 +56,8 @@ int main(void)
     assert(s.pos == unit);
     assert(s.last_pulse_ticks == 1100u);
     assert(s.interval_ticks == 100u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 0u);
+    assert(s.rendered == 50u); /* stale advance cannot jump to the next edge */
 
     /* Start returns to step zero; Continue retains the rendered phase. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
