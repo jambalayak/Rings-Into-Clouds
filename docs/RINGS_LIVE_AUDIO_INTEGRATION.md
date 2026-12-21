@@ -1235,3 +1235,56 @@ The transaction's static storage is bounded by the lane capacities and the host 
 
 
 The transaction prototype's measured host `sizeof` is **2,170 bytes** (214 note-group slots, two strum slots, lane headers and transaction flags). Relative to the Rings-only map's earlier 16,300 bytes of free RAM, a future `.bss` allocation of this exact object would leave approximately 14,130 bytes before any other changes. That is only an arithmetic headroom estimate: the object is not yet allocated in the firmware image, so a strict target link with the actual storage symbol is still required to verify linker placement, alignment and final reserves. Host workflow #306 passed the transaction test and all other pinned Rings host checks: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49392451930.
+
+
+### Pinned Rings Part pitch semantics (21 December 2026)
+
+The pinned upstream DSP revision is `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`.
+Its native `rings::PerformanceState` contains one scalar `note` (semitone
+units), one `tonic`, one `fm` offset, one chord selector, and boolean
+strum/exciter flags. There is no note array, note-owner table, MIDI note-off
+input, or polyphonic held-note interface in `Part::Process()`.
+
+The Part's `polyphony` setting is not a multi-note input API. On each
+`performance_state.strum`, the Part stores the current filtered scalar note
+in its active resonator voice and rotates the active voice (or follows its
+three-voice ping pattern). Each rendered voice then uses its stored note plus
+the shared tonic/FM offsets. Consequently, overlapping source notes cannot
+be passed through as simultaneous independent held pitches by simply filling
+the existing C ABI performance snapshot. The reducer must choose a single
+current scalar pitch for each sample interval; strum articulates that pitch
+and Rings' own resonators preserve their natural decay.
+
+The upstream `NoteFilter` also smooths pitch changes, with separate attack,
+post-trigger and transition constants. A sample-accurate Part-call boundary
+therefore establishes when a new target pitch/strum is presented; it does not
+mean the resonator frequency jumps without the native filter's response.
+
+Implementation constraints for the reducer:
+
+- Preserve owner identity by source and owner ID, and release only the
+  matching owner. A repeated pitch held by two independent owners must remain
+  active until both owners release.
+- Reduce the active ownership set to one deterministic scalar pitch at each
+  event boundary. The arbitration rule (for example, newest active owner wins)
+  must be explicit, stable under same-offset ordering, and covered by tests;
+  do not pretend the upstream Part accepts a chord of simultaneous notes.
+- A chord group represents one owner with up to four pitches, but the Part
+  still receives one scalar note. The adapter must define which chord member
+  becomes the scalar pitch and how a RETRIGGER behaves without changing owner
+  identity. This is a product-level policy still to be fixed in the reducer,
+  not behavior supplied by upstream Rings.
+- Note-off, MIDI channel bulk release and RELEASE-ALL alter only the reducer's
+  held-input state. They must not reset the Part, Strummer, active resonator
+  voices, or output-tail tracking.
+- Call the Part adapter at each effective scalar-pitch change and each T1/T2
+  strum boundary, with chunks no larger than 24 Rings frames. Preserve the
+  current Strummer's block-level onset semantics separately; do not run it
+  once per arbitrary note chunk or overwrite explicit note-trigger state.
+- Keep drum-lane hits out of this reducer. Only MIDI, keyboard, sequencer and
+  ARP source lanes are eligible.
+
+This API inspection is based on the exact pinned upstream headers and
+`Part::Process()` implementation, not an assumed generic polyphonic synth
+interface. No reducer, production route, or firmware behavior was changed by
+this audit.
