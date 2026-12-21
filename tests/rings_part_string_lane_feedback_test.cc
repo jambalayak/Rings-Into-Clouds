@@ -26,7 +26,7 @@ void Require(bool ok, const char* message) {
 void TestLaneFeedbackIsIndependent() {
   Fixture fixture;
   rings::Part* part = fixture.get();
-  part->Init();
+  uint16_t reverb_buffer[32768] = {};\n  part->Init(reverb_buffer);
   part->set_model(rings::RESONATOR_MODEL_SYMPATHETIC_STRING);
   part->set_polyphony(4);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
