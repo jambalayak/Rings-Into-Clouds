@@ -56,6 +56,48 @@ int main() {
   }
   assert(differs);
 
+  // Two-event Part-shaped timeline: a sample-zero pitch anchor followed
+  // by a later target must not affect samples preceding that target.
+  rings::FMVoice two_event_base;
+  rings::FMVoice two_event_changed;
+  two_event_base.Init();
+  two_event_changed.Init();
+  two_event_base.set_frequency(initial);
+  two_event_changed.set_frequency(initial);
+  two_event_base.set_ratio(0.43f);
+  two_event_changed.set_ratio(0.43f);
+  two_event_base.set_brightness(0.61f);
+  two_event_changed.set_brightness(0.61f);
+  two_event_base.set_damping(0.28f);
+  two_event_changed.set_damping(0.28f);
+  two_event_base.set_feedback_amount(0.72f);
+  two_event_changed.set_feedback_amount(0.72f);
+  two_event_base.set_position(0.0f);
+  two_event_changed.set_position(0.0f);
+  float two_base_out[24] = {}, two_base_aux[24] = {};
+  float two_changed_out[24] = {}, two_changed_aux[24] = {};
+  const rings::FMVoiceFrequencyEvent baseline_events[2] = {
+      {0u, initial, 1.0f}, {12u, initial, 1.0f}};
+  const rings::FMVoiceFrequencyEvent changed_events[2] = {
+      {0u, initial, 1.0f}, {12u, 1760.0f / rings::kSampleRate, 1.0f}};
+  assert(two_event_base.ProcessWithFrequencyAndTriggerEvents(
+      input, two_base_out, two_base_aux, 24u, NULL, 0u,
+      baseline_events, 2u));
+  assert(two_event_changed.ProcessWithFrequencyAndTriggerEvents(
+      input, two_changed_out, two_changed_aux, 24u, NULL, 0u,
+      changed_events, 2u));
+  for (size_t i = 0; i < 12u; ++i) {
+    assert(two_base_out[i] == two_changed_out[i]);
+    assert(two_base_aux[i] == two_changed_aux[i]);
+  }
+  bool two_event_differs = false;
+  for (size_t i = 12u; i < 24u; ++i) {
+    two_event_differs = two_event_differs ||
+        two_base_out[i] != two_changed_out[i] ||
+        two_base_aux[i] != two_changed_aux[i];
+  }
+  assert(two_event_differs);
+
   rings::FMVoice combined;
   combined.Init();
   combined.set_frequency(initial);
