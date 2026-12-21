@@ -41,6 +41,22 @@ int main(void)
     assert(ric_midi_clock_sample_phase_advance(&s, 0x00000030u) == 49u);
     assert(s.rendered == 199u);
 
+    /* Duplicate and stale timestamps are ignored without rewinding origin. */
+    ric_midi_clock_sample_phase_init(&s, unit, 100u);
+    ric_midi_clock_sample_phase_pulse(&s, 1000u);
+    ric_midi_clock_sample_phase_pulse(&s, 1000u);
+    assert(s.pos == 0u);
+    assert(s.last_pulse_ticks == 1000u);
+    ric_midi_clock_sample_phase_pulse(&s, 900u);
+    assert(s.pos == 0u);
+    assert(s.last_pulse_ticks == 1000u);
+    assert(s.interval_ticks == 100u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1050u) == 50u);
+    ric_midi_clock_sample_phase_pulse(&s, 1100u);
+    assert(s.pos == unit);
+    assert(s.last_pulse_ticks == 1100u);
+    assert(s.interval_ticks == 100u);
+
     /* Multiple pulses in one block remain ordered and land on exact edges. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
     ric_midi_clock_sample_phase_pulse(&s, 100u);
