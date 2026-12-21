@@ -74,6 +74,38 @@ int main(void)
     assert(ric_midi_clock_sample_phase_advance(&s, 1450u) == 50u);
     assert(s.rendered == 100u);
 
+    /* A tempo change updates only the next interpolation interval. The
+     * accumulated musical position stays continuous across faster and
+     * slower pulse spacing. */
+    ric_midi_clock_sample_phase_init(&s, unit, 100u);
+    ric_midi_clock_sample_phase_pulse(&s, 1000u);
+    ric_midi_clock_sample_phase_pulse(&s, 1100u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1150u) == 50u);
+    assert(s.rendered == 51u);
+    ric_midi_clock_sample_phase_pulse(&s, 1200u);
+    assert(s.interval_ticks == 100u);
+    assert(s.pos == 2u * unit);
+    assert(s.rendered == 101u);
+
+    /* Faster clock: 80 ticks per pulse. */
+    assert(ric_midi_clock_sample_phase_advance(&s, 1240u) == 50u);
+    assert(s.rendered == 151u);
+    ric_midi_clock_sample_phase_pulse(&s, 1280u);
+    assert(s.interval_ticks == 80u);
+    assert(s.pos == 3u * unit);
+    assert(s.rendered == 201u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1320u) == 50u);
+    assert(s.rendered == 251u);
+
+    /* Slower clock: 120 ticks per pulse. The phase remains monotonic and
+     * the new interval controls interpolation after the boundary. */
+    ric_midi_clock_sample_phase_pulse(&s, 1400u);
+    assert(s.interval_ticks == 120u);
+    assert(s.pos == 4u * unit);
+    assert(s.rendered == 301u);
+    assert(ric_midi_clock_sample_phase_advance(&s, 1460u) == 50u);
+    assert(s.rendered == 351u);
+
     /* Multiple pulses in one block remain ordered and land on exact edges. */
     ric_midi_clock_sample_phase_init(&s, unit, 100u);
     ric_midi_clock_sample_phase_pulse(&s, 100u);
