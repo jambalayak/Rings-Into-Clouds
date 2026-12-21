@@ -160,6 +160,16 @@ source = once(source, """  if (frequency_event_count) {
     r.Process(resonator_input_, out_buffer_, aux_buffer_, size);
   }""", "Modal renderer pitch-event dispatch")
 
+source = once(source, """  v.set_frequency(frequency);""", """  // ProcessInternal may have advanced note_[voice] to the final event pitch.
+  // Seed FMVoice from the pitch active at sample zero before replaying events.
+  float initial_frequency = frequency;
+  if (pitch_event_count && pitch_events[0].sample_offset == 0u) {
+    const float initial_note = pitch_events[0].note +
+        performance_state.tonic + performance_state.fm;
+    initial_frequency = SemitonesToRatio(initial_note - 69.0f) * a3;
+  }
+  v.set_frequency(initial_frequency);""", "FMVoice sample-zero frequency seed")
+
 source = once(source, """  if (performance_state.internal_exciter &&
       voice == active_voice_ && trigger_event_count) {
     FMVoiceTriggerEvent events[2];
