@@ -31,9 +31,9 @@ void TestLaneFeedbackIsIndependent() {
   part->set_polyphony(4);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
-  state.internal_exciter = true;
+  state.internal_exciter = false;
   state.note = 60.0f;
-  state.strum = true;
+  state.strum = false;
   float input[kSamples], out[kSamples], aux[kSamples];
   float lane0[kSamples], lane1[kSamples];
   for (size_t i = 0; i < kSamples; ++i)
