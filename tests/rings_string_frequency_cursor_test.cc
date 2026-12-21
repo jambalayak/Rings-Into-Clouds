@@ -57,7 +57,10 @@ int main() {
   const float part_initial = 880.0f / rings::kSampleRate;
   const float part_target = 1760.0f / rings::kSampleRate;
   const float part_dispersion = (0.43f - 0.26f) * 1.35135f;
-  for (rings::String* string : {&dispersed_baseline, &dispersed_changed}) {
+  rings::String* dispersed_strings[2] = {
+      &dispersed_baseline, &dispersed_changed};
+  for (size_t i = 0; i < 2u; ++i) {
+    rings::String* string = dispersed_strings[i];
     string->set_frequency(part_initial);
     string->set_dispersion(part_dispersion);
     string->set_brightness(0.61f);
