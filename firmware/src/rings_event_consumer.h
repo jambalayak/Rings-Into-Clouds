@@ -18,6 +18,12 @@ enum {
   kVoiceCommandRetrigger = 3u,
   kVoiceCommandStrum = 4u
 };
+enum {
+  kVoiceBatchNoteGroup = 1u,
+  kVoiceBatchStrum = 2u,
+  kVoiceBatchReleaseAll = 3u,
+  kVoiceBatchMidiRelease = 4u
+};
 
 struct VoiceCommand {
   uint16_t sample_offset;
@@ -32,6 +38,7 @@ struct VoiceCommand {
   // The DSP renderer applies the complete batch before rendering this sample.
   uint8_t batch_index;
   uint8_t batch_count;
+  uint8_t batch_kind;
 };
 
 // Consume exactly one globally ordered transaction action.
@@ -58,8 +65,10 @@ inline int ConsumeNextAction(
 
   VoiceCommand pending[RIC_RINGS_NOTE_GROUP_MAX_NOTES > 4u ? 4u : RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
   size_t pending_count = 0;
+  uint8_t pending_batch_kind = 0u;
 
   if (action.kind == RIC_RINGS_ACTION_NOTE_GROUP) {
+    pending_batch_kind = kVoiceBatchNoteGroup;
     GroupAllocation allocation = {};
     if (!GroupAllocatorApplyGroup(
             &next_allocator, action.group, transaction.midi.block_samples,
@@ -79,12 +88,14 @@ inline int ConsumeNextAction(
       command.velocity = action.group.velocity;
     }
   } else if (action.kind == RIC_RINGS_ACTION_STRUM) {
+    pending_batch_kind = kVoiceBatchStrum;
     VoiceCommand& command = pending[pending_count++];
     command.sample_offset = action.sample_offset;
     command.kind = kVoiceCommandStrum;
     command.voice = 0xffu;
     command.trigger_mask = action.strum.trigger_mask;
   } else if (action.kind == RIC_RINGS_ACTION_RELEASE_ALL) {
+    pending_batch_kind = kVoiceBatchReleaseAll;
     for (size_t voice = 0; voice < next_allocator.polyphony; ++voice) {
       const GroupVoice& owned = next_allocator.voices[voice];
       if (!owned.owned) continue;
@@ -99,6 +110,7 @@ inline int ConsumeNextAction(
     }
     if (!GroupAllocatorReleaseAll(&next_allocator)) return -1;
   } else if (action.kind == RIC_RINGS_ACTION_MIDI_RELEASE_MASK) {
+    pending_batch_kind = kVoiceBatchMidiRelease;
     const ric_rings_midi_bulk_release_t& release = action.midi_bulk;
     for (size_t voice = 0; voice < next_allocator.polyphony; ++voice) {
       const GroupVoice& owned = next_allocator.voices[voice];
@@ -129,6 +141,7 @@ inline int ConsumeNextAction(
   for (size_t i = 0; i < pending_count; ++i) {
     pending[i].batch_index = static_cast<uint8_t>(i);
     pending[i].batch_count = static_cast<uint8_t>(pending_count);
+    pending[i].batch_kind = pending_batch_kind;
   }
   if (pending_count > output_capacity - *output_count) return -1;
   for (size_t i = 0; i < pending_count; ++i)
