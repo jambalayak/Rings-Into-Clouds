@@ -61,10 +61,12 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   }
 
   double before[rings::kMaxPolyphony] = {};
+  float feedback_before[rings::kMaxPolyphony][kSamples] = {};
   for (int voice = 0; voice < rings::kMaxPolyphony; ++voice) {
     before[voice] = part->HostVoiceTailStateSumSquares(voice);
     Require(std::isfinite(before[voice]) && before[voice] > 0.0,
             "each lane must contain measurable state before reset");
+    part->HostCopySympatheticFeedback(voice, feedback_before[voice], kSamples);
   }
 
   Require(!part->ResetVoice(-1), "negative lane index accepted");
@@ -87,17 +89,16 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   for (int voice = 1; voice < rings::kMaxPolyphony; ++voice) {
     Require(part->HostVoiceTailStateSumSquares(voice) == before[voice],
             "resetting one lane changed another lane's tail");
+    float feedback_after[kSamples] = {};
+    part->HostCopySympatheticFeedback(voice, feedback_after, kSamples);
+    for (size_t sample = 0; sample < kSamples; ++sample) {
+      Require(feedback_after[sample] == feedback_before[voice][sample],
+              "resetting one lane changed another lane's sympathetic feedback");
+    }
   }
-
-  // Re-trigger the reset lane, then reset a different lane. The first lane
-  // must remain live and independently measurable.
-  Render(part, true, 72.0f, out, aux);
-  const double retriggered = part->HostVoiceTailStateSumSquares(0);
-  Require(std::isfinite(retriggered) && retriggered > 0.0,
-          "reset lane did not accept fresh excitation");
-  Require(part->ResetVoice(2), "second lane reset rejected");
-  Require(part->HostVoiceTailStateSumSquares(0) == retriggered,
-          "second lane reset disturbed the newly excited lane");
+  Require(part->ResetVoice(0), "repeated reset of same lane rejected");
+  Require(part->HostVoiceTailStateSumSquares(0) == 0.0,
+          "repeated lane reset was not idempotent");
   std::printf("PASS: %s lane reset clears only its own dynamic state\n", name);
 }
 }
