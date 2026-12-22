@@ -80,6 +80,30 @@ void RunAtomicRejection() {
           "out-of-block command was accepted");
   Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
           "out-of-block failure changed the destination");
+
+  // The merged stream and its lane/global indexes are two views of the same
+  // commands. Corrupting either view must be rejected before publishing a
+  // partially trusted DSP timeline.
+  VoiceCommand valid[2] = {};
+  valid[0] = VoiceCommand{2, 9, kVoiceCommandNoteOn, 1, 0, 64, 100, 0};
+  valid[1] = VoiceCommand{7, 0, kVoiceCommandStrum, 0,
+                          kGlobalCommandVoice, 0, 0, 1};
+  LaneCommandSchedule partitioned = {};
+  Require(BuildLaneCommandSchedule(1, valid, 2, &partitioned),
+          "partition-integrity setup rejected");
+  partitioned.lanes[0][0].note = 65;
+  Require(!BuildModalLaneTimeline(partitioned, 32, &timeline),
+          "divergent lane partition was accepted");
+  Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
+          "lane-partition rejection changed the destination");
+
+  Require(BuildLaneCommandSchedule(1, valid, 2, &partitioned),
+          "global-partition setup rejected");
+  partitioned.global[0].trigger_mask = 2;
+  Require(!BuildModalLaneTimeline(partitioned, 32, &timeline),
+          "divergent global partition was accepted");
+  Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
+          "global-partition rejection changed the destination");
 }
 }  // namespace
 
