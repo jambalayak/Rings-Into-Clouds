@@ -27,5 +27,66 @@ int main(void)
     assert(output.t1 == 1u && output.t2 == 1u && output.t3 == 0u);
     assert(!marbles_runtime_output_read(&snapshot, 0));
     assert(!marbles_runtime_output_read(0, &output));
+
+    /* The SPSC queue preserves every sample-positioned record in FIFO order. */
+    {
+        volatile marbles_runtime_event_queue_t queue = {0};
+        marbles_runtime_event_t input = {0}, output = {0};
+        uint32_t i;
+        marbles_runtime_event_queue_init(&queue);
+        for (i = 0u; i < 3u; ++i) {
+            input.sample_offset = i * 17u;
+            input.x1 = (int16_t)(-100 - (int32_t)i);
+            input.x2 = (int16_t)(200 + (int32_t)i);
+            input.x3 = (int16_t)(-300 - (int32_t)i);
+            input.y = (int16_t)(400 + (int32_t)i);
+            input.t1 = (uint8_t)(i & 1u);
+            input.t2 = 1u;
+            input.t3 = (uint8_t)((i + 1u) & 1u);
+            input.note = (uint8_t)(60u + i);
+            input.gate = (uint8_t)(i & 1u);
+            input.pulse = 1u;
+            input.step = (uint8_t)i;
+            assert(marbles_runtime_event_queue_push(&queue, &input));
+        }
+        for (i = 0u; i < 3u; ++i) {
+            assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
+            assert(output.sample_offset == i * 17u);
+            assert(output.x1 == (int16_t)(-100 - (int32_t)i));
+            assert(output.x2 == (int16_t)(200 + (int32_t)i));
+            assert(output.x3 == (int16_t)(-300 - (int32_t)i));
+            assert(output.y == (int16_t)(400 + (int32_t)i));
+            assert(output.t1 == (uint8_t)(i & 1u));
+            assert(output.t2 == 1u);
+            assert(output.t3 == (uint8_t)((i + 1u) & 1u));
+            assert(output.note == (uint8_t)(60u + i));
+            assert(output.gate == (uint8_t)(i & 1u));
+            assert(output.pulse == 1u && output.step == (uint8_t)i);
+        }
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 0u);
+
+        /* Repeated push/pop crosses the circular index boundary safely. */
+        for (i = 0u; i < 3u * MARBLES_RUNTIME_EVENT_CAPACITY; ++i) {
+            input.sample_offset = i;
+            input.note = (uint8_t)i;
+            assert(marbles_runtime_event_queue_push(&queue, &input));
+            assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
+            assert(output.sample_offset == i && output.note == (uint8_t)i);
+        }
+
+        /* Full queue never overwrites unread records. Overflow is reported
+         * once and causes the consumer to discard the incomplete batch. */
+        for (i = 0u; i < MARBLES_RUNTIME_EVENT_CAPACITY; ++i) {
+            input.sample_offset = i + 1000u;
+            assert(marbles_runtime_event_queue_push(&queue, &input));
+        }
+        assert(!marbles_runtime_event_queue_push(&queue, &input));
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 2u);
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 0u);
+        assert(marbles_runtime_event_queue_push(&queue, &input));
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
+        assert(output.sample_offset == input.sample_offset);
+    }
+
     return 0;
 }
