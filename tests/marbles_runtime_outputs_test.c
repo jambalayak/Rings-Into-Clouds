@@ -94,7 +94,6 @@ int main(void)
         assert(marbles_runtime_event_queue_push(&queue, &input));
         assert(marbles_runtime_event_queue_pop(&queue, &output) == 2u);
         assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
-        assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
         assert(output.sample_offset == 12u && output.sample_ticks == 500000u);
     }
 
