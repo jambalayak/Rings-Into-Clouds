@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Producer-to-audio Marbles control snapshot.
  *
- * A single producer publishes each scheduled event with a bounded seqlock.
- * Readers must use marbles_runtime_output_read(); direct field reads are not
- * a coherent snapshot. sample_offset is relative to the producer block.
+ * The latest-value snapshot is diagnostic only. The bounded SPSC event queue
+ * is the loss-detecting handoff for every scheduled event. sample_offset is
+ * relative to the producer block.
  */
 #ifndef RIC_MARBLES_RUNTIME_OUTPUTS_H
 #define RIC_MARBLES_RUNTIME_OUTPUTS_H
@@ -67,4 +67,98 @@ static inline uint8_t marbles_runtime_output_read(
     }
     return 0u;
 }
+#define MARBLES_RUNTIME_EVENT_CAPACITY 64u
+#define MARBLES_RUNTIME_EVENT_MASK (MARBLES_RUNTIME_EVENT_CAPACITY - 1u)
+
+typedef struct {
+    uint32_t sample_offset;
+    int16_t x1, x2, x3, y;
+    uint8_t t1, t2, t3;
+    uint8_t note, gate, pulse, step;
+} marbles_runtime_event_t;
+
+typedef struct {
+    volatile uint32_t write_index;
+    volatile uint32_t read_index;
+    volatile uint8_t overflow;
+    marbles_runtime_event_t entries[MARBLES_RUNTIME_EVENT_CAPACITY];
+} marbles_runtime_event_queue_t;
+
+extern volatile marbles_runtime_event_queue_t marbles_runtime_event_queue;
+
+static inline void marbles_runtime_event_queue_init(
+        volatile marbles_runtime_event_queue_t *queue)
+{
+    if (!queue) return;
+    __atomic_store_n(&queue->read_index, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&queue->write_index, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&queue->overflow, 0u, __ATOMIC_RELAXED);
+}
+
+/* Single producer / single consumer. The producer never overwrites unread
+ * records: a full queue raises overflow and rejects the new record. */
+static inline uint8_t marbles_runtime_event_queue_push(
+        volatile marbles_runtime_event_queue_t *queue,
+        const marbles_runtime_event_t *event)
+{
+    uint32_t write_index, read_index;
+    volatile marbles_runtime_event_t *slot;
+    if (!queue || !event) return 0u;
+    write_index = __atomic_load_n(&queue->write_index, __ATOMIC_RELAXED);
+    read_index = __atomic_load_n(&queue->read_index, __ATOMIC_ACQUIRE);
+    if ((uint32_t)(write_index - read_index) >= MARBLES_RUNTIME_EVENT_CAPACITY) {
+        __atomic_store_n(&queue->overflow, 1u, __ATOMIC_RELEASE);
+        return 0u;
+    }
+    slot = &queue->entries[write_index & MARBLES_RUNTIME_EVENT_MASK];
+    __atomic_store_n(&slot->sample_offset, event->sample_offset, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->x1, event->x1, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->x2, event->x2, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->x3, event->x3, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->y, event->y, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->t1, event->t1, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->t2, event->t2, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->t3, event->t3, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->note, event->note, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->gate, event->gate, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->pulse, event->pulse, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->step, event->step, __ATOMIC_RELAXED);
+    __atomic_store_n(&queue->write_index, write_index + 1u, __ATOMIC_RELEASE);
+    return 1u;
+}
+
+/* Returns 1 for a record, 0 when empty, and 2 on overflow. Overflow is
+ * fail-closed: the consumer discards the unread prefix and acknowledges it. */
+static inline uint8_t marbles_runtime_event_queue_pop(
+        volatile marbles_runtime_event_queue_t *queue,
+        marbles_runtime_event_t *event)
+{
+    uint32_t read_index, write_index;
+    const volatile marbles_runtime_event_t *slot;
+    if (!queue || !event) return 0u;
+    if (__atomic_exchange_n(&queue->overflow, 0u, __ATOMIC_ACQ_REL)) {
+        write_index = __atomic_load_n(&queue->write_index, __ATOMIC_ACQUIRE);
+        __atomic_store_n(&queue->read_index, write_index, __ATOMIC_RELEASE);
+        return 2u;
+    }
+    read_index = __atomic_load_n(&queue->read_index, __ATOMIC_RELAXED);
+    write_index = __atomic_load_n(&queue->write_index, __ATOMIC_ACQUIRE);
+    if (read_index == write_index) return 0u;
+    slot = &queue->entries[read_index & MARBLES_RUNTIME_EVENT_MASK];
+    event->sample_offset = __atomic_load_n(&slot->sample_offset, __ATOMIC_RELAXED);
+    event->x1 = __atomic_load_n(&slot->x1, __ATOMIC_RELAXED);
+    event->x2 = __atomic_load_n(&slot->x2, __ATOMIC_RELAXED);
+    event->x3 = __atomic_load_n(&slot->x3, __ATOMIC_RELAXED);
+    event->y = __atomic_load_n(&slot->y, __ATOMIC_RELAXED);
+    event->t1 = __atomic_load_n(&slot->t1, __ATOMIC_RELAXED);
+    event->t2 = __atomic_load_n(&slot->t2, __ATOMIC_RELAXED);
+    event->t3 = __atomic_load_n(&slot->t3, __ATOMIC_RELAXED);
+    event->note = __atomic_load_n(&slot->note, __ATOMIC_RELAXED);
+    event->gate = __atomic_load_n(&slot->gate, __ATOMIC_RELAXED);
+    event->pulse = __atomic_load_n(&slot->pulse, __ATOMIC_RELAXED);
+    event->step = __atomic_load_n(&slot->step, __ATOMIC_RELAXED);
+    __atomic_store_n(&queue->read_index, read_index + 1u, __ATOMIC_RELEASE);
+    return 1u;
+}
+
 #endif
