@@ -78,6 +78,12 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   Require(part->ResetVoice(0), "valid lane reset rejected");
   Require(part->HostVoiceTailStateSumSquares(0) == 0.0,
           "reset lane retained measurable dynamic state");
+  float feedback[kSamples] = {};
+  part->HostCopySympatheticFeedback(0, feedback, kSamples);
+  for (size_t sample = 0; sample < kSamples; ++sample) {
+    Require(feedback[sample] == 0.0f,
+            "reset lane retained sympathetic feedback scratch");
+  }
   for (int voice = 1; voice < rings::kMaxPolyphony; ++voice) {
     Require(part->HostVoiceTailStateSumSquares(voice) == before[voice],
             "resetting one lane changed another lane's tail");
@@ -86,11 +92,11 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   // Re-trigger the reset lane, then reset a different lane. The first lane
   // must remain live and independently measurable.
   Render(part, true, 72.0f, out, aux);
-  const double retriggered = part->HostVoiceTailStateSumSquares(1);
+  const double retriggered = part->HostVoiceTailStateSumSquares(0);
   Require(std::isfinite(retriggered) && retriggered > 0.0,
           "reset lane did not accept fresh excitation");
   Require(part->ResetVoice(2), "second lane reset rejected");
-  Require(part->HostVoiceTailStateSumSquares(1) == retriggered,
+  Require(part->HostVoiceTailStateSumSquares(0) == retriggered,
           "second lane reset disturbed the newly excited lane");
   std::printf("PASS: %s lane reset clears only its own dynamic state\n", name);
 }
