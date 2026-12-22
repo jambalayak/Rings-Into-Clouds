@@ -44,17 +44,17 @@ ric_rings_event_transaction_t ric_rings_event_transaction_storage;
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
-/* User-approved experimental full-quality stereo layout: 86,144 B large
- * buffer = 32,768 B recording + unchanged 53,376 B workspace; 32,768 B
- * small buffer = the second 32,768 B recording channel. This preserves 32 kHz
- * processing and 16-bit samples, with an approximately 0.512 s recording
- * window per channel. Experimental sizing only, not the final quality choice. */
+/* Stereo spectral-safe profile: 104,192 B large buffer = 61,184 B recording
+ * channel + 43,008 B workspace; 61,184 B small buffer = the second recording
+ * channel. The 43,008 B workspace covers the pinned Clouds' 8,192 B diffuser,
+ * 32,768 B reverb and 1,560 B correlator allocations with alignment margin.
+ * Each 61,184 B channel leaves enough room for four phase-vocoder textures
+ * (three magnitude histories plus phase storage), matching the pinned source's
+ * texture count while retaining approximately 0.956 s per channel at 32 kHz. */
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_large_buffer[86144];
-/* Memory-diagnostic layout only: compact Rings storage makes room for the second
- * full-quality Clouds recording buffer in the shared pool. This is not the audio graph. */
+unsigned char ric_clouds_large_buffer[104192];
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_small_buffer[32768];
+unsigned char ric_clouds_small_buffer[61184];
 #endif
 }
 

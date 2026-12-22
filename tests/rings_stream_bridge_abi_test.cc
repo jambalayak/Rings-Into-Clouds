@@ -82,6 +82,15 @@ static void test_clouds_modes_and_bypass()
         assert(ric_clouds_get_params(&readback) == 0);
         assert(readback.playback_mode == mode && readback.bypass == 1u);
     }
+    /* Exercise the actual Spectral processing path with bypass off. */
+    params.playback_mode = RIC_CLOUDS_MODE_SPECTRAL;
+    params.bypass = 0u;
+    params.dry_wet = 1.0f;
+    assert(ric_clouds_set_params(&params) == 0);
+    ric_clouds_prepare();
+    for (uint32_t block = 0; block < 8u; ++block) {
+        ric_clouds_process(input, output, 32u);
+    }
     params.playback_mode = RIC_CLOUDS_MODE_COUNT;
     assert(ric_clouds_set_params(&params) == -1);
     params.playback_mode = RIC_CLOUDS_MODE_SPECTRAL;
