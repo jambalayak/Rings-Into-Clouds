@@ -541,7 +541,7 @@ jobs:
           /tmp/rings_note_group_batch_test
       - name: Compile and run owner-aware Rings note-group allocator tests
         run: |
-          c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_note_group_allocator_test.cc \
             -o /tmp/rings_note_group_allocator_test
           /tmp/rings_note_group_allocator_test
