@@ -135,6 +135,7 @@ double LaneOutputEnergy(rings::Part* part, int voice) {
 }
 
 void TestModel(rings::ResonatorModel model, const char* name) {
+  std::fprintf(stderr, "Testing owner renderer: %s\\n", name);
   Fixture fixture;
   rings::Part* part = fixture.get();
   part->set_model(model);
