@@ -47,6 +47,7 @@ inline bool BuildLaneCommandSchedule(
     const VoiceCommand& command = commands[i];
     if (i && command.sample_offset < previous_offset) return false;
     previous_offset = command.sample_offset;
+    const uint8_t batch_member_index = expected_batch_index;
     if (!command.batch_count || command.batch_kind < kVoiceBatchNoteGroup ||
         command.batch_kind > kVoiceBatchMidiRelease ||
         command.batch_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
@@ -83,12 +84,12 @@ inline bool BuildLaneCommandSchedule(
         command.owner_id == 0u ||
         (command.kind == kVoiceCommandNoteOn && command.velocity == 0u))
       return false;
-    if (command.batch_kind == kVoiceBatchNoteGroup && expected_batch_index > 0u) {
-      const VoiceCommand& first = pending.ordered[i - expected_batch_index];
+    if (command.batch_kind == kVoiceBatchNoteGroup && batch_member_index > 0u) {
+      const VoiceCommand& first = pending.ordered[i - batch_member_index];
       if (command.owner_id != first.owner_id || command.source != first.source)
         return false;
-      for (uint8_t j = 0u; j < expected_batch_index; ++j)
-        if (pending.ordered[i - expected_batch_index + j].voice == command.voice)
+      for (uint8_t j = 0u; j < batch_member_index; ++j)
+        if (pending.ordered[i - batch_member_index + j].voice == command.voice)
           return false;
     }
     const uint8_t lane = command.voice;
