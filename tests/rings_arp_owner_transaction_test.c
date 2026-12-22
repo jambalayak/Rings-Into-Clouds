@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "rings_arp_owner_transaction.h"
 #include "rings_arp_event_producer.h"
+#include "rings_arp_event_timeline.h"
 
 int main(void)
 {
@@ -183,6 +184,53 @@ int main(void)
                action.group.notes[1] == chord[1] &&
                action.group.notes[2] == chord[2] &&
                action.group.notes[3] == chord[3]);
+        assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+    }
+    /* End-to-end adapter contract: chronological phase crossings become
+     * sample-offset owner transitions in one validated block transaction. */
+    {
+        ric_arp_timeline_crossing_t crossings[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+        ric_rings_arp_event_producer_t producer;
+        const uint8_t first[] = {48u,55u,60u};
+        const uint8_t second[] = {50u,57u,62u};
+        uint32_t crossing_count = 0u, phase_after = 0u, next_index = 0u;
+        uint16_t first_owner, second_owner;
+
+        ric_rings_arp_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx, 64u);
+        assert(ric_arp_timeline_collect(0u, 45u, 20u, 0u, 0u, 64u,
+            0, crossings, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+            &crossing_count, &phase_after, &next_index));
+        assert(crossing_count == 2u && phase_after == 5u && next_index == 2u);
+        assert(crossings[0].sample_offset == 20u &&
+               crossings[1].sample_offset == 40u);
+        assert(ric_rings_arp_event_producer_on(&tx, &producer,
+            crossings[0].sample_offset, first, 3u, 100u));
+        first_owner = producer.owner_id;
+        assert(ric_rings_arp_event_producer_on(&tx, &producer,
+            crossings[1].sample_offset, second, 3u, 100u));
+        second_owner = producer.owner_id;
+        assert(second_owner != first_owner);
+        assert(ric_rings_arp_event_producer_off(&tx, &producer, 45u));
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_cursor_init(&tx, &cursor);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.sample_offset == 20u &&
+               action.group.kind == RIC_RINGS_NOTE_ON &&
+               action.group.owner_id == first_owner);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.sample_offset == 40u &&
+               action.group.kind == RIC_RINGS_NOTE_OFF &&
+               action.group.owner_id == first_owner);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.sample_offset == 40u &&
+               action.group.kind == RIC_RINGS_NOTE_ON &&
+               action.group.owner_id == second_owner);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.sample_offset == 45u &&
+               action.group.kind == RIC_RINGS_NOTE_OFF &&
+               action.group.owner_id == second_owner);
         assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
     }
     puts("Rings ARP owner transaction adapter: PASS");
