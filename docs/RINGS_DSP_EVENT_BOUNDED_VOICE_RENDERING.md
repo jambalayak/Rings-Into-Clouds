@@ -13,27 +13,38 @@ multiple times per audio block.
 This is a design document only. It does not modify the pinned upstream DSP or
 connect the production consumer.
 
-## Key decision: one Part call, segmented voice rendering
+## Key decision: one Part call, uninterrupted model render loops
 
-Keep one public Part::Process() call for each FM-1 audio block. Inside it:
+Keep one public Part::Process() call for each FM-1 audio block. Each configured
+voice must advance exactly once for the full block. The event cursor is consumed
+inside the model's uninterrupted sample loop; events update that lane's owner,
+pitch and excitation state at the exact sample boundary.
 
-1. Validate and prepare the ordered transaction before entering the DSP render.
+The implementation sequence is:
+
+1. Validate and prepare the complete ordered transaction before DSP mutation.
 2. Configure the selected model once at the block boundary.
 3. Clear full-block OUT/AUX accumulators once.
-4. For each voice, walk the same ordered event timeline and render that voice
-   in contiguous spans ending immediately before its next relevant event.
-5. Apply note-owner transitions and trigger that voice at the event boundary.
-6. Render the final remainder of the block.
-7. Accumulate the voice's rendered OUT/AUX into the Part's full-block outputs.
-8. Run optional reverb and limiter once, after all voices have contributed.
+4. Initialise each model's block-wide interpolators and persistent loop state.
+5. Render each lane for the full block, consuming its bounded events in-loop.
+6. Accumulate each lane's OUT/AUX into the Part's full-block outputs.
+7. Run optional reverb and limiter once, after all lanes have contributed.
 
-A span [begin,end) is rendered exactly once. An event at offset e is applied
-after rendering [begin,e) and before rendering [e,next). Offset zero is applied
-before the first span. An event at block_samples is invalid; the last legal
-sample offset is block_samples - 1.
+Do not assume that an existing model Process() method can be called on
+successive event spans. Resonator and FMVoice construct block-length
+interpolators; String additionally owns source-phase/update cadence, delay,
+damping, dispersion and filter history. Re-entering those methods per span can
+change ramps and persistent state. A model may use a span helper only after
+sample/state equivalence has been demonstrated for that exact helper.
 
-This is not repeated whole-Part processing. The Part's block-level effects,
-input/output handoff and limiter are not segmented.
+An event at offset zero is applied before sample zero. An event at offset e
+is applied immediately before processing sample e. Offset block_samples is
+invalid; the last legal sample is block_samples - 1. Coincident commands are
+consumed in stable transaction order before that sample is rendered.
+
+The Part's block-level output accumulation, effects and limiter remain
+single-pass. This is not repeated whole-Part processing or generic segmented
+model processing.
 
 ## Upstream polyphony semantics (pinned source audit)
 
@@ -115,41 +126,41 @@ lane-indexed. OUT/AUX accumulation buffers also remain shared and block-scoped.
 Do not allocate scratch on the audio stack. Verify target RAM and stack maps
 after the complete renderer is implemented.
 
-## Segment execution details
+## Uninterrupted event-loop execution details
 
 ### Input and excitation
 
-For each voice and segment, prepare that voice's excitation input from the
-appropriate source. Do not copy external input only to active_voice_; that
+For each voice, prepare that lane's excitation input from the appropriate
+source for the full block, applying source/owner changes at their event samples. Do not copy external input only to active_voice_; that
 would leave other held voices without their own input history.
 
-Run the voice's excitation filter on the segment, preserving its filter state
-between segments and blocks. For internal excitation, add only the trigger
+Run the voice's excitation filter in the uninterrupted block loop, preserving
+its filter state across events and blocks. For internal excitation, add only the trigger
 impulse/noise belonging to that voice.
 
-The current code inserts the Modal pulse at scratch index zero. Change the
-render helper to receive a segment-local trigger position or, preferably,
-apply the trigger at the event boundary before rendering the segment. Never
-write a trigger at the beginning of every segment.
+The current code inserts the Modal pulse at scratch index zero. The owner-aware
+loop must add it only to the addressed lane at the event sample; never restart
+the pulse at an artificial processing-span boundary.
 
 ### Modal voice
 
-At the strum event boundary, add the pulse to the triggering voice's first
-sample in the next segment. Then process the resonator over that segment.
+At the strum event boundary, add the pulse to the triggering voice's input at
+that sample. Continue the resonator's existing loop and interpolation state
+through the remainder of the block.
 Other held voices continue resonating and are rendered for the same number of
 samples; they are not silenced just because they are not the newest voice.
 
 ### FM voice
 
-Call TriggerInternalEnvelope() for the addressed voice at the event boundary,
-then process its FMVoice segment. This preserves the envelope trigger's
-sample location without retriggering other voices.
+Call TriggerInternalEnvelope() for the addressed voice at the event boundary
+inside the FMVoice sample loop. Continue the same block-wide interpolation and
+phase/feedback/envelope state without retriggering other voices.
 
 ### Plucked/string voice
 
-Call Plucker::Trigger() for the addressed voice at the event boundary, then
-process that voice's Plucker over the following segment. Use voice-local noise
-scratch so one voice cannot overwrite another voice's burst.
+Call Plucker::Trigger() for the addressed voice at the event boundary inside
+its uninterrupted render loop. Use voice-local noise scratch so one voice
+cannot overwrite another voice's burst.
 
 For sympathetic string models, keep the string-slot mapping
 voice + string * polyphony_. The within-note coupling signal generated from
@@ -182,12 +193,12 @@ At one sample offset:
 2. Apply note-owner OFF / release transitions.
 3. Apply note-owner ON / retrigger transitions.
 4. Apply T1/T2 strum events, retaining source identity.
-5. Begin rendering the next segment.
+5. Continue the uninterrupted model loop at that sample.
 
 The final ordering must match the transaction contract and be fixed by tests.
 For a same-offset chord, allocate/claim the complete pitch group before
-rendering any sample after the event. Do not turn one chord group into several
-whole-Part Process() calls.
+rendering that sample. Do not turn one chord group into several whole-Part
+Process() calls or restart a model's block interpolators at event boundaries.
 
 A voice slot can be reassigned only when it is genuinely free. Logical note-off
 releases ownership but does not erase the resonator tail. Tail tracking must
@@ -211,8 +222,8 @@ Never partially allocate a chord.
   visits by at most four. Measure target cost before choosing it.
 - Every voice advances exactly block_samples samples per Part call, whether
   held, released, or tailing.
-- Every span has positive length; adjacent same-offset events are consumed
-  before rendering resumes, so zero-length spans are never sent to DSP helpers.
+- Events are consumed in the uninterrupted sample loop; coincident actions
+  are all applied before the affected sample is rendered.
 - Reject malformed offsets and invalid group ownership before rendering begins.
 
 ## Required tests before production connection
@@ -226,7 +237,8 @@ Never partially allocate a chord.
 - Multiple events at the same offset.
 - Event at the last legal sample.
 - Reject offset equal to block_samples.
-- Several events at one offset do not create zero-length DSP calls.
+- Several events at one offset are consumed in stable order without restarting
+  or segmenting a model render call.
 - Every event is consumed exactly once.
 
 ### Chord ownership
@@ -270,12 +282,12 @@ Never partially allocate a chord.
 
 ## Readiness
 
-This is a concrete implementation design, not proof that segmenting every
-upstream DSP helper is bit-identical at arbitrary boundaries. Before applying
-the refactor, inspect each helper's block-size assumptions and interpolation
-setup (including SVF, String, Resonator, FMVoice, Plucker and NoteFilter).
-Add segment-equivalence tests and target measurements. The full Part-level
-reverb and limiter must remain single-pass.
+This is a concrete implementation design, not proof that event-aware loops
+are implemented. Preserve each helper's block-size assumptions and
+interpolation setup (including SVF, String, Resonator, FMVoice, Plucker and
+NoteFilter). Add no-event sample/state equivalence tests, event-boundary tests
+and target measurements. The full Part-level reverb and limiter must remain
+single-pass.
 
 ## Current implementation boundary audit (2026-12-21)
 
