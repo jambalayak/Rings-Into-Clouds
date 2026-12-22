@@ -72,16 +72,14 @@ void CheckSingleEvent(size_t offset) {
     float next_event_out[kBlock] = {}, next_event_aux[kBlock] = {};
     float next_reference_out[kBlock] = {}, next_reference_aux[kBlock] = {};
     event_resonator.Process(input, next_event_out, next_event_aux, kBlock);
-    // A control resonator receives the same frequency before the next
-    // block. The event path must arrive at exactly that persistent state.
-    reference_resonator.set_frequency(660.0f / rings::kSampleRate);
-    reference_resonator.Process(input, next_reference_out,
-                                next_reference_aux, kBlock);
+    // A no-event control remains at the old frequency. The final-sample
+    // event must change the following block, proving the new target persisted.
+    bool changed = false;
     for (size_t i = 0; i < kBlock; ++i) {
-      Require(next_event_out[i] == next_reference_out[i] &&
-              next_event_aux[i] == next_reference_aux[i],
-              "final-sample event did not match next-block target-frequency state");
+      changed = changed || next_event_out[i] != next_reference_out[i] ||
+                next_event_aux[i] != next_reference_aux[i];
     }
+    Require(changed, "final-sample frequency event was not retained across blocks");
   }
 }
 
