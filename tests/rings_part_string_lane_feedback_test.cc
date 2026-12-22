@@ -28,10 +28,10 @@ class Fixture {
 void Require(bool ok, const char* message) {
   if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
-void TestLaneFeedbackIsIndependent() {
+void TestLaneFeedbackIsIndependent(rings::ResonatorModel model) {
   Fixture fixture;
   rings::Part* part = fixture.get();
-  part->set_model(rings::RESONATOR_MODEL_SYMPATHETIC_STRING);
+  part->set_model(model);
   part->set_polyphony(4);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
@@ -76,7 +76,9 @@ void TestLaneFeedbackIsIndependent() {
 }
 }
 int main() {
-  TestLaneFeedbackIsIndependent();
-  std::puts("PASS: sympathetic feedback is lane-local");
+  TestLaneFeedbackIsIndependent(rings::RESONATOR_MODEL_SYMPATHETIC_STRING);
+  TestLaneFeedbackIsIndependent(
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED);
+  std::puts("PASS: sympathetic and quantized-sympathetic feedback is lane-local");
   return 0;
 }
