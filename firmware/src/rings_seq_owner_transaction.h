@@ -82,13 +82,22 @@ static inline int ric_rings_seq_owner_transition_stage(
     uint32_t sample_offset, uint8_t velocity)
 {
     ric_rings_seq_owner_plan_t plan;
-    if (!state || ric_rings_seq_owner_plan(state, transition, next_owner_id,
+    ric_rings_seq_owner_state_t next_state;
+    if (!tx || !state ||
+        ric_rings_seq_owner_plan(state, transition, next_owner_id,
+            notes, note_count, &plan) != RIC_RINGS_SEQ_OWNER_OK)
+        return 0;
+
+    /* Validate and apply against a private snapshot before publishing any
+     * events. The live owner state is committed only after staging succeeds. */
+    next_state = *state;
+    if (ric_rings_seq_owner_apply(&next_state, transition, next_owner_id,
             notes, note_count, &plan) != RIC_RINGS_SEQ_OWNER_OK)
         return 0;
     if (!ric_rings_seq_owner_stage_plan(tx, sample_offset, &plan, velocity))
         return 0;
-    return ric_rings_seq_owner_apply(state, transition, next_owner_id,
-        notes, note_count, &plan) == RIC_RINGS_SEQ_OWNER_OK;
+    *state = next_state;
+    return 1;
 }
 
 #endif
