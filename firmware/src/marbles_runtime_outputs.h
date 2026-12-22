@@ -74,7 +74,6 @@ typedef struct {
     uint32_t sample_offset;
     int16_t x1, x2, x3, y;
     uint8_t t1, t2, t3;
-    uint8_t note, gate, pulse, step;
 } marbles_runtime_event_t;
 
 typedef struct {
@@ -119,10 +118,6 @@ static inline uint8_t marbles_runtime_event_queue_push(
     __atomic_store_n(&slot->t1, event->t1, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->t2, event->t2, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->t3, event->t3, __ATOMIC_RELAXED);
-    __atomic_store_n(&slot->note, event->note, __ATOMIC_RELAXED);
-    __atomic_store_n(&slot->gate, event->gate, __ATOMIC_RELAXED);
-    __atomic_store_n(&slot->pulse, event->pulse, __ATOMIC_RELAXED);
-    __atomic_store_n(&slot->step, event->step, __ATOMIC_RELAXED);
     __atomic_store_n(&queue->write_index, write_index + 1u, __ATOMIC_RELEASE);
     return 1u;
 }
@@ -153,10 +148,6 @@ static inline uint8_t marbles_runtime_event_queue_pop(
     event->t1 = __atomic_load_n(&slot->t1, __ATOMIC_RELAXED);
     event->t2 = __atomic_load_n(&slot->t2, __ATOMIC_RELAXED);
     event->t3 = __atomic_load_n(&slot->t3, __ATOMIC_RELAXED);
-    event->note = __atomic_load_n(&slot->note, __ATOMIC_RELAXED);
-    event->gate = __atomic_load_n(&slot->gate, __ATOMIC_RELAXED);
-    event->pulse = __atomic_load_n(&slot->pulse, __ATOMIC_RELAXED);
-    event->step = __atomic_load_n(&slot->step, __ATOMIC_RELAXED);
     __atomic_store_n(&queue->read_index, read_index + 1u, __ATOMIC_RELEASE);
     return 1u;
 }
