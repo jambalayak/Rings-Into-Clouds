@@ -180,7 +180,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
 
   // Retrigger lane 1 without clearing the released lane's tail.
   VoiceCommand retrigger = Command(
-      48u, 500u, ric::rings_event::kVoiceCommandRetrigger, 1u, 12u);
+      12u, 500u, ric::rings_event::kVoiceCommandRetrigger, 1u, 12u);
   LaneCommandSchedule retrigger_schedule = Schedule(&retrigger, 1u);
   Render(part, retrigger_schedule, input, out, aux);
   Require(part->HostOwnerActive(1) && part->HostOwnerId(1) == 500u,
@@ -192,7 +192,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   // An explicit steal resets lane 0 before the new excitation. Lane 1 remains
   // owned and must continue rendering with its original pitch/state.
   VoiceCommand steal = Command(
-      40u, 502u, ric::rings_event::kVoiceCommandNoteOn, 0u, 24u, true);
+      10u, 502u, ric::rings_event::kVoiceCommandNoteOn, 0u, 24u, true);
   LaneCommandSchedule steal_schedule = Schedule(&steal, 1u);
   Render(part, steal_schedule, input, out, aux);
   Require(part->HostOwnerActive(0) && part->HostOwnerId(0) == 502u &&
