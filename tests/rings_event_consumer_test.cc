@@ -228,6 +228,50 @@ void TestWholeTransactionSuccessAppendsAfterExistingOutput() {
           "successful transaction did not advance cursor to end");
 }
 }
+void TestExplicitStealResetMarkerReachesDspCommand() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx, 32u);
+  for (uint16_t i = 0; i < 5u; ++i) {
+    ric_rings_note_group_t note = {};
+    note.sample_offset = static_cast<uint16_t>(i + 1u);
+    note.owner_id = static_cast<uint16_t>(70u + i);
+    note.kind = RIC_RINGS_NOTE_ON;
+    note.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    note.note_count = 1u;
+    note.velocity = 100u;
+    note.notes[0] = static_cast<uint8_t>(48u + i);
+    Require(ric_rings_event_push_sequencer(&tx, &note),
+            "stage single-note allocation for steal marker test");
+  }
+  Require(ric_rings_event_transaction_validate(&tx),
+          "validate explicit-steal marker transaction");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator, 4u),
+          "init explicit-steal marker allocator");
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx, &cursor);
+  VoiceCommand commands[8] = {};
+  size_t count = 0u;
+  for (size_t i = 0; i < 5u; ++i) {
+    Require(ConsumeNextAction(tx, &cursor, &allocator, commands, 8u,
+                              &count) == 1,
+            "consume note in explicit-steal marker transaction");
+  }
+  Require(count == 5u, "expected five single-note commands");
+  for (size_t i = 0; i < 4u; ++i) {
+    Require(commands[i].reset_before_note_on == 0u,
+            "free lane was incorrectly marked for reset");
+  }
+  Require(commands[4].kind == kVoiceCommandNoteOn &&
+          commands[4].voice == 0u &&
+          commands[4].reset_before_note_on == 1u,
+          "oldest stolen lane was not marked for DSP reset");
+  Require(allocator.voices[0].owned &&
+          allocator.voices[0].owner_id == 74u &&
+          allocator.voices[0].note == 52u,
+          "allocator did not assign the stolen lane to the new owner");
+}
+
 void TestWholeTransactionSemanticFailureIsAtomic() {
   ric_rings_event_transaction_t tx = {};
   ric_rings_event_transaction_init(&tx, 32u);
@@ -260,6 +304,7 @@ int main() {
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
   TestMidiBulkReleaseUsesOriginalInputIdentity();
+  TestExplicitStealResetMarkerReachesDspCommand();
   TestWholeTransactionSemanticFailureIsAtomic();
   TestWholeTransactionCapacityFailureIsAtomic();
   TestWholeTransactionSuccessAppendsAfterExistingOutput();
