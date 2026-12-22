@@ -67,6 +67,10 @@ static void test_trigger_sample_offsets(void) {
  marbles_routing_init(&r);
  n=marbles_rings_collect_strums(&r,1,11,1,29,64,e,2);
  CHECK(n==2); CHECK(e[0].sample_offset==11); CHECK(e[1].sample_offset==29);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T1)==MARBLES_ROUTE_STRUM);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T2)==MARBLES_ROUTE_CLOCK);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_STRUM);
+ CHECK(!marbles_routing_set_trigger(&r,MARBLES_TRIGGER_T2,MARBLES_ROUTE_STRUM));
  CHECK(e[0].source_mask==MARBLES_TRIGGER_MASK_T1);
  CHECK(e[1].source_mask==MARBLES_TRIGGER_MASK_T3);
 }
