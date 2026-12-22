@@ -185,10 +185,10 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
         if (++s->write_3 == kLength[3]) s->write_3 = 0u;
 
         y_l = s->bypass ? in_l :
-            ric_reverb_mul_q15(in_l, 32767u - s->mix_q15) +
+            ric_reverb_mul_q15(in_l, 32768u - s->mix_q15) +
             ric_reverb_mul_q15(wet_l, s->mix_q15);
         y_r = s->bypass ? in_r :
-            ric_reverb_mul_q15(in_r, 32767u - s->mix_q15) +
+            ric_reverb_mul_q15(in_r, 32768u - s->mix_q15) +
             ric_reverb_mul_q15(wet_r, s->mix_q15);
         output[2u * n] = ric_reverb_sat16(y_l);
         output[2u * n + 1u] = ric_reverb_sat16(y_r);

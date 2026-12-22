@@ -64,6 +64,36 @@ static void test_stereo_decay_is_bounded(void)
     assert(ric_stereo_reverb_tail_active(&r));
 }
 
+
+static void test_zero_wet_mix_is_bit_exact_dry(void)
+{
+    ric_stereo_reverb_t r;
+    int16_t in[2u * 64u], out[2u * 64u];
+    for (uint32_t i = 0; i < 128u; ++i)
+        in[i] = (int16_t)((int32_t)(i * 521u % 65536u) - 32768);
+    ric_stereo_reverb_init(&r);
+    assert(ric_stereo_reverb_set_params(&r, 25000u, 12000u, 0u, 0u) == 0);
+    assert(ric_stereo_reverb_process(&r, in, out, 64u) == 0);
+    for (uint32_t i = 0; i < 128u; ++i) assert(out[i] == in[i]);
+}
+
+static void test_fragmented_blocks_match_whole_block(void)
+{
+    ric_stereo_reverb_t whole, split;
+    int16_t in[2u * 192u], a[2u * 192u], b[2u * 192u];
+    for (uint32_t i = 0; i < 384u; ++i)
+        in[i] = (int16_t)((int32_t)(i * 977u % 65536u) - 32768);
+    ric_stereo_reverb_init(&whole);
+    ric_stereo_reverb_init(&split);
+    assert(ric_stereo_reverb_set_params(&whole, 29000u, 10000u, 24000u, 0u) == 0);
+    assert(ric_stereo_reverb_set_params(&split, 29000u, 10000u, 24000u, 0u) == 0);
+    assert(ric_stereo_reverb_process(&whole, in, a, 192u) == 0);
+    assert(ric_stereo_reverb_process(&split, in, b, 37u) == 0);
+    assert(ric_stereo_reverb_process(&split, in + 74u, b + 74u, 91u) == 0);
+    assert(ric_stereo_reverb_process(&split, in + 256u, b + 256u, 64u) == 0);
+    assert(memcmp(a, b, sizeof a) == 0);
+}
+
 static void test_clear_and_validation(void)
 {
     ric_stereo_reverb_t r;
@@ -84,6 +114,8 @@ int main(void)
     test_size_and_defaults();
     test_dry_and_bypass_keep_tails();
     test_stereo_decay_is_bounded();
+    test_zero_wet_mix_is_bit_exact_dry();
+    test_fragmented_blocks_match_whole_block();
     test_clear_and_validation();
     return 0;
 }
