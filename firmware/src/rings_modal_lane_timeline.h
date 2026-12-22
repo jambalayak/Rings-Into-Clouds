@@ -14,6 +14,9 @@ struct ModalLaneTimeline {
   uint8_t polyphony;
   uint8_t lane_counts[kGroupAllocatorVoices];
   uint8_t global_count;
+  // Preserve cross-lane/global ordering for the eventual single Part cursor.
+  uint8_t ordered_count;
+  VoiceCommand ordered[kLaneDispatchMaxCommands];
   VoiceCommand lanes[kGroupAllocatorVoices][kLaneDispatchMaxCommands];
   VoiceCommand global[kLaneDispatchMaxCommands];
 };
@@ -45,6 +48,8 @@ inline bool BuildModalLaneTimeline(
       return false;
     }
     previous_offset = command.sample_offset;
+    if (pending.ordered_count >= kLaneDispatchMaxCommands) return false;
+    pending.ordered[pending.ordered_count++] = command;
 
     if (command.kind == kVoiceCommandStrum) {
       if (command.voice != kGlobalCommandVoice ||
@@ -69,7 +74,8 @@ inline bool BuildModalLaneTimeline(
         command;
   }
 
-  if (pending.global_count != schedule.global_count) return false;
+  if (pending.ordered_count != schedule.ordered_count ||
+      pending.global_count != schedule.global_count) return false;
   for (uint8_t lane = 0; lane < schedule.polyphony; ++lane) {
     if (pending.lane_counts[lane] != schedule.lane_counts[lane]) return false;
   }
