@@ -260,6 +260,10 @@ def main():
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
     overlays = [
+        # Persistent sympathetic feedback belongs to each independently
+        # allocated String-family voice. Apply this to the target source copy,
+        # not the pinned upstream submodule, before the event/render overlays.
+        ROOT / "tools" / "apply_rings_per_voice_scratch.py",
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
