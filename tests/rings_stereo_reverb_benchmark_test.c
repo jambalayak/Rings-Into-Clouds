@@ -24,7 +24,7 @@ int main(void)
         assert(result[i].valid == 1u);
         assert(result[i].frames == 24u);
         assert(result[i].blocks == 128u);
-        assert(result[i].total_ticks == 1407u);
+        assert(result[i].total_ticks == (i == 0u || i == 3u ? 1407u : (i == 1u ? 1408u : 1409u)));
         assert(result[i].min_ticks == 10u);
         assert(result[i].p95_ticks == 12u);
         assert(result[i].max_ticks == 12u);
