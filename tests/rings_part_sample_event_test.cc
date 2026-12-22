@@ -101,6 +101,64 @@ void RunTwoEvents(rings::ResonatorModel model, const char* label,
   }
   if (expect_post_event_difference) Require(changed_after_second, label);
 }
+
+void RunModalLaneHandoff(int polyphony) {
+  Fixture part;
+  uint16_t reverb[kReverbWords] = {};
+  part.get()->Init(reverb);
+  part.get()->set_model(rings::RESONATOR_MODEL_MODAL);
+  part.get()->set_polyphony(polyphony);
+
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = false;
+  state.note = 60.0f;
+  state.chord = 1;
+  float input[kBlock], out[kBlock], aux[kBlock];
+  for (size_t i = 0; i < kBlock; ++i) input[i] = 0.125f;
+  const uint16_t offset = 17;
+  const rings::StrumEvent event = {offset, 1};
+
+  Require(part.get()->ProcessWithStrumEvents(
+      state, patch, input, out, aux, kBlock, &event, 1),
+      "Modal Part rejected delayed event at polyphony 2-4");
+
+  const int old_voice = part.get()->HostPreviousActiveVoice(0);
+  const int new_voice = part.get()->HostAfterNoteActiveVoice(0);
+  Require(old_voice >= 0 && old_voice < polyphony &&
+          new_voice >= 0 && new_voice < polyphony &&
+          old_voice != new_voice,
+          "Modal delayed event did not rotate to a distinct lane");
+
+  for (int voice = 0; voice < polyphony; ++voice) {
+    float voice_input[kBlock], filtered[kBlock], voice_out[kBlock],
+        voice_aux[kBlock];
+    part.get()->HostCopyVoiceDiagnostics(
+        voice, voice_input, filtered, voice_out, voice_aux, kBlock);
+    size_t process_offset = 0, render_offset = 0;
+    int event_voice = 0, active_voice = -1;
+    part.get()->HostVoiceEventTrace(
+        voice, &process_offset, &render_offset, &event_voice, &active_voice);
+    Require(process_offset == offset && active_voice == new_voice,
+            "Modal lane trace lost the event offset or new active lane");
+
+    for (size_t sample = 0; sample < kBlock; ++sample) {
+      const float expected =
+          voice == old_voice ? (sample < offset ? 0.125f : 0.0f) :
+          voice == new_voice ? (sample < offset ? 0.0f : 0.125f) :
+                               0.0f;
+      Require(std::fabs(voice_input[sample] - expected) < 1.0e-7f,
+              "Modal input was not routed to the correct lane/sample span");
+    }
+    if (voice == old_voice || voice == new_voice) {
+      Require(event_voice == 1,
+              "Modal event transition did not mark both affected lanes");
+    } else {
+      Require(event_voice == 0,
+              "Modal event transition unexpectedly marked an unrelated lane");
+    }
+  }
+}
 }
 int main() {
   RunModel(rings::RESONATOR_MODEL_FM_VOICE,
