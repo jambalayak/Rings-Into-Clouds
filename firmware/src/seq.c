@@ -1946,6 +1946,7 @@ static void events_block(uint32_t n)
         /* UI start/restart is a block-start action. A MIDI Start/Continue
          * must instead take effect at its captured position in the timeline. */
         if (marbles_restart) {
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
             marbles_generator_reset();
@@ -1997,6 +1998,8 @@ static void events_block(uint32_t n)
         }
     } else {
         if (!marbles_runtime_playing || marbles_restart) {
+            if (marbles_restart)
+                marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
             marbles_generator_reset();
