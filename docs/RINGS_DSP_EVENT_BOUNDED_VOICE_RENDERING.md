@@ -255,7 +255,7 @@ Never partially allocate a chord.
 - Check continuity across arbitrary segment boundaries for every model.
 - Verify OUT/AUX accumulation and limiter/reverb are unchanged at block scope.
 - Measure CPU1 cycles, worst-case event density and stack high-water mark.
-- Measure target RAM, including the +864-byte scratch increase and all new
+- Measure target RAM, including the +288-byte scratch increase and all new
   owner/pitch/cursor state.
 
 ## Explicit non-goals
