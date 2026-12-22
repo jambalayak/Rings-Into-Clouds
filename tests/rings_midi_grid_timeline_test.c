@@ -117,6 +117,31 @@ int main(void)
         assert(at == 99u); /* invalid carry is rejected */
     }
 
+
+    /* Production cursor snapshot retains the exact per-track carry and maps
+     * converted phase thresholds into the physical segment. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 12000u, at = 99u;
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 8u, 40u, 64u, 0u));
+        assert(segment.remainder_before == 12000u);
+        assert(segment.phase_advance == 240u);
+        assert(segment.remainder_after == 12000u);
+        assert(remainder == 12000u);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 120u, &at));
+        assert(at == 24u);
+        at = 99u;
+        assert(!ric_midi_grid_segment_threshold_offset(&segment, 240u, &at));
+        assert(at == 99u);
+        /* A subsequent segment starts from the updated fractional carry. */
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            120u, 24000u, 0u, 40u, 64u, 64u, 0u));
+        assert(segment.remainder_before == 12000u);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 60u, &at));
+        assert(at == 52u);
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }
