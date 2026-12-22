@@ -233,6 +233,27 @@ int main(void)
                action.group.owner_id == second_owner);
         assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
     }
+    /* Track-wide silence may discard the active owner without resetting
+     * allocator history. A later ARP activation must receive a fresh ID. */
+    {
+        ric_rings_arp_event_producer_t producer;
+        uint16_t first_owner;
+        ric_rings_arp_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx, 64u);
+        assert(ric_rings_arp_event_producer_on(&tx, &producer,
+            3u, chord, 4u, 100u));
+        first_owner = producer.owner_id;
+        assert(first_owner == 1u && producer.allocator.last == first_owner);
+        ric_rings_arp_event_producer_forget(&producer);
+        assert(!producer.owner_id && !producer.note_count);
+        assert(producer.allocator.last == first_owner);
+
+        ric_rings_event_transaction_init(&tx, 64u);
+        assert(ric_rings_arp_event_producer_on(&tx, &producer,
+            4u, chord, 4u, 100u));
+        assert(producer.owner_id == 2u && producer.owner_id != first_owner);
+        assert(tx.arp.count == 1u && ric_rings_event_transaction_validate(&tx));
+    }
     puts("Rings ARP owner transaction adapter: PASS");
     return 0;
 }
