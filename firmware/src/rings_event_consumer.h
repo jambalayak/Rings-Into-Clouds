@@ -28,6 +28,10 @@ struct VoiceCommand {
   uint8_t note;
   uint8_t velocity;
   uint8_t trigger_mask;
+  // Commands emitted by one transaction action form an indivisible batch.
+  // The DSP renderer applies the complete batch before rendering this sample.
+  uint8_t batch_index;
+  uint8_t batch_count;
 };
 
 // Consume exactly one globally ordered transaction action.
@@ -121,6 +125,11 @@ inline int ConsumeNextAction(
     return -1;
   }
 
+  if (pending_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES) return -1;
+  for (size_t i = 0; i < pending_count; ++i) {
+    pending[i].batch_index = static_cast<uint8_t>(i);
+    pending[i].batch_count = static_cast<uint8_t>(pending_count);
+  }
   if (pending_count > output_capacity - *output_count) return -1;
   for (size_t i = 0; i < pending_count; ++i)
     output[*output_count + i] = pending[i];
