@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include "rings_clouds_abi.h"
+#include "rings_stereo_reverb.h"
 #include "firmware/src/rings_stream_bridge.h"
 
 static void init(uint32_t model)
