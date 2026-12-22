@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Per-lane reset isolation for the five retained Rings models.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <new>
+
+#include "rings/dsp/part.h"
+#include "rings/dsp/performance_state.h"
+#include "rings/dsp/patch.h"
+
+namespace {
+const size_t kSamples = rings::kMaxBlockSize;
+
+class Fixture {
+ public:
+  Fixture() {
+    std::memset(storage_, 0, sizeof(storage_));
+    part_ = new (storage_) rings::Part();
+    part_->Init();
+    part_->set_polyphony(rings::kMaxPolyphony);
+  }
+  ~Fixture() { part_->~Part(); }
+  rings::Part* get() { return part_; }
+ private:
+  alignas(rings::Part) unsigned char storage_[sizeof(rings::Part)];
+  rings::Part* part_;
+};
+
+void Require(bool ok, const char* message) {
+  if (!ok) {
+    std::fprintf(stderr, "FAIL: %s\n", message);
+    std::exit(1);
+  }
+}
+
+void Render(rings::Part* part, bool strum, float note,
+            float* out, float* aux) {
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = note;
+  state.chord = 4;
+  state.strum = strum;
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float input[kSamples] = {};
+  part->Process(state, patch, input, out, aux, kSamples);
+  for (size_t i = 0; i < kSamples; ++i) {
+    Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+            "non-finite output in lane reset test");
+  }
+}
+
+void TestModel(rings::ResonatorModel model, const char* name) {
+  Fixture fixture;
+  rings::Part* part = fixture.get();
+  part->set_model(model);
+  float out[kSamples], aux[kSamples];
+  for (int voice = 0; voice < rings::kMaxPolyphony; ++voice) {
+    Render(part, true, 48.0f + 5.0f * voice, out, aux);
+  }
+
+  double before[rings::kMaxPolyphony] = {};
+  for (int voice = 0; voice < rings::kMaxPolyphony; ++voice) {
+    before[voice] = part->HostVoiceTailStateSumSquares(voice);
+    Require(std::isfinite(before[voice]) && before[voice] > 0.0,
+            "each lane must contain measurable state before reset");
+  }
+
+  Require(!part->ResetVoice(-1), "negative lane index accepted");
+  Require(!part->ResetVoice(rings::kMaxPolyphony),
+          "out-of-range lane index accepted");
+  for (int voice = 0; voice < rings::kMaxPolyphony; ++voice) {
+    Require(part->HostVoiceTailStateSumSquares(voice) == before[voice],
+            "invalid reset request changed DSP state");
+  }
+
+  Require(part->ResetVoice(0), "valid lane reset rejected");
+  Require(part->HostVoiceTailStateSumSquares(0) == 0.0,
+          "reset lane retained measurable dynamic state");
+  for (int voice = 1; voice < rings::kMaxPolyphony; ++voice) {
+    Require(part->HostVoiceTailStateSumSquares(voice) == before[voice],
+            "resetting one lane changed another lane's tail");
+  }
+
+  // Re-trigger the reset lane, then reset a different lane. The first lane
+  // must remain live and independently measurable.
+  Render(part, true, 72.0f, out, aux);
+  const double retriggered = part->HostVoiceTailStateSumSquares(1);
+  Require(std::isfinite(retriggered) && retriggered > 0.0,
+          "reset lane did not accept fresh excitation");
+  Require(part->ResetVoice(2), "second lane reset rejected");
+  Require(part->HostVoiceTailStateSumSquares(1) == retriggered,
+          "second lane reset disturbed the newly excited lane");
+  std::printf("PASS: %s lane reset clears only its own dynamic state\n", name);
+}
+}
+
+int main() {
+  TestModel(rings::RESONATOR_MODEL_MODAL, "Modal");
+  TestModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING, "Sympathetic String");
+  TestModel(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
+  TestModel(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
+  TestModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+            "Quantized Sympathetic Strings");
+  return 0;
+}
