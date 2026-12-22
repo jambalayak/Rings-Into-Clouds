@@ -117,6 +117,6 @@ int main(void)
     malformed_queue_and_atomic_commit();
     event_after_block_remains_queued();
     if (failures) return 1;
-    puts("Rings block planner: Strummer once-per-block result, exact T1/T2 boundaries, 24-frame chunks and transactional event consumption passed");
+    puts("Rings block planner: Strummer once-per-block result, exact T1/T3 boundaries, 24-frame chunks and transactional event consumption passed");
     return 0;
 }

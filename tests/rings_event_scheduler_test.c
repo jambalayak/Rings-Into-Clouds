@@ -33,7 +33,8 @@ static void due_now_and_invalid(void) {
  CHECK(ric_rings_event_take_due(&s)==RIC_RINGS_STRUM_T1);
  CHECK(ric_rings_event_advance(&s,1));
  CHECK(!ric_rings_event_schedule(&s,0,RIC_RINGS_STRUM_T3));
- CHECK(!ric_rings_event_schedule(&s,1,0)); CHECK(!ric_rings_event_schedule(&s,1,0x80));
+ CHECK(!ric_rings_event_schedule(&s,1,0)); CHECK(!ric_rings_event_schedule(&s,1,4u)); /* T2 clock is not a Rings strum. */
+ CHECK(!ric_rings_event_schedule(&s,1,0x80));
  CHECK(ric_rings_event_next_chunk(&s,100)==24);
 }
 static void malformed_queue_rejected(void) {

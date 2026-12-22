@@ -185,7 +185,7 @@ static inline int32_t ric_rings_stream_process(
         uint32_t event_count_for_call = 0u;
         if (!n || n > RIC_RATE_PART_MAX_FRAMES || block_offset + n > converted)
             return -1;
-        /* The Strummer's block-level strum is consumed once. T1/T2 are
+        /* The Strummer's block-level strum is consumed once. T1/T3 are
          * delivered separately as sample-positioned events. */
         chunk_performance.strum = s->block.planned_external ? 1u : 0u;
         if (source_mask) {
