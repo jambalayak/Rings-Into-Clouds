@@ -7,7 +7,7 @@ Commit: 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4
 ## Purpose
 
 Define a bounded implementation path for owner-aware note groups and sample-
-accurate T1/T2 triggers without calling the complete Rings Part::Process()
+accurate T1/T3 triggers without calling the complete Rings Part::Process()
 multiple times per audio block.
 
 This is a design document only. It does not modify the pinned upstream DSP or
@@ -192,7 +192,7 @@ At one sample offset:
 1. Apply block-start or timed release actions in transaction-defined order.
 2. Apply note-owner OFF / release transitions.
 3. Apply note-owner ON / retrigger transitions.
-4. Apply T1/T2 strum events, retaining source identity.
+4. Apply T1/T3 strum events, retaining source identity.
 5. Continue the uninterrupted model loop at that sample.
 
 The final ordering must match the transaction contract and be fixed by tests.
@@ -256,8 +256,8 @@ Never partially allocate a chord.
 - Modal pulse occurs at the event sample, not segment start or block start.
 - FM envelope triggers at the event sample.
 - Plucker trigger/noise begins at the event sample.
-- T1 and T2 at different offsets remain distinct.
-- Simultaneous T1/T2 preserve the combined source mask and defined semantics.
+- T1 and T3 at different offsets remain distinct.
+- Simultaneous T1/T3 preserve the combined source mask and defined semantics.
 - Per-voice sympathetic feedback never crosses into another note voice.
 
 ### Audio continuity and target cost

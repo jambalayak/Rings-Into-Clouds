@@ -106,10 +106,10 @@ resonator_implementation = once(
 
 header = once(header, "namespace rings {", """namespace rings {
 
-// One source or a coincident T1|T2 pair at a sample position.
+// One source or a coincident T1|T3 pair at a sample position.
 struct StrumEvent {
   uint16_t sample_offset;
-  uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
+  uint8_t source_mask;  // bit 0 = T1, bit 1 = T3
 };
 
 """, "strum event declaration")

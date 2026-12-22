@@ -1174,7 +1174,7 @@ void TestInvalidTwoEventOffsetsAreRejected() {
   }
 }
 
-void TestCoincidentT1T2IsOneExcitation() {
+void TestCoincidentT1T3IsOneExcitation() {
   PartFixture t1, t2, both;
   uint16_t t1_reverb[kReverbWords] = {};
   uint16_t t2_reverb[kReverbWords] = {};
@@ -1202,20 +1202,20 @@ void TestCoincidentT1T2IsOneExcitation() {
   stmlib::Random::Seed(kSeed + 2202u);
   Require(t2->ProcessWithStrumEvents(
       state, patch, input, t2_out, t2_aux, kSamples, &event_t2, 1),
-      "T2 event was rejected");
+      "T3 event was rejected");
   stmlib::Random::Seed(kSeed + 2202u);
   Require(both->ProcessWithStrumEvents(
       state, patch, input, both_out, both_aux, kSamples, &event_both, 1),
-      "coincident T1|T2 event was rejected");
+      "coincident T1|T3 event was rejected");
 
   Compare(t1_out, t2_out, kSamples,
-          "T1 and T2 should have the same single-source Rings response");
+          "T1 and T3 should have the same single-source Rings response");
   Compare(t1_aux, t2_aux, kSamples,
-          "T1 and T2 should have the same single-source Rings aux response");
+          "T1 and T3 should have the same single-source Rings aux response");
   Compare(t1_out, both_out, kSamples,
-          "coincident T1|T2 caused more than one physical main excitation");
+          "coincident T1|T3 caused more than one physical main excitation");
   Compare(t1_aux, both_aux, kSamples,
-          "coincident T1|T2 caused more than one physical aux excitation");
+          "coincident T1|T3 caused more than one physical aux excitation");
 }
 
 void TestResonatorFrequencyEventContinuity() {
@@ -1549,8 +1549,8 @@ void TestActualStrummerPartBlockOrchestration() {
   ric_rings_event_scheduler_init(&events, 0u);
   Require(ric_rings_event_schedule(&events, 7u, MARBLES_TRIGGER_MASK_T1),
           "actual Part orchestration rejected T1 event");
-  Require(ric_rings_event_schedule(&events, 31u, MARBLES_TRIGGER_MASK_T2),
-          "actual Part orchestration rejected T2 event");
+  Require(ric_rings_event_schedule(&events, 31u, MARBLES_TRIGGER_MASK_T3),
+          "actual Part orchestration rejected T3 event");
   Require(ric_rings_block_begin(&block, &events, (uint32_t)rings_frames,
                                 state.strum ? 1u : 0u),
           "actual Part orchestration rejected converted block");
@@ -1588,8 +1588,8 @@ void TestActualStrummerPartBlockOrchestration() {
               strum_sources[1] == MARBLES_TRIGGER_MASK_T1,
           "T1 was not applied at its exact converted sample");
   Require(strum_offsets[2] == 31u &&
-              strum_sources[2] == MARBLES_TRIGGER_MASK_T2,
-          "T2 was not applied at its exact converted sample");
+              strum_sources[2] == MARBLES_TRIGGER_MASK_T3,
+          "T3 was not applied at its exact converted sample");
   Require(events.count == 0u && events.cursor == 136u,
           "actual Part orchestration left an event or wrong frame cursor");
   CheckFinite(rings_left, 136u, "Rings main output contains non-finite samples");
@@ -1642,8 +1642,8 @@ void TestContinuousMultiBlockStreaming() {
   ric_rings_block_scheduler_t block = {};
   const uint64_t event_frames[] = {7u, 167u, 277u, 543u};
   const uint8_t event_masks[] = {
-      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T2,
-      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T2};
+      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T3,
+      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T3};
   uint64_t observed_event_frames[4] = {};
   uint8_t observed_event_masks[4] = {};
   uint32_t observed_events = 0u;
@@ -1875,7 +1875,7 @@ int main() {
   TestAdjacentBlockBoundaryModalEvents();
   TestLongAlternatingModalEventSequence();
   TestInvalidTwoEventOffsetsAreRejected();
-  TestCoincidentT1T2IsOneExcitation();
+  TestCoincidentT1T3IsOneExcitation();
   TestActualStrummerPartBlockOrchestration();
   TestContinuousMultiBlockStreaming();
   TestLegacyBypass();

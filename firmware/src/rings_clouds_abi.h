@@ -71,12 +71,12 @@ int32_t ric_rings_strummer_process(const float *exciter, uint32_t frames,
                                     ric_rings_performance_t *performance_state);
 typedef struct {
     uint16_t sample_offset;
-    uint8_t source_mask; /* bit 0 = T1, bit 1 = T2 */
+    uint8_t source_mask; /* bit 0 = T1, bit 1 = T3 */
     uint8_t reserved;
 } ric_rings_strum_event_t;
 /* Event-aware form of the Part renderer. Requires a non-empty Rings chunk
  * (maximum 24 frames) and at most two strictly increasing event offsets.
- * Coincident T1/T2 actions must be coalesced into one source_mask=3 event.
+ * Coincident T1/T3 actions must be coalesced into one source_mask=3 event.
  * Invalid requests are rejected before DSP state or output buffers change. */
 int32_t ric_rings_process_events(const ric_rings_performance_t *performance_state,
                                  const ric_rings_patch_t *patch,
