@@ -1,6 +1,7 @@
 #ifndef RIC_RINGS_SEQ_SEGMENT_WALKER_H
 #define RIC_RINGS_SEQ_SEGMENT_WALKER_H
 #include <stdint.h>
+#include "rings_midi_grid_timeline.h"
 #define RIC_SEQ_WALK_MAX_STEPS 16u
 #define RIC_SEQ_WALK_MAX_EVENTS 64u
 #define RIC_SEQ_WALK_NONE 0xFFFFu
@@ -46,6 +47,50 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
  if(elapsed<block_samples)goto invalid;
  return 1;
 invalid: ric_seq_walk_clear(out);out->overflow=1u;return 0;
+}
+
+/* Map the phase-domain walk through one captured external MIDI-clock
+ * segment. Phase thresholds are resolved with the same fractional carry used
+ * to advance the track; physical offsets remain block-relative. */
+static inline int ric_seq_segment_walk_external(
+    const ric_seq_walk_step_t *steps, uint32_t step_count,
+    uint32_t phase_in_step, const ric_midi_grid_segment_t *segment,
+    uint32_t gate_remaining, ric_seq_walk_result_t *out)
+{
+    ric_seq_walk_result_t phase_walk;
+    uint32_t i, physical;
+    if (!out || !segment || !segment->block_samples ||
+        segment->block_samples > 65535u ||
+        segment->sample_before >= segment->block_samples ||
+        segment->sample_after < segment->sample_before ||
+        segment->sample_after > segment->block_samples) {
+        if (out) { ric_seq_walk_clear(out); out->overflow = 1u; }
+        return 0;
+    }
+    ric_seq_walk_clear(out);
+    if (!segment->phase_advance) {
+        if (gate_remaining == 0u)
+            return ric_seq_walk_push(out, segment->sample_before,
+                segment->block_samples, RIC_SEQ_WALK_GATE_RELEASE, 0u, 0u);
+        return 1;
+    }
+    if (!ric_seq_segment_walk(steps, step_count, phase_in_step,
+            segment->phase_advance, gate_remaining, &phase_walk)) {
+        out->overflow = phase_walk.overflow;
+        return 0;
+    }
+    for (i = 0u; i < phase_walk.count; ++i) {
+        if (!ric_midi_grid_segment_threshold_offset(segment,
+                phase_walk.events[i].sample_offset, &physical) ||
+            !ric_seq_walk_push(out, physical, segment->block_samples,
+                phase_walk.events[i].kind, phase_walk.events[i].step_index,
+                phase_walk.events[i].ordinal)) {
+            ric_seq_walk_clear(out);
+            out->overflow = 1u;
+            return 0;
+        }
+    }
+    return 1;
 }
 
 /* seq_ratchet is evaluated once after seq_tick's complete boundary loop.
