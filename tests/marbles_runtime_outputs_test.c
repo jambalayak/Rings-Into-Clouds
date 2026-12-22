@@ -88,11 +88,12 @@ int main(void)
         input.sample_ticks = 400000u;
         assert(marbles_runtime_event_queue_push(&queue, &input));
         marbles_runtime_event_queue_invalidate(&queue);
-        assert(marbles_runtime_event_queue_pop(&queue, &output) == 2u);
-        assert(marbles_runtime_event_queue_pop(&queue, &output) == 0u);
+        /* A new-epoch record queued before acknowledgement must survive. */
         input.sample_offset = 12u;
         input.sample_ticks = 500000u;
         assert(marbles_runtime_event_queue_push(&queue, &input));
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 2u);
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
         assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
         assert(output.sample_offset == 12u && output.sample_ticks == 500000u);
     }
