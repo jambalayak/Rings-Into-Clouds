@@ -126,9 +126,12 @@ void RunRejectsUnsupportedPolyphonicCursor(rings::ResonatorModel model,
   }
   const rings::StrumEvent delayed = {17, 1};
   stmlib::Random::Seed(0x7351u);
+  const uint32_t random_state_before = stmlib::Random::state();
   Require(!requested.get()->ProcessWithStrumEvents(
       state, patch, input, rejected_out, rejected_aux, kBlock, &delayed, 1),
       "unsupported multi-voice FMVoice/Plucker cursor was accepted");
+  Require(stmlib::Random::state() == random_state_before,
+          "rejected multi-voice event advanced random state");
   for (size_t i = 0; i < kBlock; ++i) {
     Require(rejected_out[i] == 123.0f && rejected_aux[i] == -123.0f,
             "rejected multi-voice event modified caller output");
