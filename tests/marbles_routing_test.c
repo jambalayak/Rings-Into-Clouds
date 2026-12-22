@@ -11,12 +11,12 @@ static void test_defaults_and_validation(void) {
  CHECK(r.lane[MARBLES_LANE_X3].destination==MARBLES_ROUTE_STRUCTURE);
  CHECK(r.lane[MARBLES_LANE_Y].destination==MARBLES_ROUTE_BRIGHTNESS);
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T1)==MARBLES_ROUTE_STRUM);
- CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T2)==MARBLES_ROUTE_STRUM);
- CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_CLOCK);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T2)==MARBLES_ROUTE_CLOCK);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_STRUM);
  CHECK(!marbles_routing_set_lane(&r,4, MARBLES_ROUTE_OFF,0,0));
  CHECK(!marbles_routing_set_lane(&r,0, MARBLES_ROUTE_DEST_COUNT,0,0));
  CHECK(!marbles_routing_set_lane(&r,0, MARBLES_ROUTE_OFF,0,MARBLES_POLARITY_COUNT));
- CHECK(!marbles_routing_set_trigger(&r,2,MARBLES_ROUTE_STRUM));
+ CHECK(!marbles_routing_set_trigger(&r,MARBLES_TRIGGER_COUNT,MARBLES_ROUTE_STRUM));
  CHECK(!marbles_routing_set_trigger(&r,0,MARBLES_ROUTE_BRIGHTNESS));
 }
 static void test_polarities_and_amount(void) {
@@ -61,20 +61,20 @@ static void test_overlapping_strum_events(void) {
  marbles_routing_init(&r);
  n=marbles_routing_collect_strums(&r,1,12,1,12,64,e,2);
  CHECK(n==1); CHECK(e[0].sample_offset==12);
- CHECK(e[0].source_mask==(MARBLES_TRIGGER_MASK_T1|MARBLES_TRIGGER_MASK_T2));
+ CHECK(e[0].source_mask==(MARBLES_TRIGGER_MASK_T1|MARBLES_TRIGGER_MASK_T3));
  n=marbles_routing_collect_strums(&r,1,30,1,8,64,e,2);
- CHECK(n==2); CHECK(e[0].sample_offset==8 && e[0].source_mask==MARBLES_TRIGGER_MASK_T2);
+ CHECK(n==2); CHECK(e[0].sample_offset==8 && e[0].source_mask==MARBLES_TRIGGER_MASK_T3);
  CHECK(e[1].sample_offset==30 && e[1].source_mask==MARBLES_TRIGGER_MASK_T1);
  CHECK(marbles_routing_set_trigger(&r,0,MARBLES_ROUTE_OFF));
  n=marbles_routing_collect_strums(&r,1,4,1,5,64,e,2);
- CHECK(n==1 && e[0].source_mask==MARBLES_TRIGGER_MASK_T2);
+ CHECK(n==1 && e[0].source_mask==MARBLES_TRIGGER_MASK_T3);
 }
 static void test_trigger_routing(void) {
  marbles_routing_t r; marbles_routing_init(&r);
  CHECK(marbles_routing_set_trigger(&r,0,MARBLES_ROUTE_OFF));
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T1)==MARBLES_ROUTE_OFF);
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_CLOCK);
- CHECK(marbles_routing_set_trigger(&r,1,MARBLES_ROUTE_STRUM));
- CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T2)==MARBLES_ROUTE_STRUM);
+ CHECK(marbles_routing_set_trigger(&r,MARBLES_TRIGGER_T3,MARBLES_ROUTE_OFF));
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_OFF);
 }
 int main(void){test_defaults_and_validation();test_polarities_and_amount();test_pitch_sum_and_base();test_quantisation();test_overlapping_strum_events();test_trigger_routing();if(fails)return 1;puts("Marbles routing contract: all tests passed");return 0;}
