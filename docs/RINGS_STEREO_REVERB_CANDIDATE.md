@@ -132,9 +132,17 @@ benchmark has been run on the device yet.
 
 ## Standalone diagnostic benchmark implementation (2026-12-22)
 
-A separate reverb-only benchmark has now been added behind the existing
-`FELUCCA_RINGS_BENCH_DIAG=1` boot path:
+A standalone reverb benchmark was first added behind the combined
+`FELUCCA_RINGS_BENCH_DIAG=1` boot path. A follow-up audit found that this
+also ran the five-model Rings benchmark first, so the diagnostic has now been
+split into independent build modes:
 
+- `FELUCCA_REVERB_BENCH_DIAG=1` selects the reverb-only diagnostic. It does
+  not compile or link the upstream Rings benchmark object set and does not
+  run the Rings benchmark at boot.
+- `FELUCCA_RINGS_BENCH_DIAG=1` continues to select the existing Rings
+  benchmark. The two diagnostic flags can also be enabled together when both
+  screens are wanted.
 - `tests/rings_stereo_reverb_benchmark.c` owns static reverb state and
   interleaved stereo buffers in `.pool`; it does not touch the production
   audio graph.
@@ -143,15 +151,18 @@ A separate reverb-only benchmark has now been added behind the existing
   128 blocks of 24 stereo frames; wet and bypass cases have eight warm-up
   blocks. The clear request is queued immediately before its measured block.
 - `tools/build.py` compiles and links the reverb processor and runner only
-  when the standalone Rings diagnostic build is selected.
-- `firmware/src/main.c` runs the reverb diagnostic after the existing Rings
-  benchmark, before remaining in the watchdog-fed diagnostic loop.
+  when `FELUCCA_REVERB_BENCH_DIAG=1` is selected.
+- `firmware/src/main.c` enters the selected standalone diagnostic before
+  normal firmware initialisation, without starting production audio or USB.
+- `.github/workflows/rings-reverb-target-diagnostic.yml` performs a PI32v2
+  compile/link and the normal target resource checks without packaging or
+  installing firmware.
 - The host audio test workflow includes a deterministic fake-timer test for
   all three benchmark cases.
 
 The display deliberately retains the Harbor-emulator warning. Raw ticks can
 be divided by 24 for nominal microseconds only when the timer is running at
 24 MHz; emulator timing is not a valid hardware CPU-cost result. No FM-1
-device measurement has been made. The diagnostic target build itself still
-needs a PI32v2 compile/link run, and the device needs to be run to obtain
-meaningful hardware timing.
+device measurement has been made. The new PI32v2 target diagnostic workflow
+is the outstanding target verification; a successful target link still does
+not constitute a hardware timing measurement.
