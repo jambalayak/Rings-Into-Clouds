@@ -595,6 +595,46 @@ static int cc123_source_isolation_test(void)
     bad += check("CC123 releases its active MIDI note without clearing the latched ARP voice",
                  !gate_note(t, 50) && !midi_notes[0][50] && t->arp_note == 72 &&
                  gate_note(t, 72) && t->nheld == 1u);
+
+    /* Two MIDI channels may target the same Rings part and hold one pitch.
+     * CC123 is channel-scoped: it must release only the issuing channel's
+     * owner, leaving the other channel's hold and the shared voice intact. */
+    midi_test_reset();
+    song.g[G_ROUTE] = 1;
+    t = &trk[0];
+    queued(0x94, 60, 100, 1);
+    queued(0x95, 60, 100, 2);
+    bad += check("two MIDI channels independently own the same Rings pitch before CC123",
+                 midi_owners[0] == 2u && midi_notes[4][60] == 1u &&
+                 midi_notes[5][60] == 1u && gate_note(t, 60));
+    queued(0xB4, 123, 0, 1);
+    bad += check("CC123 releases only its channel and preserves the other channel's shared pitch",
+                 midi_owners[0] == 1u && !midi_notes[4][60] &&
+                 midi_notes[5][60] == 1u && gate_note(t, 60));
+    queued(0x85, 60, 0, 2);
+    bad += check("the remaining channel's note-off ends the shared pitch",
+                 midi_owners[0] == 0u && !midi_notes[5][60] && !gate_note(t, 60));
+
+    /* CC123 with sustain affects only that channel's owner. Pedal-up later
+     * releases that saved owner without disturbing the other channel. */
+    midi_test_reset();
+    song.g[G_ROUTE] = 1;
+    t = &trk[0];
+    queued(0x94, 62, 100, 1);
+    queued(0x95, 62, 100, 2);
+    queued(0xB4, 64, 127, 1);
+    queued(0xB4, 123, 0, 1);
+    bad += check("CC123 honours channel-local sustain while retaining the other channel owner",
+                 midi_owners[0] == 2u &&
+                 midi_notes[4][62] == (1u | MIDI_PEDAL_NOTE) &&
+                 midi_notes[5][62] == 1u && gate_note(t, 62));
+    queued(0xB4, 64, 0, 1);
+    bad += check("pedal-up releases only the CC123 channel's deferred owner",
+                 midi_owners[0] == 1u && !midi_notes[4][62] &&
+                 midi_notes[5][62] == 1u && gate_note(t, 62));
+    queued(0x85, 62, 0, 2);
+    bad += check("other channel remains independently releasable after pedal-up",
+                 midi_owners[0] == 0u && !midi_notes[5][62] && !gate_note(t, 62));
     return bad;
 }
 /* USB-MIDI back-pressure: full 64-byte bulk packets (16 events) faster than the audio ISR drains the ring are
