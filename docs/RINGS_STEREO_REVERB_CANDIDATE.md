@@ -15,7 +15,7 @@ Status: isolated DSP prototype and host-tested candidate. It is **not** connecte
 - Parameter changes use a sequence-counter mailbox and are applied as one coherent snapshot at block start.
 - Tail activity is tracked with per-line above-threshold sample counts and published as an atomic flag; querying it is constant-time and safe from the main loop. Processing permits exact in-place buffers but rejects partial input/output overlap before changing state.
 
-The current feedback parameter is a raw bounded coefficient, not a calibrated decay-time-in-seconds control. UI parameter mapping and perceptual tuning remain open. The delay lengths are a prototype choice and must be auditioned and profiled on target.
+The current feedback parameter is a raw bounded coefficient, not a calibrated decay-time-in-seconds control. Delay geometry is fixed in this prototype: a user-facing SIZE control and its smooth transition behaviour are not implemented yet. UI parameter mapping and perceptual tuning remain open. The delay lengths are a prototype choice and must be auditioned and profiled on target.
 
 ## Verification and remaining gates
 

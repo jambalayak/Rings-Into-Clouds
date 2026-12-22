@@ -115,9 +115,6 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
     if (!s || !s->initialised || !input || !output ||
         frames > UINT32_MAX / (2u * sizeof(int16_t)))
         return -1;
-    ric_reverb_apply_params(s);
-    if (__atomic_exchange_n(&s->clear_request, 0u, __ATOMIC_ACQ_REL))
-        ric_reverb_clear_now(s);
     if (input != output && frames) {
         uintptr_t in_begin = (uintptr_t)input;
         uintptr_t out_begin = (uintptr_t)output;
@@ -127,6 +124,9 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
         if (in_begin < out_begin + bytes && out_begin < in_begin + bytes)
             return -1;
     }
+    ric_reverb_apply_params(s);
+    if (__atomic_exchange_n(&s->clear_request, 0u, __ATOMIC_ACQ_REL))
+        ric_reverb_clear_now(s);
 
     for (n = 0u; n < frames; ++n) {
         const int32_t in_l = input[2u * n];
