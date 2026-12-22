@@ -89,6 +89,12 @@ inline int ConsumeNextAction(
       command.voice = allocation.voices[i];
       command.note = action.group.notes[i];
       command.velocity = action.group.velocity;
+      for (size_t stolen = 0; stolen < allocation.stolen_count; ++stolen) {
+        if (allocation.stolen_voices[stolen] == command.voice) {
+          command.reset_before_note_on = 1u;
+          break;
+        }
+      }
     }
   } else if (action.kind == RIC_RINGS_ACTION_STRUM) {
     pending_batch_kind = kVoiceBatchStrum;
