@@ -39,6 +39,9 @@ struct VoiceCommand {
   uint8_t batch_index;
   uint8_t batch_count;
   uint8_t batch_kind;
+  // Set only when allocation deliberately stole this lane. The DSP adapter
+  // must call Part::ResetVoice(voice) before applying this NOTE_ON.
+  uint8_t reset_before_note_on;
 };
 
 // Consume exactly one globally ordered transaction action.
