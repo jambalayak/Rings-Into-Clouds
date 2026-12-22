@@ -279,6 +279,19 @@ def build_app():
         dsp_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
         if not dsp_objects:
             raise SystemExit("Isolated Rings benchmark target object list is empty")
+        # The stereo reverb is an independent C processor, not part of the
+        # upstream Rings object set. Link it only into this standalone bench.
+        reverb_bench_root = OUT / "rings-stereo-reverb-bench"
+        reverb_bench_root.mkdir(parents=True, exist_ok=True)
+        reverb_object = reverb_bench_root / "rings_stereo_reverb.o"
+        runner_object = reverb_bench_root / "rings_stereo_reverb_benchmark.o"
+        cflags = ["-Os", "-ffunction-sections", "-fdata-sections",
+                  "-Ifirmware/src", "-Itests", "-Wall", "-Wextra"]
+        tc("cc", *cflags, "-c", FW / "src" / "rings_stereo_reverb.c",
+           "-o", reverb_object)
+        tc("cc", *cflags, "-c", SRC / "tests" / "rings_stereo_reverb_benchmark.c",
+           "-o", runner_object)
+        dsp_objects.extend([reverb_object, runner_object])
 
     elf = OUT / "felucca.elf"
     link_libdir = ("/opt/jieli/pi32v2/lib/r3" if use_docker()
