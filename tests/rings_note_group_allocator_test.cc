@@ -457,7 +457,7 @@ void TestFullPolyphonyExplicitlyStealsOldestLane() {
   Require(result.count == 1u && result.stolen_count == 1u &&
           result.stolen_voices[0] == 0u && result.voices[0] == 0u,
           "oldest lane was not explicitly reported as stolen");
-  Require(!state.voices[0].owned == false &&
+  Require(state.voices[0].owned &&
           state.voices[0].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
           state.voices[0].owner_id == 9u && state.voices[0].note == 72u,
           "stolen lane was not reassigned to the new owner");
