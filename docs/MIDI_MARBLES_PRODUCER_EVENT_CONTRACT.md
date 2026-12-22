@@ -86,13 +86,12 @@ Required product mapping:
 - T1 and T3: sample-positioned random gate outputs; route to Rings strum by default.
 - T2: master clock pulse output; it clocks Marbles/sequence timing and is not a Rings modulation or strum destination.
 - Y: assignable continuous modulation to Rings destinations: Pitch, Structure, Brightness, Damping or Strum-related modulation.
-- T3: must be represented as a modulation/trigger source for a Rings destination; it must not be silently consumed only as an internal master-clock pulse.
 
-The existing routing adapter already supports four continuous lanes (X1/X2/X3/Y), independent amount/polarity and the Rings parameter fields Pitch, Structure, Brightness, Damping and Position. The current trigger bridge accepts T1/T3 for Strum. Current `marbles_outputs.h` has a third trigger slot, but sets T3 as a clock pulse; the routing structure and trigger bridge do not yet expose T3 as a Rings modulation destination. That is an identified implementation gap, not a completed mapping.
+The existing routing adapter already supports four continuous lanes (X1/X2/X3/Y), independent amount/polarity and the Rings parameter fields Pitch, Structure, Brightness, Damping and Position. The current trigger bridge accepts T1/T3 for Strum. `marbles_outputs.h` now models the second output slot as the T2 master-clock pulse and the third slot as the T3 random gate. The trigger routing table exposes T1/T3 strum routes and fixes T2 to the clock destination.
 
 ## Marbles controls and UI
 
-The product-facing Marbles page exposes a Run on/off page and a Clock page with only Rate, Jitter, Length and Steps. Random-generation parameters and X/Y/T1/T3/T3 output routing remain internal; raw output names and destination/amount/polarity banks are not user-facing controls. This keeps the user-facing control surface limited to the four requested sequence controls.
+The product-facing Marbles page exposes a Run on/off page and a Clock page with only Rate, Jitter, Length and Steps. Random-generation parameters and X1/X2/X3/Y plus T1/T2/T3 output routing remain internal; raw output names and destination/amount/polarity banks are not user-facing controls. This keeps the user-facing control surface limited to the four requested sequence controls.
 
 ## Standard sequencer and drums
 
@@ -114,8 +113,8 @@ The focused host suite should cover:
 
 ## Current integration gaps
 
-The current runtime advances a Marbles clock/generator and publishes `marbles_event_note`, `marbles_event_gate`, `marbles_event_pulse` and `marbles_event_step` globals, but those values are not converted into Rings note-group, strum or modulation events. The independent X/Y/T output model is also not yet scheduled through the live producer path. Therefore Marbles timing exists, but Marbles does not yet produce the required Rings control events.
+The current runtime advances a Marbles clock/generator and publishes `marbles_event_note`, `marbles_event_gate`, `marbles_event_pulse` and `marbles_event_step` globals, but those values are not converted into Rings note-group, strum or modulation events. The independent X1/X2/X3/Y and T1/T2/T3 output model is also not yet scheduled through the live producer path. Therefore Marbles timing exists, but Marbles does not yet produce the required Rings control events.
 
-Do not reinterpret the random `note` field from the lightweight `marbles_engine.h` generator as a Marbles synthesizer voice. The product is a sequencer/modulation source: its output contract is X1/X2/X3/Y control values plus T1/T3/T3 trigger/clock information. The current event transaction has no dedicated Marbles modulation lane; this must be added and agreed with the audio consumer before the outputs are connected. T1/T3 strum events can use the existing strum lane once their sample positions are scheduled.
+Do not reinterpret the random `note` field from the lightweight `marbles_engine.h` generator as a Marbles synthesizer voice. The product is a sequencer/modulation source: its output contract is X1/X2/X3/Y control values plus T1/T3 gate events and T2 master-clock pulses. The current event transaction has no dedicated Marbles modulation lane; this must be added and agreed with the audio consumer before the outputs are connected. T1/T3 strum events can use the existing strum lane once their sample positions are scheduled; T2 is clock-only.
 
 The existing tests are starting evidence, not proof that every requirement above is already complete. Any new producer behavior must add a focused regression test and run the smallest relevant host workflow before broader CI.
