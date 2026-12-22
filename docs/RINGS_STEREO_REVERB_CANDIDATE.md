@@ -7,7 +7,7 @@ Status: isolated DSP prototype and host-tested candidate. It is **not** connecte
 `rings_stereo_reverb.c` implements a four-line fixed-point feedback-delay network. Four relatively-prime delay lengths (701, 809, 907 and 997 samples) are mixed by a normalized orthogonal Hadamard feedback matrix. Stereo input is injected independently into left/right line pairs. A per-line one-pole damping state controls high-frequency decay.
 
 - Delay storage: 3,414 signed 16-bit samples = **6,828 bytes**.
-- Additional state: four 32-bit damping accumulators, four cursors and compact parameters.
+- Additional state: four 32-bit damping accumulators, four cursors, per-line loud-sample counts, a coherent parameter mailbox, clear request and tail-status flag.
 - No heap allocation, floating-point math, locks, 64-bit multiply, or sample-rate converter.
 - Processing uses native signed Q15 interleaved stereo samples.
 - Feedback is bounded to 32,112 / 32,768 (about 0.98); damping and wet mix are Q15 controls.
@@ -31,7 +31,7 @@ This is a target link/memory result, not a CPU timing measurement, package build
 Still required before audio integration:
 1. Listen/audition and tune decay/damping across the intended musical range.
 2. Measure worst-case CPU at FM-1 native sample rate on target.
-3. Confirm actual static placement and preserve required RAM/POOL headroom alongside both Rings parts and Clouds.
+3. Re-check static placement and preserve required RAM/POOL headroom after the final audio graph and both Rings parts are integrated (the current isolated-node placement is measured above).
 4. Integrate as a distinct optional graph node after Clouds (or other explicit patch routing), not as a hidden global send.
 5. Verify patch persistence, stereo image, rapid parameter changes and audio-deadline behaviour.
 6. Keep the node bypassable without truncating tails.
