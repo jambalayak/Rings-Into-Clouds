@@ -16,6 +16,9 @@
 #ifndef FELUCCA_RINGS_BENCH_PACKED24
 #define FELUCCA_RINGS_BENCH_PACKED24 0
 #endif
+#ifndef FELUCCA_REVERB_BENCH_DIAG
+#define FELUCCA_REVERB_BENCH_DIAG 0
+#endif
 #ifndef FELUCCA_STACK_WATERMARK_DIAG
 #define FELUCCA_STACK_WATERMARK_DIAG 0 /* diagnostic-only CPU0 supervisor-stack high-water mark */
 #endif
@@ -175,6 +178,8 @@ static void usb_poll(void)
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
 #if FELUCCA_RINGS_BENCH_DIAG
 #include "../../tests/rings_benchmark_diag.c"
+#endif
+#if FELUCCA_REVERB_BENCH_DIAG
 #include "../../tests/rings_stereo_reverb_benchmark_diag.c"
 #endif
 #include "main.c"
