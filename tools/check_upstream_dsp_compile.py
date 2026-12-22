@@ -259,6 +259,7 @@ def main():
     overlay_env = os.environ.copy()
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
+    overlay_env["RINGS_LANE_COMMAND_HEADER"] = "rings_lane_command_cursor.h"
     overlays = [
         # Persistent sympathetic feedback belongs to each independently
         # allocated String-family voice. Apply this to the target source copy,
@@ -272,6 +273,7 @@ def main():
         ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
         ROOT / "tools" / "apply_rings_string_init_phase_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
+        ROOT / "tools" / "apply_rings_part_owner_renderer.py",
     ]
     # build.py and the target-link workflow may already have expanded this
     # header in the pinned source tree before it was copied. Apply it here
