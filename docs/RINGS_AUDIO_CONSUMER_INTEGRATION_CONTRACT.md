@@ -49,7 +49,7 @@ The minimum coherent refactor is:
 4. Preserve continuous resonator/filter/envelope/LFO state across the block. A voice with a released owner remains allocated while its measured output tail is above the reuse threshold; release changes ownership/gate state, not the DSP object's lifetime.
 5. Keep OUT/AUX accumulation and the limiter at the existing full-block boundary. The implementation must not call the current full-block `Process()` once per event or chord member.
 
-This is a Rings DSP refactor, not a safe extension of the current two-event T1/T2 API. The existing strum API and its regression tests should remain intact as a separate compatibility path until the new group API passes equivalence and tail tests.
+This is a Rings DSP refactor, not a safe extension of the current two-event T1/T3 API. The existing strum API and its regression tests should remain intact as a separate compatibility path until the new group API passes equivalence and tail tests.
 
 ### Measured per-voice output boundary
 
