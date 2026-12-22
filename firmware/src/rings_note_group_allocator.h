@@ -124,6 +124,24 @@ inline bool GroupAllocatorObserveTail(GroupAllocatorState* state,
   return false;
 }
 
+// Adapter for the renderer's native floating-point per-voice peak. Invalid
+// measurements (NaN, infinity, or negative values) are treated as loud, so a
+// broken meter can never prematurely release a resonator tail.
+inline bool GroupAllocatorObserveTailFloat(GroupAllocatorState* state,
+                                           uint8_t voice_index, float peak,
+                                           float threshold,
+                                           uint16_t quiet_blocks_required) {
+  const float kFloatMax = 3.402823466e+38F;
+  if (!(peak == peak) || !(threshold == threshold) || peak < 0.0f ||
+      threshold < 0.0f || peak > kFloatMax || threshold > kFloatMax) {
+    return GroupAllocatorObserveTail(state, voice_index, 1u, 0u,
+                                     quiet_blocks_required);
+  }
+  return GroupAllocatorObserveTail(state, voice_index,
+                                   peak > threshold ? 1u : 0u, 0u,
+                                   quiet_blocks_required);
+}
+
 inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
                                      const ric_rings_note_group_t& group,
                                      uint32_t block_samples,
