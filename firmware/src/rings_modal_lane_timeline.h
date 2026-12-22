@@ -16,7 +16,8 @@ inline bool SameLaneCommand(const VoiceCommand& a,
       a.owner_id == b.owner_id && a.kind == b.kind &&
       a.source == b.source && a.voice == b.voice &&
       a.note == b.note && a.velocity == b.velocity &&
-      a.trigger_mask == b.trigger_mask;
+      a.trigger_mask == b.trigger_mask &&
+      a.reset_before_note_on == b.reset_before_note_on;
 }
 
 struct ModalLaneTimeline {
