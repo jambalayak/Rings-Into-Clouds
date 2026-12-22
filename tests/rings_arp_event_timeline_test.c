@@ -33,6 +33,16 @@ int main(void)
            events[1].step_index == 0u &&
            events[2].step_index == 0u);
 
+    /* If keys become playable after empty-list crossings, the carried
+     * phase remains relative to the unchanged ARP index. */
+    assert(ric_arp_timeline_collect_with_index_advance(
+        phase_after, 20u, 40u, 10u, next_index, 1u, 128u, 0,
+        events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 1u && events[0].sample_offset == 20u &&
+           events[0].step_index == 0u && phase_after == 0u &&
+           next_index == 1u);
+
     /* With a playable note list, each crossing advances the ARP index and
      * therefore alternates the following swing duration. */
     assert(ric_arp_timeline_collect_with_index_advance(
