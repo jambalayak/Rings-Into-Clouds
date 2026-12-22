@@ -178,6 +178,34 @@ int main(void)
         assert(at == 12u);
     }
 
+    /* ARP has an independent rate/carry from the sequencer. Capture two
+     * physical external-clock segments at the ARP's own rate and verify the
+     * fractional carry and threshold offsets remain continuous. Rate 9 uses
+     * no DIV quantisation, so the fractional numerator is observable. */
+    {
+        ric_midi_grid_segment_t arp_segment;
+        uint32_t arp_remainder = 0u, seq_remainder = 777u, at = 99u;
+        assert(ric_midi_grid_segment_capture(&arp_segment, &arp_remainder,
+            12000u, 24001u, 0u, 0u, 64u, 128u, 0u));
+        assert(arp_segment.phase_advance == 12000u);
+        assert(arp_segment.remainder_before == 0u);
+        assert(arp_segment.remainder_after == 12000u);
+        assert(arp_remainder == 12000u);
+        assert(ric_midi_grid_segment_threshold_offset(&arp_segment, 6000u, &at));
+        assert(at == 32u);
+        assert(seq_remainder == 777u); /* ARP capture never borrows seq carry */
+
+        assert(ric_midi_grid_segment_capture(&arp_segment, &arp_remainder,
+            12000u, 24001u, 0u, 64u, 128u, 128u, 0u));
+        assert(arp_segment.phase_advance == 12001u);
+        assert(arp_segment.remainder_before == 12000u);
+        assert(arp_segment.remainder_after == 0u);
+        assert(arp_remainder == 0u);
+        at = 99u;
+        assert(ric_midi_grid_segment_threshold_offset(&arp_segment, 6000u, &at));
+        assert(at == 96u);
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }
