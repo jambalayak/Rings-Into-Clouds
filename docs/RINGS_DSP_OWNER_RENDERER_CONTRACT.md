@@ -1,6 +1,6 @@
 # Rings owner-aware DSP renderer contract
 
-Status: an additive owner-addressed Part renderer is implemented and the five-model host regression passed in run #898. It is not enablement-ready: global T1/T3 strum actions are currently rejected, reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset, and production per-lane tail measurement is still missing. The legacy no-command path remains unchanged.
+Status: an additive owner-addressed Part renderer is implemented; the complete host harness passed in run #904 and the PI32v2 compile-only audit passed in run #5. The five-model polyphony-two regression covers sample-exact NOTE_ON boundaries, independent output, release tails, retrigger, explicit lane reset and atomic malformed-schedule rejection. It is not enablement-ready: global T1/T3 strum actions are currently rejected, reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset, and production per-lane tail measurement is still missing. The legacy no-command path remains unchanged.
 
 ## Command batches
 
