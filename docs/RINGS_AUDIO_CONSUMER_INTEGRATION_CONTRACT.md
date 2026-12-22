@@ -311,3 +311,55 @@ No sequencer source was changed in this step. The sequencer transaction lane
 remains unpopulated, and the audio consumer remains disabled. This is a
 specific timing-interface requirement for the producer implementation, not
 evidence that sequencer staging or audible Rings playback is complete.
+
+
+## Five-model polyphonic trigger audit (22 December 2026)
+
+A second pass over the exact pinned `rings/dsp/part.cc` renderer confirms that
+voice-local scratch is necessary but not sufficient for owner-aware chords:
+
+- `Part::Process()` calls the single Part-wide `NoteFilter` once, then changes
+  only `note_[active_voice_]` when the global `PerformanceState.strum` is set.
+  The round-robin active voice is a legacy note allocator, not an owner-aware
+  chord-group allocator.
+- `RenderModalVoice()` injects its internal pulse only for
+  `voice == active_voice_`; `RenderFMVoice()` triggers its internal envelope
+  under the same condition; `RenderStringVoice()` triggers its Plucker under
+  the same condition. A chord's pitches cannot be made simultaneously audible
+  merely by writing several entries of `note_[]`.
+- The active-voice choice also controls excitation-filter cutoff in
+  `Part::Process()`. A refactor must distinguish a held/tailing voice from a
+  voice receiving a new excitation; otherwise existing voices can be given
+  the inactive cutoff or receive no trigger.
+- String models flatten their per-note string bank as
+  `voice + string * polyphony_`. Their LFO and string DSP objects are already
+  distinct for each flattened slot, but the string-0-to-sympathetic-string
+  feedback buffer must remain isolated to that note voice.
+- FM Voice's envelope trigger is an event before its full-block `Process()`;
+  Plucker's trigger similarly precedes its noise-buffer render. Both need
+  sample-offset-aware, voice-local trigger cursors for nonzero events.
+- Modal's resonator has an event-aware frequency primitive, but it does not
+  itself solve group ownership, per-voice excitation, FM envelope triggering,
+  Plucker triggering, or per-voice release state.
+
+The current product host test proves that all five models can render finite,
+non-silent two-voice output with the scratch overlay. It does **not** prove
+that two independently owned notes are simultaneously triggered, that NOTE_OFF
+releases only the matching owner, or that both voices retain and drain
+independent tails. Those stronger properties remain acceptance tests, not
+completed functionality.
+
+The next DSP change must introduce one bounded per-block voice-event schedule
+whose entries retain source, owner, note, velocity, operation kind, and sample
+offset. Apply each complete chord group atomically to free, tail-drained voice
+slots. Give every voice its own excitation and trigger state; process every
+voice's stateful DSP continuously across the complete block (using
+sample-positioned trigger/frequency primitives or bounded per-voice spans),
+then accumulate OUT/AUX and run block-level post-processing once. Keep the
+existing Part-level API as the compatibility path until this renderer has
+same-offset chord, overlap, release isolation, tail-reuse, and all-five-model
+regressions.
+
+No live audio connection was made in this audit. The C ABI remains a link/test
+boundary only; the audio ISR, mixer, boot sequence, Clouds path, and product
+engine selector are unchanged.
