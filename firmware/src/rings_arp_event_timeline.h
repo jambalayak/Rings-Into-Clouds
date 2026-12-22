@@ -41,14 +41,16 @@ static inline int ric_arp_timeline_collect(
         return 0;
     if (phase_advance > 0x7FFFFFFFu || phase_before > 0x7FFFFFFFu - phase_advance)
         return 0;
-    phase = phase_before + phase_advance;
+    phase = phase_before;
     index = step_index;
     while (1) {
         uint32_t duration = (index & 1u) ? period + swing : period - swing;
         uint32_t distance, threshold, offset;
-        if (phase < duration)
+        if (phase >= duration)
+            return 0; /* the incoming phase must be normalized for this parity */
+        distance = duration - phase;
+        if (phase_advance < distance)
             break;
-        distance = duration;
         if (elapsed > 0x7FFFFFFFu - distance)
             return 0;
         elapsed += distance;
@@ -68,11 +70,12 @@ static inline int ric_arp_timeline_collect(
         pending[count].sample_offset = offset;
         pending[count].step_index = index;
         ++count;
-        phase -= duration;
+        phase_advance -= distance;
+        phase = 0u;
         ++index;
     }
     *crossing_count = count;
-    *phase_after = phase;
+    *phase_after = phase + phase_advance;
     *next_step_index = index;
     for (uint32_t i = 0u; i < count; ++i)
         crossings[i] = pending[i];
