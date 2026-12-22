@@ -197,6 +197,9 @@ void RunModalLaneHandoff(int polyphony) {
 }
 }
 int main() {
+  RunModalLaneHandoff(2);
+  RunModalLaneHandoff(3);
+  RunModalLaneHandoff(4);
   RunModel(rings::RESONATOR_MODEL_FM_VOICE,
            "FMVoice Part event produced no post-offset response");
   RunModel(rings::RESONATOR_MODEL_STRING,
