@@ -415,7 +415,7 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
             return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
         }
         if (e->kind == RIC_MIDI_TRANSPORT_CLOCK) {
-            if (!t->running) continue;
+            if (!t->running || drop_events) continue;
             if (t->external_phase + 1u >= MARBLES_EXTERNAL_PULSES_PER_STEP) {
                 uint8_t tail;
                 t->external_phase = 0u;
