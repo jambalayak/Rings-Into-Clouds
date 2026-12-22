@@ -363,3 +363,24 @@ regressions.
 No live audio connection was made in this audit. The C ABI remains a link/test
 boundary only; the audio ISR, mixer, boot sequence, Clouds path, and product
 engine selector are unchanged.
+
+
+## Clouds playback-mode ABI and measured buffer profile (2026-12-22)
+
+The pinned Clouds revision exposes `PlaybackMode` values for Granular, Stretch, Looping Delay, and Spectral, plus `set_bypass(bool)`. The project C ABI now exposes stable matching selectors and a bypass flag in `ric_clouds_params_t`.
+
+- Parameter snapshots remain coherent through the existing sequence-counter mailbox.
+- Bypass is applied at the next audio block and returns the input unchanged.
+- Playback-mode changes are staged in the mailbox and applied only by `ric_clouds_prepare()`, which must run from the main loop. Upstream `Prepare()` may clear and reconfigure substantial DSP state; it must never run in the audio interrupt.
+- Invalid mode and bypass values are rejected before the mailbox changes.
+- The ABI version is now `0x00010001`.
+
+The measured stereo memory profile uses a 106,432-byte large buffer (53,056-byte channel recording plus the pinned 53,376-byte workspace) and a 53,056-byte second channel buffer. The workspace preserves the full upstream diffuser, reverb, correlator, and pitch-shifter scratch requirements. Each channel provides two Spectral magnitude histories plus phase storage, one fewer magnitude history than the original 65,408-byte-per-channel profile. Recording capacity is approximately 0.829 seconds per channel at 32 kHz. This is an explicit memory/texture-depth compromise; no Clouds DSP algorithm or sample rate is changed.
+
+The target two-slot link diagnostic at this profile measured 351,264 B of 368,640 B POOL (17,376 B free) and 58,076 B of 73,728 B ordinary RAM (15,652 B free). This is a link/memory diagnostic only; it does not connect the DSP to live audio or build a firmware package.
+
+## Standalone reverb audit (2026-12-22)
+
+A source audit of this branch found no independent FM-1 master reverb stage in `firmware/src/fx.c`, `audio.c`, `master.c`, or `voice.c`. `perform.c` explicitly describes the delay/reverb throws as retired. The pinned Clouds processor does contain its own reverb, but it is part of the Clouds processing path; upstream `Process()` returns dry input immediately when Clouds bypass is enabled. Therefore this internal reverb does not satisfy the product requirement for a separate reverb stage after optional/bypassable Clouds.
+
+**Open integration requirement:** Rings → optional Clouds → independent reverb → stereo output is not yet implemented. Do not describe the existing firmware effects as retaining a standalone reverb, and do not enable live routing on this basis. A separate reverb implementation or a deliberately separated reverb stage needs its own memory/CPU budget and host tests before the audio mixer integration is complete.

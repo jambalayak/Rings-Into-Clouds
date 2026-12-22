@@ -50,9 +50,7 @@ static void render(uint32_t model, bool with_event,
 
 static void test_clouds_modes_and_bypass()
 {
-    std::fprintf(stderr, "clouds test: before init\\n"); std::fflush(stderr);
     assert(ric_dsp_init(48000u, 20000u) == 0);
-    std::fprintf(stderr, "clouds test: after init\\n"); std::fflush(stderr);
     ric_clouds_params_t params = {
         0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 1.0f, 0.5f, 0.0f, 0.0f,
         0u, RIC_CLOUDS_MODE_GRANULAR, 1u
@@ -70,26 +68,22 @@ static void test_clouds_modes_and_bypass()
         params.playback_mode = mode;
         params.bypass = 1u;
         assert(ric_clouds_set_params(&params) == 0);
-        std::fprintf(stderr, "clouds test: prepare mode %u\\n", mode); std::fflush(stderr);
         ric_clouds_prepare(); /* mode transitions and buffer preparation are main-loop work */
-        std::fprintf(stderr, "clouds test: prepared mode %u\\n", mode); std::fflush(stderr);
         for (uint32_t i = 0; i < 64u; ++i)
             output[i] = 0;
         ric_clouds_process(input, output, 32u);
-        std::fprintf(stderr, "clouds test: processed mode %u\\n", mode); std::fflush(stderr);
         for (uint32_t i = 0; i < 64u; ++i)
             assert(output[i] == input[i]);
         assert(ric_clouds_get_params(&readback) == 0);
         assert(readback.playback_mode == mode && readback.bypass == 1u);
-    }
-    /* Exercise the actual Spectral processing path with bypass off. */
-    params.playback_mode = RIC_CLOUDS_MODE_SPECTRAL;
-    params.bypass = 0u;
-    params.dry_wet = 1.0f;
-    assert(ric_clouds_set_params(&params) == 0);
-    ric_clouds_prepare();
-    for (uint32_t block = 0; block < 8u; ++block) {
-        ric_clouds_process(input, output, 32u);
+
+        /* Exercise each real playback path with bypass off after its mode is prepared. */
+        params.bypass = 0u;
+        params.dry_wet = 1.0f;
+        assert(ric_clouds_set_params(&params) == 0);
+        ric_clouds_prepare();
+        for (uint32_t block = 0; block < 8u; ++block)
+            ric_clouds_process(input, output, 32u);
     }
     params.playback_mode = RIC_CLOUDS_MODE_COUNT;
     assert(ric_clouds_set_params(&params) == -1);
