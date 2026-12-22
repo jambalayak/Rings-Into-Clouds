@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Verifies persistent sympathetic feedback is isolated per Rings lane.
+// Verifies persistent sympathetic feedback is isolated across every supported
+// Rings polyphony setting (1-4), for both sympathetic-string models.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -28,57 +29,66 @@ class Fixture {
 void Require(bool ok, const char* message) {
   if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
-void TestLaneFeedbackIsIndependent(rings::ResonatorModel model) {
+void TestLaneFeedbackIsIndependent(
+    rings::ResonatorModel model, int polyphony) {
   Fixture fixture;
   rings::Part* part = fixture.get();
   part->set_model(model);
-  part->set_polyphony(4);
+  part->set_polyphony(polyphony);
   rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
   rings::PerformanceState state = {};
   state.internal_exciter = false;
-  state.note = 60.0f;
+  state.note = 48.0f;
   state.strum = false;
   float input[kSamples], out[kSamples], aux[kSamples];
-  float lane0[kSamples], lane1[kSamples];
-  for (size_t i = 0; i < kSamples; ++i)
-    input[i] = 0.08f * std::sin(static_cast<float>(i) * 0.17f);
-  // Excite lane 0, then advance the stock round-robin allocator and excite
-  // lane 1. Both lanes continue rendering, so lane 0's resonator tail must
-  // remain independent while lane 1 builds its own feedback state.
-  part->Process(state, patch, input, out, aux, kSamples);
-  part->HostCopySympatheticFeedback(0, lane0, kSamples);
-  float first_lane_energy = 0.0f;
-  for (size_t i = 0; i < kSamples; ++i)
-    first_lane_energy += lane0[i] * lane0[i];
-  Require(first_lane_energy > 1.0e-12f,
-          "first active lane should generate sympathetic feedback");
+  float feedback[rings::kMaxPolyphony][kSamples] = {};
+  float energy[rings::kMaxPolyphony] = {};
+  for (size_t sample = 0; sample < kSamples; ++sample)
+    input[sample] = 0.08f * std::sin(static_cast<float>(sample) * 0.137f);
 
-  state.note = 67.0f;
-  state.strum = true;
-  for (size_t i = 0; i < kSamples; ++i)
-    input[i] = 0.06f * std::sin(static_cast<float>(i) * 0.113f + 0.7f);
+  // The first block addresses lane zero. Subsequent strums use the upstream
+  // round-robin order, including its distinct three-lane ping pattern.
   part->Process(state, patch, input, out, aux, kSamples);
-  part->HostCopySympatheticFeedback(0, lane0, kSamples);
-  part->HostCopySympatheticFeedback(1, lane1, kSamples);
-
-  float energy0 = 0.0f, energy1 = 0.0f, difference = 0.0f;
-  for (size_t i = 0; i < kSamples; ++i) {
-    energy0 += lane0[i] * lane0[i];
-    energy1 += lane1[i] * lane1[i];
-    difference += std::fabs(lane0[i] - lane1[i]);
+  part->HostCopySympatheticFeedback(0, feedback[0], kSamples);
+  const int lane_order[4] = {1, 0, 2, 3};
+  const int lane_order_3[3] = {1, 0, 2};
+  for (int step = 1; step < polyphony; ++step) {
+    const int lane = polyphony == 3 ? lane_order_3[step - 1]
+                                    : lane_order[step - 1];
+    state.note = 48.0f + 5.0f * static_cast<float>(step);
+    state.strum = true;
+    const float phase = 0.41f * static_cast<float>(step);
+    const float rate = 0.091f + 0.013f * static_cast<float>(step);
+    for (size_t sample = 0; sample < kSamples; ++sample)
+      input[sample] = (0.045f + 0.009f * step) *
+          std::sin(static_cast<float>(sample) * rate + phase);
+    part->Process(state, patch, input, out, aux, kSamples);
+    part->HostCopySympatheticFeedback(lane, feedback[lane], kSamples);
   }
-  Require(energy0 > 1.0e-12f,
-          "previous lane's resonator tail must keep its own feedback");
-  Require(energy1 > 1.0e-12f,
-          "new active lane should generate independent feedback");
-  Require(difference > 1.0e-6f,
-          "simultaneously live lane feedback buffers must not alias");
+
+  for (int lane = 0; lane < polyphony; ++lane) {
+    for (size_t sample = 0; sample < kSamples; ++sample)
+      energy[lane] += feedback[lane][sample] * feedback[lane][sample];
+    Require(energy[lane] > 1.0e-12f,
+            "every addressed lane should retain its own feedback state");
+    for (int other = 0; other < lane; ++other) {
+      float difference = 0.0f;
+      for (size_t sample = 0; sample < kSamples; ++sample)
+        difference += std::fabs(
+            feedback[lane][sample] - feedback[other][sample]);
+      Require(difference > 1.0e-6f,
+              "simultaneously live lane feedback buffers must not alias");
+    }
+  }
 }
 }
 int main() {
-  TestLaneFeedbackIsIndependent(rings::RESONATOR_MODEL_SYMPATHETIC_STRING);
-  TestLaneFeedbackIsIndependent(
-      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED);
-  std::puts("PASS: sympathetic and quantized-sympathetic feedback is lane-local");
+  for (int polyphony = 1; polyphony <= rings::kMaxPolyphony; ++polyphony) {
+    TestLaneFeedbackIsIndependent(
+        rings::RESONATOR_MODEL_SYMPATHETIC_STRING, polyphony);
+    TestLaneFeedbackIsIndependent(
+        rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED, polyphony);
+  }
+  std::puts("PASS: sympathetic feedback remains lane-local at polyphony 1-4");
   return 0;
 }
