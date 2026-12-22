@@ -45,7 +45,7 @@ void RunTimeline() {
           "NOTE_OFF did not remain attached to its original lane and pitch");
   Require(timeline.global[0].kind == kVoiceCommandStrum &&
           timeline.global[0].trigger_mask == 3,
-          "global coincident T1/T2 strum was not preserved");
+          "global coincident T1/T3 strum was not preserved");
   Require(timeline.ordered_count == 5 &&
           timeline.ordered[0].kind == kVoiceCommandNoteOn &&
           timeline.ordered[1].kind == kVoiceCommandNoteOn &&
