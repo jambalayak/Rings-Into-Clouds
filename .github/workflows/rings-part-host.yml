@@ -359,6 +359,21 @@ jobs:
           RINGS_HOST_ROOT="$drain_root" python3 tools/prepare_rings_drain_state_host_tree.py
           echo "RINGS_DRAIN_HOST_ROOT=$drain_root" >> "$GITHUB_ENV"
 
+      - name: Compile and run production owner-addressed five-model Part tests
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
+                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack -Ifirmware/src \
+            tests/rings_part_owner_renderer_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_owner_renderer_test
+          /tmp/rings_part_owner_renderer_test
+
       - name: Compile and run Plucker comb-state-after-counter-expiry test
         run: |
           mapfile -t sources < <(
