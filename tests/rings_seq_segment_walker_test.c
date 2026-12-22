@@ -181,7 +181,7 @@ int main(void)
         };
         assert(ric_midi_grid_segment_capture(&segment, &remainder,
             0u, 24000u, 0u, 12u, 20u, 64u, 0u));
-        assert(ric_seq_segment_walk_external(step, 1u, 25u, &segment,
+        assert(ric_seq_segment_walk_external(step, 1u, 50u, &segment,
             RIC_SEQ_WALK_NO_GATE, &r));
         assert(r.count == 2u);
         expect(&r, 0u, 12u, RIC_SEQ_WALK_RATCHET, 4u);
