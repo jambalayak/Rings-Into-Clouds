@@ -47,8 +47,8 @@ jobs:
       - name: Compile and run atomic Rings event consumer regression
         run: |
           mkdir -p build/host
-          c++ -std=c++14 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \\
-            -o build/host/rings_event_consumer_test \\
+          c++ -std=c++14 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            -o build/host/rings_event_consumer_test \
             tests/rings_event_consumer_test.cc
           build/host/rings_event_consumer_test
       - name: Compile and run T1/T3 strum coalescer regression
