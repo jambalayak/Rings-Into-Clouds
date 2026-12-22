@@ -11,6 +11,7 @@ on:
       - "tests/rings_part_host_test.cc"
       - "tests/rings_part_sample_event_test.cc"
       - "tests/rings_resonator_frequency_event_test.cc"
+      - "tests/rings_resonator_polyphonic_lane_test.cc"
       - "tests/rings_part_string_lane_feedback_test.cc"
       - "tests/rings_abi_c_header_test.c"
       - "tests/rings_abi_event_test.cc"
@@ -183,6 +184,16 @@ jobs:
             tests/rings_resonator_frequency_event_test.cc "${sources[@]}" \
             third_party/eurorack/rings/resources.cc -o /tmp/rings_resonator_frequency_event_test
           /tmp/rings_resonator_frequency_event_test
+      - name: Compile and run four independent Modal Resonator lane primitive tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_resonator_polyphonic_lane_test.cc "${sources[@]}" \
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_resonator_polyphonic_lane_test
+          /tmp/rings_resonator_polyphonic_lane_test
+
       - name: Compile and run lane-local sympathetic feedback test
         run: |
           mapfile -t sources < <(
