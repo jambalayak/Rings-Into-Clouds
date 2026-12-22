@@ -6,6 +6,7 @@ on:
     branches:
       - feature/marbles-complete-generator
       - feature/rings-audio-consumer
+      - feature/rings-dsp-polyphony
     paths:
       - "tests/rings_part_host_test.cc"
       - "tests/rings_part_sample_event_test.cc"
@@ -117,6 +118,8 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Generate lane-local persistent Rings scratch state
+        run: python3 tools/apply_rings_per_voice_scratch.py
       - name: Connect Modal allocator to shared voice timeline
         run: python3 tools/apply_rings_modal_voice_timeline.py
       - name: Expand onset detector for complete converted blocks
