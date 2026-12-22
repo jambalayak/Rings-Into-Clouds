@@ -554,3 +554,22 @@ The focused C++ consumer regression is now part of
 `.github/workflows/rings-audio-host-tests.yml`. It checks chord batch
 membership, release-all and MIDI-release batch identity, plus whole-transaction
 capacity and semantic failure atomicity.
+
+
+The audio branch also carries the bounded DSP-branch lane dispatcher and
+sample cursor APIs:
+
+- `BuildLaneCommandSchedule()` validates batch metadata and builds per-lane,
+  global-strum and stable merged command views without changing the input.
+- `InitLaneCommandCursor()` validates block offsets before rendering begins.
+- `ConsumeLaneCommandBatchAtSample()` returns every member of one action
+  together; insufficient capacity, incomplete metadata or a skipped event
+  fails without advancing the cursor.
+- The dispatcher rejects partial chord batches, mixed-owner note-group
+  batches, duplicate voice assignments within a chord, invalid lane indices
+  and malformed strum commands.
+
+These are now compiled by the focused audio host workflow alongside the
+transaction adapter tests. They establish a validated adapter/schedule/cursor
+handoff only; they do not invoke any Rings DSP model and are not a live audio
+consumer.
