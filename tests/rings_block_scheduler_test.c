@@ -13,9 +13,9 @@ static void merge_external_and_marbles(void)
     uint8_t strum, sources;
     ric_rings_event_scheduler_init(&events, 100u);
     CHECK(ric_rings_event_schedule(&events, 105u, MARBLES_TRIGGER_MASK_T1));
-    CHECK(ric_rings_event_schedule(&events, 129u, MARBLES_TRIGGER_MASK_T2));
+    CHECK(ric_rings_event_schedule(&events, 129u, MARBLES_TRIGGER_MASK_T3));
     CHECK(ric_rings_event_schedule(&events, 130u, MARBLES_TRIGGER_MASK_T1));
-    CHECK(ric_rings_event_schedule(&events, 130u, MARBLES_TRIGGER_MASK_T2));
+    CHECK(ric_rings_event_schedule(&events, 130u, MARBLES_TRIGGER_MASK_T3));
     CHECK(ric_rings_block_begin(&block, &events, 60u, 1u));
 
     CHECK(ric_rings_block_next(&block, &n, &strum, &sources) == 1);
@@ -27,12 +27,12 @@ static void merge_external_and_marbles(void)
     CHECK(ric_rings_block_commit(&block, n));
 
     CHECK(ric_rings_block_next(&block, &n, &strum, &sources) == 1);
-    CHECK(n == 1u && strum == 1u && sources == MARBLES_TRIGGER_MASK_T2);
+    CHECK(n == 1u && strum == 1u && sources == MARBLES_TRIGGER_MASK_T3);
     CHECK(ric_rings_block_commit(&block, n));
 
     CHECK(ric_rings_block_next(&block, &n, &strum, &sources) == 1);
     CHECK(n == 24u && strum == 1u);
-    CHECK(sources == (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T2));
+    CHECK(sources == (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T3));
     CHECK(ric_rings_block_commit(&block, n));
 
     CHECK(ric_rings_block_next(&block, &n, &strum, &sources) == 1);
@@ -68,15 +68,15 @@ static void due_at_start_and_cancel(void)
     uint32_t n;
     uint8_t strum, sources;
     ric_rings_event_scheduler_init(&events, 77u);
-    CHECK(ric_rings_event_schedule(&events, 77u, MARBLES_TRIGGER_MASK_T2));
+    CHECK(ric_rings_event_schedule(&events, 77u, MARBLES_TRIGGER_MASK_T3));
     CHECK(ric_rings_block_begin(&block, &events, 24u, 0u));
     CHECK(ric_rings_block_next(&block, &n, &strum, &sources) == 1);
-    CHECK(n == 24u && strum == 1u && sources == MARBLES_TRIGGER_MASK_T2);
+    CHECK(n == 24u && strum == 1u && sources == MARBLES_TRIGGER_MASK_T3);
     CHECK(!ric_rings_block_commit(&block, 23u));
     ric_rings_block_cancel_plan(&block);
     CHECK(events.count == 1u && events.cursor == 77u);
     CHECK(ric_rings_block_next(&block, &n, &strum, &sources) == 1);
-    CHECK(strum == 1u && sources == MARBLES_TRIGGER_MASK_T2);
+    CHECK(strum == 1u && sources == MARBLES_TRIGGER_MASK_T3);
     CHECK(ric_rings_block_commit(&block, n));
     CHECK(events.count == 0u && events.cursor == 101u);
 }
@@ -89,7 +89,7 @@ static void malformed_queue_and_atomic_commit(void)
  e.count=RIC_RINGS_EVENT_QUEUE_CAPACITY+1u; CHECK(!ric_rings_block_commit(&b,n));
  CHECK(e.count==RIC_RINGS_EVENT_QUEUE_CAPACITY+1u && e.cursor==0u);
  ric_rings_event_scheduler_init(&e,0u); ric_rings_block_scheduler_init(&b);
- CHECK(ric_rings_event_schedule(&e,0u,MARBLES_TRIGGER_MASK_T2)); CHECK(ric_rings_block_begin(&b,&e,24u,0u));
+ CHECK(ric_rings_event_schedule(&e,0u,MARBLES_TRIGGER_MASK_T3)); CHECK(ric_rings_block_begin(&b,&e,24u,0u));
  CHECK(ric_rings_block_next(&b,&n,&s,&m)==1); CHECK(ric_rings_block_commit(&b,n));
  CHECK(e.count==0u && e.cursor==24u);
 }
@@ -117,6 +117,6 @@ int main(void)
     malformed_queue_and_atomic_commit();
     event_after_block_remains_queued();
     if (failures) return 1;
-    puts("Rings block planner: Strummer once-per-block result, exact T1/T2 boundaries, 24-frame chunks and transactional event consumption passed");
+    puts("Rings block planner: Strummer once-per-block result, exact T1/T3 boundaries, 24-frame chunks and transactional event consumption passed");
     return 0;
 }
