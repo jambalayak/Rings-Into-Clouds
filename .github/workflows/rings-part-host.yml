@@ -79,6 +79,7 @@ on:
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_string_frequency_events.py"
+      - "tools/apply_rings_part_owner_renderer.py"
       - "tools/apply_rings_per_voice_scratch.py"
       - "tools/apply_rings_voice_reset.py"
       - "tests/rings_part_voice_reset_test.cc"
@@ -94,6 +95,7 @@ on:
       - "tests/rings_plucker_drain_state_test.cc"
       - "tests/rings_string_delay_state_test.cc"
       - "tests/rings_string_frequency_event_test.cc"
+      - "tests/rings_part_owner_renderer_test.cc"
       - "tests/rings_string_rolling_energy_test.cc"
       - "tools/prepare_rings_drain_state_host_tree.py"
       - "tests/rings_modal_mode_state_test.cc"
@@ -254,6 +256,8 @@ jobs:
           /tmp/rings_fm_event_cursor_test
       - name: Apply product-only no-reverb Rings initialisation overlay
         run: python3 tools/apply_rings_product_init.py
+      - name: Add the production owner-addressed Rings Part renderer
+        run: python3 tools/apply_rings_part_owner_renderer.py
       - name: Compile the stable Rings ABI header as C11
         run: cc -std=c11 -Wall -Wextra -Werror -Ifirmware/src -fsyntax-only tests/rings_abi_c_header_test.c
       - name: Compile the actual Rings/Clouds C ABI translation unit
