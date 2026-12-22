@@ -20,16 +20,22 @@ struct GroupVoice {
   uint8_t note;
   uint8_t owned;
   uint8_t tail_active;
+  uint32_t age;
 };
 
 struct GroupAllocatorState {
   uint8_t polyphony;
+  uint32_t next_age;
   GroupVoice voices[kGroupAllocatorVoices];
 };
 
 struct GroupAllocation {
   uint8_t count;
   uint8_t voices[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+  // Lanes listed here were explicitly stolen and must be reset by the DSP
+  // adapter before the new note is excited. This is never an implicit fade.
+  uint8_t stolen_count;
+  uint8_t stolen_voices[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
 };
 
 inline bool GroupAllocatorInit(GroupAllocatorState* state,
@@ -38,6 +44,7 @@ inline bool GroupAllocatorInit(GroupAllocatorState* state,
     return false;
   GroupAllocatorState pending = {};
   pending.polyphony = polyphony;
+  pending.next_age = 1u;
   *state = pending;
   return true;
 }
@@ -48,6 +55,7 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
   for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
     const GroupVoice& voice = state.voices[i];
     if (voice.owned > 1u || voice.tail_active > 1u) return false;
+    if (voice.owned && !voice.age) return false;
     if (i >= state.polyphony) {
       if (voice.owned || voice.tail_active) return false;
       continue;
@@ -64,6 +72,7 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
         voice.owner_id > 27u) return false;
     if (!voice.owned && (voice.owner_id || voice.source || voice.note))
       return false;
+    if (!voice.owned && !voice.tail_active && voice.age) return false;
     // A logical owner represents one chord with unique pitches. Reject
     // externally corrupted state before a later OFF/RETRIGGER can ambiguously
     // resolve the same pitch to more than one voice.
@@ -87,6 +96,7 @@ inline bool GroupAllocatorMarkTailDrained(GroupAllocatorState* state,
       voice_index >= state->polyphony ||
       state->voices[voice_index].owned) return false;
   state->voices[voice_index].tail_active = 0u;
+  state->voices[voice_index].age = 0u;
   return true;
 }
 
@@ -116,17 +126,36 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
           voice.owner_id == group.owner_id) return false;
     }
 
-    // First prove the complete group fits. No slot is changed on failure.
+    // Prefer genuinely free lanes. If the complete chord does not fit,
+    // deliberately steal the least-recently-triggered lane(s). Age is
+    // monotonic within the bounded allocator lifetime; signed subtraction
+    // keeps ordering well-defined across uint32 wraparound.
     uint8_t free_slots[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
     size_t free_count = 0;
+    bool selected[kGroupAllocatorVoices] = {false, false, false, false};
     for (size_t i = 0; i < pending.polyphony; ++i) {
       const GroupVoice& voice = pending.voices[i];
       if (!voice.owned && !voice.tail_active &&
           free_count < group.note_count) {
         free_slots[free_count++] = static_cast<uint8_t>(i);
+        selected[i] = true;
       }
     }
-    if (free_count != group.note_count) return false;
+    while (free_count < group.note_count) {
+      size_t oldest = pending.polyphony;
+      for (size_t i = 0; i < pending.polyphony; ++i) {
+        if (selected[i]) continue;
+        if (oldest == pending.polyphony ||
+            static_cast<int32_t>(pending.voices[i].age -
+                                 pending.voices[oldest].age) < 0)
+          oldest = i;
+      }
+      if (oldest == pending.polyphony) return false;
+      selected[oldest] = true;
+      free_slots[free_count++] = static_cast<uint8_t>(oldest);
+      result.stolen_voices[result.stolen_count++] =
+          static_cast<uint8_t>(oldest);
+    }
 
     for (size_t n = 0; n < group.note_count; ++n) {
       GroupVoice& voice = pending.voices[free_slots[n]];
@@ -135,6 +164,8 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
       voice.note = group.notes[n];
       voice.owned = 1u;
       voice.tail_active = 1u;
+      voice.age = pending.next_age++;
+      if (!pending.next_age) pending.next_age = 1u;
       result.voices[n] = free_slots[n];
     }
     result.count = group.note_count;
@@ -173,11 +204,15 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
         voice.owner_id = 0u;
         voice.source = 0u;
         voice.note = 0u;
-        // tail_active deliberately remains set until DSP confirms drain.
+        // Keep the original age and tail state until DSP confirms drain.
       }
     } else if (group.kind == RIC_RINGS_NOTE_RETRIGGER) {
-      for (size_t n = 0; n < result.count; ++n)
-        pending.voices[result.voices[n]].tail_active = 1u;
+      for (size_t n = 0; n < result.count; ++n) {
+        GroupVoice& voice = pending.voices[result.voices[n]];
+        voice.tail_active = 1u;
+        voice.age = pending.next_age++;
+        if (!pending.next_age) pending.next_age = 1u;
+      }
     } else {
       return false;
     }
