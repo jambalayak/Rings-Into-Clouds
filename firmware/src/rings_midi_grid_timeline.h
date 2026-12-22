@@ -124,7 +124,7 @@ static inline int ric_midi_grid_sample_threshold_offset(
      * end of the converted segment. Defer it when this is an end-exclusive
      * segment, even if fractional carry makes the grid-coordinate mapper
      * appear fractionally before its endpoint. */
-    if (lo == grid_units && !include_segment_end)
+    if (sample_threshold != 0u && lo == grid_units && !include_segment_end)
         return 0;
     return ric_midi_grid_threshold_sample_offset(
         0u, remainder_before, grid_units, remainder_after, lo,
