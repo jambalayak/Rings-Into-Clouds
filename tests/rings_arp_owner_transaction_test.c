@@ -158,7 +158,7 @@ int main(void)
         assert(ric_rings_note_group_build(&filler, 64u, 0u,
             RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
             99u, 80u, &one, 1u));
-        for (k = 0u; k < RIC_RINGS_ARP_GROUP_CAPACITY; ++k)
+        for (k = 0u; k + 1u < RIC_RINGS_ARP_GROUP_CAPACITY; ++k)
             assert(ric_rings_event_push_arp(&tx, &filler));
         assert(!ric_rings_arp_event_producer_off(&tx, &producer, 41u));
         assert(tx.arp.overflow && tx.arp.count == 0u);
