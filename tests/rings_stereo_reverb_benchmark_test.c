@@ -21,6 +21,7 @@ int main(void)
         assert(result[i].total_ticks == 1280u);
         assert(result[i].max_ticks == 10u);
     }
+    assert(ric_reverb_bench_step(ticks, 1u) == -1);
     assert(ric_reverb_bench_start(result, 2u) == -1);
     return 0;
 }
