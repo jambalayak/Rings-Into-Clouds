@@ -145,11 +145,16 @@ int main(void)
     /* A failed gate-off must retain the exact saved chord and owner so a
      * later block can still release it; the failed transaction is discarded. */
     {
+        ric_rings_arp_event_producer_t producer;
         uint8_t one = 48u;
         ric_rings_note_group_t filler;
-        uint16_t saved_owner = producer.owner_id;
+        uint16_t saved_owner;
         uint32_t k;
+        ric_rings_arp_event_producer_init(&producer);
         ric_rings_event_transaction_init(&tx, 64u);
+        assert(ric_rings_arp_event_producer_on(&tx, &producer,
+            2u, chord, 4u, 100u));
+        saved_owner = producer.owner_id;
         assert(ric_rings_note_group_build(&filler, 64u, 0u,
             RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
             99u, 80u, &one, 1u));
