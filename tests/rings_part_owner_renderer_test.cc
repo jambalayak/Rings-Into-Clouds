@@ -63,6 +63,27 @@ LaneCommandSchedule Schedule(const VoiceCommand* commands, size_t count) {
   Require(ric::rings_event::BuildLaneCommandSchedule(
               2u, commands, count, &schedule),
           "could not build valid owner command schedule");
+  ric::rings_event::LaneCommandCursor cursor = {};
+  if (!ric::rings_event::InitLaneCommandCursor(
+          &schedule, static_cast<uint16_t>(kSamples), &cursor)) {
+    std::fprintf(stderr, "cursor init diagnostic: poly=%u ordered=%u global=%u lanes=%u,%u\\n",
+        static_cast<unsigned>(schedule.polyphony),
+        static_cast<unsigned>(schedule.ordered_count),
+        static_cast<unsigned>(schedule.global_count),
+        static_cast<unsigned>(schedule.lane_counts[0]),
+        static_cast<unsigned>(schedule.lane_counts[1]));
+    for (uint8_t i = 0; i < schedule.ordered_count; ++i) {
+      const VoiceCommand& x = schedule.ordered[i];
+      std::fprintf(stderr, "cmd %u off=%u kind=%u owner=%u source=%u voice=%u note=%u vel=%u bi=%u bc=%u bk=%u reset=%u\\n",
+          static_cast<unsigned>(i), static_cast<unsigned>(x.sample_offset),
+          static_cast<unsigned>(x.kind), static_cast<unsigned>(x.owner_id),
+          static_cast<unsigned>(x.source), static_cast<unsigned>(x.voice),
+          static_cast<unsigned>(x.note), static_cast<unsigned>(x.velocity),
+          static_cast<unsigned>(x.batch_index), static_cast<unsigned>(x.batch_count),
+          static_cast<unsigned>(x.batch_kind),
+          static_cast<unsigned>(x.reset_before_note_on));
+    }
+  }
   return schedule;
 }
 
