@@ -119,6 +119,8 @@ part_source = part_source.replace(
     '#endif')
 part_cc.write_text(part_source)
 shutil.copytree(STMLIB / "dsp", DEST / "stmlib/dsp")
+shutil.copy2(ROOT / "firmware/src/rings_voice_event_scheduler.h",
+             DEST / "rings_voice_event_scheduler.h")
 
 def add_accessor(path, class_name, accessor, required_anchor, label):
     source = path.read_text()
