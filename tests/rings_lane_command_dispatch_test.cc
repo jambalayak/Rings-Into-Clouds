@@ -13,16 +13,20 @@ static VoiceCommand Note(uint16_t offset, uint8_t kind, uint8_t voice,
   VoiceCommand c = {};
   c.sample_offset = offset; c.kind = kind; c.voice = voice;
   c.owner_id = owner; c.note = note; c.velocity = 100u;
+  c.batch_index = 0u; c.batch_count = 1u;
   return c;
 }
 static void TestRoutesCommandsToPersistentLanes() {
   VoiceCommand commands[5] = {};
   commands[0] = Note(2u, kVoiceCommandNoteOn, 0u, 11u, 60u);
   commands[1] = Note(2u, kVoiceCommandNoteOn, 2u, 11u, 64u);
+  commands[0].batch_count = commands[1].batch_count = 2u;
+  commands[0].batch_index = 0u; commands[1].batch_index = 1u;
   commands[2].sample_offset = 5u;
   commands[2].kind = kVoiceCommandStrum;
   commands[2].voice = kGlobalCommandVoice;
   commands[2].trigger_mask = 3u;
+  commands[2].batch_count = 1u;
   commands[3] = Note(9u, kVoiceCommandRetrigger, 2u, 11u, 64u);
   commands[4] = Note(20u, kVoiceCommandNoteOff, 0u, 11u, 60u);
   LaneCommandSchedule schedule = {};
@@ -53,6 +57,8 @@ static void TestEqualOffsetOrderIsStable() {
     Note(7u, kVoiceCommandNoteOn, 1u, 23u, 67u),
     Note(7u, kVoiceCommandRetrigger, 1u, 24u, 72u)
   };
+  commands[0].batch_count = 3u; commands[1].batch_count = 3u; commands[2].batch_count = 3u;
+  commands[0].batch_index = 0u; commands[1].batch_index = 1u; commands[2].batch_index = 2u;
   LaneCommandSchedule schedule = {};
   Require(BuildLaneCommandSchedule(3u, commands, 3u, &schedule),
           "equal-offset command group rejected");
