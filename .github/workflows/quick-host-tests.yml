@@ -58,6 +58,8 @@ on:
       - 'tests/rings_seq_owner_transaction_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
       - 'firmware/src/rings_arp_timing.h'
+      - 'firmware/src/rings_arp_event_timeline.h'
+      - 'tests/rings_arp_event_timeline_test.c'
       - 'firmware/src/rings_midi_seq_event_cursor.h'
       - 'firmware/src/rings_seq_sample_offset.h'
       - 'firmware/src/rings_seq_segment_walker.h'
@@ -200,6 +202,8 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_owner_transaction_test tests/rings_arp_owner_transaction_test.c
           build/host/rings_arp_owner_transaction_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_event_timeline_test tests/rings_arp_event_timeline_test.c
+          build/host/rings_arp_event_timeline_test
 
       - name: Run shared Rings pitch reference-count regression
         run: |
