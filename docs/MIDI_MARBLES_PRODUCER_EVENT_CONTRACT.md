@@ -91,7 +91,7 @@ The existing routing adapter already supports four continuous lanes (X1/X2/X3/Y)
 
 ## Marbles controls and UI
 
-The product-facing Marbles page should expose only Rate, Jitter, Length and Steps. Raw X/Y/T1/T2/T3 outputs are not user-facing controls. Internal output values and routing are implementation details with fixed product mappings. The current UI still contains Random and route-destination/amount/polarity banks; these require a focused simplification pass so the visible Marbles controls match the product requirement.
+The product-facing Marbles page exposes a Run on/off page and a Clock page with only Rate, Jitter, Length and Steps. Random-generation parameters and X/Y/T1/T2/T3 output routing remain internal; raw output names and destination/amount/polarity banks are not user-facing controls. This keeps the user-facing control surface limited to the four requested sequence controls.
 
 ## Standard sequencer and drums
 
