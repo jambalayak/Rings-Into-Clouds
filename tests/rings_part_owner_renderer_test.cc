@@ -10,6 +10,7 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
 #include "rings_lane_command_dispatch.h"
+#include "rings_lane_command_cursor.h"
 
 namespace {
 const size_t kSamples = rings::kMaxBlockSize;
