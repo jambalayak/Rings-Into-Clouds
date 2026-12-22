@@ -67,6 +67,25 @@ static void TestEqualOffsetOrderIsStable() {
           schedule.lanes[1][2].kind == kVoiceCommandRetrigger,
           "same-sample transaction ordering was not preserved");
 }
+static void TestResetMarkerIsPreservedAndRestrictedToNoteOn() {
+  VoiceCommand note_on = Note(3u, kVoiceCommandNoteOn, 1u, 55u, 67u);
+  note_on.reset_before_note_on = 1u;
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(4u, &note_on, 1u, &schedule),
+          "valid stolen NOTE_ON reset marker rejected");
+  Require(schedule.lanes[1][0].reset_before_note_on == 1u,
+          "lane dispatcher dropped explicit reset marker");
+
+  VoiceCommand invalid = Note(4u, kVoiceCommandNoteOff, 1u, 55u, 67u);
+  invalid.reset_before_note_on = 1u;
+  std::memset(&schedule, 0x4d, sizeof(schedule));
+  LaneCommandSchedule before = schedule;
+  Require(!BuildLaneCommandSchedule(4u, &invalid, 1u, &schedule),
+          "reset marker on NOTE_OFF was accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "invalid reset marker partially modified lane schedule");
+}
+
 static void TestInvalidScheduleIsAtomic() {
   VoiceCommand commands[2] = {
     Note(4u, kVoiceCommandNoteOn, 0u, 31u, 60u),
@@ -96,6 +115,7 @@ static void TestInvalidScheduleIsAtomic() {
 int main() {
   TestRoutesCommandsToPersistentLanes();
   TestEqualOffsetOrderIsStable();
+  TestResetMarkerIsPreservedAndRestrictedToNoteOn();
   TestInvalidScheduleIsAtomic();
   std::puts("Rings lane command dispatch tests: PASS");
   return 0;
