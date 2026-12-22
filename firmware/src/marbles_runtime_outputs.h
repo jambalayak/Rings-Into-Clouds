@@ -80,6 +80,7 @@ typedef struct {
 typedef struct {
     volatile uint32_t write_index;
     volatile uint32_t read_index;
+    volatile uint32_t discard_until;
     volatile uint8_t overflow;
     marbles_runtime_event_t entries[MARBLES_RUNTIME_EVENT_CAPACITY];
 } marbles_runtime_event_queue_t;
@@ -92,6 +93,7 @@ static inline void marbles_runtime_event_queue_init(
     if (!queue) return;
     __atomic_store_n(&queue->read_index, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&queue->write_index, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&queue->discard_until, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&queue->overflow, 0u, __ATOMIC_RELAXED);
 }
 
@@ -101,8 +103,11 @@ static inline void marbles_runtime_event_queue_init(
 static inline void marbles_runtime_event_queue_invalidate(
         volatile marbles_runtime_event_queue_t *queue)
 {
-    if (queue)
+    if (queue) {
+        uint32_t boundary = __atomic_load_n(&queue->write_index, __ATOMIC_ACQUIRE);
+        __atomic_store_n(&queue->discard_until, boundary, __ATOMIC_RELAXED);
         __atomic_store_n(&queue->overflow, 1u, __ATOMIC_RELEASE);
+    }
 }
 
 /* Single producer / single consumer. The producer never overwrites unread
@@ -117,6 +122,7 @@ static inline uint8_t marbles_runtime_event_queue_push(
     write_index = __atomic_load_n(&queue->write_index, __ATOMIC_RELAXED);
     read_index = __atomic_load_n(&queue->read_index, __ATOMIC_ACQUIRE);
     if ((uint32_t)(write_index - read_index) >= MARBLES_RUNTIME_EVENT_CAPACITY) {
+        __atomic_store_n(&queue->discard_until, write_index, __ATOMIC_RELAXED);
         __atomic_store_n(&queue->overflow, 1u, __ATOMIC_RELEASE);
         return 0u;
     }
@@ -144,7 +150,7 @@ static inline uint8_t marbles_runtime_event_queue_pop(
     const volatile marbles_runtime_event_t *slot;
     if (!queue || !event) return 0u;
     if (__atomic_exchange_n(&queue->overflow, 0u, __ATOMIC_ACQ_REL)) {
-        write_index = __atomic_load_n(&queue->write_index, __ATOMIC_ACQUIRE);
+        write_index = __atomic_load_n(&queue->discard_until, __ATOMIC_ACQUIRE);
         __atomic_store_n(&queue->read_index, write_index, __ATOMIC_RELEASE);
         return 2u;
     }
