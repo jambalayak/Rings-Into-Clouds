@@ -26,7 +26,8 @@ static void configure_case(uint32_t mode)
     }
     (void)ric_stereo_reverb_set_params(&reverb_state, 32112u, 9000u, 16384u,
                                        mode == 1u ? 1u : 0u);
-    if (mode == 2u) ric_stereo_reverb_clear(&reverb_state);
+    /* Apply the queued parameter snapshot outside the timed clear case. */
+    (void)ric_stereo_reverb_process(&reverb_state, input, output, 0u);
     block_index = 0u;
     warmup = mode == 2u ? 0u : RIC_REVERB_BENCH_WARMUP;
 }
