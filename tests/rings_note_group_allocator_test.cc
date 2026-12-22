@@ -67,7 +67,7 @@ void TestInsufficientCapacityDoesNotPartiallyAllocate() {
   Require(result.count == 77, "failed allocation modified result");
 }
 
-void TestNoteOffReleasesOwnerButKeepsTailBusy() {
+void TestNoteOffPreservesTailUntilExplicitStealOrDrain() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 2), "init tail test allocator");
   GroupAllocation result = {};
@@ -82,18 +82,33 @@ void TestNoteOffReleasesOwnerButKeepsTailBusy() {
   Require(state.voices[0].tail_active && state.voices[1].tail_active,
           "NOTE_OFF incorrectly cleared DSP tail state");
 
-  const GroupAllocatorState before = state;
+  // A new chord may use these lanes only by explicitly reporting the
+  // deliberate oldest-lane steals. The DSP adapter must reset both lanes.
   const ric_rings_note_group_t next =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 32, 62, 69, 2);
-  Require(!GroupAllocatorApplyGroup(&state, next, 128u, &result),
-          "allocator reused voices with audible tails");
-  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
-          "tail-blocked allocation changed state");
-
-  Require(GroupAllocatorMarkTailDrained(&state, 0), "mark first tail drained");
-  Require(GroupAllocatorMarkTailDrained(&state, 1), "mark second tail drained");
   Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
+          "full-polyphony chord did not use deliberate voice stealing");
+  Require(result.count == 2u && result.stolen_count == 2u &&
+          result.stolen_voices[0] == 0u && result.stolen_voices[1] == 1u,
+          "tail-active lanes were reused without explicit steal reporting");
+  Require(state.voices[0].owned && state.voices[1].owned &&
+          state.voices[0].source == RIC_RINGS_NOTE_SOURCE_MIDI &&
+          state.voices[1].source == RIC_RINGS_NOTE_SOURCE_MIDI,
+          "stolen lanes were not reassigned to the new chord owner");
+
+  // A drained lane is preferred and can be reused without a steal.
+  GroupAllocatorState drained = {};
+  Require(GroupAllocatorInit(&drained, 2), "init drained-lane allocator");
+  Require(GroupAllocatorApplyGroup(&drained, on, 128u, &result),
+          "allocate drained-lane test chord");
+  Require(GroupAllocatorApplyGroup(&drained, off, 128u, &result),
+          "release drained-lane test chord");
+  Require(GroupAllocatorMarkTailDrained(&drained, 0u), "mark first tail drained");
+  Require(GroupAllocatorMarkTailDrained(&drained, 1u), "mark second tail drained");
+  Require(GroupAllocatorApplyGroup(&drained, next, 128u, &result),
           "allocator did not reuse fully drained voices");
+  Require(result.stolen_count == 0u,
+          "allocator reported a steal when drained lanes were available");
 }
 
 void TestOwnerAndSourceIsolationAndRetrigger() {
@@ -519,7 +534,7 @@ void TestInvalidStateAndPolyphony() {
 int main() {
   TestChordAllocatesAtomically();
   TestInsufficientCapacityDoesNotPartiallyAllocate();
-  TestNoteOffReleasesOwnerButKeepsTailBusy();
+  TestNoteOffPreservesTailUntilExplicitStealOrDrain();
   TestOwnerAndSourceIsolationAndRetrigger();
   TestDifferentOwnersMayHoldSamePitch();
   TestOwnerIdsAreScopedToSource();
