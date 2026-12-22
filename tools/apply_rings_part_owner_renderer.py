@@ -109,7 +109,14 @@ bool Part::ProcessWithVoiceCommands(
       schedule.polyphony == 0u ||
       schedule.polyphony > kMaxPolyphony || schedule.global_count != 0u ||
       !std::isfinite(performance_state.tonic) ||
-      !std::isfinite(performance_state.fm)) {
+      !std::isfinite(performance_state.fm) ||
+      !std::isfinite(patch.structure) ||
+      !std::isfinite(patch.brightness) ||
+      !std::isfinite(patch.damping) ||
+      !std::isfinite(patch.position) ||
+      patch.brightness < 0.0f || patch.brightness > 1.0f ||
+      patch.damping < 0.0f || patch.damping > 1.0f ||
+      patch.position < 0.0f || patch.position > 1.0f) {
     return false;
   }
   switch (model_) {
@@ -229,6 +236,53 @@ bool Part::ProcessWithVoiceCommands(
         performance_state.fm - 69.0f) * a3;
     if (!std::isfinite(event_frequency) ||
         !(event_frequency > 0.0f && event_frequency < 0.49f)) return false;
+    if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
+      const int32_t strings = 2 * kMaxPolyphony / polyphony_;
+      const float parameter =
+          model_ == RESONATOR_MODEL_SYMPATHETIC_STRING
+              ? patch.structure : 2.0f + performance_state.chord;
+      float event_string_notes[kNumStrings] = {};
+      ComputeSympatheticStringsNotes(
+          performance_state.tonic + performance_state.fm,
+          static_cast<float>(command.note) + performance_state.tonic +
+              performance_state.fm,
+          parameter, event_string_notes, strings);
+      for (int32_t string = 0; string < strings; ++string) {
+        const float string_frequency =
+            SemitonesToRatio(event_string_notes[string] - 69.0f) * a3;
+        if (!std::isfinite(string_frequency) ||
+            !(string_frequency > 0.0f && string_frequency < 0.49f))
+          return false;
+      }
+    }
+  }
+  for (int32_t voice = 0; voice < polyphony_; ++voice) {
+    const float initial_semitones =
+        note_[voice] + performance_state.tonic + performance_state.fm;
+    const float initial_frequency =
+        SemitonesToRatio(initial_semitones - 69.0f) * a3;
+    if (!std::isfinite(initial_frequency) ||
+        !(initial_frequency > 0.0f && initial_frequency < 0.49f))
+      return false;
+    if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
+      const int32_t strings = 2 * kMaxPolyphony / polyphony_;
+      const float parameter =
+          model_ == RESONATOR_MODEL_SYMPATHETIC_STRING
+              ? patch.structure : 2.0f + performance_state.chord;
+      float initial_string_notes[kNumStrings] = {};
+      ComputeSympatheticStringsNotes(
+          performance_state.tonic + performance_state.fm,
+          initial_semitones, parameter, initial_string_notes, strings);
+      for (int32_t string = 0; string < strings; ++string) {
+        const float string_frequency =
+            SemitonesToRatio(initial_string_notes[string] - 69.0f) * a3;
+        if (!std::isfinite(string_frequency) ||
+            !(string_frequency > 0.0f && string_frequency < 0.49f))
+          return false;
+      }
+    }
   }
 
   ConfigureResonators();
