@@ -4,7 +4,7 @@ Status: isolated DSP prototype and host-tested candidate. It is **not** connecte
 
 ## Implementation
 
-`rings_stereo_reverb.c` implements a four-line fixed-point feedback-delay network. Four relatively-prime delay lengths (701, 809, 907 and 997 samples) are mixed by an orthogonal Hadamard feedback matrix. Stereo input is injected independently into left/right line pairs. A per-line one-pole damping state controls high-frequency decay.
+`rings_stereo_reverb.c` implements a four-line fixed-point feedback-delay network. Four relatively-prime delay lengths (701, 809, 907 and 997 samples) are mixed by a normalized orthogonal Hadamard feedback matrix. Stereo input is injected independently into left/right line pairs. A per-line one-pole damping state controls high-frequency decay.
 
 - Delay storage: 3,414 signed 16-bit samples = **6,828 bytes**.
 - Additional state: four 32-bit damping accumulators, four cursors and compact parameters.

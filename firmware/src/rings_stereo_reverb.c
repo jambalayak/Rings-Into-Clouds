@@ -79,14 +79,10 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
         const int32_t d1 = s->delay_1[s->write_1];
         const int32_t d2 = s->delay_2[s->write_2];
         const int32_t d3 = s->delay_3[s->write_3];
-        const int32_t h0 = ric_reverb_half_sum(ric_reverb_half_sum(d0, d1),
-                                               ric_reverb_half_sum(d2, d3));
-        const int32_t h1 = ric_reverb_half_sum(ric_reverb_half_sum(d0, -d1),
-                                               ric_reverb_half_sum(d2, -d3));
-        const int32_t h2 = ric_reverb_half_sum(ric_reverb_half_sum(d0, d1),
-                                               ric_reverb_half_sum(-d2, -d3));
-        const int32_t h3 = ric_reverb_half_sum(ric_reverb_half_sum(d0, -d1),
-                                               ric_reverb_half_sum(-d2, d3));
+        const int32_t h0 = (d0 + d1 + d2 + d3) / 2;
+        const int32_t h1 = (d0 - d1 + d2 - d3) / 2;
+        const int32_t h2 = (d0 + d1 - d2 - d3) / 2;
+        const int32_t h3 = (d0 - d1 - d2 + d3) / 2;
         const int32_t damp_step = 32768 - (int32_t)s->damping_q15;
         int32_t wet_l = ric_reverb_half_sum(d0, d2);
         int32_t wet_r = ric_reverb_half_sum(d1, d3);
