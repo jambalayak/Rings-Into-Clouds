@@ -85,7 +85,7 @@ static inline void ric_rings_stream_init(ric_rings_stream_t *s)
     s->faulted = 0u;
 }
 
-/* Process one FM-1 mono excitation block. T1/T2 offsets are relative to this
+/* Process one FM-1 mono excitation block. T1/T3 offsets are relative to this
  * input block. The Strummer runs once on the complete converted block; Part
  * calls are split at <=24 frames and at each event boundary. OUT/AUX remain
  * independent stereo channels through the return-rate converter.

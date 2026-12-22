@@ -13,6 +13,10 @@ on:
       - 'tests/rings_stereo_reverb_benchmark_test.c'
       - 'firmware/src/rings_event_transaction.h'
       - 'firmware/src/rings_strum_event_coalescer.h'
+      - 'firmware/src/rings_event_scheduler.h'
+      - 'firmware/src/rings_block_scheduler.h'
+      - 'tests/rings_event_scheduler_test.c'
+      - 'tests/rings_block_scheduler_test.c'
       - 'tests/rings_event_transaction_test.c'
       - 'tests/rings_strum_event_coalescer_test.c'
       - '.github/workflows/rings-audio-host-tests.yml'
@@ -45,6 +49,20 @@ jobs:
             -o build/host/rings_strum_event_coalescer_test \
             tests/rings_strum_event_coalescer_test.c
           build/host/rings_strum_event_coalescer_test
+      - name: Compile and run T1/T3 absolute-frame scheduler regression
+        run: |
+          mkdir -p build/host
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            -o build/host/rings_event_scheduler_test \
+            tests/rings_event_scheduler_test.c
+          build/host/rings_event_scheduler_test
+      - name: Compile and run T1/T3 block scheduler regression
+        run: |
+          mkdir -p build/host
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            -o build/host/rings_block_scheduler_test \
+            tests/rings_block_scheduler_test.c
+          build/host/rings_block_scheduler_test
       - name: Compile and run fixed-point stereo reverb tests
         run: |
           mkdir -p build/host

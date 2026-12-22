@@ -5,10 +5,10 @@
 #ifndef RIC_RINGS_EVENT_SCHEDULER_H
 #define RIC_RINGS_EVENT_SCHEDULER_H
 #include <stdint.h>
-#include "marbles_routing.h"
+#include "rings_event_transaction.h"
 #define RIC_RINGS_EVENT_QUEUE_CAPACITY 16u
 #define RIC_RINGS_PART_MAX_CHUNK 24u
-#define RIC_RINGS_EVENT_SOURCE_MASK (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T2)
+#define RIC_RINGS_EVENT_SOURCE_MASK (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3)
 typedef struct { uint64_t frame; uint8_t source_mask; } ric_rings_scheduled_event_t;
 typedef struct {
     ric_rings_scheduled_event_t events[RIC_RINGS_EVENT_QUEUE_CAPACITY];
@@ -49,7 +49,7 @@ static inline int ric_rings_event_schedule(ric_rings_event_scheduler_t *s, uint6
     s->events[at].frame = frame; s->events[at].source_mask = mask; ++s->count;
     return 1;
 }
-/* Consume a due event at cursor; T1/T2 at the same frame have already coalesced. */
+/* Consume a due event at cursor; T1/T3 at the same frame have already coalesced. */
 static inline uint8_t ric_rings_event_take_due(ric_rings_event_scheduler_t *s)
 {
     uint8_t mask;

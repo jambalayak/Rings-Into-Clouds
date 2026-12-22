@@ -31,7 +31,7 @@ static void render(uint32_t model, bool with_event,
     float input[32] = {};
     float out[RIC_RINGS_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_STREAM_MAX_OUTPUT] = {};
-    const ric_rings_stream_event_t event = {10u, MARBLES_TRIGGER_MASK_T1};
+    const ric_rings_stream_event_t event = {10u, RIC_RINGS_STRUM_T1};
 
     for (uint32_t block = 0; block < 8u; ++block) {
         const ric_rings_stream_event_t *events =
