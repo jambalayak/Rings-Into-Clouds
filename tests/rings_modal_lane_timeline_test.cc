@@ -51,7 +51,7 @@ void RunTimeline() {
 void RunAtomicRejection() {
   VoiceCommand commands[2] = {};
   commands[0] = VoiceCommand{0, 1, kVoiceCommandNoteOn, 1, 0, 60, 100, 0};
-  commands[1] = VoiceCommand{4, 1, kVoiceCommandNoteOff, 1, 7, 60, 0, 0};
+  commands[1] = VoiceCommand{4, 1, kVoiceCommandNoteOff, 1, 1, 60, 0, 0};
   LaneCommandSchedule schedule = {};
   Require(BuildLaneCommandSchedule(2, commands, 2, &schedule),
           "test setup command schedule rejected");
