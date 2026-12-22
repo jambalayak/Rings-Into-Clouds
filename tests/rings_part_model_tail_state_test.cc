@@ -69,6 +69,14 @@ void TestModel(rings::ResonatorModel model, const char* name) {
     excited[voice] = part->HostVoiceTailStateSumSquares(voice);
     Require(std::isfinite(excited[voice]) && excited[voice] > 0.0,
             "a triggered voice has no measurable dynamic state");
+    const bool string_model =
+        model == rings::RESONATOR_MODEL_SYMPATHETIC_STRING ||
+        model == rings::RESONATOR_MODEL_STRING ||
+        model == rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED;
+    if (string_model) {
+      Require(part->HostVoicePendingExcitation(voice),
+              "String-family trigger did not expose its pending Plucker burst");
+    }
   }
 
   // Bypass must freeze DSP state, not falsely drain it.
@@ -91,6 +99,8 @@ void TestModel(rings::ResonatorModel model, const char* name) {
             "per-voice dynamic tail metric became invalid");
     Require(advanced != excited[voice],
             "zero-input full-block rendering did not advance voice state");
+    Require(!part->HostVoicePendingExcitation(voice),
+            "Plucker burst counter did not expire during zero-input rendering");
   }
 
   std::printf("PASS: %s: all four lanes expose finite dynamic tail state; bypass froze it; zero-input blocks advanced it\n", name);
