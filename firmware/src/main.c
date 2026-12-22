@@ -113,6 +113,7 @@ static void fm1_main(void)
     lcd_init();
     fm1_irq_enable_all();
     rings_bench_diag_boot();
+    rings_reverb_bench_diag_boot();
     for (;;) {
         fm1_wdt_feed();
         fm1_delay_ms(100);
