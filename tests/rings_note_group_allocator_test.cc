@@ -431,6 +431,51 @@ void TestPhysicalOwnerIdDomainsFailClosed() {
           "invalid keyboard owner ID changed allocator state");
 }
 
+
+void TestMeasuredTailDrainRequiresConsecutiveQuietBlocks() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 2), "init measured-tail allocator");
+  GroupAllocation result = {};
+  const ric_rings_note_group_t on =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 401, 48, 55, 2);
+  const ric_rings_note_group_t off =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 401, 48, 55, 2);
+  Require(GroupAllocatorApplyGroup(&state, on, 128u, &result),
+          "allocate measured-tail chord");
+  Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
+          "held voice drained while note was owned");
+  Require(state.voices[0].quiet_blocks == 0u,
+          "held voice accumulated quiet blocks");
+  Require(GroupAllocatorApplyGroup(&state, off, 128u, &result),
+          "release measured-tail chord");
+
+  Require(!GroupAllocatorObserveTail(&state, 0u, 5u, 4u, 3u),
+          "loud tail block drained voice");
+  Require(state.voices[0].quiet_blocks == 0u,
+          "loud block did not reset quiet window");
+  Require(!GroupAllocatorObserveTail(&state, 0u, 4u, 4u, 3u),
+          "first quiet block drained voice");
+  Require(state.voices[0].quiet_blocks == 1u,
+          "first quiet block was not counted");
+  Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
+          "second quiet block drained voice early");
+  Require(!GroupAllocatorApplyGroup(&state,
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
+      128u, &result), "allocator reused voice before quiet window completed");
+  Require(GroupAllocatorObserveTail(&state, 0u, 3u, 4u, 3u),
+          "third consecutive quiet block did not drain voice");
+  Require(!state.voices[0].tail_active &&
+          state.voices[0].quiet_blocks == 0u,
+          "drain completion did not clear tail state");
+  Require(GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
+          "already drained voice was not reported free");
+  Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 0u),
+          "zero quiet-window configuration accepted");
+  Require(GroupAllocatorApplyGroup(&state,
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
+      128u, &result), "allocator did not reuse measured-drained chord slots");
+}
+
 void TestInvalidStateAndPolyphony() {
   GroupAllocatorState state = {};
   Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
@@ -448,6 +493,7 @@ int main() {
   TestChordAllocatesAtomically();
   TestInsufficientCapacityDoesNotPartiallyAllocate();
   TestNoteOffReleasesOwnerButKeepsTailBusy();
+  TestMeasuredTailDrainRequiresConsecutiveQuietBlocks();
   TestOwnerAndSourceIsolationAndRetrigger();
   TestDifferentOwnersMayHoldSamePitch();
   TestOwnerIdsAreScopedToSource();
