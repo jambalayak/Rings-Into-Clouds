@@ -524,3 +524,33 @@ note-group staging is incomplete, event staging lacks a target build option,
 the owner-aware five-model DSP renderer is not complete, and the consumer is
 not called by the live mixer. No live audio, boot, Clouds, or reverb routing
 was enabled by this change.
+
+
+## Atomic command-batch compatibility handoff (2026-12-22)
+
+The audio-branch transaction adapter now emits the same indivisible command
+batch metadata as the DSP branch:
+
+- `batch_kind` distinguishes note-group, strum, release-all and MIDI bulk
+  release actions.
+- `batch_index` and `batch_count` identify every member of one action.
+- All members of a chord NOTE_ON/OFF/RETRIGGER share the original sample
+  offset, owner and source, and are emitted as one complete batch.
+- Release-all and MIDI bulk-release are likewise one same-sample action batch;
+  T1/T3 strum remains a one-command batch.
+- `ConsumeTransaction()` preflights the complete validated transaction and
+  commits allocator, cursor and output only after all actions and output
+  capacity are proven acceptable.
+
+This makes the Chat 3 adapter's command representation compatible with the
+DSP branch's atomic-batch contract. It does **not** make the DSP renderer
+available: the lane schedule/cursor and Part-level owner-aware renderer remain
+separate integration gates. The audio consumer must not render between members
+of a batch, and must reject malformed/incomplete batch metadata without
+advancing its cursor or mutating DSP state. The product strum mask is T1/T3;
+T2 remains master-clock-only.
+
+The focused C++ consumer regression is now part of
+`.github/workflows/rings-audio-host-tests.yml`. It checks chord batch
+membership, release-all and MIDI-release batch identity, plus whole-transaction
+capacity and semantic failure atomicity.
