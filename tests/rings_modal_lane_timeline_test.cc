@@ -104,6 +104,26 @@ void RunAtomicRejection() {
           "divergent global partition was accepted");
   Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
           "global-partition rejection changed the destination");
+
+  VoiceCommand stolen = {};
+  stolen.sample_offset = 5u;
+  stolen.owner_id = 44u;
+  stolen.kind = kVoiceCommandNoteOn;
+  stolen.source = 1u;
+  stolen.voice = 0u;
+  stolen.note = 72u;
+  stolen.velocity = 100u;
+  stolen.batch_index = 0u;
+  stolen.batch_count = 1u;
+  stolen.batch_kind = kVoiceBatchNoteGroup;
+  stolen.reset_before_note_on = 1u;
+  Require(BuildLaneCommandSchedule(1, &stolen, 1, &partitioned),
+          "stolen NOTE_ON reset marker setup rejected");
+  partitioned.lanes[0][0].reset_before_note_on = 0u;
+  Require(!BuildModalLaneTimeline(partitioned, 32, &timeline),
+          "divergent stolen-lane reset marker was accepted");
+  Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
+          "reset-marker partition rejection changed the destination");
 }
 }  // namespace
 
