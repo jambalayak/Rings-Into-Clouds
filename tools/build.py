@@ -301,7 +301,7 @@ def build_app():
     link_libdir = ("/opt/jieli/pi32v2/lib/r3" if use_docker()
                     else str(toolchain() / "pi32v2" / "lib" / "r3"))
     dsp_libraries = (["--start-group", f"{link_libdir}/libm.a",
-                      f"{link_libdir}/libcompiler_rt.a", "--end-group"] if (RIC_LINK or RIC_RINGS_ONLY_LINK or RINGS_BENCH_DIAG) else [])
+                      f"{link_libdir}/libcompiler_rt.a", "--end-group"] if (RIC_LINK or RIC_RINGS_ONLY_LINK or RINGS_BENCH_DIAG or REVERB_BENCH_DIAG) else [])
     link_args = ["-T", FW / "app.ld", "-Map", OUT / "felucca.map", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
                  *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *dsp_objects, *dsp_libraries, "-o", elf]
     if RIC_LINK:
