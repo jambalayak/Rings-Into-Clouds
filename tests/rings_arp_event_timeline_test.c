@@ -55,6 +55,13 @@ int main(void)
         &count, &phase_after, &next_index));
     assert(count == 1u && events[0].sample_offset == 50u &&
            phase_after == 50u && next_index == 1u);
+    /* The deferred boundary fires at offset zero of the following block. */
+    assert(ric_arp_timeline_collect(phase_after, 1u, 50u, 0u,
+        next_index, 100u, 0, events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 1u && events[0].sample_offset == 0u &&
+           events[0].step_index == 1u && phase_after == 1u &&
+           next_index == 2u);
 
     /* Capacity failure is atomic: no partial crossing list or output state. */
     count = 77u; phase_after = 88u; next_index = 99u;
