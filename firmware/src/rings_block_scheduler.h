@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Host-tested block planner joining block-level Strummer results with
- * sample-positioned Marbles T1/T2 events. It does not call DSP.
+ * sample-positioned Marbles T1/T3 strum events. T2 remains master clock.
+ * It does not call DSP.
  */
 #ifndef RIC_RINGS_BLOCK_SCHEDULER_H
 #define RIC_RINGS_BLOCK_SCHEDULER_H
