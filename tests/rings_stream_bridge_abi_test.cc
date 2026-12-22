@@ -63,6 +63,8 @@ static void test_clouds_modes_and_bypass()
         assert(output[0] == input[0] && output[1] == input[1]);
         assert(ric_reverb_tail_active());
         ric_reverb_clear();
+        assert(ric_reverb_tail_active());
+        assert(ric_reverb_process(input, output, 0u) == 0);
         assert(!ric_reverb_tail_active());
     }
     ric_clouds_params_t params = {
