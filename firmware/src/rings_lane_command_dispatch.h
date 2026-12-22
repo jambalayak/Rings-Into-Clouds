@@ -79,6 +79,10 @@ inline bool BuildLaneCommandSchedule(
     if (command.kind != kVoiceCommandNoteOn &&
         command.kind != kVoiceCommandNoteOff &&
         command.kind != kVoiceCommandRetrigger) return false;
+    if (command.reset_before_note_on > 1u ||
+        (command.reset_before_note_on &&
+         (command.kind != kVoiceCommandNoteOn ||
+          command.batch_kind != kVoiceBatchNoteGroup))) return false;
     if (command.voice >= polyphony || command.note > 127u ||
         (command.batch_kind == kVoiceBatchStrum) ||
         command.owner_id == 0u ||
