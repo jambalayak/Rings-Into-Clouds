@@ -67,7 +67,8 @@ inline bool BuildLaneCommandSchedule(
     pending.ordered[pending.ordered_count++] = command;
 
     if (command.kind == kVoiceCommandStrum) {
-      if (command.voice != kGlobalCommandVoice || command.batch_count != 1u ||
+      if (command.reset_before_note_on != 0u ||
+          command.voice != kGlobalCommandVoice || command.batch_count != 1u ||
           command.batch_kind != kVoiceBatchStrum ||
           command.trigger_mask == 0u ||
           (command.trigger_mask & static_cast<uint8_t>(~0x03u)) != 0u ||
@@ -79,6 +80,10 @@ inline bool BuildLaneCommandSchedule(
     if (command.kind != kVoiceCommandNoteOn &&
         command.kind != kVoiceCommandNoteOff &&
         command.kind != kVoiceCommandRetrigger) return false;
+    if (command.reset_before_note_on > 1u ||
+        (command.reset_before_note_on &&
+         (command.kind != kVoiceCommandNoteOn ||
+          command.batch_kind != kVoiceBatchNoteGroup))) return false;
     if (command.voice >= polyphony || command.note > 127u ||
         (command.batch_kind == kVoiceBatchStrum) ||
         command.owner_id == 0u ||
