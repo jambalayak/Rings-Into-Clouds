@@ -162,6 +162,21 @@ int main(void)
         assert(remainder == 17321u);
     }
 
+    /* A zero-width physical span is valid: clock phase can be accumulated at
+     * one timestamp, and any threshold crossed there belongs to that sample.
+     * The final audio-block boundary remains end-exclusive. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 0u, at = 99u;
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            120u, 24000u, 0u, 12u, 12u, 64u, 1u));
+        assert(segment.phase_advance == 120u);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 60u, &at));
+        assert(at == 12u);
+        at = 99u;
+        assert(!ric_midi_grid_segment_threshold_offset(&segment, 120u, &at) == 0);
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }
