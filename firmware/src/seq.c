@@ -19,10 +19,12 @@
 /* Marbles control-rate generator and shared transport adapters. */
 #include "marbles_engine.h"
 #include "marbles_transport.h"
+#include "marbles_outputs.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
 #if FELUCCA_RIC_EVENT_STAGING
 #include "rings_event_transaction.h"
+#include "marbles_rings_trigger_bridge.h"
 #include "rings_note_group_source.h"
 #if defined(UI_TEST_NO_MAIN)
 ric_rings_event_transaction_t ric_rings_event_transaction_storage;
@@ -1530,6 +1532,8 @@ static int32_t click_beat_now(void)
  * separate step so this clock integration cannot create surprise notes. */
 static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
+static marbles_outputs_t marbles_outputs;
+static marbles_routing_t marbles_rings_routing;
 static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
@@ -1537,6 +1541,9 @@ static ric_midi_transport_timeline_t marbles_midi_timeline;
 static uint32_t marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
+static volatile uint8_t marbles_t1_gate, marbles_t2_clock, marbles_t3_gate;
+static volatile int16_t marbles_cv_x1, marbles_cv_x2, marbles_cv_x3, marbles_cv_y;
+static volatile uint32_t marbles_cv_sample_offset;
 volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
@@ -1545,7 +1552,42 @@ static void marbles_runtime_init(void)
     marbles_ui_init();
     marbles_transport_init(&marbles_transport);
     marbles_engine_init(&marbles_engine, 0x52494331u);
+    marbles_outputs_init(&marbles_outputs, 0x52494331u);
+    marbles_routing_init(&marbles_rings_routing);
     marbles_runtime_ready = 1u;
+}
+
+/* Publish one scheduled Marbles control event. T2 is exposed as the master
+ * clock pulse; T1/T3 become sample-positioned Rings strum events. The CV
+ * snapshot is exported with its sample offset for the downstream modulation
+ * consumer, which owns applying it to the live Rings DSP parameters. */
+static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_samples)
+{
+    marbles_rings_trigger_plan_t plan;
+    marbles_outputs_tick(&marbles_outputs);
+    marbles_t1_gate = marbles_outputs.t[0];
+    marbles_t2_clock = marbles_outputs.t[1];
+    marbles_t3_gate = marbles_outputs.t[2];
+    marbles_cv_x1 = marbles_outputs.x[0];
+    marbles_cv_x2 = marbles_outputs.x[1];
+    marbles_cv_x3 = marbles_outputs.x[2];
+    marbles_cv_y = marbles_outputs.y;
+    marbles_cv_sample_offset = sample_offset;
+#if FELUCCA_RIC_EVENT_STAGING
+    if (!marbles_rings_trigger_plan_build(
+            &marbles_rings_routing,
+            marbles_t1_gate, sample_offset,
+            marbles_t3_gate, sample_offset,
+            block_samples, &plan) ||
+        !marbles_rings_trigger_plan_append(
+            &plan, &ric_rings_event_transaction_storage)) {
+        ric_rings_event_transaction_fail_closed(
+            &ric_rings_event_transaction_storage);
+    }
+#else
+    (void)plan;
+    (void)block_samples;
+#endif
 }
 
 static void marbles_generator_reset(void)
@@ -1865,6 +1907,7 @@ static void events_block(uint32_t n)
                 marbles_event_gate = marbles_pending_event.gate;
                 marbles_event_pulse = marbles_pending_event.pulse;
                 marbles_event_step = marbles_pending_event.step;
+                marbles_stage_control_event(event_offset, n);
                 marbles_pending_event = marbles_engine_next(
                     &marbles_engine, &marbles_ui, div_samples(2u));
                 marbles_interval_samples = marbles_pending_event.interval_samples;
