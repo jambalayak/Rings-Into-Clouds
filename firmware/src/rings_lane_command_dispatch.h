@@ -47,14 +47,16 @@ inline bool BuildLaneCommandSchedule(
     const VoiceCommand& command = commands[i];
     if (i && command.sample_offset < previous_offset) return false;
     previous_offset = command.sample_offset;
-    if (!command.batch_count ||
+    if (!command.batch_count || command.batch_kind < kVoiceBatchNoteGroup ||
+        command.batch_kind > kVoiceBatchMidiRelease ||
         command.batch_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
         command.batch_index != expected_batch_index) return false;
     if (expected_batch_index == 0u) {
       active_batch_count = command.batch_count;
     } else if (command.batch_count != active_batch_count ||
                command.sample_offset != pending.ordered[i - expected_batch_index].sample_offset ||
-               command.kind != pending.ordered[i - expected_batch_index].kind) {
+               command.kind != pending.ordered[i - expected_batch_index].kind ||
+               command.batch_kind != pending.ordered[i - expected_batch_index].batch_kind) {
       return false;
     }
     ++expected_batch_index;
@@ -65,6 +67,7 @@ inline bool BuildLaneCommandSchedule(
 
     if (command.kind == kVoiceCommandStrum) {
       if (command.voice != kGlobalCommandVoice || command.batch_count != 1u ||
+          command.batch_kind != kVoiceBatchStrum ||
           command.trigger_mask == 0u ||
           (command.trigger_mask & static_cast<uint8_t>(~0x03u)) != 0u ||
           pending.global_count >= kLaneDispatchMaxCommands) return false;
@@ -76,9 +79,18 @@ inline bool BuildLaneCommandSchedule(
         command.kind != kVoiceCommandNoteOff &&
         command.kind != kVoiceCommandRetrigger) return false;
     if (command.voice >= polyphony || command.note > 127u ||
+        (command.batch_kind == kVoiceBatchStrum) ||
         command.owner_id == 0u ||
         (command.kind == kVoiceCommandNoteOn && command.velocity == 0u))
       return false;
+    if (command.batch_kind == kVoiceBatchNoteGroup && expected_batch_index > 0u) {
+      const VoiceCommand& first = pending.ordered[i - expected_batch_index];
+      if (command.owner_id != first.owner_id || command.source != first.source)
+        return false;
+      for (uint8_t j = 0u; j < expected_batch_index; ++j)
+        if (pending.ordered[i - expected_batch_index + j].voice == command.voice)
+          return false;
+    }
     const uint8_t lane = command.voice;
     const uint8_t count = pending.lane_counts[lane];
     if (count >= kLaneDispatchMaxCommands) return false;
