@@ -31,11 +31,13 @@ static void render(uint32_t model, bool with_event,
     float input[32] = {};
     float out[RIC_RINGS_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_STREAM_MAX_OUTPUT] = {};
-    const ric_rings_stream_event_t event = {10u, RIC_RINGS_STRUM_T1};
+    const ric_rings_stream_event_t event_t1 = {10u, RIC_RINGS_STRUM_T1};
+    const ric_rings_stream_event_t event_t3 = {10u, RIC_RINGS_STRUM_T3};
 
     for (uint32_t block = 0; block < 8u; ++block) {
         const ric_rings_stream_event_t *events =
-            with_event && block == 0u ? &event : nullptr;
+            with_event && block == 0u ? &event_t1 :
+            (with_event && block == 1u ? &event_t3 : nullptr);
         const uint32_t event_count = events ? 1u : 0u;
         const int32_t frames = ric_rings_stream_process(
             &stream, &ops, &performance, &patch, input, 32u,
@@ -136,6 +138,6 @@ int main()
         assert(response);
     }
     test_clouds_modes_and_bypass();
-    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned T1 event");
+    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned T1/T3 events");
     return 0;
 }
