@@ -157,6 +157,12 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   Require(part->HostOwnerNote(0) == 19.0f &&
               part->HostOwnerNote(1) == 12.0f,
           "NOTE_ON changed the wrong lane's pitch");
+  float lane0_out[kSamples], lane0_aux[kSamples];
+  part->HostCopyOwnerVoiceOutput(0, lane0_out, lane0_aux, kSamples);
+  for (size_t sample = 0; sample < 12u; ++sample) {
+    Require(lane0_out[sample] == 0.0f && lane0_aux[sample] == 0.0f,
+            "lane 0 was excited before its sample-positioned NOTE_ON");
+  }
   Require(LaneOutputEnergy(part, 0) > 1.0e-10 &&
               LaneOutputEnergy(part, 1) > 1.0e-10,
           "both independently addressed lanes must render nonzero output");
