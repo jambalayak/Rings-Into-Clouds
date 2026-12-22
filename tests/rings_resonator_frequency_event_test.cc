@@ -72,8 +72,6 @@ void CheckSingleEvent(size_t offset) {
     float next_event_out[kBlock] = {}, next_event_aux[kBlock] = {};
     float next_reference_out[kBlock] = {}, next_reference_aux[kBlock] = {};
     event_resonator.Process(input, next_event_out, next_event_aux, kBlock);
-    reference_resonator.Process(input, next_reference_out,
-                                next_reference_aux, kBlock);
     // A control resonator receives the same frequency before the next
     // block. The event path must arrive at exactly that persistent state.
     reference_resonator.set_frequency(660.0f / rings::kSampleRate);
