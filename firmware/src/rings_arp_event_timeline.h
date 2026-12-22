@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Bounded ARP phase-crossing to physical sample timeline adapter.
+ */
+#ifndef RIC_RINGS_ARP_EVENT_TIMELINE_H
+#define RIC_RINGS_ARP_EVENT_TIMELINE_H
+
+#include <stdint.h>
+#include "rings_midi_grid_timeline.h"
+
+#define RIC_ARP_TIMELINE_MAX_CROSSINGS 8u
+
+typedef struct {
+    uint32_t phase_threshold;
+    uint32_t sample_offset;
+    uint32_t step_index;
+} ric_arp_timeline_crossing_t;
+
+/* Convert the phase interval consumed by arp_step into ordered step crossings.
+ * Internal clock phase is sample phase and maps directly. External clock phase
+ * must be resolved through the immutable grid segment so fractional carry and
+ * physical MIDI-clock pulse positions are preserved. Outputs are committed
+ * only when the complete bounded timeline is valid. */
+static inline int ric_arp_timeline_collect(
+    uint32_t phase_before, uint32_t phase_advance,
+    uint32_t period, uint32_t swing, uint32_t step_index,
+    uint32_t block_samples,
+    const ric_midi_grid_segment_t *external_segment,
+    ric_arp_timeline_crossing_t *crossings, uint32_t capacity,
+    uint32_t *crossing_count, uint32_t *phase_after,
+    uint32_t *next_step_index)
+{
+    ric_arp_timeline_crossing_t pending[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+    uint32_t count = 0u, phase, index, limit;
+    if (!crossing_count || !phase_after || !next_step_index ||
+        !block_samples || block_samples > 65535u ||
+        !period || swing >= period || capacity > RIC_ARP_TIMELINE_MAX_CROSSINGS ||
+        (capacity && !crossings) ||
+        (external_segment &&
+         (external_segment->block_samples != block_samples ||
+          external_segment->phase_advance != phase_advance)))
+        return 0;
+    if (phase_advance > 0x7FFFFFFFu || phase_before > 0x7FFFFFFFu - phase_advance)
+        return 0;
+    phase = phase_before + phase_advance;
+    limit = phase;
+    index = step_index;
+    while (1) {
+        uint32_t duration = (index & 1u) ? period + swing : period - swing;
+        uint32_t threshold, offset;
+        if (phase_before > 0x7FFFFFFFu - duration)
+            return 0;
+        threshold = phase_before + duration;
+        if (threshold > limit)
+            break;
+        if (count >= capacity || count >= RIC_ARP_TIMELINE_MAX_CROSSINGS)
+            return 0;
+        if (external_segment) {
+            if (!ric_midi_grid_segment_threshold_offset(
+                    external_segment, threshold, &offset))
+                return 0;
+        } else {
+            uint32_t relative = threshold - phase_before;
+            if (relative >= block_samples)
+                return 0; /* final block boundary is end-exclusive */
+            offset = relative;
+        }
+        pending[count].phase_threshold = threshold;
+        pending[count].sample_offset = offset;
+        pending[count].step_index = index;
+        ++count;
+        phase_before = threshold;
+        ++index;
+    }
+    *crossing_count = count;
+    *phase_after = limit - phase_before;
+    *next_step_index = index;
+    for (uint32_t i = 0u; i < count; ++i)
+        crossings[i] = pending[i];
+    return 1;
+}
+
+/* Resolve a gate expiry in physical samples. A gate ending exactly at the
+ * block boundary belongs to the next block, matching end-exclusive events. */
+static inline int ric_arp_timeline_gate_expiry(
+    uint32_t gate_start_offset, uint32_t gate_samples,
+    uint32_t block_samples, uint32_t *sample_offset)
+{
+    uint32_t expiry;
+    if (!sample_offset || !block_samples || block_samples > 65535u ||
+        gate_start_offset >= block_samples || !gate_samples ||
+        gate_samples > 65535u - gate_start_offset)
+        return 0;
+    expiry = gate_start_offset + gate_samples;
+    if (expiry >= block_samples)
+        return 0;
+    *sample_offset = expiry;
+    return 1;
+}
+
+#endif
