@@ -197,10 +197,15 @@ void TestModel(rings::ResonatorModel model, const char* name) {
 
   // An explicit steal resets lane 0 before the new excitation. Lane 1 remains
   // owned and must continue rendering with its original pitch/state.
+  const uint8_t lane0_resets_before = part->HostOwnerResetCount(0);
+  const uint8_t lane1_resets_before = part->HostOwnerResetCount(1);
   VoiceCommand steal = Command(
       10u, 502u, ric::rings_event::kVoiceCommandNoteOn, 0u, 24u, true);
   LaneCommandSchedule steal_schedule = Schedule(&steal, 1u);
   Render(part, steal_schedule, input, out, aux);
+  Require(part->HostOwnerResetCount(0) == lane0_resets_before + 1u &&
+              part->HostOwnerResetCount(1) == lane1_resets_before,
+          "explicit steal reset a lane other than its named destination");
   Require(part->HostOwnerActive(0) && part->HostOwnerId(0) == 502u &&
               part->HostOwnerNote(0) == 24.0f,
           "explicit steal did not assign the new owner to lane 0");
