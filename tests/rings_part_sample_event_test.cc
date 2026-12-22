@@ -174,6 +174,27 @@ void RunModalLaneHandoff(int polyphony) {
               "Modal event transition unexpectedly marked an unrelated lane");
     }
   }
+
+  // Both lanes must continue advancing after the handoff. The old lane has
+  // already been logically displaced by the legacy strum rotation, but its
+  // resonator must retain and render its natural tail alongside the new lane.
+  state.strum = false;
+  float silence[kBlock] = {};
+  Require(part.get()->Process(state, patch, silence, out, aux, kBlock),
+          "Modal Part failed to render the post-handoff tail block");
+  for (int voice = 0; voice < 2; ++voice) {
+    float voice_input[kBlock], filtered[kBlock], voice_out[kBlock],
+        voice_aux[kBlock];
+    part.get()->HostCopyVoiceDiagnostics(
+        voice, voice_input, filtered, voice_out, voice_aux, kBlock);
+    float tail_energy = 0.0f;
+    for (size_t sample = 0; sample < kBlock; ++sample) {
+      tail_energy += std::fabs(voice_out[sample]) +
+                     std::fabs(voice_aux[sample]);
+    }
+    Require(tail_energy > 1.0e-10f,
+            "Modal lane tail was lost after active-voice handoff");
+  }
 }
 }
 int main() {
