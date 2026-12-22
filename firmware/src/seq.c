@@ -1920,13 +1920,15 @@ static void events_block(uint32_t n)
     marbles_runtime_init();
     /* Clock-source changes flush stale queued events and reset transport
      * phase; keep the pending random event so the sequence itself continues. */
-    (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
-                                         (uint8_t)(clock_mode != 0u));
+    if (marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
+                                       (uint8_t)(clock_mode != 0u)))
+        marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
     marbles_timed_event_queue_advance(&marbles_due_queue, n);
     if (!marbles_ui.enabled) {
         if (marbles_runtime_playing || marbles_transport.running) {
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_runtime_playing = 0u;
         }
     } else if (clock_mode) {
@@ -1953,12 +1955,15 @@ static void events_block(uint32_t n)
         }
         timeline_flags = marbles_transport_replay_midi_timeline(
             &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, n);
-        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR)
+        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR) {
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_generator_reset();
+        }
         if (!song.playing) {
             /* Includes a Stop at the end of this block and external-clock loss. */
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_runtime_playing = 0u;
         } else if (!marbles_transport.running) {
             /* Overflow fails closed: resume cleanly on the next block rather
