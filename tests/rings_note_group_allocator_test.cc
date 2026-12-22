@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include "firmware/src/rings_note_group_allocator.h"
 
 namespace {
@@ -480,6 +481,39 @@ void TestMeasuredTailDrainRequiresConsecutiveQuietBlocks() {
       128u, &result), "allocator did not reuse fully measured-drained chord slots");
 }
 
+void TestFloatPeakAdapterFailsSafe() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 1), "init float-peak allocator");
+  GroupAllocation result = {};
+  Require(GroupAllocatorApplyGroup(&state,
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 501, 60),
+      128u, &result), "allocate float-peak voice");
+  Require(GroupAllocatorApplyGroup(&state,
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 501, 60),
+      128u, &result), "release float-peak voice");
+
+  Require(!GroupAllocatorObserveTailFloat(&state, 0u, 0.01f, 0.02f, 2u),
+          "first quiet float block drained voice");
+  Require(state.voices[0].quiet_blocks == 1u,
+          "quiet float block was not counted");
+  Require(!GroupAllocatorObserveTailFloat(
+      &state, 0u, std::numeric_limits<float>::quiet_NaN(), 0.02f, 2u),
+      "NaN measurement drained voice");
+  Require(state.voices[0].quiet_blocks == 0u,
+          "NaN measurement did not reset quiet window");
+  Require(!GroupAllocatorObserveTailFloat(
+      &state, 0u, std::numeric_limits<float>::infinity(), 0.02f, 2u),
+      "infinite measurement drained voice");
+  Require(!GroupAllocatorObserveTailFloat(&state, 0u, -0.01f, 0.02f, 2u),
+          "negative measurement drained voice");
+  Require(state.voices[0].quiet_blocks == 0u,
+          "invalid measurements did not keep the tail protected");
+  Require(!GroupAllocatorObserveTailFloat(&state, 0u, 0.02f, 0.02f, 2u),
+          "threshold-equal first quiet block drained voice");
+  Require(GroupAllocatorObserveTailFloat(&state, 0u, 0.019f, 0.02f, 2u),
+          "second valid quiet float block did not drain voice");
+}
+
 void TestInvalidStateAndPolyphony() {
   GroupAllocatorState state = {};
   Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
@@ -498,6 +532,7 @@ int main() {
   TestInsufficientCapacityDoesNotPartiallyAllocate();
   TestNoteOffReleasesOwnerButKeepsTailBusy();
   TestMeasuredTailDrainRequiresConsecutiveQuietBlocks();
+  TestFloatPeakAdapterFailsSafe();
   TestOwnerAndSourceIsolationAndRetrigger();
   TestDifferentOwnersMayHoldSamePitch();
   TestOwnerIdsAreScopedToSource();
