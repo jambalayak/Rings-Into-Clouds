@@ -54,6 +54,27 @@ int main(void)
         25u, chord, 4u, 1u));
     assert(tx.arp.count == 0u && !tx.arp.overflow);
     assert(ric_rings_event_transaction_validate(&tx));
+    /* Capacity exhaustion rejects the whole ARP chord and poisons the
+     * producer lane; a consumer must never observe a partial replacement. */
+    ric_rings_event_transaction_init(&tx, 64u);
+    {
+        uint8_t single = 48u;
+        ric_rings_note_group_t filler;
+        uint32_t i;
+        assert(ric_rings_note_group_build(&filler, 64u, 0u,
+            RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+            99u, 80u, &single, 1u));
+        for (i = 0u; i < RIC_RINGS_ARP_GROUP_CAPACITY; ++i)
+            assert(ric_rings_event_push_arp(&tx, &filler));
+        assert(!ric_rings_arp_owner_stage_group(&tx, 23u, RIC_RINGS_NOTE_ON,
+            26u, chord, 4u, 100u));
+        assert(tx.arp.count == 0u && tx.arp.overflow);
+        assert(!ric_rings_event_transaction_validate(&tx));
+        ric_rings_event_transaction_fail_closed(&tx);
+        assert(tx.failed_closed && tx.release_all && tx.arp.count == 0u);
+        assert(ric_rings_event_transaction_validate(&tx));
+    }
+
     puts("Rings ARP owner transaction adapter: PASS");
     return 0;
 }
