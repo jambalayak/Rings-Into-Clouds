@@ -129,3 +129,29 @@ The diagnostic screen's current emulator-only warning must remain unless
 there is an actual run on FM-1 hardware. A successful PI32v2 compile/link
 proves target compatibility, not measured hardware timing. No reverb
 benchmark has been run on the device yet.
+
+## Standalone diagnostic benchmark implementation (2026-12-22)
+
+A separate reverb-only benchmark has now been added behind the existing
+`FELUCCA_RINGS_BENCH_DIAG=1` boot path:
+
+- `tests/rings_stereo_reverb_benchmark.c` owns static reverb state and
+  interleaved stereo buffers in `.pool`; it does not touch the production
+  audio graph.
+- `tests/rings_stereo_reverb_benchmark_diag.c` displays raw TIMER4 ticks for
+  wet processing, bypass processing, and a queued clear. Each case measures
+  128 blocks of 24 stereo frames; wet and bypass cases have eight warm-up
+  blocks. The clear request is queued immediately before its measured block.
+- `tools/build.py` compiles and links the reverb processor and runner only
+  when the standalone Rings diagnostic build is selected.
+- `firmware/src/main.c` runs the reverb diagnostic after the existing Rings
+  benchmark, before remaining in the watchdog-fed diagnostic loop.
+- The host audio test workflow includes a deterministic fake-timer test for
+  all three benchmark cases.
+
+The display deliberately retains the Harbor-emulator warning. Raw ticks can
+be divided by 24 for nominal microseconds only when the timer is running at
+24 MHz; emulator timing is not a valid hardware CPU-cost result. No FM-1
+device measurement has been made. The diagnostic target build itself still
+needs a PI32v2 compile/link run, and the device needs to be run to obtain
+meaningful hardware timing.
