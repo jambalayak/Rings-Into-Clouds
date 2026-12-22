@@ -58,6 +58,7 @@ CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
 RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"
 RIC_RINGS_ONLY_LINK = os.environ.get("FELUCCA_RIC_RINGS_ONLY") == "1"
 RINGS_BENCH_DIAG = os.environ.get("FELUCCA_RINGS_BENCH_DIAG") == "1"
+REVERB_BENCH_DIAG = os.environ.get("FELUCCA_REVERB_BENCH_DIAG") == "1"
 RINGS_BENCH_PACKED24 = os.environ.get("FELUCCA_RINGS_BENCH_PACKED24") == "1"
 
 
@@ -220,7 +221,7 @@ def build_app():
     flags = [*(code_opt if f == "-Os" else f for f in CFLAGS), *HAL_INC, "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_RIC_RINGS_ONLY", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG", "FELUCCA_RINGS_BENCH_PACKED24", "FELUCCA_STACK_WATERMARK_DIAG"):
+                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM", "FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_RIC_RINGS_ONLY", "FELUCCA_MARBLES_TIMING_DIAG", "FELUCCA_RINGS_BENCH_DIAG", "FELUCCA_REVERB_BENCH_DIAG", "FELUCCA_RINGS_BENCH_PACKED24", "FELUCCA_STACK_WATERMARK_DIAG"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if flag == "FELUCCA_RIC" and RIC_RINGS_ONLY_LINK:
             continue  # the Rings-only link explicitly enables the shared C ABI anchor below
@@ -256,8 +257,8 @@ def build_app():
     dsp_objects = []
     if RIC_LINK and RIC_RINGS_ONLY_LINK:
         raise SystemExit("FELUCCA_RIC and FELUCCA_RIC_RINGS_ONLY are mutually exclusive")
-    if (RIC_LINK or RIC_RINGS_ONLY_LINK) and RINGS_BENCH_DIAG:
-        raise SystemExit("Rings DSP link modes and FELUCCA_RINGS_BENCH_DIAG are mutually exclusive")
+    if (RIC_LINK or RIC_RINGS_ONLY_LINK) and (RINGS_BENCH_DIAG or REVERB_BENCH_DIAG):
+        raise SystemExit("Rings DSP link modes and standalone benchmark diagnostics are mutually exclusive")
     if RIC_LINK or RIC_RINGS_ONLY_LINK:
         subprocess.run([sys.executable, SRC / "tools" / "check_upstream_dsp_compile.py", "--link-objects"],
                        cwd=SRC, check=True)
@@ -268,19 +269,21 @@ def build_app():
         dsp_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
         if not dsp_objects:
             raise SystemExit(f"{link_name} object manifest is empty")
-    elif RINGS_BENCH_DIAG:
-        subprocess.run([sys.executable, SRC / "tools" / "rings_delay_test" / "pi32v2_packed24_compile.py",
-                        "--link-objects"], cwd=SRC, check=True)
-        variant = "packed24" if RINGS_BENCH_PACKED24 else "float"
-        bench_root = OUT / f"rings-bench-{variant}"
-        object_list = bench_root / "objects.txt"
-        if not object_list.is_file():
-            raise SystemExit("Isolated Rings benchmark object manifest is missing")
-        dsp_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
-        if not dsp_objects:
-            raise SystemExit("Isolated Rings benchmark target object list is empty")
-        # The stereo reverb is an independent C processor, not part of the
-        # upstream Rings object set. Link it only into this standalone bench.
+    elif RINGS_BENCH_DIAG or REVERB_BENCH_DIAG:
+        if RINGS_BENCH_DIAG:
+            subprocess.run([sys.executable, SRC / "tools" / "rings_delay_test" / "pi32v2_packed24_compile.py",
+                            "--link-objects"], cwd=SRC, check=True)
+            variant = "packed24" if RINGS_BENCH_PACKED24 else "float"
+            bench_root = OUT / f"rings-bench-{variant}"
+            object_list = bench_root / "objects.txt"
+            if not object_list.is_file():
+                raise SystemExit("Isolated Rings benchmark object manifest is missing")
+            rings_objects = [SRC / p for p in object_list.read_text().splitlines() if p.strip()]
+            if not rings_objects:
+                raise SystemExit("Isolated Rings benchmark target object list is empty")
+            dsp_objects.extend(rings_objects)
+        # The fixed-point reverb is independent of Rings DSP. A reverb-only
+        # diagnostic therefore links no upstream Rings benchmark objects.
         reverb_bench_root = OUT / "rings-stereo-reverb-bench"
         reverb_bench_root.mkdir(parents=True, exist_ok=True)
         reverb_object = reverb_bench_root / "rings_stereo_reverb.o"
