@@ -69,9 +69,33 @@ static inline int ric_seq_segment_walk_external(
     }
     ric_seq_walk_clear(out);
     if (!segment->phase_advance) {
-        if (gate_remaining == 0u)
-            return ric_seq_walk_push(out, segment->sample_before,
-                segment->block_samples, RIC_SEQ_WALK_GATE_RELEASE, 0u, 0u);
+        if (!steps || !step_count || step_count > RIC_SEQ_WALK_MAX_STEPS ||
+            !steps[0].length) {
+            out->overflow = 1u;
+            return 0;
+        }
+        if (gate_remaining == 0u &&
+            !ric_seq_walk_push(out, segment->sample_before,
+                segment->block_samples, RIC_SEQ_WALK_GATE_RELEASE, 0u, 0u))
+            return 0;
+        if (steps[0].late_offset != RIC_SEQ_WALK_NONE &&
+            (steps[0].late_offset <= phase_in_step ||
+             phase_in_step >= steps[0].length) &&
+            !ric_seq_walk_push(out, segment->sample_before,
+                segment->block_samples, RIC_SEQ_WALK_NUDGE_LATE,
+                steps[0].step_index, 0u))
+            return 0;
+        if (steps[0].early_offset != RIC_SEQ_WALK_NONE &&
+            steps[0].early_offset <= phase_in_step &&
+            !ric_seq_walk_push(out, segment->sample_before,
+                segment->block_samples, RIC_SEQ_WALK_NUDGE_EARLY,
+                steps[0].next_step_index, 0u))
+            return 0;
+        if (phase_in_step >= steps[0].length &&
+            !ric_seq_walk_push(out, segment->sample_before,
+                segment->block_samples, RIC_SEQ_WALK_STEP_BOUNDARY,
+                steps[0].step_index, 0u))
+            return 0;
         return 1;
     }
     if (!ric_seq_segment_walk(steps, step_count, phase_in_step,

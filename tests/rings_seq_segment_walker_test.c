@@ -93,6 +93,23 @@ int main(void)
         assert(!ric_seq_ratchet_due_offset(100u, 0u, 25u, 4u, 3u,
                                            0u, 25u, &at));
     }
+    /* A segment with no converted phase can still contain events that
+     * were already due at its start (e.g. a threshold deferred at a boundary). */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 0u;
+        const ric_seq_walk_step_t steps[] = {
+            {100u, 20u, 30u, 4u, 5u}
+        };
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            0u, 24000u, 0u, 20u, 40u, 64u, 0u));
+        assert(ric_seq_segment_walk_external(steps, 1u, 30u, &segment,
+            0u, &r));
+        assert(r.count == 3u);
+        expect(&r, 0u, 20u, RIC_SEQ_WALK_GATE_RELEASE, 0u);
+        expect(&r, 1u, 20u, RIC_SEQ_WALK_NUDGE_LATE, 4u);
+        expect(&r, 2u, 20u, RIC_SEQ_WALK_NUDGE_EARLY, 5u);
+    }
     /* External-clock phase thresholds are mapped through the captured
      * fractional cursor to real block-relative sample offsets. */
     {
