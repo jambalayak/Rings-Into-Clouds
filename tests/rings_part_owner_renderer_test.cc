@@ -166,7 +166,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
 
   // Release lane 0 only. Its resonator tail must continue while lane 1 stays held.
   VoiceCommand release = Command(
-      24u, 501u, ric::rings_event::kVoiceCommandNoteOff, 0u, 19u);
+      6u, 501u, ric::rings_event::kVoiceCommandNoteOff, 0u, 19u);
   LaneCommandSchedule release_schedule = Schedule(&release, 1u);
   Render(part, release_schedule, input, out, aux);
   Require(!part->HostOwnerActive(0) && part->HostOwnerActive(1),
