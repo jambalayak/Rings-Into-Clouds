@@ -1726,7 +1726,8 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
                 &midi_seq_grid[trk_index(t)].remainder, grid_n,
                 beat_samples(), denominator, sample_before, sample_after,
                 block_samples, include_segment_end))
-            seq_tick_phase(t, segment.phase_advance);
+            seq_tick_phase(t, midi_seq_segment[trk_index(t)].phase_advance,
+                &midi_seq_segment[trk_index(t)]);
         else
             seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
                 (uint32_t)t->p[P_SDIV]), NULL);
