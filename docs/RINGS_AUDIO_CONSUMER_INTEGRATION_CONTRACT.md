@@ -51,6 +51,16 @@ The minimum coherent refactor is:
 
 This is a Rings DSP refactor, not a safe extension of the current two-event T1/T2 API. The existing strum API and its regression tests should remain intact as a separate compatibility path until the new group API passes equivalence and tail tests.
 
+### Measured per-voice output boundary
+
+The project-owned per-voice scratch overlay now exposes a read-only Part::voice_peak(voice) observer. After each voice renderer completes, it measures the maximum absolute sample across that voice's native OUT and AUX buffers, before either buffer is accumulated into the shared OUT/AUX outputs. The observer is reset for every voice at the start of each block, including bypassed blocks, and out-of-range queries return zero.
+
+Taking the maximum of both native output legs is deliberately conservative for polyphonic mode, where the final mix uses their difference and routes odd/even voices to separate channels. Cancellation in the later stereo sum therefore cannot make an individually ringing voice appear quiet. This meter is pre-limiter and pre-Clouds/reverb; downstream effect tails are not part of a Rings voice's allocation lifetime.
+
+GroupAllocatorObserveTailFloat() adapts the native floating-point peak to the consecutive-quiet-block policy. A sample at the threshold counts as quiet. NaN, infinity, negative peaks, or invalid thresholds are treated as loud observations and reset the quiet window, so invalid meter data cannot prematurely free a resonator.
+
+This is measurement infrastructure only. The current transaction consumer still does not own the live Rings DSP voice schedule, and no production path yet calls the observer or releases allocator slots from its readings. Do not enable live audio on the strength of this observer alone; the owner-aware per-voice renderer and full chord/release/tail tests remain required.
+
 ### Exact pinned-source refactor hotspots
 
 Inspection of the pinned `rings/dsp/part.cc` identifies the concrete sites that must change together:
