@@ -73,6 +73,28 @@ int main(void)
         assert(events[2].sample_offset < 128u);
     }
 
+    /* External-clock empty-list case: every crossing uses the same
+     * ARP index/parity, while physical positions still use the captured grid. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 0u;
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            18000u, 24001u, 0u, 0u, 128u, 128u, 0u));
+        assert(ric_arp_timeline_collect_with_index_advance(
+            0u, segment.phase_advance, 6000u, 1000u, 7u, 0u, 128u,
+            &segment, events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+            &count, &phase_after, &next_index));
+        assert(count == 3u && phase_after == 3000u && next_index == 7u);
+        assert(events[0].step_index == 7u &&
+               events[1].step_index == 7u &&
+               events[2].step_index == 7u);
+        assert(events[0].phase_threshold == 5000u &&
+               events[1].phase_threshold == 10000u &&
+               events[2].phase_threshold == 15000u);
+        assert(events[0].sample_offset < events[1].sample_offset &&
+               events[1].sample_offset < events[2].sample_offset);
+    }
+
     /* A block-end crossing is deferred, never rounded into the last sample. */
     assert(ric_arp_timeline_collect(0u, 100u, 50u, 0u, 0u, 100u,
         0, events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
