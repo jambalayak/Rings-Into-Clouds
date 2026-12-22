@@ -8,6 +8,9 @@ on:
       - 'firmware/src/rings_stereo_reverb.h'
       - 'firmware/src/rings_stereo_reverb.c'
       - 'tests/rings_stereo_reverb_test.c'
+      - 'tests/rings_stereo_reverb_benchmark.c'
+      - 'tests/rings_stereo_reverb_benchmark.h'
+      - 'tests/rings_stereo_reverb_benchmark_test.c'
       - '.github/workflows/rings-audio-host-tests.yml'
   workflow_dispatch:
 
@@ -31,3 +34,10 @@ jobs:
             -o build/host/rings_stereo_reverb_test \
             tests/rings_stereo_reverb_test.c firmware/src/rings_stereo_reverb.c
           build/host/rings_stereo_reverb_test
+      - name: Compile and run standalone benchmark runner test
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src -Itests \\
+            -o build/host/rings_stereo_reverb_benchmark_test \\
+            tests/rings_stereo_reverb_benchmark_test.c \\
+            tests/rings_stereo_reverb_benchmark.c firmware/src/rings_stereo_reverb.c
+          build/host/rings_stereo_reverb_benchmark_test
