@@ -46,7 +46,7 @@ static inline int ric_arp_timeline_collect(
     while (1) {
         uint32_t duration = (index & 1u) ? period + swing : period - swing;
         uint32_t distance, threshold, offset;
-        if (phase >= duration)
+        if (phase > duration)
             return 0; /* the incoming phase must be normalized for this parity */
         distance = duration - phase;
         if (phase_advance <= distance)
