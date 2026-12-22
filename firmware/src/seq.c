@@ -1572,6 +1572,11 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     marbles_runtime_event_t event;
     marbles_outputs_tick(&marbles_outputs);
     event.sample_offset = sample_offset;
+#if FELUCCA_RIC_RUNTIME
+    event.sample_ticks = ric_audio_block_start_ticks + sample_offset * 544u;
+#else
+    event.sample_ticks = fm1_ms * 24000u + sample_offset * 544u;
+#endif
     event.x1 = marbles_outputs.x[0];
     event.x2 = marbles_outputs.x[1];
     event.x3 = marbles_outputs.x[2];
