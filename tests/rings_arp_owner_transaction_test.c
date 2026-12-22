@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "rings_arp_owner_transaction.h"
+#include "rings_arp_event_producer.h"
 
 int main(void)
 {
@@ -75,6 +76,72 @@ int main(void)
         assert(ric_rings_event_transaction_validate(&tx));
     }
 
+    /* Stateful production-facing ARP producer retains one identity across
+     * retriggers and closes the saved chord before replacing its owner. */
+    {
+        ric_rings_arp_event_producer_t producer;
+        const uint8_t next_chord[] = {50u,57u,62u};
+        uint16_t first_owner;
+        ric_rings_arp_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_arp_event_producer_on(&tx,&producer,
+            5u,chord,4u,100u));
+        first_owner=producer.owner_id;
+        assert(first_owner==1u && producer.note_count==4u);
+        assert(ric_rings_arp_event_producer_retrigger(&tx,&producer,
+            11u,chord,4u,105u));
+        assert(producer.owner_id==first_owner && tx.arp.count==2u);
+        assert(!ric_rings_arp_event_producer_retrigger(&tx,&producer,
+            12u,next_chord,3u,105u));
+
+        assert(ric_rings_arp_event_producer_on(&tx,&producer,
+            20u,next_chord,3u,110u));
+        assert(producer.owner_id==2u && producer.note_count==3u);
+        assert(tx.arp.count==4u);
+        assert(ric_rings_arp_event_producer_off(&tx,&producer,37u));
+        assert(!producer.owner_id && !producer.note_count && tx.arp.count==5u);
+        assert(ric_rings_event_transaction_validate(&tx));
+        ric_rings_event_cursor_init(&tx,&cursor);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.sample_offset==5u && action.group.kind==RIC_RINGS_NOTE_ON &&
+               action.group.owner_id==first_owner && action.group.note_count==4u);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.sample_offset==11u &&
+               action.group.kind==RIC_RINGS_NOTE_RETRIGGER &&
+               action.group.owner_id==first_owner);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.sample_offset==20u && action.group.kind==RIC_RINGS_NOTE_OFF &&
+               action.group.owner_id==first_owner && action.group.note_count==4u);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.sample_offset==20u && action.group.kind==RIC_RINGS_NOTE_ON &&
+               action.group.owner_id==2u && action.group.note_count==3u);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.sample_offset==37u && action.group.kind==RIC_RINGS_NOTE_OFF &&
+               action.group.owner_id==2u && action.group.note_count==3u);
+        assert(!ric_rings_event_transaction_next(&tx,&cursor,&action));
+
+        /* Start a fresh chord, then prove a two-group replacement cannot
+         * partially mutate either the lane or the producer's owner snapshot. */
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_arp_event_producer_on(&tx,&producer,
+            2u,chord,4u,100u));
+        assert(producer.owner_id==3u);
+        ric_rings_event_transaction_init(&tx,64u);
+        {
+            uint8_t one=48u;
+            ric_rings_note_group_t filler;
+            uint32_t k;
+            assert(ric_rings_note_group_build(&filler,64u,0u,
+                RIC_RINGS_NOTE_ON,RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+                99u,80u,&one,1u));
+            for(k=0u;k<RIC_RINGS_ARP_GROUP_CAPACITY-1u;k++)
+                assert(ric_rings_event_push_arp(&tx,&filler));
+            assert(!ric_rings_arp_event_producer_on(&tx,&producer,
+                3u,next_chord,3u,100u));
+            assert(tx.failed_closed && producer.owner_id==3u &&
+                   producer.allocator.last==3u && producer.note_count==4u);
+        }
+    }
     puts("Rings ARP owner transaction adapter: PASS");
     return 0;
 }
