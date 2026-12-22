@@ -101,6 +101,23 @@ void TestModel(rings::ResonatorModel model, const char* name) {
           "repeated lane reset was not idempotent");
   std::printf("PASS: %s lane reset clears only its own dynamic state\n", name);
 }
+
+void TestUnsupportedModelResetIsAtomic() {
+  Fixture fixture;
+  rings::Part* part = fixture.get();
+  part->set_model(rings::RESONATOR_MODEL_FM_VOICE);
+  float out[kSamples], aux[kSamples];
+  Render(part, true, 57.0f, out, aux);
+  const double before = part->HostFMVoiceStateSumSquares(0);
+  Require(std::isfinite(before) && before > 0.0,
+          "FM Voice lane must contain state before unsupported reset");
+  part->set_model(static_cast<rings::ResonatorModel>(99));
+  Require(!part->ResetVoice(0),
+          "unsupported model reset must be rejected");
+  Require(part->HostFMVoiceStateSumSquares(0) == before,
+          "rejected unsupported model reset changed FM Voice state");
+  std::printf("PASS: unsupported model reset is an atomic no-op\\n");
+}
 }
 
 int main() {
