@@ -133,3 +133,49 @@ remain unimplemented in Chat 1's published contract. Chat 3 does not call
 Part::ResetVoice and has not enabled live audio. The reset marker and passing
 lane-reset tests are preparatory lifecycle pieces, not proof of production
 rendering or readiness for live audio.
+
+
+## Concrete audio-side ABI review (2026-12-22)
+
+The current exported Rings C ABI is still the strum-oriented interface:
+
+- `ric_rings_process_events(..., const ric_rings_strum_event_t *events,
+  uint32_t event_count)` accepts sample-positioned T1/T3 trigger masks.
+- `ric_rings_strum_event_t` contains only `sample_offset`,
+  `source_mask`, and a reserved byte. It has no note owner, note pitch,
+  velocity, allocated lane, NOTE_ON/OFF/RETRIGGER kind, or reset marker.
+- `ric_rings_stream_ops_t.process` has the same strum-event signature, and
+  `ric_rings_stream_abi_process()` forwards directly to
+  `ric_rings_process_events()`. This is the exact existing stream-to-DSP seam;
+  it is not an owner-aware renderer callback.
+- `ric_rings_stream_process()` continues to own the 24-frame Rings chunking,
+  sample-rate conversion, T1/T3 scheduling, and independent OUT/AUX return
+  conversion. Its existing stream object owns fixed scratch arrays. Those
+  responsibilities can remain on the audio side when the eventual DSP
+  interface is adopted, subject to the actual renderer's buffer contract.
+
+The owner-aware host preparation path is separate from this exported ABI:
+transaction -> `VoiceCommand` batches -> lane dispatcher -> exact-sample
+batch cursor. No function in the current stream ops table consumes that cursor,
+and no current C ABI entry point accepts its commands. Do not cast the command
+schedule to the strum-event type, overload trigger masks with note actions, or
+add a guessed renderer function pointer.
+
+### Reconciliation sequence when Chat 1 publishes the Part API
+
+1. Inspect the published declaration, implementation ownership, and exact
+   buffer/sample-count contract on the DSP branch.
+2. Define the narrow adapter against that actual API; preserve the existing
+   stream rate conversion and chunk boundaries only if compatible with the
+   renderer's continuous full-block advancement requirements.
+3. Feed complete command batches at their exact sample offsets. Apply all
+   members before rendering that sample; render each allocated/tailing voice
+   continuously and exactly once per sample.
+4. Keep OUT/AUX voice attribution and stereo return handling explicit. Do not
+   collapse them into the strum trigger event representation.
+5. Prove the adapter with the five-model owner-isolation, release, measured-tail,
+   steal/reset, timing, and fail-closed tests before touching `mix_part()`,
+   `audio.c`, CPU2 routing, or boot order.
+
+This review is documentation only. It changes no exported ABI, generated DSP
+source, mixer call path, boot sequence, or playback enablement.
