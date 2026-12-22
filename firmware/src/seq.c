@@ -1656,7 +1656,12 @@ static void marbles_advance_internal_block(uint32_t block_samples)
         left -= remaining;
         marbles_emit_pending_event(consumed - 1u, block_samples);
         if (++emitted >= 64u && left >= marbles_interval_samples) {
-            /* A corrupted/implausibly dense schedule must not spin in the ISR. */
+            /* A corrupted/implausibly dense schedule must not spin in the ISR.
+             * Discard this incomplete event epoch and all staged strums. */
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
+#if FELUCCA_RIC_EVENT_STAGING
+            ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+#endif
             marbles_transport_start(&marbles_transport);
             marbles_generator_reset();
             return;
