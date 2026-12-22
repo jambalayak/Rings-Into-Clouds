@@ -74,12 +74,43 @@ void CheckSingleEvent(size_t offset) {
     event_resonator.Process(input, next_event_out, next_event_aux, kBlock);
     reference_resonator.Process(input, next_reference_out,
                                 next_reference_aux, kBlock);
-    bool changed = false;
+    // A control resonator receives the same frequency before the next
+    // block. The event path must arrive at exactly that persistent state.
+    reference_resonator.set_frequency(660.0f / rings::kSampleRate);
+    reference_resonator.Process(input, next_reference_out,
+                                next_reference_aux, kBlock);
     for (size_t i = 0; i < kBlock; ++i) {
-      changed = changed || next_event_out[i] != next_reference_out[i] ||
-                next_event_aux[i] != next_reference_aux[i];
+      Require(next_event_out[i] == next_reference_out[i] &&
+              next_event_aux[i] == next_reference_aux[i],
+              "final-sample event did not match next-block target-frequency state");
     }
-    Require(changed, "final-sample frequency event was not retained across blocks");
+  }
+}
+
+void CheckOffsetZeroMatchesPresetFrequency() {
+  rings::Resonator event_resonator;
+  rings::Resonator preset_resonator;
+  Init(&event_resonator);
+  Init(&preset_resonator);
+  preset_resonator.set_frequency(660.0f / rings::kSampleRate);
+
+  float input[kBlock] = {};
+  float event_out[kBlock] = {}, event_aux[kBlock] = {};
+  float preset_out[kBlock] = {}, preset_aux[kBlock] = {};
+  for (size_t i = 0; i < kBlock; ++i) {
+    input[i] = 0.16f * std::sin(static_cast<float>(i) * 0.13f);
+  }
+
+  const rings::Resonator::FrequencyEvent event = {
+      0, 660.0f / rings::kSampleRate};
+  Require(event_resonator.ProcessWithFrequencyEvents(
+              input, event_out, event_aux, kBlock, &event, 1),
+          "offset-zero frequency event was rejected");
+  preset_resonator.Process(input, preset_out, preset_aux, kBlock);
+  for (size_t i = 0; i < kBlock; ++i) {
+    Require(event_out[i] == preset_out[i] &&
+            event_aux[i] == preset_aux[i],
+            "offset-zero event differs from block-entry target frequency");
   }
 }
 
@@ -156,6 +187,7 @@ int main() {
   CheckSingleEvent(1);
   CheckSingleEvent(17);
   CheckSingleEvent(kBlock - 1);
+  CheckOffsetZeroMatchesPresetFrequency();
   CheckMultipleEvents();
   CheckInvalidTimelineIsAtomic();
   std::puts("Modal Resonator sample-positioned frequency-event tests: PASS");
