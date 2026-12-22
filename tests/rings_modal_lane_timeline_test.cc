@@ -15,11 +15,11 @@ void Require(bool ok, const char* why) {
 }
 void RunTimeline() {
   VoiceCommand commands[5] = {};
-  commands[0] = VoiceCommand{0, 11, kVoiceCommandNoteOn, 1, 0, 60, 100, 0};
-  commands[1] = VoiceCommand{3, 22, kVoiceCommandNoteOn, 2, 1, 67, 90, 0};
-  commands[2] = VoiceCommand{9, 11, kVoiceCommandRetrigger, 1, 0, 62, 100, 0};
-  commands[3] = VoiceCommand{13, 22, kVoiceCommandNoteOff, 2, 1, 67, 0, 0};
-  commands[4] = VoiceCommand{17, 0, kVoiceCommandStrum, 0, kGlobalCommandVoice, 0, 0, 3};
+  commands[0] = VoiceCommand{0, 11, kVoiceCommandNoteOn, 1, 0, 60, 100, 0, 0, 1, kVoiceBatchNoteGroup};
+  commands[1] = VoiceCommand{3, 22, kVoiceCommandNoteOn, 2, 1, 67, 90, 0, 0, 1, kVoiceBatchNoteGroup};
+  commands[2] = VoiceCommand{9, 11, kVoiceCommandRetrigger, 1, 0, 62, 100, 0, 0, 1, kVoiceBatchNoteGroup};
+  commands[3] = VoiceCommand{13, 22, kVoiceCommandNoteOff, 2, 1, 67, 0, 0, 0, 1, kVoiceBatchNoteGroup};
+  commands[4] = VoiceCommand{17, 0, kVoiceCommandStrum, 0, kGlobalCommandVoice, 0, 0, 3, 0, 1, kVoiceBatchStrum};
   LaneCommandSchedule schedule = {};
   Require(BuildLaneCommandSchedule(2, commands, 5, &schedule),
           "valid owner-addressed command stream was rejected");
@@ -58,8 +58,8 @@ void RunTimeline() {
 
 void RunAtomicRejection() {
   VoiceCommand commands[2] = {};
-  commands[0] = VoiceCommand{0, 1, kVoiceCommandNoteOn, 1, 0, 60, 100, 0};
-  commands[1] = VoiceCommand{4, 1, kVoiceCommandNoteOff, 1, 1, 60, 0, 0};
+  commands[0] = VoiceCommand{0, 1, kVoiceCommandNoteOn, 1, 0, 60, 100, 0, 0, 1, kVoiceBatchNoteGroup};
+  commands[1] = VoiceCommand{4, 1, kVoiceCommandNoteOff, 1, 1, 60, 0, 0, 0, 1, kVoiceBatchNoteGroup};
   LaneCommandSchedule schedule = {};
   Require(BuildLaneCommandSchedule(2, commands, 2, &schedule),
           "test setup command schedule rejected");
@@ -85,9 +85,9 @@ void RunAtomicRejection() {
   // commands. Corrupting either view must be rejected before publishing a
   // partially trusted DSP timeline.
   VoiceCommand valid[2] = {};
-  valid[0] = VoiceCommand{2, 9, kVoiceCommandNoteOn, 1, 0, 64, 100, 0};
+  valid[0] = VoiceCommand{2, 9, kVoiceCommandNoteOn, 1, 0, 64, 100, 0, 0, 1, kVoiceBatchNoteGroup};
   valid[1] = VoiceCommand{7, 0, kVoiceCommandStrum, 0,
-                          kGlobalCommandVoice, 0, 0, 1};
+                          kGlobalCommandVoice, 0, 0, 1, 0, 1, kVoiceBatchStrum};
   LaneCommandSchedule partitioned = {};
   Require(BuildLaneCommandSchedule(1, valid, 2, &partitioned),
           "partition-integrity setup rejected");
