@@ -192,8 +192,12 @@ void RunModalLaneHandoff(int polyphony) {
         tail_energy += std::fabs(voice_out[sample]) +
                        std::fabs(voice_aux[sample]);
       }
-      Require(tail_energy > 1.0e-10f,
-              "Modal lane tail was lost after active-voice handoff");
+      if (!(tail_energy > 1.0e-10f)) {
+        std::fprintf(stderr,
+            "Modal tail missing: polyphony=%d voice=%d old=%d new=%d energy=%.9g\\n",
+            polyphony, voice, old_voice, new_voice, tail_energy);
+        Require(false, "Modal lane tail was lost after active-voice handoff");
+      }
     }
   }
 }
