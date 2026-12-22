@@ -72,6 +72,7 @@ on:
       - "firmware/src/marbles_routing.h"
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_per_voice_scratch.py"
       - "tools/apply_rings_modal_voice_timeline.py"
       - "tools/apply_rings_onset_block.py"
       - "tools/apply_rings_fm_event_cursor.py"
