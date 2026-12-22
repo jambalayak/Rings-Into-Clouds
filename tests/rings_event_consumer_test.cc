@@ -174,6 +174,7 @@ int main() {
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
   TestMidiBulkReleaseUsesOriginalInputIdentity();
+  TestWholeTransactionSemanticFailureIsAtomic();
   std::puts("Rings transaction consumer chord/strum/release-all/MIDI tests: PASS");
   return 0;
 }
