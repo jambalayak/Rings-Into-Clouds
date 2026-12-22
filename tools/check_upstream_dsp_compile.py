@@ -266,6 +266,7 @@ def main():
         ROOT / "tools" / "apply_rings_per_voice_scratch.py",
         ROOT / "tools" / "apply_rings_voice_reset.py",
         ROOT / "tools" / "apply_rings_event_api.py",
+        ROOT / "tools" / "apply_rings_string_frequency_events.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
         ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
