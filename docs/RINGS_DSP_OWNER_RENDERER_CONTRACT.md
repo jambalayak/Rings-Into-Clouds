@@ -23,7 +23,7 @@ Release-all and MIDI bulk-release batches may contain several different owners, 
 4. On insufficient batch capacity, malformed metadata, or skipped sample offset, fail closed without advancing the cursor or partially applying the batch.
 5. Render every voice continuously through the full block. Do not call the legacy full-block `Part::Process()` once per event or chord member.
 6. NOTE_OFF releases logical ownership without changing the selected damping value. The DSP continues rendering the existing resonator naturally; NOTE_OFF does not mark a lane drained. Reuse of an unowned lane remains gated by independent measured DSP tail state.
-7. If a complete new group cannot fit in genuinely free, drained lanes, the allocator explicitly steals the least-recently-triggered lane(s). `GroupAllocation.stolen_voices` identifies every lane that the DSP adapter must deliberately reset/reassign before exciting the new note. Stealing may truncate that lane's old tail, but must never silently shorten damping or partially allocate a chord.
+7. If a complete new group cannot fit in genuinely free, drained lanes, the allocator explicitly steals the least-recently-triggered lane(s). The transaction consumer copies each stolen lane into `VoiceCommand.reset_before_note_on`; the lane dispatcher and Modal timeline preserve and validate that marker. The DSP adapter must call `Part::ResetVoice(voice)` before applying that NOTE_ON's excitation. Stealing may truncate that lane's old tail, but must never silently shorten damping or partially allocate a chord.
 8. Preserve the existing full-block output accumulation, limiter, and reverb boundaries. The product keeps the five Rings models and external reverb/effects path.
 
 ## Bounded limits
