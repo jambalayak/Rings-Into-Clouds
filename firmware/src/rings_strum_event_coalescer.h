@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Coalesce coincident T1/T2 events before the Rings DSP boundary.
+ * Coalesce coincident T1/T3 events before the Rings DSP boundary.
  */
 #ifndef RIC_RINGS_STRUM_EVENT_COALESCER_H
 #define RIC_RINGS_STRUM_EVENT_COALESCER_H
@@ -38,7 +38,7 @@ static inline int ric_rings_strum_events_coalesce(
         if (event->sample_offset >= block_samples || event->reserved != 0u ||
             !event->trigger_mask ||
             (event->trigger_mask &
-             (uint8_t)~(RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T2)) ||
+             (uint8_t)~(RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3)) ||
             (i && event->sample_offset < events[i - 1u].sample_offset))
             return 0;
 
