@@ -6,12 +6,16 @@ on:
       - feature/marbles-complete-generator
       - feature/rings-audio-consumer
       - feature/rings-dry-audio-consumer-v1
+      - feature/marbles-midi-event-producer-v1
     paths:
       - 'tests/mod_test.c'
       - '.github/workflows/quick-host-tests.yml'
       - 'tests/midi_control_test.c'
       - 'tests/rings_midi_transport_timeline_test.c'
       - 'firmware/src/midi_control.c'
+      - 'firmware/src/marbles_control.h'
+      - 'firmware/src/ui_input.c'
+      - 'firmware/src/ui_draw.c'
       - 'firmware/src/seq.c'
       - 'firmware/src/midi_clock.c'
       - 'firmware/src/midi_uart.c'
