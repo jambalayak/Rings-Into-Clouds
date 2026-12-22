@@ -111,26 +111,25 @@ coverage, and end-to-end integration tests have all passed.
 
 ## DSP branch compatibility delta (2026-12-22)
 
-The current DSP feature branch has added a published VoiceCommand field named
-reset_before_note_on. It is set on a NOTE_ON command when the allocator has
-deliberately stolen that command's lane. The DSP-side dispatcher validates that
-the marker is boolean and is present only on NOTE_ON note-group commands. The
-intended DSP adapter action is to call the lane-local Part::ResetVoice(int32_t
-voice) immediately before applying that stolen NOTE_ON excitation. This reset
-is restricted to the allocated lane and must not alter its selected damping.
-Ordinary NOTE_OFF and natural tail handling must not reset the lane.
+The DSP branch's VoiceCommand now includes reset_before_note_on. Chat 1 sets it
+only when a NOTE_ON is assigned a lane deliberately stolen by its allocator.
+The DSP dispatcher rejects values other than boolean 0/1 and rejects a true
+marker on anything other than a NOTE_ON note-group command. The DSP-owned adapter
+must call Part::ResetVoice(voice) immediately before applying that NOTE_ON's
+excitation, touching only that allocated lane and preserving its damping.
 
-The Chat 3 branch's current VoiceCommand definition predates this field.
-Therefore its present adapter/dispatcher/cursor cannot yet carry or validate the
-steal-reset marker. This is a known branch compatibility delta, not a reason to
-guess at the final Part renderer API or to cherry-pick DSP changes into this
-branch. On the dedicated integration branch, reconcile the exact published
-field and semantics end-to-end: transaction consumer -> dispatcher -> sample
-cursor -> DSP adapter. Add regression coverage proving the marker survives
-unchanged, invalid marker/action combinations fail closed, and reset is applied
-only by the DSP-owned adapter immediately before the explicitly stolen NOTE_ON.
+Chat 3 has now added the same field to its VoiceCommand and validates its
+placement in the lane dispatcher. The marker is retained in both the merged
+schedule and sample-cursor batch output. Host regressions cover valid marker
+pass-through and rejection of non-boolean values and marker use on NOTE_OFF,
+RETRIGGER, or STRUM. This is compatibility plumbing only: Chat 3's current
+allocator does not implement the DSP branch's oldest-lane steal metadata, so
+its transaction consumer does not yet originate a true marker. The field must
+be populated only after the coordinated integration adopts the authoritative
+allocator result; do not synthesize a steal indication in the consumer.
 
-The DSP branch's latest owner-renderer contract still explicitly says the
-production Part-level owner-aware renderer is not implemented. The reset marker
-and passing lane-reset tests are preparatory lifecycle pieces; they do not make
-live audio ready.
+The production Part-level owner-aware renderer and its final callable interface
+remain unimplemented in Chat 1's published contract. Chat 3 does not call
+Part::ResetVoice and has not enabled live audio. The reset marker and passing
+lane-reset tests are preparatory lifecycle pieces, not proof of production
+rendering or readiness for live audio.
