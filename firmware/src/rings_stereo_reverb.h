@@ -28,6 +28,14 @@ typedef struct {
     uint16_t feedback_q15;
     uint16_t damping_q15;
     uint16_t mix_q15;
+    uint16_t loud_count_0, loud_count_1, loud_count_2, loud_count_3;
+    volatile uint32_t param_seq;
+    volatile uint32_t pending_feedback_q15;
+    volatile uint32_t pending_damping_q15;
+    volatile uint32_t pending_mix_q15;
+    volatile uint32_t pending_bypass;
+    volatile uint32_t clear_request;
+    volatile uint32_t tail_active;
     uint8_t bypass;
     uint8_t initialised;
 } ric_stereo_reverb_t;
@@ -44,6 +52,7 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *state,
                                   const int16_t *input,
                                   int16_t *output,
                                   uint32_t frames);
+/* Queues a tail clear for the next process block; safe from the UI/main loop. */
 void ric_stereo_reverb_clear(ric_stereo_reverb_t *state);
 /* Intended for main-loop/status use, not the audio interrupt. */
 uint32_t ric_stereo_reverb_tail_active(const ric_stereo_reverb_t *state);

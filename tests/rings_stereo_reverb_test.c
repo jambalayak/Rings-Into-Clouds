@@ -72,6 +72,8 @@ static void test_clear_and_validation(void)
     assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
     assert(ric_stereo_reverb_tail_active(&r));
     ric_stereo_reverb_clear(&r);
+    assert(ric_stereo_reverb_tail_active(&r));
+    assert(ric_stereo_reverb_process(&r, in, out, 0u) == 0);
     assert(!ric_stereo_reverb_tail_active(&r));
 }
 

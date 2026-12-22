@@ -11,8 +11,9 @@ Status: isolated DSP prototype and host-tested candidate. It is **not** connecte
 - No heap allocation, floating-point math, locks, or sample-rate converter.
 - Processing uses native signed Q15 interleaved stereo samples.
 - Feedback is bounded to 32,112 / 32,768 (about 0.98); damping and wet mix are Q15 controls.
-- Bypass outputs the dry input while continuing to process the network, so existing tails are not discarded. `clear()` is the explicit tail-clear operation.
-- Tail status scans the delay storage and is intended for main-loop/status use, not the audio ISR. Processing permits exact in-place buffers but rejects partial input/output overlap before changing state.
+- Bypass outputs the dry input while continuing to process the network, so existing tails are not discarded. `clear()` queues an explicit tail clear for the next audio block.
+- Parameter changes use a sequence-counter mailbox and are applied as one coherent snapshot at block start.
+- Tail activity is tracked with per-line above-threshold sample counts and published as an atomic flag; querying it is constant-time and safe from the main loop. Processing permits exact in-place buffers but rejects partial input/output overlap before changing state.
 
 The current feedback parameter is a raw bounded coefficient, not a calibrated decay-time-in-seconds control. UI parameter mapping and perceptual tuning remain open. The delay lengths are a prototype choice and must be auditioned and profiled on target.
 
