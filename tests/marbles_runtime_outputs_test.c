@@ -36,6 +36,7 @@ int main(void)
         marbles_runtime_event_queue_init(&queue);
         for (i = 0u; i < 3u; ++i) {
             input.sample_offset = i * 17u;
+            input.sample_ticks = 100000u + i * 17u * 544u;
             input.x1 = (int16_t)(-100 - (int32_t)i);
             input.x2 = (int16_t)(200 + (int32_t)i);
             input.x3 = (int16_t)(-300 - (int32_t)i);
@@ -48,6 +49,7 @@ int main(void)
         for (i = 0u; i < 3u; ++i) {
             assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
             assert(output.sample_offset == i * 17u);
+            assert(output.sample_ticks == 100000u + i * 17u * 544u);
             assert(output.x1 == (int16_t)(-100 - (int32_t)i));
             assert(output.x2 == (int16_t)(200 + (int32_t)i));
             assert(output.x3 == (int16_t)(-300 - (int32_t)i));
@@ -61,15 +63,17 @@ int main(void)
         /* Repeated push/pop crosses the circular index boundary safely. */
         for (i = 0u; i < 3u * MARBLES_RUNTIME_EVENT_CAPACITY; ++i) {
             input.sample_offset = i;
+            input.sample_ticks = 200000u + i * 544u;
             assert(marbles_runtime_event_queue_push(&queue, &input));
             assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
-            assert(output.sample_offset == i);
+            assert(output.sample_offset == i && output.sample_ticks == 200000u + i * 544u);
         }
 
         /* Full queue never overwrites unread records. Overflow is reported
          * once and causes the consumer to discard the incomplete batch. */
         for (i = 0u; i < MARBLES_RUNTIME_EVENT_CAPACITY; ++i) {
             input.sample_offset = i + 1000u;
+            input.sample_ticks = 300000u + i * 544u;
             assert(marbles_runtime_event_queue_push(&queue, &input));
         }
         assert(!marbles_runtime_event_queue_push(&queue, &input));
@@ -77,7 +81,7 @@ int main(void)
         assert(marbles_runtime_event_queue_pop(&queue, &output) == 0u);
         assert(marbles_runtime_event_queue_push(&queue, &input));
         assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
-        assert(output.sample_offset == input.sample_offset);
+        assert(output.sample_offset == input.sample_offset && output.sample_ticks == input.sample_ticks);
     }
 
     return 0;
