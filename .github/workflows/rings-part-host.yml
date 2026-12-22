@@ -533,6 +533,10 @@ jobs:
         run: |
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_event_consumer_test.cc -o /tmp/rings_event_consumer_test
           /tmp/rings_event_consumer_test
+      - name: Compile and run Rings note-group allocator and measured-tail tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_note_group_allocator_test.cc -o /tmp/rings_note_group_allocator_test
+          /tmp/rings_note_group_allocator_test
 
       - name: Compile and run preflighted Rings note-group timeline tests
         run: |
