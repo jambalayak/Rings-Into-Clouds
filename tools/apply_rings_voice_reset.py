@@ -12,8 +12,13 @@ PART_CC = RINGS_DSP / "part.cc"
 header = PART_H.read_text()
 source = PART_CC.read_text()
 
-if "bool ResetVoice(int32_t voice);" in header:
-    raise SystemExit("Part::ResetVoice already exists")
+declared = "bool ResetVoice(int32_t voice);" in header
+implemented = "bool Part::ResetVoice(int32_t voice)" in source
+if declared and implemented:
+    print("Part::ResetVoice already present in generated source")
+    raise SystemExit(0)
+if declared != implemented:
+    raise SystemExit("Part::ResetVoice declaration/implementation mismatch")
 
 anchor = "  inline bool bypass() const { return bypass_; }"
 if header.count(anchor) != 1:
