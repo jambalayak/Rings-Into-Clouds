@@ -47,7 +47,7 @@ static inline int ric_seq_walk_step_ratchets(
     for (ordinal = first; ordinal < hits; ++ordinal) {
         uint32_t threshold = ordinal * (step->length / hits);
         uint32_t relative;
-        if (threshold >= end_phase) break;
+        if (threshold > end_phase || (threshold == end_phase && threshold > phase)) break;
         relative = threshold <= phase ? 0u : threshold - phase;
         if (elapsed + relative >= block_samples) break;
         if (!ric_seq_walk_push(out, elapsed + relative, block_samples,
