@@ -169,6 +169,33 @@ void TestMidiBulkReleaseUsesOriginalInputIdentity() {
           "bulk release incorrectly released another MIDI channel");
 }
 }
+void TestWholeTransactionSemanticFailureIsAtomic() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx, 32u);
+  ric_rings_note_group_t first = Group(RIC_RINGS_NOTE_ON, 61u, 60u, 64u);
+  ric_rings_note_group_t duplicate = Group(RIC_RINGS_NOTE_ON, 61u, 67u, 71u);
+  Require(ric_rings_event_push_sequencer(&tx, &first), "stage first owner chord");
+  Require(ric_rings_event_push_sequencer(&tx, &duplicate), "stage duplicate owner chord");
+  Require(ric_rings_event_transaction_validate(&tx), "validate duplicate-owner transaction");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator, 4u), "init transaction atomicity allocator");
+  const GroupAllocatorState before_allocator = allocator;
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx, &cursor);
+  const ric_rings_event_cursor_t before_cursor = cursor;
+  VoiceCommand output[8] = {};
+  std::memset(output, 0x5a, sizeof(output));
+  VoiceCommand before_output[8];
+  std::memcpy(before_output, output, sizeof(output));
+  size_t count = 0u;
+  Require(ConsumeTransaction(tx, &cursor, &allocator, output, 8u, &count) == -1,
+          "semantically invalid whole transaction was accepted");
+  Require(std::memcmp(&allocator, &before_allocator, sizeof(allocator)) == 0 &&
+          std::memcmp(&cursor, &before_cursor, sizeof(cursor)) == 0 && count == 0u &&
+          std::memcmp(output, before_output, sizeof(output)) == 0,
+          "whole-transaction failure partially committed caller state/output");
+}
+
 int main() {
   TestOrderedChordStrumAndRelease();
   TestOutputCapacityFailureIsAtomic();
