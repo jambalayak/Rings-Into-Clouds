@@ -142,7 +142,7 @@ int main(void)
         assert(ric_rings_event_push_arp(&tx, &g));
     }
     assert(ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T1));
-    assert(ric_rings_event_push_strum(&tx, 31u, RIC_RINGS_STRUM_T2));
+    assert(ric_rings_event_push_strum(&tx, 31u, RIC_RINGS_STRUM_T3));
     assert(ric_rings_event_transaction_validate(&tx));
     total = tx.midi.count + tx.keyboard.count + tx.sequencer.count + tx.arp.count;
     assert(total == 214u);
@@ -172,7 +172,7 @@ int main(void)
 
     ric_rings_event_transaction_init(&tx, 32u);
     assert(ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T1));
-    assert(ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T2));
+    assert(ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T3));
     assert(!ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T1));
     assert(tx.strum.overflow && !ric_rings_event_transaction_validate(&tx));
 
@@ -192,7 +192,7 @@ int main(void)
 
     ric_rings_event_transaction_init(&tx, 32u);
     assert(ric_rings_event_push_strum(&tx, 8u, RIC_RINGS_STRUM_T1));
-    assert(ric_rings_event_push_strum(&tx, 4u, RIC_RINGS_STRUM_T2));
+    assert(ric_rings_event_push_strum(&tx, 4u, RIC_RINGS_STRUM_T3));
     tx.strum.events[0].sample_offset = 12u;
     assert(!ric_rings_event_transaction_validate(&tx));
 
