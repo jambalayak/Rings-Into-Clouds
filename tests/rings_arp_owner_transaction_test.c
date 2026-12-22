@@ -142,6 +142,44 @@ int main(void)
                    producer.allocator.last==3u && producer.note_count==4u);
         }
     }
+    /* A failed gate-off must retain the exact saved chord and owner so a
+     * later block can still release it; the failed transaction is discarded. */
+    {
+        uint8_t one = 48u;
+        ric_rings_note_group_t filler;
+        uint16_t saved_owner = producer.owner_id;
+        uint32_t k;
+        ric_rings_event_transaction_init(&tx, 64u);
+        assert(ric_rings_note_group_build(&filler, 64u, 0u,
+            RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR,
+            99u, 80u, &one, 1u));
+        for (k = 0u; k < RIC_RINGS_ARP_GROUP_CAPACITY; ++k)
+            assert(ric_rings_event_push_arp(&tx, &filler));
+        assert(!ric_rings_arp_event_producer_off(&tx, &producer, 41u));
+        assert(tx.arp.overflow && tx.arp.count == 0u);
+        assert(producer.owner_id == saved_owner && producer.note_count == 4u);
+        assert(producer.notes[0] == chord[0] &&
+               producer.notes[1] == chord[1] &&
+               producer.notes[2] == chord[2] &&
+               producer.notes[3] == chord[3]);
+
+        ric_rings_event_transaction_init(&tx, 64u);
+        assert(ric_rings_arp_event_producer_off(&tx, &producer, 41u));
+        assert(!producer.owner_id && !producer.note_count);
+        assert(ric_rings_event_transaction_validate(&tx));
+        ric_rings_event_cursor_init(&tx, &cursor);
+        assert(ric_rings_event_transaction_next(&tx, &cursor, &action));
+        assert(action.lane == RIC_RINGS_LANE_ARP &&
+               action.sample_offset == 41u &&
+               action.group.kind == RIC_RINGS_NOTE_OFF &&
+               action.group.owner_id == saved_owner &&
+               action.group.note_count == 4u);
+        assert(action.group.notes[0] == chord[0] &&
+               action.group.notes[1] == chord[1] &&
+               action.group.notes[2] == chord[2] &&
+               action.group.notes[3] == chord[3]);
+        assert(!ric_rings_event_transaction_next(&tx, &cursor, &action));
+    }
     puts("Rings ARP owner transaction adapter: PASS");
     return 0;
 }
