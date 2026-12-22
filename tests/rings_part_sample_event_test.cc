@@ -142,6 +142,8 @@ void RunModalLaneHandoff(int polyphony) {
     Require(process_offset == offset && active_voice == new_voice,
             "Modal lane trace lost the event offset or new active lane");
 
+    float output_before = 0.0f;
+    float output_after = 0.0f;
     for (size_t sample = 0; sample < kBlock; ++sample) {
       const float expected =
           voice == old_voice ? (sample < offset ? 0.125f : 0.0f) :
@@ -149,6 +151,20 @@ void RunModalLaneHandoff(int polyphony) {
                                0.0f;
       Require(std::fabs(voice_input[sample] - expected) < 1.0e-7f,
               "Modal input was not routed to the correct lane/sample span");
+      const float output_energy =
+          std::fabs(voice_out[sample]) + std::fabs(voice_aux[sample]);
+      if (sample < offset) output_before += output_energy;
+      else output_after += output_energy;
+    }
+    if (voice == old_voice) {
+      Require(output_before > 1.0e-8f,
+              "Modal old lane received input but produced no pre-event audio");
+    }
+    if (voice == new_voice) {
+      Require(output_before < 1.0e-8f,
+              "Modal new lane produced audio before its event sample");
+      Require(output_after > 1.0e-8f,
+              "Modal new lane received input but produced no post-event audio");
     }
     if (voice == old_voice || voice == new_voice) {
       Require(event_voice == 1,
