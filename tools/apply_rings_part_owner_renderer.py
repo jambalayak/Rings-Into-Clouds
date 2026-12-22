@@ -322,10 +322,10 @@ bool Part::ProcessWithVoiceCommands(
   // Reuse one bounded event workspace across models and lanes. The largest
   // event representation is at most 16 bytes, keeping stack use near 1 KiB.
   union EventScratch {
-    Resonator::FrequencyEvent modal[64];
-    FMVoicePitchEvent fm[64];
-    String::FrequencyEvent string[64];
-    PluckerTriggerEvent plucker[64];
+    Resonator::FrequencyEvent modal[kMaxBlockSize];
+    FMVoicePitchEvent fm[kMaxBlockSize];
+    String::FrequencyEvent string[kMaxBlockSize];
+    PluckerTriggerEvent plucker[kMaxBlockSize];
   } scratch;
 
   for (int32_t voice = 0; voice < polyphony_; ++voice) {
