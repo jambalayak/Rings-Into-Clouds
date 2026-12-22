@@ -49,11 +49,16 @@ static inline int ric_arp_timeline_collect(
         if (phase > duration)
             return 0; /* the incoming phase must be normalized for this parity */
         distance = duration - phase;
-        if (phase_advance <= distance)
-            break; /* exact segment-end crossings are deferred (end-exclusive) */
+        if (phase_advance < distance)
+            break;
+        if (external_segment && phase_advance == distance &&
+            !external_segment->include_segment_end)
+            break; /* exact end-exclusive segment boundary is deferred */
         if (elapsed > 0x7FFFFFFFu - distance)
             return 0;
         elapsed += distance;
+        if (!external_segment && elapsed >= block_samples)
+            break; /* block-end crossing belongs to the next block */
         threshold = elapsed;
         if (count >= capacity || count >= RIC_ARP_TIMELINE_MAX_CROSSINGS)
             return 0;
@@ -63,7 +68,7 @@ static inline int ric_arp_timeline_collect(
                 return 0;
         } else {
             if (threshold >= block_samples)
-                return 0; /* unreachable: exact end was deferred above */
+                return 0; /* exact block-end crossings are deferred below */
             offset = threshold;
         }
         pending[count].phase_threshold = threshold;
