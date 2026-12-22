@@ -76,6 +76,9 @@ part_source = part_source.replace(
     '"../../../../firmware/src/rings_voice_event_scheduler.h"',
     '"rings_voice_event_scheduler.h"')
 part_source = part_source.replace(
+    '"../../../../firmware/src/rings_lane_command_cursor.h"',
+    '"../../firmware/src/rings_lane_command_cursor.h"')
+part_source = part_source.replace(
     '#include "rings/dsp/part.h"',
     '#include "rings/dsp/part.h"\n'
     '#ifdef TEST\n'
@@ -121,6 +124,8 @@ part_cc.write_text(part_source)
 shutil.copytree(STMLIB / "dsp", DEST / "stmlib/dsp")
 shutil.copy2(ROOT / "firmware/src/rings_voice_event_scheduler.h",
              DEST / "rings_voice_event_scheduler.h")
+# The owner-addressed Part renderer is compiled from this isolated tree too.
+shutil.copytree(ROOT / "firmware/src", DEST / "firmware/src")
 
 def add_accessor(path, class_name, accessor, required_anchor, label):
     source = path.read_text()
