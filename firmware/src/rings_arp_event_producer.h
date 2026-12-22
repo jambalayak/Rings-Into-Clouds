@@ -77,6 +77,19 @@ static inline int ric_rings_arp_event_producer_on(
     return 1;
 }
 
+static inline int ric_rings_arp_event_notes_valid(
+    const uint8_t *notes, uint32_t note_count)
+{
+    if (!notes || !note_count || note_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES)
+        return 0;
+    for (uint32_t i = 0u; i < note_count; ++i) {
+        if (notes[i] > 127u) return 0;
+        for (uint32_t j = 0u; j < i; ++j)
+            if (notes[i] == notes[j]) return 0;
+    }
+    return 1;
+}
+
 static inline int ric_rings_arp_event_producer_retrigger(
     ric_rings_event_transaction_t *tx,
     const ric_rings_arp_event_producer_t *producer,
@@ -85,7 +98,7 @@ static inline int ric_rings_arp_event_producer_retrigger(
 {
     if (!tx || !producer || !producer->owner_id ||
         note_count != producer->note_count ||
-        !ric_rings_seq_owner_notes_valid(notes, note_count))
+        !ric_rings_arp_event_notes_valid(notes, note_count) || !velocity)
         return 0;
     for (uint32_t i = 0u; i < note_count; ++i)
         if (notes[i] != producer->notes[i]) return 0;
