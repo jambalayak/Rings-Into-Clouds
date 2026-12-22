@@ -19,10 +19,6 @@ extern "C" {
 #define RIC_REVERB_MAX_FEEDBACK_Q15 32112u
 
 typedef struct {
-    int16_t delay[RIC_REVERB_LINE_COUNT][];
-} ric_reverb_invalid_incomplete_t;
-
-typedef struct {
     int16_t delay_0[701];
     int16_t delay_1[809];
     int16_t delay_2[907];
