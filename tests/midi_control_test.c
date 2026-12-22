@@ -639,6 +639,33 @@ static int cc123_source_isolation_test(void)
 }
 /* USB-MIDI back-pressure: full 64-byte bulk packets (16 events) faster than the audio ISR drains the ring are
  * left in the endpoint (NAK) instead of overflowing it, which would panic every sounding note */
+static int cc121_source_isolation_test(void)
+{
+    int bad = 0;
+    midi_test_reset();
+    song.g[G_ROUTE] = 1;
+    track_t *t = &trk[0];
+
+    /* Reset All Controllers must release only this channel's pedal-held owner. */
+    queued(0x94, 64, 100, 1);
+    queued(0x95, 64, 100, 2);
+    queued(0xB4, 64, 127, 1);
+    queued(0x84, 64, 0, 1);
+    bad += check("CC121 setup: channel 4 is pedal-held while channel 5 independently holds the same pitch",
+                 midi_owners[0] == 2u &&
+                 midi_notes[4][64] == (1u | MIDI_PEDAL_NOTE) &&
+                 midi_notes[5][64] == 1u && gate_note(t, 64));
+
+    queued(0xB4, 121, 0, 1);
+    bad += check("CC121 releases only the issuing channel's pedal-held owner",
+                 midi_owners[0] == 1u && !midi_notes[4][64] &&
+                 midi_notes[5][64] == 1u && gate_note(t, 64));
+
+    queued(0x85, 64, 0, 2);
+    bad += check("the other channel remains independently releasable after CC121",
+                 midi_owners[0] == 0u && !midi_notes[5][64] && !gate_note(t, 64));
+    return bad;
+}
 static int usb_burst_test(void)
 {
     int bad = 0; uint8_t pkt[64]; uint32_t e, k, taken = 0;
@@ -1583,6 +1610,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + cc123_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
