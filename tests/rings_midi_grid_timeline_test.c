@@ -174,7 +174,8 @@ int main(void)
         assert(ric_midi_grid_segment_threshold_offset(&segment, 60u, &at));
         assert(at == 12u);
         at = 99u;
-        assert(!ric_midi_grid_segment_threshold_offset(&segment, 120u, &at) == 0);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 120u, &at));
+        assert(at == 12u);
     }
 
     puts("MIDI GRID TIMELINE: PASS");

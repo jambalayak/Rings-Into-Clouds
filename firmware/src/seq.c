@@ -291,10 +291,12 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
 static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static ric_midi_grid_segment_t midi_seq_segment[NPART];
 static ric_arp_timing_config_t ric_arp_timing[NPART];
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
+    memset(midi_seq_segment, 0, sizeof midi_seq_segment);
     memset(midi_arp_grid, 0, sizeof midi_arp_grid);
     memset(&midi_click_grid, 0, sizeof midi_click_grid);
     memset(&midi_beat_grid, 0, sizeof midi_beat_grid);
@@ -1354,8 +1356,10 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
     rec_hold(t, t->seq_idx, len);
 }
 
-static void seq_tick_phase(track_t *t, uint32_t n)
+static void seq_tick_phase(track_t *t, uint32_t n,
+    const ric_midi_grid_segment_t *external_segment)
 {
+    (void)external_segment; /* consumed by the sample-offset event walker */
     uint32_t period, len, top;
     if (t->seq_n && !t->seq_hold) {
         if (t->seq_off <= n)
@@ -1395,7 +1399,7 @@ static void seq_tick(track_t *t, uint32_t n)
 {
     if (song.g[G_CLOCK])
         n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
-    seq_tick_phase(t, n);
+    seq_tick_phase(t, n, NULL);
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-4 (0) channels 1..4 their parts (5..16 never get
@@ -1701,30 +1705,31 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
 #if FELUCCA_RIC_RUNTIME
     for (i = 0; i < NPART_LIVE; i++) {
         track_t *t = &trk[live_project_track(i)];
-        ric_midi_grid_segment_t segment;
         uint32_t div = (uint32_t)t->p[P_SDIV];
         uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
-        if (ric_midi_grid_segment_capture(&segment,
+        if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
                 &midi_seq_grid[trk_index(t)].remainder, grid_n,
                 beat_samples(), denominator, sample_before, sample_after,
                 block_samples, include_segment_end))
-            seq_tick_phase(t, segment.phase_advance);
+            seq_tick_phase(t, midi_seq_segment[trk_index(t)].phase_advance,
+                &midi_seq_segment[trk_index(t)]);
         else
-            seq_tick(t, grid_n); /* retain legacy timing on malformed metadata */
+            seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
+                (uint32_t)t->p[P_SDIV]), NULL); /* malformed metadata: preserve phase, omit offset snapshot */
     }
 #else
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
-        ric_midi_grid_segment_t segment;
         uint32_t div = (uint32_t)t->p[P_SDIV];
         uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
-        if (ric_midi_grid_segment_capture(&segment,
+        if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
                 &midi_seq_grid[trk_index(t)].remainder, grid_n,
                 beat_samples(), denominator, sample_before, sample_after,
                 block_samples, include_segment_end))
             seq_tick_phase(t, segment.phase_advance);
         else
-            seq_tick(t, grid_n);
+            seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
+                (uint32_t)t->p[P_SDIV]), NULL);
     }
 #endif
     if (song.playing)
