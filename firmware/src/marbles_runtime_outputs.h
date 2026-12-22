@@ -94,6 +94,16 @@ static inline void marbles_runtime_event_queue_init(
     __atomic_store_n(&queue->overflow, 0u, __ATOMIC_RELAXED);
 }
 
+/* Invalidate the current stream at a transport/clock epoch boundary. The
+ * consumer observes pop result 2 and discards the queued prefix before using
+ * records from the new epoch. */
+static inline void marbles_runtime_event_queue_invalidate(
+        volatile marbles_runtime_event_queue_t *queue)
+{
+    if (queue)
+        __atomic_store_n(&queue->overflow, 1u, __ATOMIC_RELEASE);
+}
+
 /* Single producer / single consumer. The producer never overwrites unread
  * records: a full queue raises overflow and rejects the new record. */
 static inline uint8_t marbles_runtime_event_queue_push(
