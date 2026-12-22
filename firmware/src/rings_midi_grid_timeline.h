@@ -126,4 +126,70 @@ static inline int ric_midi_grid_sample_threshold_offset(
         sample_offset);
 }
 
+
+/* Immutable snapshot of one external-clock segment for a track. Capture the
+ * incoming remainder before advancing the track; event thresholds are in the
+ * converted phase domain, while sample_before/sample_after are physical block
+ * positions. Keeping both prevents seq_tick from confusing grid units with
+ * audio samples when it later stages note transitions. */
+typedef struct {
+    uint32_t remainder_before;
+    uint32_t grid_units;
+    uint32_t quarter_samples;
+    uint32_t div_denominator;
+    uint32_t phase_advance;
+    uint32_t remainder_after;
+    uint32_t sample_before;
+    uint32_t sample_after;
+    uint32_t block_samples;
+    uint8_t include_segment_end;
+} ric_midi_grid_segment_t;
+
+static inline int ric_midi_grid_segment_capture(
+    ric_midi_grid_segment_t *segment, uint32_t *remainder,
+    uint32_t grid_units, uint32_t quarter_samples,
+    uint32_t div_denominator, uint32_t sample_before,
+    uint32_t sample_after, uint32_t block_samples,
+    uint8_t include_segment_end)
+{
+    uint32_t before, after, advance;
+    if (!segment || !remainder || *remainder >= RIC_MIDI_CLOCK_GRID ||
+        !block_samples || block_samples > 65535u ||
+        sample_before >= block_samples || sample_after > block_samples ||
+        sample_after < sample_before ||
+        (include_segment_end && sample_after >= block_samples))
+        return 0;
+    before = *remainder;
+    after = before;
+    advance = ric_midi_grid_advance_segment(
+        &after, grid_units, quarter_samples, div_denominator);
+    segment->remainder_before = before;
+    segment->grid_units = grid_units;
+    segment->quarter_samples = quarter_samples;
+    segment->div_denominator = div_denominator;
+    segment->phase_advance = advance;
+    segment->remainder_after = after;
+    segment->sample_before = sample_before;
+    segment->sample_after = sample_after;
+    segment->block_samples = block_samples;
+    segment->include_segment_end = include_segment_end;
+    *remainder = after;
+    return 1;
+}
+
+/* Resolve a converted sequencer-phase threshold through the exact segment
+ * conversion and carry. A false result means the threshold is outside this
+ * segment (including an end-exclusive block boundary). */
+static inline int ric_midi_grid_segment_threshold_offset(
+    const ric_midi_grid_segment_t *segment, uint32_t threshold,
+    uint32_t *sample_offset)
+{
+    if (!segment) return 0;
+    return ric_midi_grid_sample_threshold_offset(
+        segment->remainder_before, segment->grid_units,
+        segment->quarter_samples, segment->div_denominator, threshold,
+        segment->sample_before, segment->sample_after,
+        segment->block_samples, segment->include_segment_end, sample_offset);
+}
+
 #endif
