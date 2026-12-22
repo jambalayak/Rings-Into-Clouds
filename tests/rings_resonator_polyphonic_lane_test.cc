@@ -74,18 +74,17 @@ void CheckIndependentLaneEvents() {
     }
   }
 
-  // Mutating one lane's frequency must not alter any other lane's state.
-  rings::Resonator untouched;
-  Init(&untouched, notes[0]);
+  // The event lane must retain its new pitch across the block boundary;
+  // a no-event control rendered from the same excitation retains its old pitch.
   float zero[kBlock] = {};
-  float untouched_out[kBlock] = {}, untouched_aux[kBlock] = {};
+  float reference_out[kBlock] = {}, reference_aux[kBlock] = {};
   float voice_out[kBlock] = {}, voice_aux[kBlock] = {};
   voices[0].Process(zero, voice_out, voice_aux, kBlock);
-  untouched.Process(zero, untouched_out, untouched_aux, kBlock);
+  control[0].Process(zero, reference_out, reference_aux, kBlock);
   bool changed = false;
   for (size_t sample = 0; sample < kBlock; ++sample) {
-    changed = changed || voice_out[sample] != untouched_out[sample] ||
-              voice_aux[sample] != untouched_aux[sample];
+    changed = changed || voice_out[sample] != reference_out[sample] ||
+              voice_aux[sample] != reference_aux[sample];
   }
   Require(changed, "lane frequency event did not persist into the next block");
 
