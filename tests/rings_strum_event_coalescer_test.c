@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Host tests for the T1/T2 event representation at the Rings DSP boundary.
+// Host tests for the T1/T3 event representation at the Rings DSP boundary.
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,7 +19,7 @@ int main(void)
     uint32_t count = 99u;
 
     /* A single already-combined event remains unchanged. */
-    input[0] = event(3u, RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T2);
+    input[0] = event(3u, RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3);
     memset(output, 0, sizeof(output));
     assert(ric_rings_strum_events_coalesce(input, 1u, 24u,
         output, 2u, &count));
@@ -28,14 +28,14 @@ int main(void)
 
     /* Separate same-sample T1 and T2 actions become one physical trigger. */
     input[0] = event(7u, RIC_RINGS_STRUM_T1);
-    input[1] = event(7u, RIC_RINGS_STRUM_T2);
+    input[1] = event(7u, RIC_RINGS_STRUM_T3);
     assert(ric_rings_strum_events_coalesce(input, 2u, 24u,
         output, 2u, &count));
     assert(count == 1u && output[0].sample_offset == 7u &&
            output[0].trigger_mask == 3u);
 
     /* Reverse source order has the same combined representation. */
-    input[0] = event(7u, RIC_RINGS_STRUM_T2);
+    input[0] = event(7u, RIC_RINGS_STRUM_T3);
     input[1] = event(7u, RIC_RINGS_STRUM_T1);
     assert(ric_rings_strum_events_coalesce(input, 2u, 24u,
         output, 2u, &count));
@@ -43,13 +43,13 @@ int main(void)
 
     /* Distinct offsets remain distinct and ordered. */
     input[0] = event(2u, RIC_RINGS_STRUM_T1);
-    input[1] = event(19u, RIC_RINGS_STRUM_T2);
+    input[1] = event(19u, RIC_RINGS_STRUM_T3);
     assert(ric_rings_strum_events_coalesce(input, 2u, 24u,
         output, 2u, &count));
     assert(count == 2u && output[0].sample_offset == 2u &&
            output[0].trigger_mask == RIC_RINGS_STRUM_T1 &&
            output[1].sample_offset == 19u &&
-           output[1].trigger_mask == RIC_RINGS_STRUM_T2);
+           output[1].trigger_mask == RIC_RINGS_STRUM_T3);
 
     /* Empty input is valid and does not require an output array. */
     count = 99u;
@@ -60,7 +60,7 @@ int main(void)
     /* Repeating one source at the same offset cannot be represented as a mask. */
     input[0] = event(5u, RIC_RINGS_STRUM_T1);
     input[1] = event(5u, RIC_RINGS_STRUM_T1);
-    output[0] = event(21u, RIC_RINGS_STRUM_T2);
+    output[0] = event(21u, RIC_RINGS_STRUM_T3);
     count = 77u;
     {
         ric_rings_trigger_event_t before = output[0];
@@ -72,8 +72,8 @@ int main(void)
 
     /* All rejection paths preserve both output and count. */
     input[0] = event(9u, RIC_RINGS_STRUM_T1);
-    input[1] = event(8u, RIC_RINGS_STRUM_T2);
-    output[0] = event(21u, RIC_RINGS_STRUM_T2);
+    input[1] = event(8u, RIC_RINGS_STRUM_T3);
+    output[0] = event(21u, RIC_RINGS_STRUM_T3);
     count = 66u;
     {
         ric_rings_trigger_event_t before = output[0];
@@ -99,7 +99,7 @@ int main(void)
         output, 2u, &count));
 
     input[0] = event(4u, RIC_RINGS_STRUM_T1);
-    input[1] = event(5u, RIC_RINGS_STRUM_T2);
+    input[1] = event(5u, RIC_RINGS_STRUM_T3);
     assert(!ric_rings_strum_events_coalesce(input, 2u, 24u,
         output, 1u, &count));
 
