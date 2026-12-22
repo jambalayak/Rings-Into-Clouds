@@ -160,9 +160,45 @@ split into independent build modes:
 - The host audio test workflow includes a deterministic fake-timer test for
   all three benchmark cases.
 
-The display deliberately retains the Harbor-emulator warning. Raw ticks can
-be divided by 24 for nominal microseconds only when the timer is running at
-24 MHz; emulator timing is not a valid hardware CPU-cost result. No FM-1
-device measurement has been made. The new PI32v2 target diagnostic workflow
-is the outstanding target verification; a successful target link still does
-not constitute a hardware timing measurement.
+The standalone PI32v2 diagnostic compile/link has passed in GitHub Actions
+(run 50968696872). This proves target compatibility and resource placement,
+not runtime timing or audio quality.
+
+The benchmark now measures four workloads: sustained nonzero wet processing,
+bypass while the network continues to run, the first block that applies a
+queued clear, and zero-input silence. Each workload has eight warm-up blocks
+except the clear case, whose timed first block deliberately includes the
+queued delay-memory clear. It then measures 128 calls of 24 stereo frames.
+Results include minimum, nearest-rank p95, maximum and integer mean TIMER4
+ticks; the display shows maximum/p95/mean.
+
+### FM-1 hardware measurement procedure
+
+The diagnostic is deliberately separate from normal firmware audio and USB.
+To obtain meaningful measurements:
+
+1. Build the dedicated target with `FELUCCA_REVERB_BENCH_DIAG=1` using the
+   PI32v2 toolchain. The checked-in target workflow performs compile/link and
+   resource checks only; it does not package, flash or install firmware.
+2. Run that diagnostic image on an actual FM-1 device, not Harbor emulator.
+   The screen identifies the four workloads and reports TIMER4 ticks.
+3. Record all four rows and the exact firmware commit, toolchain/build
+   configuration and device revision. Repeat after a cold boot and after a
+   second run; investigate materially different maxima.
+4. TIMER4 is 24 MHz, so nominal microseconds are ticks / 24. A 24-frame block
+   at 24 MHz / 544 is 544 microseconds, or 13,056 TIMER4 ticks. Compare the
+   isolated maximum against that ceiling, but do not treat the whole 544 us
+   as available production budget: the real audio path, interrupts and other
+   effects also consume time.
+5. The clear row is a deliberate one-block worst-case spike. Do not infer
+   ordinary steady-state cost from it. Bypass is measured with network
+   processing active to confirm tails are preserved rather than treating
+   bypass as a zero-cost switch.
+6. Save the observed values and compare them with the audio ISR's
+   `felucca_dbg.max_us` only after the reverb is integrated. That ISR value
+   measures the whole audio half and cannot attribute time to this node.
+
+The emulator warning remains mandatory: emulator ticks are not FM-1 hardware
+performance. No actual FM-1 device measurement has been made yet. The
+diagnostic is a measurement instrument only; it does not connect reverb to
+the production audio graph or authorize flashing/installing firmware.
