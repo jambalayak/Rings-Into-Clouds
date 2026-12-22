@@ -445,6 +445,15 @@ void TestFullPolyphonyExplicitlyStealsOldestLane() {
             "allocator reported a steal while a free lane existed");
   }
 
+  // NOTE_OFF leaves the oldest resonator tail active. It remains eligible
+  // for deliberate stealing only after every drained lane is exhausted.
+  const ric_rings_note_group_t oldest_off =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 1u, 60u);
+  Require(GroupAllocatorApplyGroup(&state, oldest_off, 128u, &result),
+          "release oldest owner's logical ownership");
+  Require(!state.voices[0].owned && state.voices[0].tail_active,
+          "oldest NOTE_OFF did not preserve its resonator tail");
+
   // A retrigger refreshes recency, so lane 0 remains the oldest.
   const ric_rings_note_group_t retrigger =
       Group(RIC_RINGS_NOTE_RETRIGGER, RIC_RINGS_NOTE_SOURCE_MIDI, 3u, 62u);
