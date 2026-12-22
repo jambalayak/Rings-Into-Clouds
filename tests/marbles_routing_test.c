@@ -71,10 +71,12 @@ static void test_overlapping_strum_events(void) {
 }
 static void test_trigger_routing(void) {
  marbles_routing_t r; marbles_routing_init(&r);
- CHECK(marbles_routing_set_trigger(&r,0,MARBLES_ROUTE_OFF));
+ CHECK(marbles_routing_set_trigger(&r,MARBLES_TRIGGER_T1,MARBLES_ROUTE_OFF));
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T1)==MARBLES_ROUTE_OFF);
- CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_CLOCK);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_STRUM);
  CHECK(marbles_routing_set_trigger(&r,MARBLES_TRIGGER_T3,MARBLES_ROUTE_OFF));
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_OFF);
+ CHECK(marbles_routing_set_trigger(&r,MARBLES_TRIGGER_T3,MARBLES_ROUTE_STRUM));
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_STRUM);
 }
 int main(void){test_defaults_and_validation();test_polarities_and_amount();test_pitch_sum_and_base();test_quantisation();test_overlapping_strum_events();test_trigger_routing();if(fails)return 1;puts("Marbles routing contract: all tests passed");return 0;}
