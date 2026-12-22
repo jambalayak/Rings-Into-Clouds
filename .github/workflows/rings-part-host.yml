@@ -95,6 +95,7 @@ on:
       - "tests/rings_part_shared_state_accessors_test.cc"
       - "tests/rings_part_drain_shared_state_test.cc"
       - "tests/rings_part_model_transition_state_test.cc"
+      - "tests/rings_part_model_tail_state_test.cc"
       - "tests/rings_part_plucker_lifecycle_test.cc"
       - "tests/rings_part_string_lfo_lifecycle_test.cc"
       - "tests/rings_filter_state_accessors_test.cc"
@@ -444,6 +445,21 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_model_transition_state_test
           /tmp/rings_part_model_transition_state_test
+
+      - name: Compile and run all-five-model per-voice tail-state test
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
+                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack -Ifirmware/src \
+            tests/rings_part_model_tail_state_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_model_tail_state_test
+          /tmp/rings_part_model_tail_state_test
 
       - name: Compile and run Part Plucker bypass/counter/model lifecycle test
         run: |
