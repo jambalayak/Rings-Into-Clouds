@@ -58,6 +58,7 @@ static void test_clouds_modes_and_bypass()
         int16_t input[2] = {24000, -12000}, output[2] = {};
         ric_dsp_get_sizes(&sizes);
         assert(sizes.reverb_state_bytes >= RIC_REVERB_MEMORY_BYTES);
+        assert(sizes.reverb_state_bytes <= 7000u);
         assert(ric_reverb_set_params(30000u, 10000u, 32767u, 1u) == 0);
         assert(ric_reverb_process(input, output, 1u) == 0);
         assert(output[0] == input[0] && output[1] == input[1]);

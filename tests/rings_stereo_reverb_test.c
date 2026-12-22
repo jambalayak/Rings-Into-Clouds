@@ -10,6 +10,7 @@ static void test_size_and_defaults(void)
     ric_stereo_reverb_init(&r);
     assert(sizeof(r.delay_0) + sizeof(r.delay_1) +
            sizeof(r.delay_2) + sizeof(r.delay_3) == RIC_REVERB_MEMORY_BYTES);
+    assert(sizeof(r) <= 7000u);
     assert(r.feedback_q15 == 24576u && r.damping_q15 == 12000u);
     assert(r.mix_q15 == 8192u && !r.bypass);
     assert(!ric_stereo_reverb_tail_active(&r));

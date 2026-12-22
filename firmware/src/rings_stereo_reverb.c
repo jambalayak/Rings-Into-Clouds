@@ -7,7 +7,11 @@ static const uint32_t kLength[RIC_REVERB_LINE_COUNT] = {701u, 809u, 907u, 997u};
 
 static int32_t ric_reverb_mul_q15(int32_t a, uint32_t b)
 {
-    return (int32_t)(((int64_t)a * (int64_t)b) >> 15);
+    /* Split before multiplying: the remainder product fits signed 32-bit even
+     * for the largest damping delta, avoiding software 64-bit multiplies. */
+    const int32_t whole = a / 32768;
+    const int32_t remainder = a - whole * 32768;
+    return whole * (int32_t)b + (remainder * (int32_t)b) / 32768;
 }
 
 static int16_t ric_reverb_sat16(int32_t x)

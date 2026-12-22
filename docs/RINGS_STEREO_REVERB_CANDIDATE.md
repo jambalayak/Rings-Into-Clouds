@@ -8,7 +8,7 @@ Status: isolated DSP prototype and host-tested candidate. It is **not** connecte
 
 - Delay storage: 3,414 signed 16-bit samples = **6,828 bytes**.
 - Additional state: four 32-bit damping accumulators, four cursors and compact parameters.
-- No heap allocation, floating-point math, locks, or sample-rate converter.
+- No heap allocation, floating-point math, locks, 64-bit multiply, or sample-rate converter.
 - Processing uses native signed Q15 interleaved stereo samples.
 - Feedback is bounded to 32,112 / 32,768 (about 0.98); damping and wet mix are Q15 controls.
 - Bypass outputs the dry input while continuing to process the network, so existing tails are not discarded. `clear()` queues an explicit tail clear for the next audio block.
