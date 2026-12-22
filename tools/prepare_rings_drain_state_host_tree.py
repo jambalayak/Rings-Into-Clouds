@@ -176,6 +176,19 @@ add_accessor(
 
 add_accessor(
     DEST / "rings/dsp/string.h", "String",
+    "  double HostDynamicTailStateSumSquares() const {\\n"
+    "    double sum = string_.HostSumSquares() + stretch_.HostSumSquares();\\n"
+    "    sum += fir_damping_filter_.HostHistorySumSquares();\\n"
+    "    sum += iir_damping_filter_.HostState1() * iir_damping_filter_.HostState1() + iir_damping_filter_.HostState2() * iir_damping_filter_.HostState2();\\n"
+    "    sum += dc_blocker_.HostStateSumSquares();\\n"
+    "    const double values[] = { src_phase_, out_sample_[0], out_sample_[1], aux_sample_[0], aux_sample_[1], curved_bridge_, dispersion_noise_ };\\n"
+    "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\\n"
+    "    return sum;\\n"
+    "  }",
+    "\\n private:", "String dynamic tail state")
+
+add_accessor(
+    DEST / "rings/dsp/string.h", "String",
     "  double HostMainDelaySumSquares() const { return string_.HostSumSquares(); }\n"
     "  double HostStiffnessDelaySumSquares() const { return stretch_.HostSumSquares(); }\n"
     "  double HostMainDelayRollingEnergy() const { return string_.HostRollingEnergy(); }\n"
@@ -288,6 +301,25 @@ add_accessor(
     "    return sum;\n"
     "  }",
     "\n private:", "Part String/LFO state")
+
+add_accessor(
+    DEST / "rings/dsp/part.h", "Part",
+    "  double HostVoiceTailStateSumSquares(int32_t voice) const {\\n"
+    "    const double a = excitation_filter_[voice].HostState1();\\n"
+    "    const double b = excitation_filter_[voice].HostState2();\\n"
+    "    double sum = a * a + b * b;\\n"
+    "    if (model_ == RESONATOR_MODEL_MODAL) return sum + resonator_[voice].HostModeStateSumSquares();\\n"
+    "    if (model_ == RESONATOR_MODEL_FM_VOICE) return sum + fm_voice_[voice].HostStateSumSquares();\\n"
+    "    sum += dc_blocker_[voice].HostStateSumSquares();\\n"
+    "    sum += plucker_[voice].HostStateSumSquares();\\n"
+    "    const int32_t num_strings = model_ == RESONATOR_MODEL_STRING ? 1 : 2 * kMaxPolyphony / polyphony_;\\n"
+    "    for (int32_t string = 0; string < num_strings; ++string) {\\n"
+    "      const int32_t index = voice + string * polyphony_;\\n"
+    "      sum += string_[index].HostDynamicTailStateSumSquares();\\n"
+    "    }\\n"
+    "    return sum;\\n"
+    "  }",
+    "\\n private:", "Part per-voice model tail state")
 
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
