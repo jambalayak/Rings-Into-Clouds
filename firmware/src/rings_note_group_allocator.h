@@ -20,6 +20,7 @@ struct GroupVoice {
   uint8_t note;
   uint8_t owned;
   uint8_t tail_active;
+  uint16_t quiet_blocks;
 };
 
 struct GroupAllocatorState {
@@ -48,6 +49,7 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
   for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
     const GroupVoice& voice = state.voices[i];
     if (voice.owned > 1u || voice.tail_active > 1u) return false;
+    if (voice.owned && voice.quiet_blocks) return false;
     if (i >= state.polyphony) {
       if (voice.owned || voice.tail_active) return false;
       continue;
@@ -87,7 +89,39 @@ inline bool GroupAllocatorMarkTailDrained(GroupAllocatorState* state,
       voice_index >= state->polyphony ||
       state->voices[voice_index].owned) return false;
   state->voices[voice_index].tail_active = 0u;
+  state->voices[voice_index].quiet_blocks = 0u;
   return true;
+}
+
+// Feed one complete block's measured per-voice peak into the allocator. A
+// released slot becomes reusable only after the configured number of
+// consecutive quiet blocks. This is deliberately a measurement-driven policy:
+// no timeout can cut a resonator whose output is still above threshold.
+// Returns true when the slot is free after this observation. A held voice is
+// never drained by the meter; its quiet counter is reset instead.
+inline bool GroupAllocatorObserveTail(GroupAllocatorState* state,
+                                      uint8_t voice_index, uint32_t peak,
+                                      uint32_t threshold,
+                                      uint16_t quiet_blocks_required) {
+  if (!state || !GroupAllocatorValid(*state) ||
+      voice_index >= state->polyphony || !quiet_blocks_required) return false;
+  GroupVoice& voice = state->voices[voice_index];
+  if (!voice.tail_active) return true;
+  if (voice.owned) {
+    voice.quiet_blocks = 0u;
+    return false;
+  }
+  if (peak > threshold) {
+    voice.quiet_blocks = 0u;
+    return false;
+  }
+  if (voice.quiet_blocks < quiet_blocks_required) ++voice.quiet_blocks;
+  if (voice.quiet_blocks >= quiet_blocks_required) {
+    voice.tail_active = 0u;
+    voice.quiet_blocks = 0u;
+    return true;
+  }
+  return false;
 }
 
 inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
@@ -135,6 +169,7 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
       voice.note = group.notes[n];
       voice.owned = 1u;
       voice.tail_active = 1u;
+      voice.quiet_blocks = 0u;
       result.voices[n] = free_slots[n];
     }
     result.count = group.note_count;
@@ -177,7 +212,10 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
       }
     } else if (group.kind == RIC_RINGS_NOTE_RETRIGGER) {
       for (size_t n = 0; n < result.count; ++n)
+      {
         pending.voices[result.voices[n]].tail_active = 1u;
+        pending.voices[result.voices[n]].quiet_blocks = 0u;
+      }
     } else {
       return false;
     }
@@ -212,6 +250,7 @@ inline bool GroupAllocatorReleaseMidiMask(
       voice.owner_id = 0u;
       voice.source = 0u;
       voice.note = 0u;
+      voice.quiet_blocks = 0u;
       // The resonator remains unavailable until its measured tail drains.
     }
   }
@@ -228,6 +267,7 @@ inline bool GroupAllocatorReleaseAll(GroupAllocatorState* state) {
     voice.owner_id = 0u;
     voice.source = 0u;
     voice.note = 0u;
+    voice.quiet_blocks = 0u;
   }
   return true;
 }
