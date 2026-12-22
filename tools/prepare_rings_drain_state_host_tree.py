@@ -30,6 +30,12 @@ DEST.mkdir(parents=True, exist_ok=True)
 (DEST / "rings").mkdir()
 (DEST / "stmlib").mkdir()
 shutil.copytree(EURORACK / "rings/dsp", DEST / "rings/dsp")
+# Exercise the same lane-local sympathetic-feedback overlay used by the
+# target DSP source-generation pipeline. Keep both generated trees in parity.
+scratch_overlay_env = os.environ.copy()
+scratch_overlay_env["RINGS_DSP_ROOT"] = str(DEST / "rings/dsp")
+subprocess.run([ "python3", str(ROOT / "tools/apply_rings_per_voice_scratch.py") ],
+               check=True, env=scratch_overlay_env)
 # Apply the same production FMVoice Init overlay to this isolated generated copy.
 fm_overlay_env = os.environ.copy()
 fm_overlay_env["RINGS_DSP_ROOT"] = str(DEST / "rings/dsp")
