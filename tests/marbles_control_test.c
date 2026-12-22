@@ -23,7 +23,9 @@ int main(void)
     CHECK(m.bank == MARBLES_BANK_CLOCK);
     CHECK(marbles_control_set(&m, m.bank, 0u, 1234));
     CHECK(m.value[MARBLES_CLOCK_RATE] == 34002u);
-    for (i = 0; i < 4u; ++i) CHECK(m.value[i] == before[i]);
+    marbles_control_select_bank(&m, MARBLES_BANK_COUNT);
+    CHECK(m.bank == MARBLES_BANK_CLOCK);
+    for (i = 1u; i < 4u; ++i) CHECK(m.value[i] == before[i]);
     CHECK(marbles_control_set(&m, MARBLES_BANK_CLOCK, 1u, -99999));
     CHECK(m.value[MARBLES_CLOCK_JITTER] == 0u);
     CHECK(marbles_control_set(&m, MARBLES_BANK_CLOCK, 1u, 99999));
