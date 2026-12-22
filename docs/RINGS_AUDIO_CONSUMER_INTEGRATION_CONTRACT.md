@@ -386,3 +386,19 @@ A source audit found no independent FM-1 master reverb stage in `firmware/src/fx
 A separate four-line fixed-point stereo FDN prototype is now implemented in `firmware/src/rings_stereo_reverb.c`, exposed through the Rings/Clouds C ABI, and included in the target link/memory diagnostic. It has bounded feedback, damping and wet mix, a tail-preserving bypass, block-boundary parameter/clear handling, and constant-time tail status. Focused host tests pass. The full state is statically allocated; the latest combined target link reports 189,992 B POOL used and 178,648 B free.
 
 **Open integration requirement:** Rings → optional Clouds → independent reverb → stereo output is still not connected to the live audio graph. The prototype lacks the final SIZE/DECAY UI mapping, patch persistence, target CPU timing and listening validation. Do not enable live routing until those gates and the audio consumer/producer ownership gates are satisfied.
+
+
+## Producer branch re-audit (2026-12-22, `feature/marbles-midi-event-producer-v1`)
+
+A fresh source-call-site inspection was made against the producer branch after the earlier 21 December audit. The current source has advanced in two areas, but the full transaction coverage gate remains closed:
+
+- `seq.c` now contains physical-keyboard group staging call sites in the key-on/key-off paths, preserving the saved physical-key chord for release.
+- `midi_control.c` now contains MIDI note-group staging in its note-on/note-off paths, plus the existing MIDI bulk-release staging.
+- `seq.c` now calls `marbles_stage_control_event()`; under `FELUCCA_RIC_EVENT_STAGING`, it builds and appends a bounded Marbles trigger plan. The bridge preserves sample offsets and T1/T3 source identity. T2 remains the master clock and is not mapped as a Rings strum. The bridge explicitly flags nonzero offsets and multiple events as requiring an offset-aware Rings Part API.
+- The inspected `seq.c` has no production call sites for `ric_rings_event_push_sequencer()` or `ric_rings_event_push_arp()`. The sequencer and ARP transaction lanes therefore remain unpopulated by the inspected producer paths.
+- The staging call sites are guarded by `FELUCCA_RIC_EVENT_STAGING`. The inspected `tools/build.py` did not expose a corresponding build environment option, so this source audit alone does not establish that staging is enabled in a target firmware configuration.
+- The Marbles bridge append helper validates a local pending transaction before assigning it back; its implementation copies the full transaction to a local object. The transaction host test bounds this object to 4,400 bytes. This stack cost must be resolved or explicitly budgeted before calling the helper from a real-time audio ISR.
+
+This supersedes the earlier statement that the Marbles trigger bridge had no production call site, but it does not establish complete Marbles note generation, sequencer/ARP staging, or audible trigger delivery. The transaction still lacks complete source coverage and the Rings DSP still lacks the owner-aware note-group renderer. Do not enable the audio consumer or connect it to `mix_part()` on the strength of these producer call sites.
+
+The audio workstream made no changes to producer-owned files. This section is an audit update only; all existing live-audio, boot, Clouds, reverb-routing, and device-validation gates remain unchanged.
