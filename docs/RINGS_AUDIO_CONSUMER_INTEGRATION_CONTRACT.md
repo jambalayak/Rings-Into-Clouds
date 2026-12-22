@@ -440,3 +440,41 @@ No prerequisite has changed the live-audio decision: do not attach the
 transaction timeline or reverb prototype to `mix_part()`, change boot
 ordering, enable a product engine slot, or route Clouds/reverb into production
 audio. Keep the current link-anchor-only DSP boot and dry-consumer boundary.
+
+
+## Direct producer/mixer/boot source re-check (22 December 2026)
+
+A fresh read of the current producer and audio branch files confirms the
+following exact boundaries:
+
+- `seq.c` has a production call from `marbles_emit_pending_event()` to
+  `marbles_stage_control_event()`. The latter publishes X1/X2/X3/Y and
+  T1/T2/T3 in the runtime output snapshot and, when
+  `FELUCCA_RIC_EVENT_STAGING` is compiled in, builds and appends a bounded
+  Marbles Rings trigger plan. Its trigger plan uses T1 and T3 at the event's
+  sample offset. T2 remains a published clock pulse, not a Rings strum.
+- The same source still shows no sequencer-owner or ARP-owner transaction
+  push calls. The normal sequencer/ARP paths continue through their existing
+  `seq_tick()`, `arp_step()`, and legacy note-owner dispatch; Marbles
+  control/trigger publication is not equivalent to staging sequencer note
+  groups.
+- The Marbles transaction staging call remains behind
+  `FELUCCA_RIC_EVENT_STAGING`. The current `tools/build.py` exposes
+  `FELUCCA_RIC` and `FELUCCA_RIC_RINGS_ONLY` link modes, but no
+  `FELUCCA_RIC_EVENT_STAGING` build option. Do not infer target activation
+  from the source call site alone.
+- The audio branch's `mix_part()` still calls the legacy
+  `track_render()`, then applies the existing track effects/mix. It contains
+  no validated transaction cursor, note-group allocation, or Rings C ABI
+  consumer invocation.
+- The normal `fm1_main()` path still calls only
+  `ric_dsp_link_anchor()` for RIC link retention before the normal boot
+  sequence; DSP construction/initialisation and audio consumption remain
+  absent. The standalone benchmark boot paths remain separate from normal
+  audio.
+
+This confirms that the Marbles control bridge is present in source, while
+complete sequencer/ARP note transaction coverage, a build-time activation
+path, the owner-aware DSP renderer, and the audio consumer remain separate
+unmet requirements. No producer, DSP, mixer, or boot source was changed by
+this audit. Keep the live audio gate closed.
