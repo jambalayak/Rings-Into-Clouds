@@ -66,12 +66,22 @@ complete Part renderer:
    stable merged sample-offset order. STRUM remains a global action. This
    schedule does not render DSP.
 
-4. `rings::Part::ProcessWithStrumEvents()` in the current upstream patch.
-   This is a narrow compatibility API, not the owner-aware note API. It
-   currently accepts either zero events or exactly one strum event at offset
-   zero. It rejects nonzero offsets, multiple events, null event arrays with
-   nonzero count, and invalid source masks before mutating DSP/output state.
-   Do not infer arbitrary sample-offset support from this entry point.
+4. `rings::Part::ProcessWithStrumEvents()` in the current generated
+   upstream overlay. This remains a narrow strum/trigger compatibility API,
+   not the owner-aware note API. It accepts zero events as the legacy
+   `Process()` path, and validates at most two strictly increasing events
+   with in-block offsets and T1/T2 source masks. Its model support is limited:
+   Modal accepts one event at any legal offset for polyphony 1–4, and two
+   events only at polyphony 1; FM Voice, Inharmonic String, Sympathetic String
+   and Quantized Sympathetic Strings accept events only at polyphony 1.
+   The FM Voice event path schedules internal-envelope triggers; the String
+   path schedules Plucker triggers when the internal exciter is enabled.
+   These String events do not retune the persistent String delay-line state.
+   This API therefore does not establish owner-addressed NOTE_ON/OFF,
+   independent pitch ownership, release, or multi-voice String polyphony.
+   Invalid counts, pointers, offsets, ordering, masks and unsupported model /
+   polyphony combinations are rejected before the DSP call. Do not infer
+   general lane-command rendering from this entry point.
 
 ## Required Part-level DSP boundary (not implemented yet)
 
