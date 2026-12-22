@@ -463,17 +463,21 @@ void TestMeasuredTailDrainRequiresConsecutiveQuietBlocks() {
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
       128u, &result), "allocator reused voice before quiet window completed");
   Require(GroupAllocatorObserveTail(&state, 0u, 3u, 4u, 3u),
-          "third consecutive quiet block did not drain voice");
+          "third consecutive quiet block did not drain first voice");
   Require(!state.voices[0].tail_active &&
           state.voices[0].quiet_blocks == 0u,
-          "drain completion did not clear tail state");
+          "drain completion did not clear first voice tail state");
+  Require(GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u) == false &&
+          GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u) == false &&
+          GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u),
+          "second voice did not require three quiet blocks to drain");
   Require(GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
           "already drained voice was not reported free");
   Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 0u),
           "zero quiet-window configuration accepted");
   Require(GroupAllocatorApplyGroup(&state,
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
-      128u, &result), "allocator did not reuse measured-drained chord slots");
+      128u, &result), "allocator did not reuse fully measured-drained chord slots");
 }
 
 void TestInvalidStateAndPolyphony() {
