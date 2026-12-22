@@ -96,7 +96,7 @@ static inline int marbles_rings_trigger_plan_append(
         if (event->source_mask & MARBLES_TRIGGER_MASK_T3)
             trigger |= RIC_RINGS_STRUM_T3;
         if ((event->source_mask & (uint8_t)~(MARBLES_TRIGGER_MASK_T1 |
-                                             MARBLES_TRIGGER_MASK_T2)) ||
+                                             MARBLES_TRIGGER_MASK_T3)) ||
             !ric_rings_event_push_strum(&pending, event->sample_offset, trigger))
             return 0;
     }
