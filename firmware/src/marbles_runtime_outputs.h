@@ -18,7 +18,6 @@ typedef struct {
 
 typedef struct {
     uint32_t sample_offset;
-    uint32_t sample_ticks;
     int16_t x1, x2, x3, y;
     uint8_t t1, t2, t3;
 } marbles_runtime_output_t;
@@ -73,6 +72,7 @@ static inline uint8_t marbles_runtime_output_read(
 
 typedef struct {
     uint32_t sample_offset;
+    uint32_t sample_ticks;
     int16_t x1, x2, x3, y;
     uint8_t t1, t2, t3;
 } marbles_runtime_event_t;
