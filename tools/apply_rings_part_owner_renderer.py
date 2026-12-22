@@ -77,7 +77,6 @@ header = once(header, """    dirty_ = true;
 
 source = once(source, '#include "rings/resources.h"\n',
 """#include "rings/resources.h"
-#include <cmath>
 #include """ + '"' + os.environ.get(
     "RINGS_LANE_COMMAND_HEADER",
     "../../../../firmware/src/rings_lane_command_cursor.h") + '"' + """
@@ -114,14 +113,19 @@ bool Part::ProcessWithVoiceCommands(
       size > 0xffffu || bypass_ || schedule.polyphony != polyphony_ ||
       schedule.polyphony == 0u ||
       schedule.polyphony > kMaxPolyphony || schedule.global_count != 0u ||
-      !std::isfinite(performance_state.tonic) ||
-      !std::isfinite(performance_state.fm) ||
-      !std::isfinite(patch.structure) ||
-      !std::isfinite(patch.brightness) ||
-      !std::isfinite(patch.damping) ||
-      !std::isfinite(patch.position) ||
+      !(performance_state.tonic == performance_state.tonic) ||
+      performance_state.tonic < -1000000.0f ||
+      performance_state.tonic > 1000000.0f ||
+      !(performance_state.fm == performance_state.fm) ||
+      performance_state.fm < -1000000.0f ||
+      performance_state.fm > 1000000.0f ||
+      !(patch.structure == patch.structure) ||
+      patch.structure < 0.0f || patch.structure > 1.0f ||
+      !(patch.brightness == patch.brightness) ||
       patch.brightness < 0.0f || patch.brightness > 1.0f ||
+      !(patch.damping == patch.damping) ||
       patch.damping < 0.0f || patch.damping > 1.0f ||
+      !(patch.position == patch.position) ||
       patch.position < 0.0f || patch.position > 1.0f) {
 #ifdef TEST
     host_owner_renderer_error_ = 1u;
@@ -260,8 +264,7 @@ bool Part::ProcessWithVoiceCommands(
     const float event_frequency = SemitonesToRatio(
         static_cast<float>(command.note) + performance_state.tonic +
         performance_state.fm - 69.0f) * a3;
-    if (!std::isfinite(event_frequency) ||
-        !(event_frequency > 0.0f && event_frequency < 0.49f)) return false;
+    if (!(event_frequency > 0.0f && event_frequency < 0.49f)) return false;
     if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
         model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
       const int32_t strings = 2 * kMaxPolyphony / polyphony_;
@@ -277,8 +280,7 @@ bool Part::ProcessWithVoiceCommands(
       for (int32_t string = 0; string < strings; ++string) {
         const float string_frequency =
             SemitonesToRatio(event_string_notes[string] - 69.0f) * a3;
-        if (!std::isfinite(string_frequency) ||
-            !(string_frequency > 0.0f && string_frequency < 0.49f))
+        if (!(string_frequency > 0.0f && string_frequency < 0.49f))
           return false;
       }
     }
@@ -288,8 +290,7 @@ bool Part::ProcessWithVoiceCommands(
         note_[voice] + performance_state.tonic + performance_state.fm;
     const float initial_frequency =
         SemitonesToRatio(initial_semitones - 69.0f) * a3;
-    if (!std::isfinite(initial_frequency) ||
-        !(initial_frequency > 0.0f && initial_frequency < 0.49f))
+    if (!(initial_frequency > 0.0f && initial_frequency < 0.49f))
       return false;
     if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
         model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
@@ -304,8 +305,7 @@ bool Part::ProcessWithVoiceCommands(
       for (int32_t string = 0; string < strings; ++string) {
         const float string_frequency =
             SemitonesToRatio(initial_string_notes[string] - 69.0f) * a3;
-        if (!std::isfinite(string_frequency) ||
-            !(string_frequency > 0.0f && string_frequency < 0.49f))
+        if (!(string_frequency > 0.0f && string_frequency < 0.49f))
           return false;
       }
     }
