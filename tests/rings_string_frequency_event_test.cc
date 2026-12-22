@@ -2,6 +2,7 @@
 // Exact-sample String pitch events must preserve one uninterrupted DSP history.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include "rings/dsp/string.h"
 
 namespace {
