@@ -43,6 +43,14 @@ void Run(rings::ResonatorModel model, const char* label) {
   float input[kBlock] = {}, out[kBlock], aux[kBlock];
   stmlib::Random::Seed(0x52494331u);
   fixture.get()->Process(state, patch, input, out, aux, kBlock);
+  Require(fixture.get()->voice_peak(0) == 0.0f,
+          "inactive voice reported another voice's output");
+  Require(std::isfinite(fixture.get()->voice_peak(1)) &&
+          fixture.get()->voice_peak(1) > 0.0f,
+          "active voice output peak was not measured");
+  Require(fixture.get()->voice_peak(-1) == 0.0f &&
+          fixture.get()->voice_peak(2) == 0.0f,
+          "out-of-range voice peak query was not silent");
   bool audible = false;
   for (size_t i = 0; i < kBlock; ++i) {
     Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
