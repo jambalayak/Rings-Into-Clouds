@@ -124,7 +124,7 @@ method = once(method, "size_t event_count) {", """size_t event_count) {
     if (events[i].sample_offset >= size ||
         (i && events[i].sample_offset <= previous_offset) ||
         events[i].trigger > 1u ||
-        !std::isfinite(frequency) || !(frequency > 0.0f && frequency <= 0.5f)) {
+        !(frequency > 0.0f && frequency <= 0.5f)) {
       return false;
     }
     previous_offset = events[i].sample_offset;
