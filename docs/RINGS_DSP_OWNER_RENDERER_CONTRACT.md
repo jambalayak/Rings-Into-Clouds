@@ -22,7 +22,8 @@ Release-all and MIDI bulk-release batches may contain several different owners, 
 3. Apply every member of each returned batch to the owner/lane state before rendering that sample.
 4. On insufficient batch capacity, malformed metadata, or skipped sample offset, fail closed without advancing the cursor or partially applying the batch.
 5. Render every voice continuously through the full block. Do not call the legacy full-block `Part::Process()` once per event or chord member.
-6. NOTE_OFF releases logical ownership and starts the model-specific release behavior; it does not mark a lane drained. Reuse remains gated by independent measured DSP tail state.
+6. NOTE_OFF releases logical ownership without changing the selected damping value. The DSP continues rendering the existing resonator naturally; NOTE_OFF does not mark a lane drained. Reuse of an unowned lane remains gated by independent measured DSP tail state.
+7. If a complete new group cannot fit in genuinely free, drained lanes, the allocator explicitly steals the least-recently-triggered lane(s). `GroupAllocation.stolen_voices` identifies every lane that the DSP adapter must deliberately reset/reassign before exciting the new note. Stealing may truncate that lane's old tail, but must never silently shorten damping or partially allocate a chord.
 7. Preserve the existing full-block output accumulation, limiter, and reverb boundaries. The product keeps the five Rings models and external reverb/effects path.
 
 ## Bounded limits
@@ -35,4 +36,4 @@ Release-all and MIDI bulk-release batches may contain several different owners, 
 
 ## Verification boundary
 
-The transaction consumer and lane dispatcher already preflight state and preserve stable same-sample order. The new batch cursor exposes an entire action atomically and leaves its cursor/output untouched on insufficient capacity. These properties do not prove audible polyphony: each Rings model still needs an owner-aware renderer with independent excitation, NOTE_OFF release, and measured-tail tests before Chat 3 may enable live playback.
+The transaction consumer and lane dispatcher already preflight state and preserve stable same-sample order. The host-testable note-group allocator preserves tails after NOTE_OFF, prefers drained lanes, and reports deliberate oldest-lane steals explicitly. The new batch cursor exposes an entire action atomically and leaves its cursor/output untouched on insufficient capacity. These properties do not prove audible polyphony: each Rings model still needs an owner-aware renderer with independent excitation, NOTE_OFF release, and measured-tail tests before Chat 3 may enable live playback.
