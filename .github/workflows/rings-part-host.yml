@@ -64,6 +64,8 @@ on:
       - "firmware/src/rings_lane_command_dispatch.h"
       - "tests/rings_lane_command_dispatch_test.cc"
       - "firmware/src/rings_lane_command_cursor.h"
+      - "firmware/src/rings_modal_lane_timeline.h"
+      - "tests/rings_modal_lane_timeline_test.cc"
       - "tests/rings_lane_command_cursor_test.cc"
       - "tests/rings_event_consumer_test.cc"
       - "firmware/src/rings_note_owner_ids.h"
@@ -159,6 +161,13 @@ jobs:
             tests/rings_lane_command_dispatch_test.cc \
             -o /tmp/rings_lane_command_dispatch_test
           /tmp/rings_lane_command_dispatch_test
+
+      - name: Compile and run DSP-facing Modal lane timeline tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_modal_lane_timeline_test.cc \
+            -o /tmp/rings_modal_lane_timeline_test
+          /tmp/rings_modal_lane_timeline_test
 
       - name: Compile and run exact-sample Rings lane command cursor tests
         run: |
