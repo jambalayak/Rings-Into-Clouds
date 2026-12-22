@@ -382,3 +382,39 @@ state. The no-event branch must retain the existing arithmetic and random
 consumption order exactly. Tests must include frequencies on both sides of the
 low-frequency upsampling threshold, in addition to ordinary musical pitches,
 and must compare the complete String state as well as rendered samples.
+
+### String event-loop acceptance criteria
+
+The frequency-event implementation must explicitly choose and test these
+policies before it is considered complete:
+
+1. **Update cadence:** recompute the clamped delay and source ratio from the
+   new frequency at the event sample. Preserve the fractional source phase
+   across the transition; retain the upstream normal-range rule that pins the
+   phase to one and uses a ratio of one. Do not reset the phase merely because
+   a new note arrived.
+2. **Delay/position ramps:** retarget from the current interpolator values,
+   not from the previous block's stored values. The event's ramp denominator
+   must be based on the remaining output samples while retaining the original
+   source-update cadence. This needs a cursor that can expose its current
+   value and change its target without invoking a destructor or restarting the
+   full-block interpolation.
+3. **Damping:** retain FIR history and its current coefficient values. Retarget
+   coefficient increments from the current values. For the IIR path, preserve
+   the filter's delay elements and define a bounded coefficient transition;
+   calling the existing coefficient setter at an event is not accepted as
+   proof of click-free continuity.
+4. **Dispersion:** retain dispersion interpolation, noise-filter state,
+   allpass/stretch delay state and curved-bridge/DC-blocker state. A pitch
+   event must not consume extra random values or skip an update that the
+   no-event path would have performed.
+5. **Block boundary:** after the event-aware loop, the next block must begin
+   from the exact persistent values left by the loop. The no-event call must
+   still execute the original code path and remain sample/state equivalent.
+
+The event implementation should initially be restricted to frequency changes;
+patch-parameter events for brightness, damping, position and dispersion should
+not be smuggled into the same change without their own target-transition
+contract. Acceptance tests must compare samples and observable persistent
+state for no-event, offset-zero, mid-block and final-sample cases, including
+transitions into and out of the low-frequency source-ratio regime.
