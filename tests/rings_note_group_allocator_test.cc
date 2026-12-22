@@ -393,8 +393,8 @@ void TestMalformedVoiceStateFailsClosed() {
           "tail state outside configured polyphony accepted");
 
   Require(GroupAllocatorInit(&state, 2), "init duplicate-owner-pitch allocator");
-  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u};
-  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u};
+  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 1u};
+  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 2u};
   before = state;
   Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
           "duplicate pitch in saved owner state accepted");
@@ -429,6 +429,44 @@ void TestPhysicalOwnerIdDomainsFailClosed() {
           "out-of-domain keyboard owner ID accepted");
   Require(std::memcmp(&state, &before_keyboard, sizeof(state)) == 0,
           "invalid keyboard owner ID changed allocator state");
+}
+
+void TestFullPolyphonyExplicitlyStealsOldestLane() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init oldest-steal allocator");
+  GroupAllocation result = {};
+  for (uint16_t owner = 1u; owner <= 4u; ++owner) {
+    const ric_rings_note_group_t on =
+        Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, owner,
+              static_cast<uint8_t>(59u + owner));
+    Require(GroupAllocatorApplyGroup(&state, on, 128u, &result),
+            "fill one of four voice lanes");
+    Require(result.stolen_count == 0u,
+            "allocator reported a steal while a free lane existed");
+  }
+
+  // A retrigger refreshes recency, so lane 0 remains the oldest.
+  const ric_rings_note_group_t retrigger =
+      Group(RIC_RINGS_NOTE_RETRIGGER, RIC_RINGS_NOTE_SOURCE_MIDI, 3u, 62u);
+  Require(GroupAllocatorApplyGroup(&state, retrigger, 128u, &result),
+          "refresh lane recency with retrigger");
+  const ric_rings_note_group_t fifth =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 9u, 72u);
+  Require(GroupAllocatorApplyGroup(&state, fifth, 128u, &result),
+          "fifth note did not deliberately steal a lane");
+  Require(result.count == 1u && result.stolen_count == 1u &&
+          result.stolen_voices[0] == 0u && result.voices[0] == 0u,
+          "oldest lane was not explicitly reported as stolen");
+  Require(!state.voices[0].owned == false &&
+          state.voices[0].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+          state.voices[0].owner_id == 9u && state.voices[0].note == 72u,
+          "stolen lane was not reassigned to the new owner");
+  Require(state.voices[0].tail_active,
+          "newly assigned lane did not enter active DSP state");
+  Require(state.voices[1].owner_id == 2u &&
+          state.voices[2].owner_id == 3u &&
+          state.voices[3].owner_id == 4u,
+          "steal disturbed a newer voice owner");
 }
 
 void TestThreeVoicePolyphonyMatchesUpstreamRange() {
@@ -479,6 +517,7 @@ int main() {
   TestReleaseAllPreservesTailState();
   TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
   TestMidiBulkReleaseSupportsMultipleSourceNotes();
+  TestFullPolyphonyExplicitlyStealsOldestLane();
   TestThreeVoicePolyphonyMatchesUpstreamRange();
   TestInvalidStateAndPolyphony();
   TestPhysicalOwnerIdDomainsFailClosed();
