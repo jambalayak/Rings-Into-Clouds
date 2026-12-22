@@ -97,14 +97,14 @@ static inline int marbles_rings_apply(
     return 1;
 }
 
-/* Keep T1/T2 sample positions and identity intact for a later Strummer
+/* Keep T1/T3 sample positions and identity intact for a later Strummer
  * consumer. This adapter does not dispatch or trigger the DSP. */
 static inline uint8_t marbles_rings_collect_strums(
     const marbles_routing_t *routing,
-    uint8_t t1, uint32_t t1_offset, uint8_t t2, uint32_t t2_offset,
+    uint8_t t1, uint32_t t1_offset, uint8_t t3, uint32_t t3_offset,
     uint32_t block_samples, marbles_strum_event_t *events, uint8_t capacity)
 {
-    return marbles_routing_collect_strums(routing, t1, t1_offset, t2,
-        t2_offset, block_samples, events, capacity);
+    return marbles_routing_collect_strums(routing, t1, t1_offset, t3,
+        t3_offset, block_samples, events, capacity);
 }
 #endif
