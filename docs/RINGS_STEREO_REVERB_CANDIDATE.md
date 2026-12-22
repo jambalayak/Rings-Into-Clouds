@@ -37,3 +37,50 @@ Still required before audio integration:
 6. Keep the node bypassable without truncating tails.
 
 This prototype does not reinstate the retired Felucca global ROOM / SPRING / HALL buses.
+
+## Target timing source audit (2026-12-22)
+
+The firmware already has a suitable monotonic hardware timing source for a
+profiling-only harness. The existing FM-1 audio ISR in `firmware/src/audio.c`
+uses `fm1_ticks()` at entry and completion, and converts elapsed ticks with
+`FM1_TICKS_PER_US`. The source comments identify this as the 24 MHz TIMER4
+timebase. The same ISR records maximum half-buffer render time in
+`felucca_dbg.max_us`; its calculation subtracts the time spent in the higher
+priority TIMER5 interrupt for the render-only figure, while the audio deadline
+check includes the nested time.
+
+This removes the need to invent timer-register access. It does not, by itself,
+provide an isolated reverb measurement: the existing diagnostic measures the
+whole audio half and there is no evidence yet that the reverb node is called
+from that path.
+
+### Profiling harness requirements
+
+A future target-only benchmark should use the existing `fm1_ticks()` /
+`FM1_TICKS_PER_US` pair and keep the benchmark out of the production audio
+interrupt:
+
+1. Initialise a statically allocated `ric_stereo_reverb_t` in a standalone
+   diagnostic mode, not in normal boot or `mix_block()`.
+2. Warm the processor, then time repeated calls to
+   `ric_stereo_reverb_process()` with unsigned 32-bit tick subtraction.
+3. Record the exact frame count, elapsed ticks, converted microseconds, and
+   build/compiler configuration. Test both silence and sustained nonzero
+   input with high feedback, since active delay/damping work is the relevant
+   worst-case workload.
+4. Measure queued clear separately. Its full delay-memory zeroing happens at
+   the next process-block boundary and may be a much larger one-block spike.
+5. Measure bypass separately: bypass still advances the network to preserve
+   tails, so it is not a zero-cost mode.
+6. Repeat enough blocks to report maximum and distribution, not only an
+   average. Compare a block's worst-case duration with the real audio-block
+   budget at the configured sample rate. Keep whole-ISR headroom separate from
+   the isolated node's cost.
+
+The existing audio ISR's `felucca_dbg.max_us` is useful as a later whole-path
+regression metric once routing is integrated, but it cannot attribute cost to
+the reverb while the processor remains disconnected.
+
+No timer code, audio ISR, or production routing was changed as part of this
+audit. The reverb's target CPU cost remains unmeasured until a standalone
+PI32v2 diagnostic is actually built and run on hardware.
