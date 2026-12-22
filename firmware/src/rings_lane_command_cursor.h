@@ -42,6 +42,8 @@ inline bool InitLaneCommandCursor(const LaneCommandSchedule* schedule,
     if (offset >= block_samples || (i && offset < previous_offset) ||
         !command.batch_count ||
         command.batch_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
+        command.batch_kind < kVoiceBatchNoteGroup ||
+        command.batch_kind > kVoiceBatchMidiRelease ||
         command.batch_index != expected_batch_index ||
         command.reset_before_note_on > 1u) {
       return false;
