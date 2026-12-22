@@ -111,11 +111,12 @@ int main(void)
         /* A zero-width physical segment can still carry grid phase; all
          * crossings map to the segment's one physical sample. */
         assert(ric_midi_grid_segment_capture(&segment, &remainder,
-            120u, 24000u, 0u, 40u, 40u, 64u, 1u));
+            240u, 24000u, 0u, 40u, 40u, 64u, 1u));
         assert(ric_seq_segment_walk_external(steps, 1u, 0u, &segment,
             30u, &r));
-        assert(r.count == 1u);
-        expect(&r, 0u, 40u, RIC_SEQ_WALK_NUDGE_LATE, 2u);
+        assert(r.count == 2u);
+        expect(&r, 0u, 40u, RIC_SEQ_WALK_GATE_RELEASE, 0u);
+        expect(&r, 1u, 40u, RIC_SEQ_WALK_NUDGE_LATE, 2u);
     }
     {
         const ric_seq_walk_step_t bad[] = {{8u, 0u, 0u, 0u, 1u}};
