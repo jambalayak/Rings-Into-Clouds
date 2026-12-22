@@ -48,6 +48,9 @@ header = once(header, "  inline bool bypass() const { return bypass_; }",
   uint16_t HostOwnerId(int32_t voice) const { return owner_id_[voice]; }
   uint8_t HostOwnerSource(int32_t voice) const { return owner_source_[voice]; }
   uint8_t HostOwnerRendererError() const { return host_owner_renderer_error_; }
+  uint8_t HostOwnerResetCount(int32_t voice) const {
+    return host_owner_reset_count_[voice];
+  }
   bool HostOwnerActive(int32_t voice) const { return owner_active_[voice] != 0; }
   float HostOwnerNote(int32_t voice) const { return note_[voice]; }
 #endif
@@ -59,6 +62,7 @@ header = once(header, "  float note_[kMaxPolyphony];",
   uint8_t owner_active_[kMaxPolyphony];
 #ifdef TEST
   uint8_t host_owner_renderer_error_;
+  uint8_t host_owner_reset_count_[kMaxPolyphony];
   float host_owner_voice_out_[kMaxPolyphony][kMaxBlockSize];
   float host_owner_voice_aux_[kMaxPolyphony][kMaxBlockSize];
 #endif""", "owner state storage")
@@ -88,6 +92,8 @@ source = once(source, """  fill(&note_[0], &note_[kMaxPolyphony], 0.0f);""", """
   fill(&owner_active_[0], &owner_active_[kMaxPolyphony], 0u);
 #ifdef TEST
   host_owner_renderer_error_ = 0u;
+  fill(&host_owner_reset_count_[0],
+       &host_owner_reset_count_[kMaxPolyphony], 0u);
   for (int32_t voice = 0; voice < kMaxPolyphony; ++voice) {
     fill(&host_owner_voice_out_[voice][0],
          &host_owner_voice_out_[voice][kMaxBlockSize], 0.0f);
@@ -313,7 +319,12 @@ bool Part::ProcessWithVoiceCommands(
 
   ConfigureResonators();
   for (int32_t voice = 0; voice < polyphony_; ++voice) {
-    if (reset_lane[voice] && !ResetVoice(voice)) return false;
+    if (reset_lane[voice]) {
+      if (!ResetVoice(voice)) return false;
+#ifdef TEST
+      ++host_owner_reset_count_[voice];
+#endif
+    }
   }
 
   fill(&out[0], &out[size], 0.0f);
