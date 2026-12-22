@@ -71,6 +71,15 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
     if (!s || !s->initialised || !input || !output ||
         frames > UINT32_MAX / (2u * sizeof(int16_t)))
         return -1;
+    if (input != output && frames) {
+        uintptr_t in_begin = (uintptr_t)input;
+        uintptr_t out_begin = (uintptr_t)output;
+        uintptr_t bytes = (uintptr_t)frames * 2u * sizeof(int16_t);
+        if (in_begin > UINTPTR_MAX - bytes || out_begin > UINTPTR_MAX - bytes)
+            return -1;
+        if (in_begin < out_begin + bytes && out_begin < in_begin + bytes)
+            return -1;
+    }
 
     for (n = 0u; n < frames; ++n) {
         const int32_t in_l = input[2u * n];

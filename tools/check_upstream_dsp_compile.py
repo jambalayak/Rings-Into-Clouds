@@ -371,6 +371,13 @@ def main():
         invoke([*link_common, "-Ifirmware/src", "-c",
                 str(bridge_src.relative_to(ROOT)), "-o", str(bridge_obj.relative_to(ROOT))])
         link_objects.append(bridge_obj)
+        # The standalone stereo reverb is a separately budgeted node, but its
+        # static state and callable ABI are retained in the target link audit.
+        reverb_src = ROOT / "firmware" / "src" / "rings_stereo_reverb.c"
+        reverb_obj = link_build / "rings_stereo_reverb.o"
+        invoke([*link_common, "-Ifirmware/src", "-c",
+                str(reverb_src.relative_to(ROOT)), "-o", str(reverb_obj.relative_to(ROOT))])
+        link_objects.append(reverb_obj)
         (link_build / "objects.txt").write_text(
             "\n".join(str(p.relative_to(ROOT)) for p in link_objects) + "\n")
         label = "Rings-only" if RINGS_ONLY else "Rings/Clouds"

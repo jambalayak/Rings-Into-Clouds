@@ -23,6 +23,11 @@ static void test_dry_and_bypass_keep_tails(void)
     in[0] = 24000;
     assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
     assert(ric_stereo_reverb_tail_active(&r));
+    {
+        int16_t overlap[4] = {1000, -1000, 0, 0};
+        assert(ric_stereo_reverb_process(&r, overlap, overlap + 1, 1u) == -1);
+        assert(overlap[1] == -1000);
+    }
     assert(ric_stereo_reverb_set_params(&r, 30000u, 10000u, 32767u, 1u) == 0);
     memset(in, 0, sizeof in);
     memset(out, 0, sizeof out);
