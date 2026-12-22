@@ -44,17 +44,18 @@ ric_rings_event_transaction_t ric_rings_event_transaction_storage;
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
-/* Stereo spectral-safe profile: 104,192 B large buffer = 61,184 B recording
- * channel + 43,008 B workspace; 61,184 B small buffer = the second recording
- * channel. The 43,008 B workspace covers the pinned Clouds' 8,192 B diffuser,
- * 32,768 B reverb and 1,560 B correlator allocations with alignment margin.
- * Each 61,184 B channel leaves enough room for four phase-vocoder textures
- * (three magnitude histories plus phase storage), matching the pinned source's
- * texture count while retaining approximately 0.956 s per channel at 32 kHz. */
+/* Stereo spectral/WSOLA-safe profile: 106,432 B large buffer = 53,056 B
+ * recording channel + the pinned 53,376 B workspace; 53,056 B small buffer is
+ * the second recording channel. The workspace covers the diffuser (8,192 B),
+ * reverb (32,768 B), correlator (1,560 B), and pitch shifter (8,192 B), with
+ * alignment margin. Each channel supports two Spectral magnitude histories plus
+ * phase storage (one fewer history than the original 65,408 B/channel profile).
+ * This explicit quality compromise retains approximately 0.829 s per channel
+ * at 32 kHz; no DSP algorithm or sample rate is changed. */
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_large_buffer[104192];
+unsigned char ric_clouds_large_buffer[106432];
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_small_buffer[61184];
+unsigned char ric_clouds_small_buffer[53056];
 #endif
 }
 
