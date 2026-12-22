@@ -79,6 +79,8 @@ on:
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_per_voice_scratch.py"
+      - "tools/apply_rings_voice_reset.py"
+      - "tests/rings_part_voice_reset_test.cc"
       - "tools/apply_rings_modal_voice_timeline.py"
       - "tools/apply_rings_onset_block.py"
       - "tools/apply_rings_fm_event_cursor.py"
@@ -128,6 +130,8 @@ jobs:
         run: python3 tools/apply_rings_event_api.py
       - name: Generate lane-local persistent Rings scratch state
         run: python3 tools/apply_rings_per_voice_scratch.py
+      - name: Add lane-local Rings voice reset primitive
+        run: python3 tools/apply_rings_voice_reset.py
       - name: Connect Modal allocator to shared voice timeline
         run: python3 tools/apply_rings_modal_voice_timeline.py
       - name: Expand onset detector for complete converted blocks
@@ -462,6 +466,20 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_model_tail_state_test
           /tmp/rings_part_model_tail_state_test
+
+      - name: Compile and run lane-local Rings voice reset isolation tests
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
+                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -I"$RINGS_DRAIN_HOST_ROOT" \
+            -Ithird_party/eurorack tests/rings_part_voice_reset_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_voice_reset_test
+          /tmp/rings_part_voice_reset_test
 
       - name: Compile and run Part Plucker bypass/counter/model lifecycle test
         run: |
