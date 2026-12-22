@@ -51,7 +51,7 @@ inline bool GroupAllocatorInit(GroupAllocatorState* state,
 
 inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
   if (state.polyphony < 1u ||
-      state.polyphony > kGroupAllocatorVoices) return false;
+      state.polyphony > kGroupAllocatorVoices || !state.next_age) return false;
   for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
     const GroupVoice& voice = state.voices[i];
     if (voice.owned > 1u || voice.tail_active > 1u) return false;
