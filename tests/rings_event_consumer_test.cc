@@ -48,8 +48,12 @@ void TestOrderedChordStrumAndRelease() {
           commands[0].kind == kVoiceCommandNoteOn &&
           commands[1].kind == kVoiceCommandNoteOn &&
           commands[0].voice == 0u && commands[1].voice == 1u &&
-          commands[0].note == 60u && commands[1].note == 64u,
-          "chord did not become two ordered voice commands");
+          commands[0].note == 60u && commands[1].note == 64u &&
+          commands[0].batch_kind == kVoiceBatchNoteGroup &&
+          commands[1].batch_kind == kVoiceBatchNoteGroup &&
+          commands[0].batch_count == 2u && commands[1].batch_count == 2u &&
+          commands[0].batch_index == 0u && commands[1].batch_index == 1u,
+          "chord did not become one complete ordered note-group batch");
   Require(allocator.voices[0].owned && allocator.voices[1].owned,
           "NOTE_ON did not commit complete owner group");
 
@@ -57,16 +61,22 @@ void TestOrderedChordStrumAndRelease() {
           "consume strum");
   Require(count == 3u && commands[2].kind == kVoiceCommandStrum &&
           commands[2].sample_offset == 7u &&
-          commands[2].trigger_mask == RIC_RINGS_STRUM_T1,
-          "strum lost its sample position or source mask");
+          commands[2].trigger_mask == RIC_RINGS_STRUM_T1 &&
+          commands[2].batch_kind == kVoiceBatchStrum &&
+          commands[2].batch_count == 1u && commands[2].batch_index == 0u,
+          "strum lost its sample position, source mask or singleton batch");
 
   Require(ConsumeNextAction(tx, &cursor, &allocator, commands, 8u, &count) == 1,
           "consume NOTE_OFF");
   Require(count == 5u && commands[3].kind == kVoiceCommandNoteOff &&
           commands[4].kind == kVoiceCommandNoteOff &&
           commands[3].sample_offset == 20u &&
-          commands[3].voice == 0u && commands[4].voice == 1u,
-          "NOTE_OFF did not release the complete chord");
+          commands[3].voice == 0u && commands[4].voice == 1u &&
+          commands[3].batch_kind == kVoiceBatchNoteGroup &&
+          commands[4].batch_kind == kVoiceBatchNoteGroup &&
+          commands[3].batch_count == 2u && commands[4].batch_count == 2u &&
+          commands[3].batch_index == 0u && commands[4].batch_index == 1u,
+          "NOTE_OFF did not release the complete chord as one batch");
   Require(!allocator.voices[0].owned && !allocator.voices[1].owned &&
           allocator.voices[0].tail_active && allocator.voices[1].tail_active,
           "NOTE_OFF failed to preserve DSP tail occupancy");
@@ -115,8 +125,12 @@ void TestReleaseAllPreservesAllTails() {
           "consume release-all");
   Require(count == 4u && commands[2].kind == kVoiceCommandNoteOff &&
           commands[3].kind == kVoiceCommandNoteOff &&
-          commands[2].sample_offset == 12u && commands[3].sample_offset == 12u,
-          "release-all did not emit one OFF per owned voice");
+          commands[2].sample_offset == 12u && commands[3].sample_offset == 12u &&
+          commands[2].batch_kind == kVoiceBatchReleaseAll &&
+          commands[3].batch_kind == kVoiceBatchReleaseAll &&
+          commands[2].batch_count == 2u && commands[3].batch_count == 2u &&
+          commands[2].batch_index == 0u && commands[3].batch_index == 1u,
+          "release-all did not emit one atomic OFF batch per owned voice");
   for (size_t i = 0; i < 2u; ++i)
     Require(!allocator.voices[i].owned && allocator.voices[i].tail_active,
             "release-all cleared audible tail occupancy");
@@ -158,8 +172,12 @@ void TestMidiBulkReleaseUsesOriginalInputIdentity() {
           "consume MIDI bulk release");
   Require(count == 6u && commands[4].kind == kVoiceCommandNoteOff &&
           commands[5].kind == kVoiceCommandNoteOff &&
-          commands[4].sample_offset == 12u && commands[5].sample_offset == 12u,
-          "bulk release did not emit sample-positioned OFFs");
+          commands[4].sample_offset == 12u && commands[5].sample_offset == 12u &&
+          commands[4].batch_kind == kVoiceBatchMidiRelease &&
+          commands[5].batch_kind == kVoiceBatchMidiRelease &&
+          commands[4].batch_count == 2u && commands[5].batch_count == 2u &&
+          commands[4].batch_index == 0u && commands[5].batch_index == 1u,
+          "bulk release did not emit one sample-positioned atomic OFF batch");
   Require(!allocator.voices[0].owned && !allocator.voices[1].owned &&
           allocator.voices[0].tail_active && allocator.voices[1].tail_active,
           "bulk release did not release channel-zero chord with tails");
