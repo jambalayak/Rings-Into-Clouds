@@ -90,9 +90,12 @@ void Render(rings::Part* part, const LaneCommandSchedule& schedule,
   rings::Patch patch = Patch();
   std::memset(out, 0, sizeof(float) * kSamples);
   std::memset(aux, 0, sizeof(float) * kSamples);
-  Require(part->ProcessWithVoiceCommands(
-              state, patch, input, out, aux, kSamples, schedule),
-          "valid owner command schedule was rejected");
+  if (!part->ProcessWithVoiceCommands(
+          state, patch, input, out, aux, kSamples, schedule)) {
+    std::fprintf(stderr, "owner renderer error code: %u\\n",
+                 static_cast<unsigned>(part->HostOwnerRendererError()));
+    Require(false, "valid owner command schedule was rejected");
+  }
   for (size_t i = 0; i < kSamples; ++i) {
     Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
             "owner renderer produced non-finite mixed output");
