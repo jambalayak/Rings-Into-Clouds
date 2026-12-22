@@ -135,6 +135,60 @@ int main(void)
         expect(&r, 0u, 40u, RIC_SEQ_WALK_GATE_RELEASE, 0u);
         expect(&r, 1u, 40u, RIC_SEQ_WALK_NUDGE_LATE, 2u);
     }
+    /* Every ratchet crossing is planned, including repeats in multiple
+     * steps of one block. Step boundaries and ratchets retain chronology. */
+    {
+        const ric_seq_walk_step_t steps[] = {
+            {20u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 2u, 3u, 4u, 1u},
+            {30u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 3u, 4u, 3u, 1u}
+        };
+        assert(ric_seq_segment_walk(steps, 2u, 0u, 45u,
+                                    RIC_SEQ_WALK_NO_GATE, &r));
+        assert(r.count == 6u);
+        expect(&r, 0u, 5u, RIC_SEQ_WALK_RATCHET, 2u);
+        assert(r.events[0].ordinal == 1u);
+        expect(&r, 1u, 10u, RIC_SEQ_WALK_RATCHET, 2u);
+        assert(r.events[1].ordinal == 2u);
+        expect(&r, 2u, 15u, RIC_SEQ_WALK_RATCHET, 2u);
+        assert(r.events[2].ordinal == 3u);
+        expect(&r, 3u, 20u, RIC_SEQ_WALK_STEP_BOUNDARY, 2u);
+        expect(&r, 4u, 30u, RIC_SEQ_WALK_RATCHET, 3u);
+        assert(r.events[4].ordinal == 1u);
+        expect(&r, 5u, 40u, RIC_SEQ_WALK_RATCHET, 3u);
+        assert(r.events[5].ordinal == 2u);
+    }
+    /* A repeat already due at the start of a continuation segment is emitted
+     * at sample zero; later repeats retain their exact offsets. */
+    {
+        const ric_seq_walk_step_t step[] = {
+            {100u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 8u, 9u, 4u, 1u}
+        };
+        assert(ric_seq_segment_walk(step, 1u, 25u, 40u,
+                                    RIC_SEQ_WALK_NO_GATE, &r));
+        assert(r.count == 2u);
+        expect(&r, 0u, 0u, RIC_SEQ_WALK_RATCHET, 8u);
+        assert(r.events[0].ordinal == 1u);
+        expect(&r, 1u, 25u, RIC_SEQ_WALK_RATCHET, 8u);
+        assert(r.events[1].ordinal == 2u);
+    }
+    /* External zero-phase segments preserve a deferred ratchet at their
+     * physical start and still reject T2 elsewhere as clock-only. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 0u;
+        const ric_seq_walk_step_t step[] = {
+            {100u, RIC_SEQ_WALK_NONE, RIC_SEQ_WALK_NONE, 4u, 5u, 4u, 1u}
+        };
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            0u, 24000u, 0u, 12u, 20u, 64u, 0u));
+        assert(ric_seq_segment_walk_external(step, 1u, 25u, &segment,
+            RIC_SEQ_WALK_NO_GATE, &r));
+        assert(r.count == 2u);
+        expect(&r, 0u, 12u, RIC_SEQ_WALK_RATCHET, 4u);
+        assert(r.events[0].ordinal == 1u);
+        expect(&r, 1u, 12u, RIC_SEQ_WALK_RATCHET, 4u);
+        assert(r.events[1].ordinal == 2u);
+    }
     {
         const ric_seq_walk_step_t bad[] = {{8u, 0u, 0u, 0u, 1u}};
         assert(!ric_seq_segment_walk(bad, 1u, 8u, 4u,
