@@ -168,6 +168,34 @@ void TestMidiBulkReleaseUsesOriginalInputIdentity() {
           allocator.voices[3].owner_id == ric_rings_midi_owner_id(1u, 0u),
           "bulk release incorrectly released another MIDI channel");
 }
+void TestWholeTransactionCapacityFailureIsAtomic() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx, 32u);
+  ric_rings_note_group_t on = Group(RIC_RINGS_NOTE_ON, 62u, 60u, 64u);
+  Require(ric_rings_event_push_sequencer(&tx, &on),
+          "stage transaction-capacity chord");
+  Require(ric_rings_event_transaction_validate(&tx),
+          "validate transaction-capacity transaction");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator, 4u),
+          "init transaction-capacity allocator");
+  const GroupAllocatorState before_allocator = allocator;
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx, &cursor);
+  const ric_rings_event_cursor_t before_cursor = cursor;
+  VoiceCommand output[2] = {};
+  std::memset(output, 0x6b, sizeof(output));
+  VoiceCommand before_output[2];
+  std::memcpy(before_output, output, sizeof(output));
+  size_t count = 1u;
+  Require(ConsumeTransaction(tx, &cursor, &allocator, output, 2u, &count) == -1,
+          "whole transaction exceeding remaining output capacity was accepted");
+  Require(std::memcmp(&allocator, &before_allocator, sizeof(allocator)) == 0 &&
+          std::memcmp(&cursor, &before_cursor, sizeof(cursor)) == 0 &&
+          count == 1u &&
+          std::memcmp(output, before_output, sizeof(output)) == 0,
+          "whole-transaction capacity failure partially committed caller state/output");
+}
 }
 void TestWholeTransactionSemanticFailureIsAtomic() {
   ric_rings_event_transaction_t tx = {};
@@ -202,6 +230,7 @@ int main() {
   TestReleaseAllPreservesAllTails();
   TestMidiBulkReleaseUsesOriginalInputIdentity();
   TestWholeTransactionSemanticFailureIsAtomic();
+  TestWholeTransactionCapacityFailureIsAtomic();
   std::puts("Rings transaction consumer chord/strum/release-all/MIDI tests: PASS");
   return 0;
 }
