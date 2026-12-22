@@ -111,4 +111,10 @@ The focused host suite should cover:
 - Marbles output/routing, T1/T2 strums, T3/Y modulation and bounded internal/external transport.
 - Standard sequencer operation and Drums-only trigger routing.
 
+## Current integration gaps
+
+The current runtime advances a Marbles clock/generator and publishes `marbles_event_note`, `marbles_event_gate`, `marbles_event_pulse` and `marbles_event_step` globals, but those values are not converted into Rings note-group, strum or modulation events. The independent X/Y/T output model is also not yet scheduled through the live producer path. Therefore Marbles timing exists, but Marbles does not yet produce the required Rings control events.
+
+Do not reinterpret the random `note` field from the lightweight `marbles_engine.h` generator as a Marbles synthesizer voice. The product is a sequencer/modulation source: its output contract is X1/X2/X3/Y control values plus T1/T2/T3 trigger/clock information. The current event transaction has no dedicated Marbles modulation lane; this must be added and agreed with the audio consumer before the outputs are connected. T1/T2 strum events can use the existing strum lane once their sample positions are scheduled.
+
 The existing tests are starting evidence, not proof that every requirement above is already complete. Any new producer behavior must add a focused regression test and run the smallest relevant host workflow before broader CI.
