@@ -59,7 +59,7 @@ static inline void marbles_outputs_tick(marbles_outputs_t *m)
         m->y = (int16_t)((int32_t)m->y + step);
     }
     r = marbles_outputs_random(m, 4u); m->t[0] = marbles_outputs_coin(r, m->t_probability[0]);
-    r = marbles_outputs_random(m, 5u); m->t[1] = marbles_outputs_coin(r, m->t_probability[1]);
-    m->t[2] = 1u;
+    m->t[1] = 1u; /* T2 is the master clock pulse. */
+    r = marbles_outputs_random(m, 5u); m->t[2] = marbles_outputs_coin(r, m->t_probability[1]);
 }
 #endif
