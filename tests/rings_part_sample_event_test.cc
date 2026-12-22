@@ -101,6 +101,50 @@ void RunTwoEvents(rings::ResonatorModel model, const char* label,
   }
   if (expect_post_event_difference) Require(changed_after_second, label);
 }
+
+void RunRejectsUnsupportedPolyphonicCursor(rings::ResonatorModel model,
+                                           int32_t polyphony) {
+  Fixture requested, control;
+  uint16_t reverb_a[kReverbWords] = {}, reverb_b[kReverbWords] = {};
+  requested.get()->Init(reverb_a);
+  control.get()->Init(reverb_b);
+  requested.get()->set_model(model);
+  control.get()->set_model(model);
+  requested.get()->set_polyphony(polyphony);
+  control.get()->set_polyphony(polyphony);
+  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  rings::PerformanceState state = {};
+  state.internal_exciter = true;
+  state.note = 60.0f;
+  state.chord = 4;
+  float input[kBlock] = {}, rejected_out[kBlock], rejected_aux[kBlock];
+  float actual_out[kBlock], actual_aux[kBlock];
+  float expected_out[kBlock], expected_aux[kBlock];
+  for (size_t i = 0; i < kBlock; ++i) {
+    rejected_out[i] = 123.0f;
+    rejected_aux[i] = -123.0f;
+  }
+  const rings::StrumEvent delayed = {17, 1};
+  stmlib::Random::Seed(0x7351u);
+  Require(!requested.get()->ProcessWithStrumEvents(
+      state, patch, input, rejected_out, rejected_aux, kBlock, &delayed, 1),
+      "unsupported multi-voice FMVoice/Plucker cursor was accepted");
+  for (size_t i = 0; i < kBlock; ++i) {
+    Require(rejected_out[i] == 123.0f && rejected_aux[i] == -123.0f,
+            "rejected multi-voice event modified caller output");
+  }
+
+  // Rejection must happen before Part, random, or resonator state advances.
+  stmlib::Random::Seed(0x2468u);
+  requested.get()->Process(state, patch, input, actual_out, actual_aux, kBlock);
+  stmlib::Random::Seed(0x2468u);
+  control.get()->Process(state, patch, input, expected_out, expected_aux, kBlock);
+  for (size_t i = 0; i < kBlock; ++i) {
+    Require(std::fabs(actual_out[i] - expected_out[i]) <= 1.0e-7f &&
+            std::fabs(actual_aux[i] - expected_aux[i]) <= 1.0e-7f,
+            "rejected event advanced DSP state before legacy render");
+  }
+}
 }
 int main() {
   RunModel(rings::RESONATOR_MODEL_FM_VOICE,
@@ -122,6 +166,16 @@ int main() {
                "Sympathetic String Part ignored its second sample event", false);
   RunTwoEvents(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
                "Quantized Sympathetic String Part ignored its second sample event", false);
+  RunRejectsUnsupportedPolyphonicCursor(rings::RESONATOR_MODEL_FM_VOICE, 2);
+  RunRejectsUnsupportedPolyphonicCursor(rings::RESONATOR_MODEL_FM_VOICE, 4);
+  RunRejectsUnsupportedPolyphonicCursor(rings::RESONATOR_MODEL_STRING, 2);
+  RunRejectsUnsupportedPolyphonicCursor(rings::RESONATOR_MODEL_STRING, 4);
+  RunRejectsUnsupportedPolyphonicCursor(rings::RESONATOR_MODEL_SYMPATHETIC_STRING, 2);
+  RunRejectsUnsupportedPolyphonicCursor(rings::RESONATOR_MODEL_SYMPATHETIC_STRING, 4);
+  RunRejectsUnsupportedPolyphonicCursor(
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED, 2);
+  RunRejectsUnsupportedPolyphonicCursor(
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED, 4);
   std::puts("One-voice Rings Part FMVoice/String/Sympathetic sample-event tests: PASS");
   return 0;
 }
