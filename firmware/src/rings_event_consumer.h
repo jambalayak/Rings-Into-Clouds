@@ -18,6 +18,12 @@ enum {
   kVoiceCommandRetrigger = 3u,
   kVoiceCommandStrum = 4u
 };
+enum {
+  kVoiceBatchNoteGroup = 1u,
+  kVoiceBatchStrum = 2u,
+  kVoiceBatchReleaseAll = 3u,
+  kVoiceBatchMidiRelease = 4u
+};
 
 struct VoiceCommand {
   uint16_t sample_offset;
@@ -28,6 +34,11 @@ struct VoiceCommand {
   uint8_t note;
   uint8_t velocity;
   uint8_t trigger_mask;
+  // Commands emitted by one transaction action form an indivisible batch.
+  // The DSP renderer applies the complete batch before rendering this sample.
+  uint8_t batch_index;
+  uint8_t batch_count;
+  uint8_t batch_kind;
 };
 
 // Consume exactly one globally ordered transaction action.
@@ -54,8 +65,10 @@ inline int ConsumeNextAction(
 
   VoiceCommand pending[RIC_RINGS_NOTE_GROUP_MAX_NOTES > 4u ? 4u : RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
   size_t pending_count = 0;
+  uint8_t pending_batch_kind = 0u;
 
   if (action.kind == RIC_RINGS_ACTION_NOTE_GROUP) {
+    pending_batch_kind = kVoiceBatchNoteGroup;
     GroupAllocation allocation = {};
     if (!GroupAllocatorApplyGroup(
             &next_allocator, action.group, transaction.midi.block_samples,
@@ -75,12 +88,14 @@ inline int ConsumeNextAction(
       command.velocity = action.group.velocity;
     }
   } else if (action.kind == RIC_RINGS_ACTION_STRUM) {
+    pending_batch_kind = kVoiceBatchStrum;
     VoiceCommand& command = pending[pending_count++];
     command.sample_offset = action.sample_offset;
     command.kind = kVoiceCommandStrum;
     command.voice = 0xffu;
     command.trigger_mask = action.strum.trigger_mask;
   } else if (action.kind == RIC_RINGS_ACTION_RELEASE_ALL) {
+    pending_batch_kind = kVoiceBatchReleaseAll;
     for (size_t voice = 0; voice < next_allocator.polyphony; ++voice) {
       const GroupVoice& owned = next_allocator.voices[voice];
       if (!owned.owned) continue;
@@ -95,6 +110,7 @@ inline int ConsumeNextAction(
     }
     if (!GroupAllocatorReleaseAll(&next_allocator)) return -1;
   } else if (action.kind == RIC_RINGS_ACTION_MIDI_RELEASE_MASK) {
+    pending_batch_kind = kVoiceBatchMidiRelease;
     const ric_rings_midi_bulk_release_t& release = action.midi_bulk;
     for (size_t voice = 0; voice < next_allocator.polyphony; ++voice) {
       const GroupVoice& owned = next_allocator.voices[voice];
@@ -121,12 +137,69 @@ inline int ConsumeNextAction(
     return -1;
   }
 
+  if (pending_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES) return -1;
+  for (size_t i = 0; i < pending_count; ++i) {
+    pending[i].batch_index = static_cast<uint8_t>(i);
+    pending[i].batch_count = static_cast<uint8_t>(pending_count);
+    pending[i].batch_kind = pending_batch_kind;
+  }
   if (pending_count > output_capacity - *output_count) return -1;
   for (size_t i = 0; i < pending_count; ++i)
     output[*output_count + i] = pending[i];
   *output_count += pending_count;
   *cursor = next_cursor;
   *allocator = next_allocator;
+  return 1;
+}
+
+// Preflight and consume a complete validated transaction before rendering.
+// This prevents a later owner/group semantic error from leaving earlier actions
+// committed to the allocator. The first pass is read-only with respect to caller
+// state/output; the second pass is deterministic and writes only after capacity
+// and every action have been proven acceptable.
+inline int ConsumeTransaction(
+    const ric_rings_event_transaction_t& transaction,
+    ric_rings_event_cursor_t* cursor,
+    GroupAllocatorState* allocator,
+    VoiceCommand* output,
+    size_t output_capacity,
+    size_t* output_count) {
+  if (!cursor || !allocator || !output_count ||
+      !transaction.validated || !GroupAllocatorValid(*allocator) ||
+      *output_count > output_capacity ||
+      (output_capacity && !output)) return -1;
+
+  ric_rings_event_cursor_t check_cursor = *cursor;
+  GroupAllocatorState check_allocator = *allocator;
+  size_t required = 0u;
+  for (;;) {
+    VoiceCommand action_output[4] = {};
+    size_t action_count = 0u;
+    const int result = ConsumeNextAction(
+        transaction, &check_cursor, &check_allocator,
+        action_output, 4u, &action_count);
+    if (result < 0) return -1;
+    if (result == 0) break;
+    if (action_count > output_capacity - *output_count - required)
+      return -1;
+    required += action_count;
+  }
+
+  // The same deterministic action sequence was just preflighted against
+  // private state. Do not expose partial allocator/cursor changes to caller.
+  ric_rings_event_cursor_t next_cursor = *cursor;
+  GroupAllocatorState next_allocator = *allocator;
+  size_t next_count = *output_count;
+  for (;;) {
+    const int result = ConsumeNextAction(
+        transaction, &next_cursor, &next_allocator,
+        output, output_capacity, &next_count);
+    if (result < 0) return -1;  // unreachable absent memory corruption/concurrency
+    if (result == 0) break;
+  }
+  *cursor = next_cursor;
+  *allocator = next_allocator;
+  *output_count = next_count;
   return 1;
 }
 
