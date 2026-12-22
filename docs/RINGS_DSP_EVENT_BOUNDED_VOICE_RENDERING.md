@@ -343,3 +343,42 @@ A source-level check at the pinned upstream commit confirms that a naive per-eve
 The next implementation should not be a generic loop that calls each existing `Process()` method on `[begin,end)` spans. It must introduce event-aware per-model sample loops (or equivalent cursors) that initialise block interpolators once, consume bounded lane events inside the uninterrupted loop, and preserve the no-event path exactly. Modal frequency events, FM pitch/trigger events, Plucker trigger events, and String delay/dispersion/damping events need separate model-specific treatment. The String and sympathetic-string path is the largest unresolved risk because each lane owns multiple coupled String instances and per-lane feedback scratch.
 
 This audit is a design constraint, not a claim that the full renderer is implemented. The production consumer remains disconnected until all five model paths have event-aware tests, no-event equivalence, offset-boundary continuity, and target RAM/CPU/stack measurements.
+
+## String full-block loop audit refinement (2026-12-22)
+
+The pinned `String::ProcessInternal()` review identifies additional state that
+must be handled explicitly by any future in-loop frequency-event implementation:
+
+- `src_ratio` is derived once from the block-entry `frequency_` and clamped
+  delay. In the normal operating range, the code also forces `src_phase_ = 1`
+  and `src_ratio = 1`. At very low frequencies, the ratio controls how often
+  the delay-line/filter update runs. A pitch event therefore cannot be treated
+  as only a new delay target: it also changes the source/update cadence. The
+  event path must define how the ratio changes while preserving phase and
+  avoiding an unintended skipped or duplicated delay-line update.
+- The IIR damping filter coefficients are configured once at block entry from
+  the current frequency, damping and brightness-derived cutoff. Changing
+  frequency mid-block changes that target too. Reconfiguring the filter at an
+  event may itself alter its response; the implementation must preserve filter
+  state and specify a bounded coefficient transition rather than silently
+  resetting the filter.
+- The FIR damping coefficient/brightness ramp and damping-compensation target
+  are also derived at block entry. A frequency event must retarget these from
+  their current in-block values over a defined remaining trajectory. It must
+  not restart the original full-block ramp or jump to the new target.
+- Dispersion noise filtering uses a block-entry `noise_filter` derived from
+  brightness. Dispersion's own interpolator advances only when the source
+  phase crosses its update boundary. An event-aware path must preserve this
+  cadence and the random-number consumption order for the no-event path.
+- The output/auxiliary crossfade history (`out_sample_`, `aux_sample_`) and
+  `src_phase_` are persistent state. They must continue across the event
+  without clearing or reinitializing either pair.
+
+Consequently, the safe implementation is not merely to add an event callback
+that changes `frequency_` inside the existing loop. It needs a clearly
+specified per-sample or per-source-update retarget policy for delay, update
+ratio, damping and dispersion-derived targets, with persistent interpolation
+state. The no-event branch must retain the existing arithmetic and random
+consumption order exactly. Tests must include frequencies on both sides of the
+low-frequency upsampling threshold, in addition to ordinary musical pitches,
+and must compare the complete String state as well as rendered samples.
