@@ -15,6 +15,38 @@ A chord NOTE_ON/OFF/RETRIGGER is one `kVoiceBatchNoteGroup` batch. All members s
 
 Release-all and MIDI bulk-release batches may contain several different owners, but still represent one same-sample release action. T1/T3 strum remains a single-command batch.
 
+## Required production Part interface
+
+The production adapter must expose an additive owner/lane-addressed entry point. A suitable shape is:
+
+```cpp
+bool Part::ProcessWithVoiceCommands(
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size,
+    const VoiceCommand* commands,
+    size_t command_count);
+```
+
+The exact declaration may differ to fit the pinned upstream style, but the semantics below are mandatory. This is a design contract, not an implemented API.
+
+- Every NOTE_ON, NOTE_OFF and RETRIGGER names its destination `voice` explicitly. The adapter must never infer the destination from `active_voice_`, `step_counter_`, or legacy strum rotation.
+- Validate the complete command list before mutating DSP state: voice range, sample offsets, stable ordering, command-kind fields, finite pitch/velocity values, batch boundaries, and reset-marker legality. Reject the entire call atomically on malformed input.
+- At a shared sample offset, apply each complete note-group batch before rendering that sample. A chord is therefore simultaneous at the sample level, regardless of member order.
+- A NOTE_ON updates only the named lane's note/frequency state and excites only that lane. It must not overwrite another lane's note or excitation state.
+- A RETRIGGER affects only the named lane and must preserve its lane ownership. A NOTE_OFF releases only the named lane's logical gate; it must not change damping or clear resonator state.
+- `reset_before_note_on` is legal only on a NOTE_ON member of a complete note-group batch. When set, call the existing lane-local `ResetVoice(voice)` before applying that lane's new excitation. The reset must not touch other lanes or shared block effects.
+- Strum events remain separately bounded and sample-positioned. They may excite a lane only when the validated event explicitly identifies that lane; they must not silently rotate the legacy active voice.
+- The no-command path must remain equivalent to the existing full-block processing path for legacy callers until the owner-aware adapter is explicitly enabled.
+
+## Per-model rendering requirements
+
+- **Modal:** preserve one continuous resonator and excitation-filter state per lane. A lane event must inject its excitation at the requested sample without using the global active-voice selector. Render each resonator continuously for the whole block.
+- **FM Voice:** dispatch the sample-positioned envelope trigger to the named `fm_voice_[voice]` instance. Other FM lanes must retain their envelope and feedback state.
+- **Sympathetic String, Inharmonic String and Quantized Sympathetic Strings:** trigger the named lane's Plucker and keep its String delay/filter/DC/bridge state and sympathetic feedback scratch lane-local. Each String instance must process its full block without event-span splitting.
+- All five models must support independent overlapping NOTE_ON, NOTE_OFF, retrigger and natural tail rendering at polyphony greater than one. A test at polyphony one is not evidence of independent voices.
+
 ## Renderer consumption
 
 1. Build and validate the complete transaction and command schedule before changing DSP state.
@@ -25,6 +57,22 @@ Release-all and MIDI bulk-release batches may contain several different owners, 
 6. NOTE_OFF releases logical ownership without changing the selected damping value. The DSP continues rendering the existing resonator naturally; NOTE_OFF does not mark a lane drained. Reuse of an unowned lane remains gated by independent measured DSP tail state.
 7. If a complete new group cannot fit in genuinely free, drained lanes, the allocator explicitly steals the least-recently-triggered lane(s). The transaction consumer copies each stolen lane into `VoiceCommand.reset_before_note_on`; the lane dispatcher and Modal timeline preserve and validate that marker. The DSP adapter must call `Part::ResetVoice(voice)` before applying that NOTE_ON's excitation. Stealing may truncate that lane's old tail, but must never silently shorten damping or partially allocate a chord.
 8. Preserve the existing full-block output accumulation, limiter, and reverb boundaries. The product keeps the five Rings models and external reverb/effects path.
+
+## Required owner-routing regression
+
+The host regression must deliberately target a destination lane that differs from the next lane selected by legacy active-voice rotation. For each of the five models at polyphony two or greater, it must:
+
+- Trigger lane A, then trigger lane B at a known nonzero sample offset while A remains active.
+- Prove B receives the new excitation and note while A retains its prior note and state.
+- Prove both lanes continue rendering after the event and overlap audibly/nonzero in their pre-mix lane outputs.
+- Release A while B remains held, then verify A's tail continues and B is unaffected.
+- Retrigger B and verify A's tail/state is not reset.
+- Exercise explicit steal/reset and prove only the selected lane is reset.
+- Verify malformed command/batch input is rejected atomically with no DSP-state mutation.
+- For String-family models, verify each lane's feedback scratch and full-block delay processing remain independent.
+- For FM Voice, verify each lane's envelope trigger and release state independently.
+
+Tail-drain tests must observe lane-local pre-mix DSP state/output, not the final mixed output. A global output becoming quiet is not proof that a particular lane has drained. Until a production per-lane tail measurement is implemented and tested for all five models, the allocator must not claim that tail-drain gating is complete.
 
 ## Bounded limits
 
