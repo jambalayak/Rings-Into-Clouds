@@ -78,6 +78,7 @@ on:
       - "firmware/src/marbles_routing.h"
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_string_frequency_events.py"
       - "tools/apply_rings_per_voice_scratch.py"
       - "tools/apply_rings_voice_reset.py"
       - "tests/rings_part_voice_reset_test.cc"
@@ -92,6 +93,7 @@ on:
       - "tools/prepare_rings_drain_state_host_tree.py"
       - "tests/rings_plucker_drain_state_test.cc"
       - "tests/rings_string_delay_state_test.cc"
+      - "tests/rings_string_frequency_event_test.cc"
       - "tests/rings_string_rolling_energy_test.cc"
       - "tools/prepare_rings_drain_state_host_tree.py"
       - "tests/rings_modal_mode_state_test.cc"
@@ -128,6 +130,8 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Add exact-sample String frequency-event processing
+        run: python3 tools/apply_rings_string_frequency_events.py
       - name: Generate lane-local persistent Rings scratch state
         run: python3 tools/apply_rings_per_voice_scratch.py
       - name: Add lane-local Rings voice reset primitive
@@ -376,6 +380,18 @@ jobs:
             third_party/eurorack/stmlib/dsp/units.cc \
             -o /tmp/rings_string_delay_state_test
           /tmp/rings_string_delay_state_test
+
+      - name: Compile and run exact-sample String frequency-event tests
+        run: |
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack \
+            tests/rings_string_frequency_event_test.cc \
+            "$RINGS_DRAIN_HOST_ROOT/rings/dsp/string.cc" \
+            third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/stmlib/utils/random.cc \
+            third_party/eurorack/stmlib/dsp/units.cc \
+            -o /tmp/rings_string_frequency_event_test
+          /tmp/rings_string_frequency_event_test
 
       - name: Compile and run real String rolling-delay-energy parity test
         run: |
