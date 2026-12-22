@@ -66,6 +66,20 @@ void CheckSingleEvent(size_t offset) {
                 event_aux[i] != reference_aux[i];
     }
     Require(changed, "frequency event had no effect at or after its offset");
+  } else {
+    // A final-sample event has no later output in this block. Its frequency
+    // must nevertheless become the next block's starting DSP state.
+    float next_event_out[kBlock] = {}, next_event_aux[kBlock] = {};
+    float next_reference_out[kBlock] = {}, next_reference_aux[kBlock] = {};
+    event_resonator.Process(input, next_event_out, next_event_aux, kBlock);
+    reference_resonator.Process(input, next_reference_out,
+                                next_reference_aux, kBlock);
+    bool changed = false;
+    for (size_t i = 0; i < kBlock; ++i) {
+      changed = changed || next_event_out[i] != next_reference_out[i] ||
+                next_event_aux[i] != next_reference_aux[i];
+    }
+    Require(changed, "final-sample frequency event was not retained across blocks");
   }
 }
 
