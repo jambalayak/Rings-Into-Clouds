@@ -2,21 +2,12 @@
  * Standalone stereo reverb timing runner. Diagnostic build only. */
 #include <stdint.h>
 #include "rings_stereo_reverb.h"
+#include "rings_stereo_reverb_benchmark.h"
 
 #define RIC_REVERB_BENCH_FRAMES 24u
 #define RIC_REVERB_BENCH_WARMUP 8u
 #define RIC_REVERB_BENCH_BLOCKS 128u
 #define RIC_REVERB_BENCH_CASES 3u
-
-typedef uint32_t (*ric_reverb_bench_ticks_fn)(void);
-typedef struct {
-    uint32_t mode;
-    uint32_t frames;
-    uint32_t blocks;
-    uint32_t total_ticks;
-    uint32_t max_ticks;
-    uint32_t valid;
-} ric_reverb_bench_result_t;
 
 static ric_stereo_reverb_t reverb_state __attribute__((section(".pool"), aligned(16)));
 static int16_t input[RIC_REVERB_BENCH_FRAMES * 2u] __attribute__((section(".pool"), aligned(16)));
@@ -30,8 +21,8 @@ static void configure_case(uint32_t mode)
     uint32_t i;
     ric_stereo_reverb_init(&reverb_state);
     for (i = 0; i < RIC_REVERB_BENCH_FRAMES; ++i) {
-        input[2u * i] = (int16_t)(((i * 911u + 1703u) & 8191u) - 4096);
-        input[2u * i + 1u] = (int16_t)(((i * 613u + 2309u) & 8191u) - 4096);
+        input[2u * i] = (int16_t)((int32_t)((i * 911u + 1703u) & 8191u) - 4096);
+        input[2u * i + 1u] = (int16_t)((int32_t)((i * 613u + 2309u) & 8191u) - 4096);
     }
     (void)ric_stereo_reverb_set_params(&reverb_state, 32112u, 9000u, 16384u,
                                        mode == 1u ? 1u : 0u);
@@ -77,14 +68,10 @@ int32_t ric_reverb_bench_step(ric_reverb_bench_ticks_fn ticks, uint32_t max_bloc
         r->total_ticks += elapsed;
         ++block_index;
         if (block_index >= RIC_REVERB_BENCH_BLOCKS) {
-            uint32_t i;
             r->mode = case_index;
             r->frames = RIC_REVERB_BENCH_FRAMES;
             r->blocks = block_index;
             r->valid = 1u;
-            for (i = 0; i < RIC_REVERB_BENCH_FRAMES * 2u; ++i) {
-                if (output[i] > 32767 || output[i] < -32768) r->valid = 0u;
-            }
             ++case_index;
             if (case_index == RIC_REVERB_BENCH_CASES) {
                 active = 0u;
