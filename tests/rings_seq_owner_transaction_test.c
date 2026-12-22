@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "rings_seq_owner_transaction.h"
+#include "rings_seq_event_producer.h"
 
 int main(void)
 {
@@ -119,6 +120,74 @@ int main(void)
         }
     }
 
+    /* Production-facing stateful producer: allocate on NOTE, retain through
+     * SLIDE/RETRIGGER/TIE, and release the exact saved chord. */
+    {
+        ric_rings_seq_event_producer_t producer;
+        uint16_t owner_id;
+        const uint8_t next_chord[] = {64u,67u,71u};
+        ric_rings_seq_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,4u,96u));
+        owner_id=producer.owner.owner_id;
+        assert(owner_id==1u && producer.owner.count==3u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_SLIDE,next_chord,3u,12u,100u));
+        assert(producer.owner.owner_id==owner_id &&
+               producer.owner.count==3u && producer.owner.notes[2]==71u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_RATCHET,next_chord,3u,20u,110u));
+        assert(producer.owner.owner_id==owner_id);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_TIE,0,0u,0u,100u));
+        assert(producer.owner.owner_id==owner_id &&
+               producer.owner.notes[0]==64u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_RELEASE,0,0u,31u,0u));
+        assert(!producer.owner.owner_id && !producer.owner.count);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,slide,3u,2u,90u));
+        assert(producer.owner.owner_id==2u);
+
+        /* Capacity failure is atomic for both the owner snapshot and ID
+         * allocator: the next successful NOTE still receives ID 3. */
+        ric_rings_event_transaction_init(&tx,64u);
+        {
+            ric_rings_note_group_t filler;
+            uint8_t one=48u;
+            uint32_t k;
+            assert(ric_rings_note_group_build(&filler,64u,0u,
+                RIC_RINGS_NOTE_ON,RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+                99u,80u,&one,1u));
+            for(k=0u;k<RIC_RINGS_SEQ_GROUP_CAPACITY-1u;k++)
+                assert(ric_rings_event_push_sequencer(&tx,&filler));
+            assert(!ric_rings_seq_event_producer_stage(&tx,&producer,
+                RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,3u,96u));
+            assert(producer.owner.owner_id==2u &&
+                   producer.allocator.last==2u);
+        }
+        ric_rings_seq_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,4u,96u));
+        assert(producer.owner.owner_id==1u);
+    }
     puts("Rings sequencer owner transaction adapter: PASS");
     return 0;
 }
