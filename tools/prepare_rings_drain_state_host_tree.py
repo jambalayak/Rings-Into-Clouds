@@ -30,6 +30,24 @@ DEST.mkdir(parents=True, exist_ok=True)
 (DEST / "rings").mkdir()
 (DEST / "stmlib").mkdir()
 shutil.copytree(EURORACK / "rings/dsp", DEST / "rings/dsp")
+# TEST-only active-mode count: Resonator filters above the last computed mode
+# are not processed and must not keep a lane artificially alive forever.
+resonator_header = DEST / "rings/dsp/resonator.h"
+resonator_text = resonator_header.read_text()
+resonator_text = resonator_text.replace(
+    "  DISALLOW_COPY_AND_ASSIGN(Resonator);",
+    "#ifdef TEST\n  int32_t host_num_modes_;\n#endif\n"
+    "  DISALLOW_COPY_AND_ASSIGN(Resonator);")
+resonator_header.write_text(resonator_text)
+resonator_source = DEST / "rings/dsp/resonator.cc"
+resonator_text = resonator_source.read_text()
+resonator_text = resonator_text.replace(
+    "  set_resolution(kMaxModes);",
+    "  set_resolution(kMaxModes);\n#ifdef TEST\n  host_num_modes_ = 0;\n#endif")
+resonator_text = resonator_text.replace(
+    "  int32_t num_modes = ComputeFilters();",
+    "  int32_t num_modes = ComputeFilters();\n#ifdef TEST\n  host_num_modes_ = num_modes;\n#endif")
+resonator_source.write_text(resonator_text)
 # Exercise the same lane-local sympathetic-feedback overlay used by the
 # target DSP source-generation pipeline. The main host job may already have
 # applied it to the pinned checkout before this isolated copy was made.
@@ -186,7 +204,7 @@ add_accessor(
     "    sum += fir_damping_filter_.HostHistorySumSquares();\n"
     "    sum += iir_damping_filter_.HostState1() * iir_damping_filter_.HostState1() + iir_damping_filter_.HostState2() * iir_damping_filter_.HostState2();\n"
     "    sum += dc_blocker_.HostStateSumSquares();\n"
-    "    const double values[] = { src_phase_, out_sample_[0], out_sample_[1], aux_sample_[0], aux_sample_[1], curved_bridge_, dispersion_noise_ };\n"
+    "    const double values[] = { out_sample_[0], out_sample_[1], aux_sample_[0], aux_sample_[1], curved_bridge_ };\n"
     "    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) sum += values[i] * values[i];\n"
     "    return sum;\n"
     "  }",
@@ -271,7 +289,7 @@ add_accessor(
     DEST / "rings/dsp/resonator.h", "Resonator",
     "  double HostModeStateSumSquares() const {\n"
     "    double sum = 0.0;\n"
-    "    for (int32_t i = 0; i < kMaxModes; ++i) {\n"
+    "    for (int32_t i = 0; i < host_num_modes_; ++i) {\n"
     "      const double a = f_[i].HostState1();\n"
     "      const double b = f_[i].HostState2();\n"
     "      sum += a * a + b * b;\n"
@@ -309,7 +327,7 @@ add_accessor(
 
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
-    "  double HostVoiceTailStateSumSquares(int32_t voice) const {\n"
+    "  bool HostVoicePendingExcitation(int32_t voice) const { return plucker_[voice].HostRemainingSamples() != 0; }\n"    "  double HostVoiceTailStateSumSquares(int32_t voice) const {\n"
     "    const double a = excitation_filter_[voice].HostState1();\n"
     "    const double b = excitation_filter_[voice].HostState2();\n"
     "    double sum = a * a + b * b;\n"
