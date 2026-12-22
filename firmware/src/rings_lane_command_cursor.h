@@ -96,7 +96,8 @@ inline LaneCommandCursorResult ConsumeLaneCommandBatchAtSample(
   for (uint8_t i = 0; i < count; ++i) {
     const VoiceCommand& item = cursor->schedule->ordered[cursor->next_index + i];
     if (item.sample_offset != sample_offset || item.batch_count != count ||
-        item.batch_index != i || item.kind != first.kind) return kLaneCursorInvalid;
+        item.batch_index != i || item.kind != first.kind ||
+        item.batch_kind != first.batch_kind) return kLaneCursorInvalid;
   }
   for (uint8_t i = 0; i < count; ++i)
     commands[i] = cursor->schedule->ordered[cursor->next_index + i];
