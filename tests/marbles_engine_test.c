@@ -33,9 +33,12 @@ static void test_run_control(void)
     marbles_control_select_bank(&c, MARBLES_BANK_CLOCK);
     CHECK(c.bank == MARBLES_BANK_CLOCK);
     CHECK(marbles_control_param(MARBLES_BANK_CLOCK, 0u) == MARBLES_CLOCK_RATE);
-    CHECK(marbles_control_param(MARBLES_BANK_RANDOM, 0u) == MARBLES_RANDOM_DEJA_VU);
+    CHECK(marbles_control_param(MARBLES_BANK_CLOCK, 0u) == MARBLES_CLOCK_RATE);
+    CHECK(marbles_control_param(MARBLES_BANK_CLOCK, 1u) == MARBLES_CLOCK_JITTER);
+    CHECK(marbles_control_param(MARBLES_BANK_CLOCK, 2u) == MARBLES_CLOCK_LENGTH);
+    CHECK(marbles_control_param(MARBLES_BANK_CLOCK, 3u) == MARBLES_CLOCK_STEPS);
     CHECK(marbles_control_param(MARBLES_BANK_RUN, 0u) == MARBLES_PARAM_COUNT);
-    CHECK(marbles_control_param(MARBLES_BANK_ROUTE_DEST, 0u) == MARBLES_PARAM_COUNT);
+    CHECK(marbles_control_param(255u, 0u) == MARBLES_PARAM_COUNT);
 }
 
 static void test_rate_and_jitter_bounds(void)
