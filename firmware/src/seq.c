@@ -21,6 +21,7 @@
 #include "marbles_transport.h"
 #include "marbles_outputs.h"
 #include "marbles_routing.h"
+#include "marbles_runtime_outputs.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1542,9 +1543,7 @@ static ric_midi_transport_timeline_t marbles_midi_timeline;
 static uint32_t marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
-static volatile uint8_t marbles_t1_gate, marbles_t2_clock, marbles_t3_gate;
-static volatile int16_t marbles_cv_x1, marbles_cv_x2, marbles_cv_x3, marbles_cv_y;
-static volatile uint32_t marbles_cv_sample_offset;
+volatile marbles_runtime_output_snapshot_t marbles_runtime_output_snapshot;
 volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
@@ -1568,19 +1567,19 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     marbles_rings_trigger_plan_t plan;
 #endif
     marbles_outputs_tick(&marbles_outputs);
-    marbles_t1_gate = marbles_outputs.t[0];
-    marbles_t2_clock = marbles_outputs.t[1];
-    marbles_t3_gate = marbles_outputs.t[2];
-    marbles_cv_x1 = marbles_outputs.x[0];
-    marbles_cv_x2 = marbles_outputs.x[1];
-    marbles_cv_x3 = marbles_outputs.x[2];
-    marbles_cv_y = marbles_outputs.y;
-    marbles_cv_sample_offset = sample_offset;
+    marbles_runtime_output_snapshot.sample_offset = sample_offset;
+    marbles_runtime_output_snapshot.x1 = marbles_outputs.x[0];
+    marbles_runtime_output_snapshot.x2 = marbles_outputs.x[1];
+    marbles_runtime_output_snapshot.x3 = marbles_outputs.x[2];
+    marbles_runtime_output_snapshot.y = marbles_outputs.y;
+    marbles_runtime_output_snapshot.t1 = marbles_outputs.t[0];
+    marbles_runtime_output_snapshot.t2 = marbles_outputs.t[1];
+    marbles_runtime_output_snapshot.t3 = marbles_outputs.t[2];
 #if FELUCCA_RIC_EVENT_STAGING
     if (!marbles_rings_trigger_plan_build(
             &marbles_rings_routing,
-            marbles_t1_gate, sample_offset,
-            marbles_t3_gate, sample_offset,
+            marbles_outputs.t[0], sample_offset,
+            marbles_outputs.t[2], sample_offset,
             block_samples, &plan) ||
         !marbles_rings_trigger_plan_append(
             &plan, &ric_rings_event_transaction_storage)) {
