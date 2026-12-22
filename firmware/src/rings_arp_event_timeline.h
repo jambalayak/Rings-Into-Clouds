@@ -33,7 +33,8 @@ static inline int ric_arp_timeline_collect_with_index_advance(
     uint32_t count = 0u, phase, index, elapsed = 0u;
     if (!crossing_count || !phase_after || !next_step_index ||
         advances_index > 1u || !block_samples || block_samples > 65535u ||
-        !period || swing >= period || capacity > RIC_ARP_TIMELINE_MAX_CROSSINGS ||
+        !period || swing >= period || period > 0xFFFFFFFFu - swing ||
+        capacity > RIC_ARP_TIMELINE_MAX_CROSSINGS ||
         (capacity && !crossings) ||
         (external_segment &&
          (external_segment->block_samples != block_samples ||
