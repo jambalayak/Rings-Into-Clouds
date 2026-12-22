@@ -509,11 +509,17 @@ void TestThreeVoicePolyphonyMatchesUpstreamRange() {
           "three-note chord did not occupy three voices");
   const ric_rings_note_group_t extra =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 21, 72);
-  const GroupAllocatorState before = state;
-  Require(!GroupAllocatorApplyGroup(&state, extra, 128u, &result),
-          "three-voice allocator accepted a fourth simultaneous note");
-  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
-          "failed fourth-note allocation changed state");
+  Require(GroupAllocatorApplyGroup(&state, extra, 128u, &result),
+          "three-voice allocator failed to steal for a fourth simultaneous note");
+  Require(result.count == 1u && result.stolen_count == 1u &&
+          result.stolen_voices[0] == 0u && result.voices[0] == 0u,
+          "three-voice allocator did not explicitly report its oldest-lane steal");
+  Require(state.voices[0].owned &&
+          state.voices[0].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+          state.voices[0].owner_id == 21u && state.voices[0].note == 72u &&
+          state.voices[1].owner_id == 301u &&
+          state.voices[2].owner_id == 301u,
+          "three-voice steal reassigned the wrong lane or disturbed newer chord voices");
   Require(GroupAllocatorInit(&state, 4), "init four-voice maximum");
 }
 
