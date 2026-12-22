@@ -1540,10 +1540,10 @@ static marbles_event_t marbles_pending_event;
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
 static ric_midi_transport_timeline_t marbles_midi_timeline;
-static uint32_t marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
 volatile marbles_runtime_output_snapshot_t marbles_runtime_output_snapshot;
+volatile marbles_runtime_event_queue_t marbles_runtime_event_queue;
 volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
@@ -1554,6 +1554,7 @@ static void marbles_runtime_init(void)
     marbles_engine_init(&marbles_engine, 0x52494331u);
     marbles_outputs_init(&marbles_outputs, 0x52494331u);
     marbles_routing_init(&marbles_rings_routing);
+    marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_ready = 1u;
 }
 
@@ -1567,7 +1568,25 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     marbles_rings_trigger_plan_t plan;
 #endif
     uint32_t publish_sequence;
+    marbles_runtime_event_t event;
     marbles_outputs_tick(&marbles_outputs);
+    event.sample_offset = sample_offset;
+    event.x1 = marbles_outputs.x[0];
+    event.x2 = marbles_outputs.x[1];
+    event.x3 = marbles_outputs.x[2];
+    event.y = marbles_outputs.y;
+    event.t1 = marbles_outputs.t[0];
+    event.t2 = marbles_outputs.t[1];
+    event.t3 = marbles_outputs.t[2];
+    event.note = marbles_pending_event.note;
+    event.gate = marbles_pending_event.gate;
+    event.pulse = marbles_pending_event.pulse;
+    event.step = marbles_pending_event.step;
+    if (!marbles_runtime_event_queue_push(&marbles_runtime_event_queue, &event)) {
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+#endif
+    }
     publish_sequence = marbles_runtime_output_write_begin(&marbles_runtime_output_snapshot);
     __atomic_store_n(&marbles_runtime_output_snapshot.sample_offset, sample_offset, __ATOMIC_RELAXED);
     __atomic_store_n(&marbles_runtime_output_snapshot.x1, marbles_outputs.x[0], __ATOMIC_RELAXED);
