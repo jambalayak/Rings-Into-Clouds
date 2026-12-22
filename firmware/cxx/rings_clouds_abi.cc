@@ -67,9 +67,10 @@ static clouds::GranularProcessor *clouds_processor();
 /* Atomic parameter mailbox. A sequence counter makes each audio-block read
  * coherent; the ISR attempts once and skips an update if the UI is writing. */
 static volatile uint32_t ric_clouds_param_seq;
-static volatile uint32_t ric_clouds_param_bits[10];
+static volatile uint32_t ric_clouds_param_bits[12];
 static ric_clouds_params_t ric_clouds_applied = {
-    0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0u
+    0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f,
+    0u, RIC_CLOUDS_MODE_GRANULAR, 0u
 };
 
 static uint32_t ric_float_bits(float value)
@@ -84,7 +85,7 @@ static float ric_bits_float(uint32_t value)
     bits.u = value;
     return bits.f;
 }
-static void ric_clouds_apply_pending(void)
+static void ric_clouds_apply_pending(uint32_t prepare_mode)
 {
     uint32_t before = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
     if (before & 1u)
@@ -94,6 +95,8 @@ static void ric_clouds_apply_pending(void)
     for (uint32_t i = 0; i < 9u; ++i)
         v[i] = ric_bits_float(__atomic_load_n(&ric_clouds_param_bits[i], __ATOMIC_RELAXED));
     p.freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
+    p.playback_mode = __atomic_load_n(&ric_clouds_param_bits[10], __ATOMIC_RELAXED);
+    p.bypass = __atomic_load_n(&ric_clouds_param_bits[11], __ATOMIC_RELAXED);
     uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
     if (before != after || (after & 1u))
         return;
@@ -108,6 +111,11 @@ static void ric_clouds_apply_pending(void)
     dsp->feedback = p.feedback;
     dsp->reverb = p.reverb;
     clouds_processor()->set_freeze(p.freeze != 0u);
+    clouds_processor()->set_bypass(p.bypass != 0u);
+    if (prepare_mode) {
+        clouds_processor()->set_playback_mode(
+            static_cast<clouds::PlaybackMode>(p.playback_mode));
+    }
     ric_clouds_applied = p;
 }
 #endif
@@ -286,8 +294,10 @@ extern "C" int32_t ric_rings_process(const ric_rings_performance_t *performance_
 #if !RIC_RINGS_ONLY
 extern "C" void ric_clouds_prepare(void)
 {
-    if (ric_dsp_constructed)
+    if (ric_dsp_initialised) {
+        ric_clouds_apply_pending(1u);
         clouds_processor()->Prepare();
+    }
 }
 
 extern "C" void ric_clouds_process(int16_t *input_interleaved,
@@ -296,7 +306,7 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
     if (!ric_dsp_constructed || !input_interleaved || !output_interleaved ||
         frames > clouds::kMaxBlockSize)
         return;
-    ric_clouds_apply_pending();
+    ric_clouds_apply_pending(0u);
     clouds_processor()->Process(
         reinterpret_cast<clouds::ShortFrame *>(input_interleaved),
         reinterpret_cast<clouds::ShortFrame *>(output_interleaved), frames);
@@ -312,6 +322,8 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
     for (uint32_t i = 0; i < 9u; ++i)
         if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
             return -1;
+    if (params->playback_mode >= RIC_CLOUDS_MODE_COUNT || params->bypass > 1u)
+        return -1;
     uint32_t seq = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_RELAXED);
     if (seq & 1u)
         ++seq;
@@ -319,6 +331,8 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
     for (uint32_t i = 0; i < 9u; ++i)
         __atomic_store_n(&ric_clouds_param_bits[i], ric_float_bits(values[i]), __ATOMIC_RELAXED);
     __atomic_store_n(&ric_clouds_param_bits[9], params->freeze ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_bits[10], params->playback_mode, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_clouds_param_bits[11], params->bypass, __ATOMIC_RELAXED);
     __atomic_store_n(&ric_clouds_param_seq, seq + 2u, __ATOMIC_RELEASE);
     return 0;
 }
@@ -334,6 +348,8 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
     for (uint32_t i = 0; i < 9u; ++i)
         v[i] = ric_bits_float(__atomic_load_n(&ric_clouds_param_bits[i], __ATOMIC_RELAXED));
     params->freeze = __atomic_load_n(&ric_clouds_param_bits[9], __ATOMIC_RELAXED);
+    params->playback_mode = __atomic_load_n(&ric_clouds_param_bits[10], __ATOMIC_RELAXED);
+    params->bypass = __atomic_load_n(&ric_clouds_param_bits[11], __ATOMIC_RELAXED);
     uint32_t after = __atomic_load_n(&ric_clouds_param_seq, __ATOMIC_ACQUIRE);
     return before == after && !(after & 1u) ? 0 : -1;
 }
@@ -342,7 +358,7 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
 
 extern "C" uint32_t ric_dsp_abi_version(void)
 {
-    return 0x00010000u;
+    return 0x00010001u;
 }
 
 extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)

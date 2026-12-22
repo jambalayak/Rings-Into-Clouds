@@ -48,6 +48,42 @@ static void render(uint32_t model, bool with_event,
     }
 }
 
+static void test_clouds_modes_and_bypass()
+{
+    assert(ric_dsp_init(48000u, 20000u) == 0);
+    ric_clouds_params_t params = {
+        0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 1.0f, 0.5f, 0.0f, 0.0f,
+        0u, RIC_CLOUDS_MODE_GRANULAR, 1u
+    };
+    assert(ric_clouds_set_params(&params) == 0);
+    ric_clouds_params_t readback = {};
+    assert(ric_clouds_get_params(&readback) == 0);
+    assert(readback.playback_mode == RIC_CLOUDS_MODE_GRANULAR);
+    assert(readback.bypass == 1u);
+
+    int16_t input[64], output[64];
+    for (uint32_t i = 0; i < 64u; ++i)
+        input[i] = static_cast<int16_t>((static_cast<int32_t>(i) * 997) - 31000);
+    for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
+        params.playback_mode = mode;
+        params.bypass = 1u;
+        assert(ric_clouds_set_params(&params) == 0);
+        ric_clouds_prepare(); /* mode transitions and buffer preparation are main-loop work */
+        for (uint32_t i = 0; i < 64u; ++i)
+            output[i] = 0;
+        ric_clouds_process(input, output, 32u);
+        for (uint32_t i = 0; i < 64u; ++i)
+            assert(output[i] == input[i]);
+        assert(ric_clouds_get_params(&readback) == 0);
+        assert(readback.playback_mode == mode && readback.bypass == 1u);
+    }
+    params.playback_mode = RIC_CLOUDS_MODE_COUNT;
+    assert(ric_clouds_set_params(&params) == -1);
+    params.playback_mode = RIC_CLOUDS_MODE_SPECTRAL;
+    params.bypass = 2u;
+    assert(ric_clouds_set_params(&params) == -1);
+}
+
 int main()
 {
     ric_rings_performance_t initial_performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
@@ -73,6 +109,7 @@ int main()
         }
         assert(response);
     }
-    std::puts("PASS: real Rings C ABI streaming bridge, all five models, 8 continuous blocks, exact 32-frame returns and sample-positioned T1 event");
+    test_clouds_modes_and_bypass();
+    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned T1 event");
     return 0;
 }

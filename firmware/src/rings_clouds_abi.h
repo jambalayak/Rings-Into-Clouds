@@ -36,10 +36,20 @@ typedef struct {
 int32_t ric_rings_validate_stream_inputs(const ric_rings_performance_t *performance_state,
                                          const ric_rings_patch_t *patch);
 
+typedef enum {
+    RIC_CLOUDS_MODE_GRANULAR = 0,
+    RIC_CLOUDS_MODE_STRETCH = 1,
+    RIC_CLOUDS_MODE_LOOPING_DELAY = 2,
+    RIC_CLOUDS_MODE_SPECTRAL = 3,
+    RIC_CLOUDS_MODE_COUNT = 4
+} ric_clouds_mode_t;
+
 typedef struct {
     float position, size, pitch, density, texture, dry_wet;
     float stereo_spread, feedback, reverb;
     uint32_t freeze;
+    uint32_t playback_mode;
+    uint32_t bypass;
 } ric_clouds_params_t;
 
 typedef struct {
@@ -89,7 +99,10 @@ int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const float *input, float *out, float *aux, uint32_t frames);
 void ric_clouds_prepare(void);
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
-/* Single UI/main-loop writer; audio-block reader applies a coherent snapshot.
+/* Single UI/main-loop writer; audio-block reader applies a coherent parameter snapshot.
+ * playback_mode changes take effect only when ric_clouds_prepare() is called from
+ * the main loop; Prepare may clear/reconfigure large DSP buffers and must never run
+ * in the audio interrupt. Bypass is applied at the next audio block.
  * Returns 0 on acceptance, -1 for a null pointer or invalid value. */
 int32_t ric_clouds_set_params(const ric_clouds_params_t *params);
 int32_t ric_clouds_get_params(ric_clouds_params_t *params);
