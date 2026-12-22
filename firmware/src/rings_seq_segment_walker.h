@@ -128,7 +128,7 @@ static inline int ric_seq_segment_walk_external(
             return 0;
         if (phase_in_step < steps[0].length &&
             !ric_seq_walk_step_ratchets(out, &steps[0], phase_in_step,
-                0u, 0u, segment->block_samples))
+                segment->sample_before, 0u, segment->block_samples))
             return 0;
         if (phase_in_step >= steps[0].length &&
             !ric_seq_walk_push(out, segment->sample_before,
