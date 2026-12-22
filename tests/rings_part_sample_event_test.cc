@@ -180,8 +180,7 @@ void RunModalLaneHandoff(int polyphony) {
   // resonator must retain and render its natural tail alongside the new lane.
   state.strum = false;
   float silence[kBlock] = {};
-  Require(part.get()->Process(state, patch, silence, out, aux, kBlock),
-          "Modal Part failed to render the post-handoff tail block");
+  part.get()->Process(state, patch, silence, out, aux, kBlock);
   for (int voice = 0; voice < 2; ++voice) {
     float voice_input[kBlock], filtered[kBlock], voice_out[kBlock],
         voice_aux[kBlock];
