@@ -16,6 +16,7 @@ on:
       - 'firmware/src/marbles_control.h'
       - 'firmware/src/ui_input.c'
       - 'firmware/src/ui_draw.c'
+      - 'firmware/src/ui_graph.c'
       - 'firmware/src/seq.c'
       - 'firmware/src/midi_clock.c'
       - 'firmware/src/midi_uart.c'
