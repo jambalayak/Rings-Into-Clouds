@@ -17,9 +17,16 @@ Status: isolated DSP prototype and host-tested candidate. It is **not** connecte
 
 The current feedback parameter is a raw bounded coefficient, not a calibrated decay-time-in-seconds control. Delay geometry is fixed in this prototype: a user-facing SIZE control and its smooth transition behaviour are not implemented yet. UI parameter mapping and perceptual tuning remain open. The delay lengths are a prototype choice and must be auditioned and profiled on target.
 
-## Verification and remaining gates
+## Verification and measured target footprint
 
-The focused host test checks exact bypass/dry output, tail preservation through bypass, explicit clear, invalid parameter rejection, storage size and bounded output at maximum feedback.
+The focused host test checks exact bypass/dry output, tail preservation through bypass, queued block-boundary clear, invalid parameter rejection, partial-overlap rejection, storage size and bounded output at maximum feedback. The ABI harness also checks the queued clear and reports the reverb state through `ric_dsp_get_sizes()`; host assertions keep the complete state at or below 7,000 bytes.
+
+The PI32v2 two-slot target link diagnostic with the reverb state and callable ABI included measured:
+- Image: 413,280 bytes.
+- Ordinary RAM: 61,812 / 73,728 bytes used; 11,916 bytes free.
+- POOL: 189,992 / 368,640 bytes used; 178,648 bytes free.
+
+This is a target link/memory result, not a CPU timing measurement, package build, or live audio test.
 
 Still required before audio integration:
 1. Listen/audition and tune decay/damping across the intended musical range.

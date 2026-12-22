@@ -2,7 +2,7 @@
 
 ## Product decision
 
-The inherited Felucca global ROOM / SPRING / HALL buses stay removed. RINGS INTO CLOUDS may add a new reverb later, but only as an optional, patchable audio-processor node. It must not silently return as a permanent global send or take memory reserved for the two Rings instances and Clouds.
+The inherited Felucca global ROOM / SPRING / HALL buses stay removed. A compact fixed-point stereo FDN prototype now exists as an isolated processor and C ABI node; it is not yet connected to the live graph or accepted as a finished product effect. Any final reverb remains optional and patchable, never a hidden permanent global send, and must not consume memory reserved for the two Rings instances and Clouds.
 
 ## Intended behaviour
 
@@ -30,4 +30,4 @@ A provisional design target is no more than 12 KiB of delay/diffuser storage for
 6. Re-run MIDI clock jitter and audio-deadline tests with the node enabled.
 7. Only enable it in a release when the measured memory map retains the project's required RAM and POOL headroom.
 
-This is a future module specification only. No reverb DSP is currently included or claimed to be working.
+The current isolated prototype is documented in `docs/RINGS_STEREO_REVERB_CANDIDATE.md`. It does not yet provide the full product behaviour above: notably SIZE control, patch persistence, graph routing, target CPU timing and listening validation remain open.
