@@ -70,7 +70,7 @@ complete Part renderer:
    upstream overlay. This remains a narrow strum/trigger compatibility API,
    not the owner-aware note API. It accepts zero events as the legacy
    `Process()` path, and validates at most two strictly increasing events
-   with in-block offsets and T1/T2 source masks. Its model support is limited:
+   with in-block offsets and T1/T3 source masks. Its model support is limited:
    Modal accepts one event at any legal offset for polyphony 1–4, and two
    events only at polyphony 1; FM Voice, Inharmonic String, Sympathetic String
    and Quantized Sympathetic Strings accept events only at polyphony 1.
