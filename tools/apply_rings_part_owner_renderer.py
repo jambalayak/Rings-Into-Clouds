@@ -239,15 +239,14 @@ bool Part::ProcessWithVoiceCommands(
   fill(&out[0], &out[size], 0.0f);
   fill(&aux[0], &aux[size], 0.0f);
 
+  // Reuse one bounded event workspace across models and lanes. The largest
+  // event representation is at most 16 bytes, keeping stack use near 1 KiB.
   union EventScratch {
-    Resonator::FrequencyEvent modal[LaneCommandSchedule::kLaneDispatchMaxCommands];
-  };
-  // Use bounded per-lane scratch without allocating or retaining command
-  // storage in the Part object. Each model reuses the same event workspace.
-  Resonator::FrequencyEvent modal_events[64] = {};
-  FMVoicePitchEvent fm_events[64] = {};
-  String::FrequencyEvent string_events[64] = {};
-  PluckerTriggerEvent plucker_events[64] = {};
+    Resonator::FrequencyEvent modal[64];
+    FMVoicePitchEvent fm[64];
+    String::FrequencyEvent string[64];
+    PluckerTriggerEvent plucker[64];
+  } scratch;
 
   for (int32_t voice = 0; voice < polyphony_; ++voice) {
     const VoiceCommand* lane_commands = schedule.lanes[voice];
@@ -296,12 +295,12 @@ bool Part::ProcessWithVoiceCommands(
         const float event_frequency =
             SemitonesToRatio(event_note - 69.0f) * a3;
         if (event_count &&
-            modal_events[event_count - 1].sample_offset ==
+            scratch.modal[event_count - 1].sample_offset ==
                 command.sample_offset) {
-          modal_events[event_count - 1].frequency = event_frequency;
+          scratch.modal[event_count - 1].frequency = event_frequency;
         } else {
-          modal_events[event_count].sample_offset = command.sample_offset;
-          modal_events[event_count].frequency = event_frequency;
+          scratch.modal[event_count].sample_offset = command.sample_offset;
+          scratch.modal[event_count].frequency = event_frequency;
           ++event_count;
         }
         if (performance_state.internal_exciter) {
@@ -341,14 +340,14 @@ bool Part::ProcessWithVoiceCommands(
             SemitonesToRatio(event_note - 69.0f) * a3;
         const uint8_t trigger = performance_state.internal_exciter ? 1u : 0u;
         if (event_count &&
-            fm_events[event_count - 1].sample_offset ==
+            scratch.fm[event_count - 1].sample_offset ==
                 command.sample_offset) {
-          fm_events[event_count - 1].normalized_frequency = event_frequency;
-          fm_events[event_count - 1].trigger |= trigger;
+          scratch.fm[event_count - 1].normalized_frequency = event_frequency;
+          scratch.fm[event_count - 1].trigger |= trigger;
         } else {
-          fm_events[event_count].sample_offset = command.sample_offset;
-          fm_events[event_count].normalized_frequency = event_frequency;
-          fm_events[event_count].trigger = trigger;
+          scratch.fm[event_count].sample_offset = command.sample_offset;
+          scratch.fm[event_count].normalized_frequency = event_frequency;
+          scratch.fm[event_count].trigger = trigger;
           ++event_count;
         }
       }
@@ -403,19 +402,19 @@ bool Part::ProcessWithVoiceCommands(
               event_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
               0.499f);
           if (trigger_count &&
-              plucker_events[trigger_count - 1].sample_offset ==
+              scratch.plucker[trigger_count - 1].sample_offset ==
                   command.sample_offset) {
-            plucker_events[trigger_count - 1].frequency = event_frequency;
-            plucker_events[trigger_count - 1].cutoff =
+            scratch.plucker[trigger_count - 1].frequency = event_frequency;
+            scratch.plucker[trigger_count - 1].cutoff =
                 event_filter_cutoff * 8.0f;
-            plucker_events[trigger_count - 1].position = patch.position;
+            scratch.plucker[trigger_count - 1].position = patch.position;
           } else {
-            plucker_events[trigger_count].sample_offset =
+            scratch.plucker[trigger_count].sample_offset =
                 command.sample_offset;
-            plucker_events[trigger_count].frequency = event_frequency;
-            plucker_events[trigger_count].cutoff =
+            scratch.plucker[trigger_count].frequency = event_frequency;
+            scratch.plucker[trigger_count].cutoff =
                 event_filter_cutoff * 8.0f;
-            plucker_events[trigger_count].position = patch.position;
+            scratch.plucker[trigger_count].position = patch.position;
             ++trigger_count;
           }
         }
@@ -482,13 +481,13 @@ bool Part::ProcessWithVoiceCommands(
           const float event_frequency =
               SemitonesToRatio(event_string_notes[string] - 69.0f) * a3;
           if (event_count &&
-              string_events[event_count - 1].sample_offset ==
+              scratch.string[event_count - 1].sample_offset ==
                   command.sample_offset) {
-            string_events[event_count - 1].frequency = event_frequency;
+            scratch.string[event_count - 1].frequency = event_frequency;
           } else {
-            string_events[event_count].sample_offset =
+            scratch.string[event_count].sample_offset =
                 command.sample_offset;
-            string_events[event_count].frequency = event_frequency;
+            scratch.string[event_count].frequency = event_frequency;
             ++event_count;
           }
         }
