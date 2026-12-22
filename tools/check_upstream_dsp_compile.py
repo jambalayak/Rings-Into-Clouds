@@ -264,6 +264,7 @@ def main():
         # allocated String-family voice. Apply this to the target source copy,
         # not the pinned upstream submodule, before the event/render overlays.
         ROOT / "tools" / "apply_rings_per_voice_scratch.py",
+        ROOT / "tools" / "apply_rings_voice_reset.py",
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
