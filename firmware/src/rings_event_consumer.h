@@ -130,6 +130,57 @@ inline int ConsumeNextAction(
   return 1;
 }
 
+// Preflight and consume a complete validated transaction before rendering.
+// This prevents a later owner/group semantic error from leaving earlier actions
+// committed to the allocator. The first pass is read-only with respect to caller
+// state/output; the second pass is deterministic and writes only after capacity
+// and every action have been proven acceptable.
+inline int ConsumeTransaction(
+    const ric_rings_event_transaction_t& transaction,
+    ric_rings_event_cursor_t* cursor,
+    GroupAllocatorState* allocator,
+    VoiceCommand* output,
+    size_t output_capacity,
+    size_t* output_count) {
+  if (!cursor || !allocator || !output_count ||
+      !transaction.validated || !GroupAllocatorValid(*allocator) ||
+      *output_count > output_capacity ||
+      (output_capacity && !output)) return -1;
+
+  ric_rings_event_cursor_t check_cursor = *cursor;
+  GroupAllocatorState check_allocator = *allocator;
+  size_t required = 0u;
+  for (;;) {
+    VoiceCommand action_output[4] = {};
+    size_t action_count = 0u;
+    const int result = ConsumeNextAction(
+        transaction, &check_cursor, &check_allocator,
+        action_output, 4u, &action_count);
+    if (result < 0) return -1;
+    if (result == 0) break;
+    if (action_count > output_capacity - *output_count - required)
+      return -1;
+    required += action_count;
+  }
+
+  // The same deterministic action sequence was just preflighted against
+  // private state. Do not expose partial allocator/cursor changes to caller.
+  ric_rings_event_cursor_t next_cursor = *cursor;
+  GroupAllocatorState next_allocator = *allocator;
+  size_t next_count = *output_count;
+  for (;;) {
+    const int result = ConsumeNextAction(
+        transaction, &next_cursor, &next_allocator,
+        output, output_capacity, &next_count);
+    if (result < 0) return -1;  // unreachable absent memory corruption/concurrency
+    if (result == 0) break;
+  }
+  *cursor = next_cursor;
+  *allocator = next_allocator;
+  *output_count = next_count;
+  return 1;
+}
+
 }  // namespace rings_event
 }  // namespace ric
 
