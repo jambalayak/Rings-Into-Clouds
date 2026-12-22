@@ -125,12 +125,13 @@ static void TestEmptyTimelineAndCoincidentOrder() {
           LaneCommandCursorComplete(&cursor),
           "coincident events were emitted more than once");
 }
-static void TestBatchCursorIsAllOrNothing() {
+static void TestBatchCursorIsAllOrNothingAndPreservesResetMarker() {
   VoiceCommand input[] = {
     Note(6u, kVoiceCommandNoteOn, 0u, 77u, 60u),
     Note(6u, kVoiceCommandNoteOn, 1u, 77u, 64u),
     Note(6u, kVoiceCommandNoteOn, 2u, 77u, 67u)
   };
+  input[1].reset_before_note_on = 1u;
   for (uint8_t i = 0u; i < 3u; ++i) {
     input[i].batch_index = i;
     input[i].batch_count = 3u;
@@ -154,13 +155,17 @@ static void TestBatchCursorIsAllOrNothing() {
     Require(output[i].batch_index == i && output[i].batch_count == 3u &&
             output[i].sample_offset == 6u,
             "atomic chord metadata or sample position changed");
+  Require(output[1].reset_before_note_on == 1u &&
+          output[0].reset_before_note_on == 0u &&
+          output[2].reset_before_note_on == 0u,
+          "sample cursor did not preserve lane-local reset marker");
 }
 int main() {
   TestConsumesMergedEventsExactlyOnce();
   TestSkippedEventIsReported();
   TestRejectsOutOfBlockTimelineAtomically();
   TestEmptyTimelineAndCoincidentOrder();
-  TestBatchCursorIsAllOrNothing();
+  TestBatchCursorIsAllOrNothingAndPreservesResetMarker();
   std::puts("Rings lane command cursor tests: PASS");
   return 0;
 }
