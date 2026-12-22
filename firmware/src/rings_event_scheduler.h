@@ -6,6 +6,9 @@
 #define RIC_RINGS_EVENT_SCHEDULER_H
 #include <stdint.h>
 #include "rings_event_transaction.h"
+/* Keep the upstream Marbles declarations visible to legacy host callers.
+ * Scheduler masks themselves use the product-facing RIC T1/T3 enum only. */
+#include "marbles_routing.h"
 #define RIC_RINGS_EVENT_QUEUE_CAPACITY 16u
 #define RIC_RINGS_PART_MAX_CHUNK 24u
 #define RIC_RINGS_EVENT_SOURCE_MASK (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3)
