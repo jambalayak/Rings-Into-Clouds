@@ -393,8 +393,8 @@ void TestMalformedVoiceStateFailsClosed() {
           "tail state outside configured polyphony accepted");
 
   Require(GroupAllocatorInit(&state, 2), "init duplicate-owner-pitch allocator");
-  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u};
-  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u};
+  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 0u};
+  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 0u};
   before = state;
   Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
           "duplicate pitch in saved owner state accepted");
