@@ -1991,9 +1991,10 @@ static void events_block(uint32_t n)
             }
         }
     } else if (!song.playing) {
-        if (marbles_runtime_playing) {
+        if (marbles_runtime_playing || marbles_transport.running) {
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_runtime_playing = 0u;
         }
     } else {
