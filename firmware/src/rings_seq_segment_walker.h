@@ -7,7 +7,9 @@
 #define RIC_SEQ_WALK_NONE 0xFFFFu
 #define RIC_SEQ_WALK_NO_GATE UINT32_MAX
 enum { RIC_SEQ_WALK_GATE_RELEASE=0u, RIC_SEQ_WALK_NUDGE_LATE=1u, RIC_SEQ_WALK_NUDGE_EARLY=2u, RIC_SEQ_WALK_STEP_BOUNDARY=3u, RIC_SEQ_WALK_RATCHET=4u };
-typedef struct { uint16_t length, late_offset, early_offset; uint8_t step_index, next_step_index; } ric_seq_walk_step_t;
+/* ratchet_next is the next 1-based repeat ordinal (0 means the first repeat);
+ * ratchet_hits is 2..4 for ratcheted steps, or 0/1 for ordinary steps. */
+typedef struct { uint16_t length, late_offset, early_offset; uint8_t step_index, next_step_index, ratchet_hits, ratchet_next; } ric_seq_walk_step_t;
 typedef struct { uint16_t sample_offset; uint8_t kind, step_index, ordinal; } ric_seq_walk_event_t;
 typedef struct { ric_seq_walk_event_t events[RIC_SEQ_WALK_MAX_EVENTS]; uint8_t count, overflow; } ric_seq_walk_result_t;
 static inline void ric_seq_walk_clear(ric_seq_walk_result_t *out) { if(out){out->count=0u;out->overflow=0u;} }
@@ -23,6 +25,38 @@ static inline int ric_seq_walk_push(ric_seq_walk_result_t *out,uint32_t offset,u
  }
  out->events[at]=e;++out->count;return 1;
 }
+/* Append every ratchet threshold crossed in this step segment. The caller
+ * carries ratchet_next across segments, so a threshold deferred at a block
+ * edge is emitted at offset zero in the next segment. Step-end thresholds are
+ * excluded: the boundary belongs to the following step. */
+static inline int ric_seq_walk_step_ratchets(
+    ric_seq_walk_result_t *out, const ric_seq_walk_step_t *step,
+    uint32_t phase, uint32_t elapsed, uint32_t segment,
+    uint32_t block_samples)
+{
+    uint32_t hits, ordinal, first, end_phase;
+    if (!out || !step) return 0;
+    hits = step->ratchet_hits;
+    if (hits <= 1u) return 1;
+    if (hits > 4u || !step->length || phase >= step->length ||
+        segment > step->length - phase)
+        return 0;
+    first = step->ratchet_next ? step->ratchet_next : 1u;
+    if (first >= hits) return 1;
+    end_phase = phase + segment;
+    for (ordinal = first; ordinal < hits; ++ordinal) {
+        uint32_t threshold = ordinal * (step->length / hits);
+        uint32_t relative;
+        if (threshold >= end_phase) break;
+        relative = threshold <= phase ? 0u : threshold - phase;
+        if (elapsed + relative >= block_samples) break;
+        if (!ric_seq_walk_push(out, elapsed + relative, block_samples,
+                RIC_SEQ_WALK_RATCHET, step->step_index, (uint8_t)ordinal))
+            return 0;
+    }
+    return 1;
+}
+
 /* Pure internal-clock planner. Caller supplies swung lengths and already-latched
  * NUDGE/TIME thresholds. It never rolls chance, changes tie/slide state, reads
  * patterns, or consumes external MIDI-grid units. A threshold at/past a step
@@ -41,6 +75,7 @@ static inline int ric_seq_segment_walk(const ric_seq_walk_step_t *steps,uint32_t
   if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_LATE,steps[step].step_index,0u))goto invalid;}
   threshold=steps[step].early_offset;
   if(threshold!=RIC_SEQ_WALK_NONE){uint32_t rel=threshold<=phase?0u:threshold>=length?segment:threshold-phase;if(elapsed+rel<block_samples&&!ric_seq_walk_push(out,elapsed+rel,block_samples,RIC_SEQ_WALK_NUDGE_EARLY,steps[step].next_step_index,0u))goto invalid;}
+  if(!ric_seq_walk_step_ratchets(out,&steps[step],phase,elapsed,segment,block_samples))goto invalid;
   if(end<block_samples){if(!ric_seq_walk_push(out,end,block_samples,RIC_SEQ_WALK_STEP_BOUNDARY,steps[step].step_index,0u))goto invalid;elapsed=end;phase=0u;}else elapsed=block_samples;
   
  }
@@ -90,6 +125,10 @@ static inline int ric_seq_segment_walk_external(
             !ric_seq_walk_push(out, segment->sample_before,
                 segment->block_samples, RIC_SEQ_WALK_NUDGE_EARLY,
                 steps[0].next_step_index, 0u))
+            return 0;
+        if (phase_in_step < steps[0].length &&
+            !ric_seq_walk_step_ratchets(out, &steps[0], phase_in_step,
+                0u, 0u, segment->block_samples))
             return 0;
         if (phase_in_step >= steps[0].length &&
             !ric_seq_walk_push(out, segment->sample_before,
