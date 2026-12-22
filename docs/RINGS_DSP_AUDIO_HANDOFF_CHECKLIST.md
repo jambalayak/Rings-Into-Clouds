@@ -43,7 +43,11 @@ renderer function name, signature, object layout, or final C/C++ ABI.
    Chat 3 to invoke it directly. Reset may occur only at a renderer-controlled
    lifecycle boundary after the renderer has applied its documented reuse/steal
    decision. A normal NOTE_OFF must preserve the selected damping and natural
-   release behaviour.
+   release behaviour. When VoiceCommand.reset_before_note_on is true on a
+   NOTE_ON, the DSP/audio adapter must call Part::ResetVoice(voice) for that
+   command's allocated lane immediately before applying that note's excitation.
+   This reset must not touch any other lane or change the selected damping value.
+   No reset is performed for an ordinary NOTE_ON or NOTE_OFF.
 7. **Continuous rendering.** All allocated and tailing voices advance continuously
    for the complete block. Internal sample segmentation is acceptable only if
    every voice advances each sample exactly once and block-level accumulation,
@@ -107,8 +111,26 @@ coverage, and end-to-end integration tests have all passed.
 
 ## DSP branch compatibility delta (2026-12-22)
 
-The current DSP feature branch has added a published VoiceCommand field named reset_before_note_on. It is set on a NOTE_ON command when the allocator has deliberately stolen that command's lane. The DSP-side dispatcher validates that the marker is boolean and is present only on NOTE_ON note-group commands. The intended DSP adapter action is to call the lane-local Part::ResetVoice(int32_t voice) immediately before applying that stolen NOTE_ON; ordinary NOTE_OFF and natural tail handling must not reset the lane.
+The current DSP feature branch has added a published VoiceCommand field named
+reset_before_note_on. It is set on a NOTE_ON command when the allocator has
+deliberately stolen that command's lane. The DSP-side dispatcher validates that
+the marker is boolean and is present only on NOTE_ON note-group commands. The
+intended DSP adapter action is to call the lane-local Part::ResetVoice(int32_t
+voice) immediately before applying that stolen NOTE_ON excitation. This reset
+is restricted to the allocated lane and must not alter its selected damping.
+Ordinary NOTE_OFF and natural tail handling must not reset the lane.
 
-The Chat 3 branch's current VoiceCommand definition predates this field. Therefore its present adapter/dispatcher/cursor cannot yet carry or validate the steal-reset marker. This is a known branch compatibility delta, not a reason to guess at the final Part renderer API or to cherry-pick DSP changes into this branch. On the dedicated integration branch, reconcile the exact published field and semantics end-to-end: transaction consumer -> dispatcher -> sample cursor -> DSP adapter. Add regression coverage proving the marker survives unchanged, invalid marker/action combinations fail closed, and reset is applied only by the DSP-owned adapter immediately before the explicitly stolen NOTE_ON.
+The Chat 3 branch's current VoiceCommand definition predates this field.
+Therefore its present adapter/dispatcher/cursor cannot yet carry or validate the
+steal-reset marker. This is a known branch compatibility delta, not a reason to
+guess at the final Part renderer API or to cherry-pick DSP changes into this
+branch. On the dedicated integration branch, reconcile the exact published
+field and semantics end-to-end: transaction consumer -> dispatcher -> sample
+cursor -> DSP adapter. Add regression coverage proving the marker survives
+unchanged, invalid marker/action combinations fail closed, and reset is applied
+only by the DSP-owned adapter immediately before the explicitly stolen NOTE_ON.
 
-The DSP branch's latest owner-renderer contract still explicitly says the production Part-level owner-aware renderer is not implemented. The reset marker and passing lane-reset tests are preparatory lifecycle pieces; they do not make live audio ready.
+The DSP branch's latest owner-renderer contract still explicitly says the
+production Part-level owner-aware renderer is not implemented. The reset marker
+and passing lane-reset tests are preparatory lifecycle pieces; they do not make
+live audio ready.
