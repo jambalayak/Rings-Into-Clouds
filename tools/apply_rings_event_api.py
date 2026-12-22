@@ -113,15 +113,7 @@ struct StrumEvent {
 };
 
 """, "strum event declaration")
-header = once(header, "  inline bool bypass() const { return bypass_; }\n", """#ifdef TEST
-  void HostCopySympatheticFeedback(int32_t voice, float* destination,
-                                   size_t size) const {
-    for (size_t i = 0; i < size; ++i) {
-      destination[i] = sympathetic_resonator_input_[voice][i];
-    }
-  }
-#endif
-  // Additive host API. One non-zero Modal event supports polyphony 1-4; two events support polyphony 1 only.
+header = once(header, "  inline bool bypass() const { return bypass_; }\n", """  // Additive host API. One non-zero Modal event supports polyphony 1-4; two events support polyphony 1 only.
   bool ProcessWithStrumEvents(
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
