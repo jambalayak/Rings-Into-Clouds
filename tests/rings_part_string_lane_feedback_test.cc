@@ -50,9 +50,9 @@ void TestLaneFeedbackIsIndependent(
   // round-robin order, including its distinct three-lane ping pattern.
   part->Process(state, patch, input, out, aux, kSamples);
   part->HostCopySympatheticFeedback(0, feedback[0], kSamples);
-  const int lane_order[4] = {1, 0, 2, 3};
+  const int lane_order[4] = {1, 2, 3, 0};
   const int lane_order_3[3] = {1, 0, 2};
-  for (int step = 1; step < polyphony; ++step) {
+  const int steps = polyphony == 3 ? 3 : polyphony - 1;\n  for (int step = 1; step <= steps; ++step) {
     const int lane = polyphony == 3 ? lane_order_3[step - 1]
                                     : lane_order[step - 1];
     state.note = 48.0f + 5.0f * static_cast<float>(step);
