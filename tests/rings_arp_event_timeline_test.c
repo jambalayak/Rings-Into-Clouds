@@ -19,6 +19,30 @@ int main(void)
     assert(events[1].phase_threshold == 80u &&
            events[1].sample_offset == 80u && events[1].step_index == 1u);
 
+    /* ARP's index advances only when arp_list() is non-empty. Empty-list
+     * crossings consume phase but retain the same swing parity. */
+    assert(ric_arp_timeline_collect_with_index_advance(
+        0u, 100u, 40u, 10u, 0u, 0u, 128u, 0,
+        events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 3u && phase_after == 10u && next_index == 0u);
+    assert(events[0].phase_threshold == 30u &&
+           events[1].phase_threshold == 60u &&
+           events[2].phase_threshold == 90u);
+    assert(events[0].step_index == 0u &&
+           events[1].step_index == 0u &&
+           events[2].step_index == 0u);
+
+    /* With a playable note list, each crossing advances the ARP index and
+     * therefore alternates the following swing duration. */
+    assert(ric_arp_timeline_collect_with_index_advance(
+        0u, 100u, 40u, 10u, 0u, 1u, 128u, 0,
+        events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 2u && phase_after == 20u && next_index == 2u);
+    assert(events[0].phase_threshold == 30u &&
+           events[1].phase_threshold == 80u);
+
     /* A short second block completes the third (long) interval from the
      * residual phase, without resetting the alternating step parity. */
     assert(ric_arp_timeline_collect(phase_after, 10u, 40u, 10u,
