@@ -220,6 +220,10 @@ void TestMaterialisedVoiceSpans() {
 
  
 void TestPerVoiceExcitationRouting() {
+  const float original[12] = {
+      0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f,
+      0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f
+  };
   float input[12] = {
       0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f,
       0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f
@@ -267,7 +271,7 @@ void TestPerVoiceExcitationRouting() {
   for (size_t i = 0; i < 12; ++i) {
     Require(untouched[i] == -7.0f,
             "invalid excitation request modified scratch output");
-    Require(input[i] == 0.1f * static_cast<float>(i + 1u),
+    Require(input[i] == original[i],
             "invalid excitation request modified source input");
   }
 }
