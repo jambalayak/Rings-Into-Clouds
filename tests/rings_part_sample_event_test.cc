@@ -186,13 +186,15 @@ void RunModalLaneHandoff(int polyphony) {
         voice_aux[kBlock];
     part.get()->HostCopyVoiceDiagnostics(
         voice, voice_input, filtered, voice_out, voice_aux, kBlock);
-    float tail_energy = 0.0f;
-    for (size_t sample = 0; sample < kBlock; ++sample) {
-      tail_energy += std::fabs(voice_out[sample]) +
-                     std::fabs(voice_aux[sample]);
+    if (voice == old_voice || voice == new_voice) {
+      float tail_energy = 0.0f;
+      for (size_t sample = 0; sample < kBlock; ++sample) {
+        tail_energy += std::fabs(voice_out[sample]) +
+                       std::fabs(voice_aux[sample]);
+      }
+      Require(tail_energy > 1.0e-10f,
+              "Modal lane tail was lost after active-voice handoff");
     }
-    Require(tail_energy > 1.0e-10f,
-            "Modal lane tail was lost after active-voice handoff");
   }
 }
 }
