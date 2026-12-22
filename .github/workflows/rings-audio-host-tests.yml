@@ -34,15 +34,15 @@ jobs:
       - name: Compile and run T1/T3 event transaction regression
         run: |
           mkdir -p build/host
-          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \\
-            -o build/host/rings_event_transaction_test \\
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            -o build/host/rings_event_transaction_test \
             tests/rings_event_transaction_test.c
           build/host/rings_event_transaction_test
       - name: Compile and run T1/T3 strum coalescer regression
         run: |
           mkdir -p build/host
-          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \\
-            -o build/host/rings_strum_event_coalescer_test \\
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            -o build/host/rings_strum_event_coalescer_test \
             tests/rings_strum_event_coalescer_test.c
           build/host/rings_strum_event_coalescer_test
       - name: Compile and run fixed-point stereo reverb tests
