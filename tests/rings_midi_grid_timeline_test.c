@@ -142,6 +142,26 @@ int main(void)
         assert(at == 52u);
     }
 
+    /* Invalid physical segment metadata must not consume the per-track
+     * fractional carry. This guards the production cursor's fail-closed
+     * contract when a transport boundary is malformed or out of block. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 17321u;
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 64u, 64u, 64u, 0u));
+        assert(remainder == 17321u);
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 48u, 32u, 64u, 0u));
+        assert(remainder == 17321u);
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 8u, 64u, 64u, 0u));
+        assert(remainder == 17321u);
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 8u, 40u, 64u, 1u));
+        assert(remainder == 17321u);
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }
