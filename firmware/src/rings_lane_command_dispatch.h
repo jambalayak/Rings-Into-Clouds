@@ -41,16 +41,30 @@ inline bool BuildLaneCommandSchedule(
   LaneCommandSchedule pending = {};
   pending.polyphony = polyphony;
   uint16_t previous_offset = 0u;
+  uint8_t expected_batch_index = 0u;
+  uint8_t active_batch_count = 0u;
   for (size_t i = 0; i < command_count; ++i) {
     const VoiceCommand& command = commands[i];
     if (i && command.sample_offset < previous_offset) return false;
     previous_offset = command.sample_offset;
+    if (!command.batch_count ||
+        command.batch_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
+        command.batch_index != expected_batch_index) return false;
+    if (expected_batch_index == 0u) {
+      active_batch_count = command.batch_count;
+    } else if (command.batch_count != active_batch_count ||
+               command.sample_offset != pending.ordered[i - expected_batch_index].sample_offset ||
+               command.kind != pending.ordered[i - expected_batch_index].kind) {
+      return false;
+    }
+    ++expected_batch_index;
+    if (expected_batch_index == active_batch_count) expected_batch_index = 0u;
     // Keep the original cross-lane/global ordering as well as the indexes
     // below. Per-lane lists alone cannot reconstruct interleaved actions.
     pending.ordered[pending.ordered_count++] = command;
 
     if (command.kind == kVoiceCommandStrum) {
-      if (command.voice != kGlobalCommandVoice ||
+      if (command.voice != kGlobalCommandVoice || command.batch_count != 1u ||
           command.trigger_mask == 0u ||
           (command.trigger_mask & static_cast<uint8_t>(~0x03u)) != 0u ||
           pending.global_count >= kLaneDispatchMaxCommands) return false;
@@ -72,6 +86,7 @@ inline bool BuildLaneCommandSchedule(
     pending.lane_counts[lane] = static_cast<uint8_t>(count + 1u);
   }
 
+  if (expected_batch_index != 0u) return false;
   *schedule = pending;
   return true;
 }
