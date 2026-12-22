@@ -1,0 +1,59 @@
+name: Rings owner renderer PI32v2 compile-only
+
+on:
+  push:
+    branches:
+      - feature/rings-dsp-polyphony
+    paths:
+      - ".github/workflows/rings-part-target-compile.yml"
+      - "tools/check_upstream_dsp_compile.py"
+      - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_string_frequency_events.py"
+      - "tools/apply_rings_fm_event_cursor.py"
+      - "tools/apply_rings_fm_pitch_events.py"
+      - "tools/apply_rings_plucker_event_cursor.py"
+      - "tools/apply_rings_part_owner_renderer.py"
+      - "tools/apply_rings_voice_reset.py"
+      - "tools/apply_rings_per_voice_scratch.py"
+      - "tools/apply_rings_modal_voice_timeline.py"
+      - "firmware/src/rings_lane_command_cursor.h"
+      - "firmware/src/rings_lane_command_dispatch.h"
+      - "firmware/src/rings_event_consumer.h"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rings-owner-target-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out pinned Rings and stmlib
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+
+      - name: Install JieLi PI32v2 toolchain
+        run: sh tools/get_toolchain.sh "$RUNNER_TEMP/jieli"
+
+      - name: Compile the five-model owner renderer for PI32v2
+        env:
+          JIELI_TOOLCHAIN: ${{ runner.temp }}/jieli/toolchain
+          FELUCCA_CODE_OPT: -Os
+        run: .venv/bin/python tools/check_upstream_dsp_compile.py
+
+      - name: Confirm compile-only boundary
+        run: |
+          echo "Pinned Rings/stmlib translation units compiled for PI32v2."
+          echo "No firmware image, link, package, flash or install was performed."
