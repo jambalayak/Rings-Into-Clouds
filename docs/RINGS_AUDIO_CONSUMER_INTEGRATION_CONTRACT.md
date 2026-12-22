@@ -7,11 +7,11 @@ Status: design/audit only. This document does not connect the DSP to the FM-1 au
 - `events_block(n)` runs before part rendering in `mix_block()`.
 - The shared `ric_rings_event_transaction_storage` is initialised at block start, populated by source adapters, and validated at the end of `events_block()`.
 - Invalid or overflowed producer blocks are converted to a release-only transaction before the consumer can see them.
-- `ric_rings_event_transaction_next()` provides a merged, sample-ordered cursor over keyboard, MIDI note groups, MIDI bulk releases, timed release-all, sequencer, ARP, and T1/T2 strum actions.
+- `ric_rings_event_transaction_next()` provides a merged, sample-ordered cursor over keyboard, MIDI note groups, MIDI bulk releases, timed release-all, sequencer, ARP, and T1/T3 strum actions; T2 is reserved for the Marbles master clock.
 - `mix_part()` is the CPU1 part-render integration seam. The existing RIC CPU2 gates deliberately exclude the Rings live part; preserve both guards.
-- The C ABI currently exposes a DSP-level strum-event call, not a note-group transaction consumer. `ric_rings_process_events()` accepts at most two T1/T2 events and cannot represent a chord group, owner identity, note-off, or a large merged action stream.
-- The transaction stores T1 and T2 as separate strum actions. Before adapting those actions to the current Rings Part API, coalesce disjoint T1/T2 masks at the same sample offset into one physical excitation. The consumer-side `ric_rings_strum_events_coalesce()` helper performs this conversion without mutating the validated transaction; repeated same-source bits at one offset fail closed because the Part source-mask API cannot represent duplicate triggers. Distinct offsets remain distinct events.
-- The streaming bridge maps T1/T2 events through the sample-rate converter, but does not consume note-group actions.
+- The C ABI currently exposes a DSP-level strum-event call, not a note-group transaction consumer. `ric_rings_process_events()` accepts at most two T1/T3 events and cannot represent a chord group, owner identity, note-off, or a large merged action stream.
+- The transaction stores T1 and T3 as separate strum actions; T2 is reserved for the Marbles master clock. Before adapting those actions to the current Rings Part API, coalesce disjoint T1/T3 masks at the same sample offset into one physical excitation. The consumer-side `ric_rings_strum_events_coalesce()` helper performs this conversion without mutating the validated transaction; repeated same-source bits at one offset fail closed because the Part source-mask API cannot represent duplicate triggers. Distinct offsets remain distinct events.
+- The streaming bridge maps T1/T3 events through the sample-rate converter, but does not consume note-group actions.
 - The Rings/Clouds ABI is constructed and initialised only through explicit entry points; the normal boot path currently retains a link anchor and does not start DSP.
 
 ## Producer coordination gate
@@ -92,7 +92,7 @@ Consequently, the event-aware polyphonic renderer must provide a distinct coupli
 ### Full-block and event-segment processing boundary
 
 The upstream loop renders voices serially and accumulates each voice into OUT/AUX immediately. A sample-offset implementation may use bounded segments internally, but must define a deterministic ordering for simultaneous group allocation and per-voice segment advancement. For every segment, each active/tailing voice must advance exactly the segment length once; event state is applied before the segment beginning at its offset. The complete block must still perform output accumulation, optional reverb and limiter exactly once at the original block boundary. Tests must include events at offset zero, adjacent offsets, the final legal sample, and multiple simultaneous chord members.
-5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T2 identity must remain deterministic.
+5. Map source-block sample offsets through the same input-to-Rings sample-rate conversion used by the continuous streaming path. Equal-offset ordering and coincident T1/T3 identity must remain deterministic.
 6. Keep resonators, strings, Pluckers, FM envelopes, filters, delay state, LFOs, and output limiting continuous across event boundaries and across blocks.
 7. A logical NOTE_OFF releases ownership; it must not cut the resonator tail. A DSP voice slot cannot be reused while its measured tail is still audible.
 8. Render Rings on CPU1 only. Preserve the existing Rings exclusion from CPU2 dispatch.
@@ -132,7 +132,7 @@ The producer branch `feature/marbles-complete-generator` was rechecked at `0b862
 - Marbles transport/generator work is present, but it is not a Rings trigger bridge. The generated note, gate, pulse, step, and sample offset are stored in `marbles_event_*` fields; this audit found no production call that pushes those events into the transaction's sequencer/ARP/strum lanes or the standalone Rings trigger scheduler.
 - The transaction is validated at the end of `events_block()`, but validation cannot compensate for producer lanes that were never populated.
 
-This confirms the consumer gate remains closed. The audio workstream must not patch these producer-owned call sites; the MIDI/ownership workstream should finish the sequencer, ARP, and Marbles adapters and their tests first. In particular, the existing transport timeline records MIDI clock/start/continue/stop timing; it must not be mistaken for Marbles-to-Rings note or T1/T2 trigger delivery.
+This confirms the consumer gate remains closed. The audio workstream must not patch these producer-owned call sites; the MIDI/ownership workstream should finish the sequencer, ARP, and Marbles adapters and their tests first. In particular, the existing transport timeline records MIDI clock/start/continue/stop timing; it must not be mistaken for Marbles-to-Rings note or T1/T3 trigger delivery.
 
 ## Pinned DSP scratch-memory estimate (2026-12-18)
 
@@ -151,20 +151,20 @@ The producer branch now contains standalone adapter headers and host tests that 
 - `rings_seq_owner_transaction.h` converts a validated owner transition plan into sequencer-lane note groups (up to eight operations per plan).
 - `rings_arp_owner_transaction.h` stages complete ARP chord groups with owner identity and saved-pitch semantics.
 - `marbles_rings_adapter.h` maps X1/X2/X3/Y modulation into a projection of Rings PerformanceState/Patch fields; its comment explicitly says this projection is not ABI-compatible with the upstream DSP structs.
-- `marbles_rings_trigger_bridge.h` builds a bounded, sample-offset-preserving T1/T2 trigger plan and can append it to the Rings transaction.
+- `marbles_rings_trigger_bridge.h` builds a bounded, sample-offset-preserving T1/T3 trigger plan and can append it to the Rings transaction.
 - Dedicated host tests exist for the sequencer, ARP, Marbles parameter adapter, and Marbles trigger planner.
 
 However, source-call-site inspection at producer HEAD `a93f60f975eba3156b5b0aac20aa71203bec3ff5` found no references to these adapter APIs in `seq.c`, `midi_control.c`, or `fx.c`. The headers and tests are preparatory components, not production event staging. The live transaction validation at the end of `events_block()` therefore still does not receive sequencer/ARP/Marbles events through these adapters.
 
 Two integration cautions are recorded for the producer owner:
 1. `marbles_rings_trigger_plan_append()` copies the entire `ric_rings_event_transaction_t` to a local stack variable before appending. The transaction is explicitly bounded to at most 4,400 bytes by its host test. If this helper is called from the audio ISR, that copy creates a roughly 4.4 KiB stack frame before ordinary call overhead. Prefer a bounded preflight/reservation approach or a persistent scratch transaction whose stack and concurrency costs are explicitly budgeted.
-2. The Marbles trigger planner correctly marks nonzero offsets, multiple events, and simultaneous T1/T2 identity as requiring a future offset-aware Part API. It must not be reduced to the legacy single block-level strum boolean except for its explicitly flagged single event at offset zero.
+2. The Marbles trigger planner correctly marks nonzero offsets, multiple events, and simultaneous T1/T3 identity as requiring a future offset-aware Part API. It must not be reduced to the legacy single block-level strum boolean except for its explicitly flagged single event at offset zero.
 
 The ARP and sequencer adapter tests validate their standalone conversion helpers, but they do not prove that the live producer state machines call them, preserve owner/pitch snapshots across gates, or route the resulting transaction to a consumer. No producer-owned files were modified by this audio workstream.
 
 ## Scheduler boundary: not yet a note-group consumer
 
-The isolated `rings_voice_event_scheduler.h` is currently a tested ownership-timeline primitive, not the transaction consumer described above. Its `Event` contains one stable/current note pair and one T1/T2 source mask; it has no owner ID, source lane, NOTE_ON/OFF/RETRIGGER kind, velocity, or saved multi-pitch group. Its two-event-per-block limit is also far below the transaction's bounded multi-lane capacity.
+The isolated `rings_voice_event_scheduler.h` is currently a tested ownership-timeline primitive, not the transaction consumer described above. Its `Event` contains one stable/current note pair and one T1/T3 source mask; it has no owner ID, source lane, NOTE_ON/OFF/RETRIGGER kind, velocity, or saved multi-pitch group. Its two-event-per-block limit is also far below the transaction's bounded multi-lane capacity.
 
 Do not expand one `ric_rings_note_group_t` into several scheduler `Event` values and feed them through `ProcessBlock()`. That would rotate ownership once per chord member and serialize a same-sample chord into successive voice transitions. It would also discard the transaction's owner identity and note-off semantics. The existing scheduler remains useful for validating sample-offset ownership spans and normalising per-voice frequency changes in its current isolated tests, but it must not be presented as production group allocation.
 

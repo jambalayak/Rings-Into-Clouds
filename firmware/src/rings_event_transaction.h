@@ -31,6 +31,7 @@ typedef struct {
     ric_rings_note_group_t groups[RIC_RINGS_ARP_GROUP_CAPACITY];
 } ric_rings_arp_group_lane_t;
 
+/* T1/T3 are Rings strums; Marbles T2 is master clock and is reserved. */
 enum { RIC_RINGS_STRUM_T1 = 1u, RIC_RINGS_STRUM_T3 = 2u };
 typedef struct {
     uint16_t sample_offset;

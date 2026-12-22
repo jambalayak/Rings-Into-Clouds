@@ -26,7 +26,7 @@ int main(void)
     assert(count == 1u && output[0].sample_offset == 3u &&
            output[0].trigger_mask == 3u);
 
-    /* Separate same-sample T1 and T2 actions become one physical trigger. */
+    /* Separate same-sample T1 and T3 actions become one physical trigger. */
     input[0] = event(7u, RIC_RINGS_STRUM_T1);
     input[1] = event(7u, RIC_RINGS_STRUM_T3);
     assert(ric_rings_strum_events_coalesce(input, 2u, 24u,
