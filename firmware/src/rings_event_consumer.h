@@ -39,6 +39,10 @@ struct VoiceCommand {
   uint8_t batch_index;
   uint8_t batch_count;
   uint8_t batch_kind;
+  // Explicit DSP lifecycle instruction for a lane deliberately stolen by
+  // allocation. The DSP adapter resets only this lane immediately before
+  // applying this NOTE_ON excitation; ordinary commands leave it zero.
+  uint8_t reset_before_note_on;
 };
 
 // Consume exactly one globally ordered transaction action.
