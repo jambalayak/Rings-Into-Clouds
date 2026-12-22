@@ -83,7 +83,8 @@ Required product mapping:
 
 - X1 and X2: summed modulation to Rings pitch.
 - X3: Rings parameter modulation (default Structure).
-- T1 and T2: sample-positioned Rings strum triggers.
+- T1 and T3: sample-positioned trigger outputs; route to Rings strum by default.
+- T2: master clock pulse output; it clocks Marbles/sequence timing and is not a Rings modulation or strum destination.
 - Y: assignable continuous modulation to Rings destinations: Pitch, Structure, Brightness, Damping or Strum-related modulation.
 - T3: must be represented as a modulation/trigger source for a Rings destination; it must not be silently consumed only as an internal master-clock pulse.
 
@@ -108,7 +109,7 @@ The focused host suite should cover:
 - ARP chord ownership and independent MIDI/keyboard ownership.
 - Same-sample ordering, sample offsets at block edges and FIFO order for MIDI release operations.
 - MIDI clock interval filtering, timer wrap, Start/Continue/Stop, tempo changes and lost-clock cleanup.
-- Marbles output/routing, T1/T2 strums, T3/Y modulation and bounded internal/external transport.
+- Marbles output/routing, T1/T3 trigger routing, T2 master-clock timing, X/Y modulation and bounded internal/external transport.
 - Standard sequencer operation and Drums-only trigger routing.
 
 ## Current integration gaps
