@@ -72,6 +72,8 @@ void CheckSingleEvent(size_t offset) {
     float next_event_out[kBlock] = {}, next_event_aux[kBlock] = {};
     float next_reference_out[kBlock] = {}, next_reference_aux[kBlock] = {};
     event_resonator.Process(input, next_event_out, next_event_aux, kBlock);
+    reference_resonator.Process(input, next_reference_out,
+                                next_reference_aux, kBlock);
     // A no-event control remains at the old frequency. The final-sample
     // event must change the following block, proving the new target persisted.
     bool changed = false;
