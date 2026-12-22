@@ -82,6 +82,19 @@ int main(void)
         assert(marbles_runtime_event_queue_push(&queue, &input));
         assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
         assert(output.sample_offset == input.sample_offset && output.sample_ticks == input.sample_ticks);
+
+        /* A transport stop/restart invalidates the old output epoch. */
+        input.sample_offset = 9u;
+        input.sample_ticks = 400000u;
+        assert(marbles_runtime_event_queue_push(&queue, &input));
+        marbles_runtime_event_queue_invalidate(&queue);
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 2u);
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 0u);
+        input.sample_offset = 12u;
+        input.sample_ticks = 500000u;
+        assert(marbles_runtime_event_queue_push(&queue, &input));
+        assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
+        assert(output.sample_offset == 12u && output.sample_ticks == 500000u);
     }
 
     return 0;
