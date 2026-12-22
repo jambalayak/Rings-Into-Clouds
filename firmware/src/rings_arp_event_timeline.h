@@ -20,10 +20,10 @@ typedef struct {
  * must be resolved through the immutable grid segment so fractional carry and
  * physical MIDI-clock pulse positions are preserved. Outputs are committed
  * only when the complete bounded timeline is valid. */
-static inline int ric_arp_timeline_collect(
+static inline int ric_arp_timeline_collect_with_index_advance(
     uint32_t phase_before, uint32_t phase_advance,
     uint32_t period, uint32_t swing, uint32_t step_index,
-    uint32_t block_samples,
+    uint8_t advances_index, uint32_t block_samples,
     const ric_midi_grid_segment_t *external_segment,
     ric_arp_timeline_crossing_t *crossings, uint32_t capacity,
     uint32_t *crossing_count, uint32_t *phase_after,
@@ -77,7 +77,8 @@ static inline int ric_arp_timeline_collect(
         ++count;
         phase_advance -= distance;
         phase = 0u;
-        ++index;
+        if (advances_index)
+            ++index;
     }
     *crossing_count = count;
     *phase_after = phase + phase_advance;
@@ -85,6 +86,26 @@ static inline int ric_arp_timeline_collect(
     for (uint32_t i = 0u; i < count; ++i)
         crossings[i] = pending[i];
     return 1;
+}
+
+
+/* Most callers advance their index at every crossing. ARP is different:
+ * arp_fire() advances arp_idx only when its held-note list is non-empty.
+ * When the list is empty, clock crossings still consume phase but must keep
+ * the same swing parity for the next interval. */
+static inline int ric_arp_timeline_collect(
+    uint32_t phase_before, uint32_t phase_advance,
+    uint32_t period, uint32_t swing, uint32_t step_index,
+    uint32_t block_samples,
+    const ric_midi_grid_segment_t *external_segment,
+    ric_arp_timeline_crossing_t *crossings, uint32_t capacity,
+    uint32_t *crossing_count, uint32_t *phase_after,
+    uint32_t *next_step_index)
+{
+    return ric_arp_timeline_collect_with_index_advance(
+        phase_before, phase_advance, period, swing, step_index, 1u,
+        block_samples, external_segment, crossings, capacity,
+        crossing_count, phase_after, next_step_index);
 }
 
 /* Resolve a gate expiry in physical samples. A gate ending exactly at the
