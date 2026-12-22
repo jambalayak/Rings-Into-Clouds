@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// DSP-facing stable per-lane timeline and failure-atomicity tests.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "rings_modal_lane_timeline.h"
+
+namespace {
+using namespace ric::rings_event;
+void Require(bool ok, const char* why) {
+  if (!ok) {
+    std::fprintf(stderr, "FAIL: %s\n", why);
+    std::exit(1);
+  }
+}
+void RunTimeline() {
+  VoiceCommand commands[5] = {};
+  commands[0] = VoiceCommand{0, 11, kVoiceCommandNoteOn, 1, 0, 60, 100, 0};
+  commands[1] = VoiceCommand{3, 22, kVoiceCommandNoteOn, 2, 1, 67, 90, 0};
+  commands[2] = VoiceCommand{9, 11, kVoiceCommandRetrigger, 1, 0, 62, 100, 0};
+  commands[3] = VoiceCommand{13, 22, kVoiceCommandNoteOff, 2, 1, 67, 0, 0};
+  commands[4] = VoiceCommand{17, 0, kVoiceCommandStrum, 0, kGlobalCommandVoice, 0, 0, 3};
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(2, commands, 5, &schedule),
+          "valid owner-addressed command stream was rejected");
+
+  ModalLaneTimeline timeline = {};
+  Require(BuildModalLaneTimeline(schedule, 32, &timeline),
+          "valid Modal lane timeline was rejected");
+  Require(timeline.polyphony == 2 && timeline.lane_counts[0] == 2 &&
+          timeline.lane_counts[1] == 2 && timeline.global_count == 1,
+          "commands were not partitioned by allocated lane");
+  Require(timeline.lanes[0][0].kind == kVoiceCommandNoteOn &&
+          timeline.lanes[0][0].owner_id == 11 &&
+          timeline.lanes[0][0].note == 60 &&
+          timeline.lanes[0][1].kind == kVoiceCommandRetrigger &&
+          timeline.lanes[0][1].sample_offset == 9 &&
+          timeline.lanes[0][1].note == 62,
+          "lane zero lost owner, pitch, or stable event order");
+  Require(timeline.lanes[1][0].kind == kVoiceCommandNoteOn &&
+          timeline.lanes[1][0].owner_id == 22 &&
+          timeline.lanes[1][1].kind == kVoiceCommandNoteOff &&
+          timeline.lanes[1][1].note == 67 &&
+          timeline.lanes[1][1].sample_offset == 13,
+          "NOTE_OFF did not remain attached to its original lane and pitch");
+  Require(timeline.global[0].kind == kVoiceCommandStrum &&
+          timeline.global[0].trigger_mask == 3,
+          "global coincident T1/T2 strum was not preserved");
+}
+
+void RunAtomicRejection() {
+  VoiceCommand commands[2] = {};
+  commands[0] = VoiceCommand{0, 1, kVoiceCommandNoteOn, 1, 0, 60, 100, 0};
+  commands[1] = VoiceCommand{4, 1, kVoiceCommandNoteOff, 1, 7, 60, 0, 0};
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(2, commands, 2, &schedule),
+          "test setup command schedule rejected");
+  // Corrupt the already-built schedule as a defensive-boundary test.
+  schedule.ordered[1].voice = 7;
+  ModalLaneTimeline timeline;
+  std::memset(&timeline, 0x5a, sizeof(timeline));
+  ModalLaneTimeline before;
+  std::memcpy(&before, &timeline, sizeof(before));
+  Require(!BuildModalLaneTimeline(schedule, 32, &timeline),
+          "out-of-range lane was accepted");
+  Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
+          "failed timeline build partially mutated its destination");
+
+  schedule.ordered[1].voice = 1;
+  schedule.ordered[1].sample_offset = 32;
+  Require(!BuildModalLaneTimeline(schedule, 32, &timeline),
+          "out-of-block command was accepted");
+  Require(std::memcmp(&timeline, &before, sizeof(timeline)) == 0,
+          "out-of-block failure changed the destination");
+}
+}  // namespace
+
+int main() {
+  RunTimeline();
+  RunAtomicRejection();
+  std::puts("Rings Modal lane timeline tests: PASS");
+  return 0;
+}
