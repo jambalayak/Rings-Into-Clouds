@@ -94,6 +94,23 @@ static void test_fragmented_blocks_match_whole_block(void)
     assert(memcmp(a, b, sizeof a) == 0);
 }
 
+static void test_tail_activity_includes_damping_state(void)
+{
+    ric_stereo_reverb_t r;
+    int16_t in[2] = {0, 0}, out[2] = {0, 0};
+    ric_stereo_reverb_init(&r);
+
+    /* The filter state may still feed future delay writes after the ring
+     * samples themselves have dropped below the loud-sample threshold. */
+    r.damp_0 = 9;
+    assert(ric_stereo_reverb_process(&r, in, out, 0u) == 0);
+    assert(ric_stereo_reverb_tail_active(&r));
+
+    r.damp_0 = 8;
+    assert(ric_stereo_reverb_process(&r, in, out, 0u) == 0);
+    assert(!ric_stereo_reverb_tail_active(&r));
+}
+
 static void test_clear_and_validation(void)
 {
     ric_stereo_reverb_t r;
@@ -116,6 +133,7 @@ int main(void)
     test_stereo_decay_is_bounded();
     test_zero_wet_mix_is_bit_exact_dry();
     test_fragmented_blocks_match_whole_block();
+    test_tail_activity_includes_damping_state();
     test_clear_and_validation();
     return 0;
 }

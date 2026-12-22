@@ -193,8 +193,13 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
         output[2u * n] = ric_reverb_sat16(y_l);
         output[2u * n + 1u] = ric_reverb_sat16(y_r);
     }
+    /* The damping filters can retain energy after every delay-line
+     * sample has fallen below the ring-buffer threshold. Keep reporting the
+     * tail until those states are quiet too, or the mixer may gate it early. */
     __atomic_store_n(&s->tail_active,
-        (s->loud_count_0 || s->loud_count_1 || s->loud_count_2 || s->loud_count_3) ? 1u : 0u,
+        (s->loud_count_0 || s->loud_count_1 || s->loud_count_2 || s->loud_count_3 ||
+         ric_reverb_loud(s->damp_0) || ric_reverb_loud(s->damp_1) ||
+         ric_reverb_loud(s->damp_2) || ric_reverb_loud(s->damp_3)) ? 1u : 0u,
         __ATOMIC_RELEASE);
     return 0;
 }
