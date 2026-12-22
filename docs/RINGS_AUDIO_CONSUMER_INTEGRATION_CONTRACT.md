@@ -500,3 +500,27 @@ identity. Do not integrate these branch snapshots or enable the consumer until
 the transaction header is reconciled and the consumer's trigger tests assert
 T1/T3 identity. This audit records the mismatch only; it does not change the
 shared transaction header or producer-owned source.
+
+
+## Trigger ABI reconciliation (22 December 2026)
+
+The audio branch transaction header has now been aligned with the producer
+branch's current Marbles trigger identity: `RIC_RINGS_STRUM_T1 = 1` and
+`RIC_RINGS_STRUM_T3 = 2`. The former audio-side T2 name was removed from
+the transaction enum and its validation masks. The coalescer and its host
+regressions now describe and exercise T1/T3, including same-offset coalescing,
+reverse source order, and preservation of distinct sample offsets. The
+transaction tests use the same T1/T3 names.
+
+This is an audio-branch compatibility correction only. It does not change the
+producer branch or the separate `feature/marbles-complete-generator`
+snapshot, which must be reconciled before that branch is integrated. Since
+T2 is not a Rings trigger in the producer contract, the T1/T3 bit mask is
+interpreted only as those two trigger sources at this boundary; T2 remains a
+clock output upstream and must not be staged as a Rings strum.
+
+The correction does not close the larger integration gates: sequencer and ARP
+note-group staging is incomplete, event staging lacks a target build option,
+the owner-aware five-model DSP renderer is not complete, and the consumer is
+not called by the live mixer. No live audio, boot, Clouds, or reverb routing
+was enabled by this change.
