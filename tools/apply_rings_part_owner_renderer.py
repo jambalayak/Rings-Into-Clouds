@@ -325,7 +325,7 @@ bool Part::ProcessWithVoiceCommands(
       if (event_count) {
         if (!resonator.ProcessWithFrequencyEvents(
                 resonator_input_, out_buffer_, aux_buffer_, size,
-                modal_events, event_count)) return false;
+                scratch.modal, event_count)) return false;
       } else {
         resonator.Process(resonator_input_, out_buffer_, aux_buffer_, size);
       }
@@ -361,7 +361,7 @@ bool Part::ProcessWithVoiceCommands(
       if (event_count) {
         if (!fm.ProcessWithPitchEvents(
                 resonator_input_, out_buffer_, aux_buffer_, size,
-                fm_events, event_count)) return false;
+                scratch.fm, event_count)) return false;
       } else {
         fm.Process(resonator_input_, out_buffer_, aux_buffer_, size);
       }
@@ -419,7 +419,7 @@ bool Part::ProcessWithVoiceCommands(
           }
         }
         if (!plucker_[voice].ProcessWithTriggerEvents(
-                noise_burst_buffer_, size, plucker_events, trigger_count))
+                noise_burst_buffer_, size, scratch.plucker, trigger_count))
           return false;
         for (size_t sample = 0; sample < size; ++sample)
           resonator_input_[sample] += noise_burst_buffer_[sample];
@@ -493,7 +493,7 @@ bool Part::ProcessWithVoiceCommands(
         }
         if (!string_voice.ProcessWithFrequencyEvents(
                 string_input, out_buffer_, aux_buffer_, size,
-                event_count ? string_events : NULL, event_count)) return false;
+                event_count ? scratch.string : NULL, event_count)) return false;
         if (string == 0) {
           const float feedback_gain = 0.2f / static_cast<float>(num_strings);
           for (size_t sample = 0; sample < size; ++sample) {
