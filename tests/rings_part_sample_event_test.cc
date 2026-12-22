@@ -181,7 +181,7 @@ void RunModalLaneHandoff(int polyphony) {
   state.strum = false;
   float silence[kBlock] = {};
   part.get()->Process(state, patch, silence, out, aux, kBlock);
-  for (int voice = 0; voice < 2; ++voice) {
+  for (int voice = 0; voice < polyphony; ++voice) {
     float voice_input[kBlock], filtered[kBlock], voice_out[kBlock],
         voice_aux[kBlock];
     part.get()->HostCopyVoiceDiagnostics(
