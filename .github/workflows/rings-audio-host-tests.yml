@@ -18,6 +18,7 @@ on:
       - 'firmware/src/rings_lane_command_cursor.h'
       - 'tests/rings_lane_command_dispatch_test.cc'
       - 'tests/rings_lane_command_cursor_test.cc'
+      - 'tests/rings_lane_release_batch_cursor_test.cc'
       - 'firmware/src/rings_strum_event_coalescer.h'
       - 'firmware/src/rings_event_scheduler.h'
       - 'firmware/src/rings_block_scheduler.h'
@@ -69,6 +70,13 @@ jobs:
             -o build/host/rings_lane_command_cursor_test \
             tests/rings_lane_command_cursor_test.cc
           build/host/rings_lane_command_cursor_test
+      - name: Compile and run release-all and MIDI bulk-release cursor regression
+        run: |
+          mkdir -p build/host
+          c++ -std=c++14 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            -o build/host/rings_lane_release_batch_cursor_test \
+            tests/rings_lane_release_batch_cursor_test.cc
+          build/host/rings_lane_release_batch_cursor_test
       - name: Compile and run T1/T3 strum coalescer regression
         run: |
           mkdir -p build/host
