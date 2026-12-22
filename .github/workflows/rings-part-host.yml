@@ -39,6 +39,8 @@ on:
       - "firmware/src/rings_stereo_render.h"
       - "tests/rings_stereo_render_test.c"
       - "tests/rings_stream_bridge_abi_test.cc"
+      - "firmware/src/rings_stereo_reverb.h"
+      - "firmware/src/rings_stereo_reverb.c"
       - "firmware/src/rings_voice_event_scheduler.h"
       - "firmware/src/rings_tail_tracker.h"
       - "tests/rings_tail_tracker_test.c"
@@ -269,6 +271,7 @@ jobs:
             -I. -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
             -Ifirmware/src \
             tests/rings_stream_bridge_abi_test.cc firmware/cxx/rings_clouds_abi.cc \
+            firmware/src/rings_stereo_reverb.c \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             third_party/eurorack/clouds/resources.cc \
             -o /tmp/rings_stream_bridge_abi_test

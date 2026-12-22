@@ -51,6 +51,18 @@ static void render(uint32_t model, bool with_event,
 static void test_clouds_modes_and_bypass()
 {
     assert(ric_dsp_init(48000u, 20000u) == 0);
+    {
+        ric_dsp_sizes_t sizes = {};
+        int16_t input[2] = {24000, -12000}, output[2] = {};
+        ric_dsp_get_sizes(&sizes);
+        assert(sizes.reverb_state_bytes >= RIC_REVERB_MEMORY_BYTES);
+        assert(ric_reverb_set_params(30000u, 10000u, 32767u, 1u) == 0);
+        assert(ric_reverb_process(input, output, 1u) == 0);
+        assert(output[0] == input[0] && output[1] == input[1]);
+        assert(ric_reverb_tail_active());
+        ric_reverb_clear();
+        assert(!ric_reverb_tail_active());
+    }
     ric_clouds_params_t params = {
         0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 1.0f, 0.5f, 0.0f, 0.0f,
         0u, RIC_CLOUDS_MODE_GRANULAR, 1u
@@ -94,7 +106,7 @@ static void test_clouds_modes_and_bypass()
 
 int main()
 {
-    assert(ric_dsp_abi_version() == 0x00010001u);
+    assert(ric_dsp_abi_version() == 0x00010002u);
     ric_rings_performance_t initial_performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
     const ric_rings_patch_t initial_patch = {0.43f, 0.61f, 0.72f, 0.28f};
     assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == -1);

@@ -9,6 +9,7 @@
 #include <new>
 
 #include "rings_clouds_abi.h"
+#include "rings_stereo_reverb.h"
 #include "rings_product_config.h"
 #include "rings_event_transaction.h"
 
@@ -30,6 +31,8 @@ static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QU
 #endif
 
 extern "C" {
+__attribute__((used, section(".pool"), aligned(16)))
+ric_stereo_reverb_t ric_stereo_reverb_storage;
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_part_storage[sizeof(rings::Part)];
 __attribute__((used, section(".pool"), aligned(16)))
@@ -162,6 +165,7 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
     clouds_processor()->Init(ric_clouds_large_buffer, sizeof ric_clouds_large_buffer,
                              ric_clouds_small_buffer, sizeof ric_clouds_small_buffer);
 #endif
+    ric_stereo_reverb_init(&ric_stereo_reverb_storage);
     ric_dsp_initialised = 1;
     return 0;
 }
@@ -357,9 +361,37 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
 
 #endif
 
+extern "C" int32_t ric_reverb_set_params(uint16_t feedback_q15, uint16_t damping_q15,
+                                         uint16_t mix_q15, uint32_t bypass)
+{
+    if (!ric_dsp_initialised)
+        return -1;
+    return ric_stereo_reverb_set_params(&ric_stereo_reverb_storage,
+        feedback_q15, damping_q15, mix_q15, bypass);
+}
+
+extern "C" int32_t ric_reverb_process(const int16_t *input, int16_t *output, uint32_t frames)
+{
+    if (!ric_dsp_initialised)
+        return -1;
+    return ric_stereo_reverb_process(&ric_stereo_reverb_storage, input, output, frames);
+}
+
+extern "C" void ric_reverb_clear(void)
+{
+    if (ric_dsp_initialised)
+        ric_stereo_reverb_clear(&ric_stereo_reverb_storage);
+}
+
+extern "C" uint32_t ric_reverb_tail_active(void)
+{
+    return ric_dsp_initialised ?
+        ric_stereo_reverb_tail_active(&ric_stereo_reverb_storage) : 0u;
+}
+
 extern "C" uint32_t ric_dsp_abi_version(void)
 {
-    return 0x00010001u;
+    return 0x00010002u;
 }
 
 extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
@@ -368,6 +400,7 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
         return;
     sizes->rings_part_bytes = sizeof(rings::Part);
     sizes->rings_strummer_bytes = sizeof(rings::Strummer);
+    sizes->reverb_state_bytes = sizeof ric_stereo_reverb_storage;
 #if RIC_RINGS_ONLY
     sizes->clouds_processor_bytes = 0u;
     sizes->clouds_large_buffer_bytes = 0u;
@@ -397,7 +430,11 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_clouds_set_params),
         reinterpret_cast<ric_root_fn>(&ric_clouds_get_params),
 #endif
-        reinterpret_cast<ric_root_fn>(&ric_dsp_get_sizes)
+        reinterpret_cast<ric_root_fn>(&ric_dsp_get_sizes),
+        reinterpret_cast<ric_root_fn>(&ric_reverb_set_params),
+        reinterpret_cast<ric_root_fn>(&ric_reverb_process),
+        reinterpret_cast<ric_root_fn>(&ric_reverb_clear),
+        reinterpret_cast<ric_root_fn>(&ric_reverb_tail_active)
     };
 
 extern "C" uint32_t ric_dsp_link_anchor(void)
@@ -405,16 +442,17 @@ extern "C" uint32_t ric_dsp_link_anchor(void)
     uintptr_t roots = reinterpret_cast<uintptr_t>(&ric_dsp_code_roots[0]);
     uintptr_t part = reinterpret_cast<uintptr_t>(ric_rings_part_storage);
     uintptr_t strummer = reinterpret_cast<uintptr_t>(ric_rings_strummer_storage);
+    uintptr_t reverb = reinterpret_cast<uintptr_t>(&ric_stereo_reverb_storage);
 #if RIC_RINGS_ONLY
     uintptr_t transaction = reinterpret_cast<uintptr_t>(&ric_rings_event_transaction_storage);
-    return static_cast<uint32_t>(roots ^ part ^ strummer ^ transaction ^
+    return static_cast<uint32_t>(roots ^ part ^ strummer ^ reverb ^ transaction ^
         sizeof(rings::Part) ^ sizeof(rings::Strummer) ^
-        sizeof(ric_rings_event_transaction_storage));
+        sizeof(ric_rings_event_transaction_storage) ^ sizeof(ric_stereo_reverb_storage));
 #else
     uintptr_t processor = reinterpret_cast<uintptr_t>(ric_clouds_processor_storage);
     uintptr_t large = reinterpret_cast<uintptr_t>(ric_clouds_large_buffer);
     uintptr_t small = reinterpret_cast<uintptr_t>(ric_clouds_small_buffer);
-    return static_cast<uint32_t>(roots ^ part ^ strummer ^ processor ^ large ^ small ^
-        sizeof(rings::Part) ^ sizeof(rings::Strummer) ^ sizeof(clouds::GranularProcessor));
+    return static_cast<uint32_t>(roots ^ part ^ strummer ^ reverb ^ processor ^ large ^ small ^
+        sizeof(rings::Part) ^ sizeof(rings::Strummer) ^ sizeof(clouds::GranularProcessor) ^ sizeof(ric_stereo_reverb_storage));
 #endif
 }

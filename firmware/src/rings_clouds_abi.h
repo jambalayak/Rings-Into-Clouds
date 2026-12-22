@@ -58,6 +58,7 @@ typedef struct {
     uint32_t clouds_processor_bytes;
     uint32_t clouds_large_buffer_bytes;
     uint32_t clouds_small_buffer_bytes;
+    uint32_t reverb_state_bytes;
 } ric_dsp_sizes_t;
 
 /* Called by the firmware boot path only to root the linked DSP code and storage.
@@ -65,6 +66,13 @@ typedef struct {
 uint32_t ric_dsp_link_anchor(void);
 uint32_t ric_dsp_abi_version(void);
 void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes);
+/* Optional independent stereo reverb node. Q15 controls are raw bounded
+ * feedback/damping/mix coefficients. Bypass preserves the running tail. */
+int32_t ric_reverb_set_params(uint16_t feedback_q15, uint16_t damping_q15,
+                              uint16_t mix_q15, uint32_t bypass);
+int32_t ric_reverb_process(const int16_t *input, int16_t *output, uint32_t frames);
+void ric_reverb_clear(void);
+uint32_t ric_reverb_tail_active(void);
 
 /* Explicit lifecycle and processing entry points for the later audio-integration gate.
  * These are deliberately not called by the current firmware audio path. */
