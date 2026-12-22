@@ -155,6 +155,20 @@ static void TestBatchCursorIsAllOrNothing() {
             output[i].sample_offset == 6u,
             "atomic chord metadata or sample position changed");
 }
+static void TestCursorRejectsUnknownBatchKindBeforeInitialising() {
+  LaneCommandSchedule schedule = {};
+  schedule.polyphony = 1u;
+  schedule.ordered_count = 1u;
+  schedule.ordered[0] = Note(5u, kVoiceCommandNoteOn, 0u, 92u, 60u);
+  schedule.ordered[0].batch_kind = 0xffu;
+  LaneCommandCursor cursor;
+  std::memset(&cursor, 0x3c, sizeof(cursor));
+  const LaneCommandCursor before = cursor;
+  Require(!InitLaneCommandCursor(&schedule, 24u, &cursor),
+          "unknown batch kind accepted by cursor initialisation");
+  Require(std::memcmp(&cursor, &before, sizeof(cursor)) == 0,
+          "unknown batch kind changed cursor output");
+}
 static void TestCursorRejectsMalformedBatchBeforeInitialising() {
   LaneCommandSchedule schedule = {};
   schedule.polyphony = 2u;
@@ -176,6 +190,7 @@ int main() {
   TestEmptyTimelineAndCoincidentOrder();
   TestBatchCursorIsAllOrNothing();
   TestCursorRejectsMalformedBatchBeforeInitialising();
+  TestCursorRejectsUnknownBatchKindBeforeInitialising();
   std::puts("Rings lane command cursor tests: PASS");
   return 0;
 }
