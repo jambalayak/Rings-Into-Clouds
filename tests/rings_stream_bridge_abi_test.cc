@@ -117,6 +117,13 @@ int main()
     ric_rings_performance_t initial_performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
     const ric_rings_patch_t initial_patch = {0.43f, 0.61f, 0.72f, 0.28f};
     assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == -1);
+    assert(ric_dsp_construct() == 0);
+    {
+        int16_t clouds_input[2] = {1234, -2345};
+        int16_t clouds_output[2] = {111, -222};
+        ric_clouds_process(clouds_input, clouds_output, 1u);
+        assert(clouds_output[0] == 111 && clouds_output[1] == -222);
+    }
     init(0u);
     assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == 0);
     for (uint32_t model = 0u; model < 5u; ++model) {

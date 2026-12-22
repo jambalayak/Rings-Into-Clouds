@@ -308,7 +308,7 @@ extern "C" void ric_clouds_prepare(void)
 extern "C" void ric_clouds_process(int16_t *input_interleaved,
                                     int16_t *output_interleaved, uint32_t frames)
 {
-    if (!ric_dsp_constructed || !input_interleaved || !output_interleaved ||
+    if (!ric_dsp_initialised || !input_interleaved || !output_interleaved ||
         frames > clouds::kMaxBlockSize)
         return;
     ric_clouds_apply_pending(0u);
