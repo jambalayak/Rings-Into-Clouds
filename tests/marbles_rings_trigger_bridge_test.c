@@ -35,7 +35,7 @@ static void test_two_events_are_sorted_and_keep_identity(void) {
     CHECK(marbles_rings_trigger_plan_build(&routing, 1, 27, 1, 4, 32, &plan));
     CHECK(plan.event_count == 2u);
     CHECK(plan.events[0].sample_offset == 4u);
-    CHECK(plan.events[0].source_mask == MARBLES_TRIGGER_MASK_T2);
+    CHECK(plan.events[0].source_mask == MARBLES_TRIGGER_MASK_T3);
     CHECK(plan.events[1].sample_offset == 27u);
     CHECK(plan.events[1].source_mask == MARBLES_TRIGGER_MASK_T1);
     CHECK(plan.flags & MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART);
@@ -49,7 +49,7 @@ static void test_simultaneous_sources_are_not_silently_collapsed(void) {
     CHECK(plan.event_count == 1u);
     CHECK(plan.events[0].sample_offset == 12u);
     CHECK(plan.events[0].source_mask ==
-        (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T2));
+        (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T3));
     CHECK(plan.flags & MARBLES_RINGS_TRIGGER_HAS_MULTIPLE_SOURCES);
     CHECK(plan.flags & MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART);
     CHECK(!(plan.flags & MARBLES_RINGS_TRIGGER_BLOCK_BOOLEAN_COMPATIBLE));
@@ -83,7 +83,7 @@ static void test_plan_appends_atomically_to_rings_transaction(void) {
     CHECK(tx.strum.count == 1u);
     CHECK(tx.strum.events[0].sample_offset == 12u);
     CHECK(tx.strum.events[0].trigger_mask ==
-          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T2));
+          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
     CHECK(ric_rings_event_transaction_validate(&tx));
     ric_rings_event_cursor_init(&tx, &cursor);
     CHECK(ric_rings_event_transaction_next(&tx, &cursor, &action));
