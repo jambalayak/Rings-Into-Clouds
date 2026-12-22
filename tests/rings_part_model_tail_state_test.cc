@@ -30,7 +30,7 @@ class Fixture {
 
 void Require(bool ok, const char* message) {
   if (!ok) {
-    std::fprintf(stderr, "FAIL: %s\\n", message);
+    std::fprintf(stderr, "FAIL: %s\n", message);
     std::exit(1);
   }
 }
@@ -93,7 +93,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
             "zero-input full-block rendering did not advance voice state");
   }
 
-  std::printf("PASS: %s: all four lanes expose finite dynamic tail state; bypass froze it; zero-input blocks advanced it\\n", name);
+  std::printf("PASS: %s: all four lanes expose finite dynamic tail state; bypass froze it; zero-input blocks advanced it\n", name);
 }
 }
 
