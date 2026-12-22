@@ -3,8 +3,14 @@
 #include <stdint.h>
 #include "rings_stereo_reverb_benchmark.h"
 
-static uint32_t fake_ticks;
-static uint32_t ticks(void) { fake_ticks += 10u; return fake_ticks; }
+static uint32_t fake_ticks, tick_calls;
+static uint32_t ticks(void)
+{
+    if ((tick_calls & 1u) == 0u) fake_ticks += 1u;
+    else fake_ticks += 10u + ((tick_calls / 2u) % 3u);
+    ++tick_calls;
+    return fake_ticks;
+}
 
 int main(void)
 {
@@ -18,10 +24,10 @@ int main(void)
         assert(result[i].valid == 1u);
         assert(result[i].frames == 24u);
         assert(result[i].blocks == 128u);
-        assert(result[i].total_ticks == 1280u);
+        assert(result[i].total_ticks == 1407u);
         assert(result[i].min_ticks == 10u);
-        assert(result[i].p95_ticks == 10u);
-        assert(result[i].max_ticks == 10u);
+        assert(result[i].p95_ticks == 12u);
+        assert(result[i].max_ticks == 12u);
     }
     assert(ric_reverb_bench_step(ticks, 1u) == -1);
     assert(ric_reverb_bench_start(result, 3u) == -1);
