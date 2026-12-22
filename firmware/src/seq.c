@@ -1569,14 +1569,14 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     uint32_t publish_sequence;
     marbles_outputs_tick(&marbles_outputs);
     publish_sequence = marbles_runtime_output_write_begin(&marbles_runtime_output_snapshot);
-    marbles_runtime_output_snapshot.sample_offset = sample_offset;
-    marbles_runtime_output_snapshot.x1 = marbles_outputs.x[0];
-    marbles_runtime_output_snapshot.x2 = marbles_outputs.x[1];
-    marbles_runtime_output_snapshot.x3 = marbles_outputs.x[2];
-    marbles_runtime_output_snapshot.y = marbles_outputs.y;
-    marbles_runtime_output_snapshot.t1 = marbles_outputs.t[0];
-    marbles_runtime_output_snapshot.t2 = marbles_outputs.t[1];
-    marbles_runtime_output_snapshot.t3 = marbles_outputs.t[2];
+    __atomic_store_n(&marbles_runtime_output_snapshot.sample_offset, sample_offset, __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.x1, marbles_outputs.x[0], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.x2, marbles_outputs.x[1], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.x3, marbles_outputs.x[2], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.y, marbles_outputs.y, __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.t1, marbles_outputs.t[0], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.t2, marbles_outputs.t[1], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.t3, marbles_outputs.t[2], __ATOMIC_RELAXED);
     marbles_runtime_output_write_end(&marbles_runtime_output_snapshot, publish_sequence);
 #if FELUCCA_RIC_EVENT_STAGING
     if (!marbles_rings_trigger_plan_build(
