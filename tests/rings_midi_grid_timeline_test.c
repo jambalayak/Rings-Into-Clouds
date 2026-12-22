@@ -155,10 +155,10 @@ int main(void)
             240u, 24000u, 0u, 48u, 32u, 64u, 0u));
         assert(remainder == 17321u);
         assert(!ric_midi_grid_segment_capture(&segment, &remainder,
-            240u, 24000u, 0u, 8u, 64u, 64u, 0u));
+            240u, 24000u, 0u, 8u, 65u, 64u, 0u));
         assert(remainder == 17321u);
         assert(!ric_midi_grid_segment_capture(&segment, &remainder,
-            240u, 24000u, 0u, 8u, 40u, 64u, 1u));
+            240u, 24000u, 0u, 8u, 64u, 64u, 1u));
         assert(remainder == 17321u);
     }
 
