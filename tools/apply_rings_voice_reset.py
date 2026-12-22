@@ -36,6 +36,19 @@ definition = """bool Part::ResetVoice(int32_t voice) {
     return false;
   }
 
+  // Reject unsupported/retired model IDs before resetting even the common
+  // lane state. A failed reset must be a no-op for every DSP model.
+  switch (model_) {
+    case RESONATOR_MODEL_MODAL:
+    case RESONATOR_MODEL_SYMPATHETIC_STRING:
+    case RESONATOR_MODEL_STRING:
+    case RESONATOR_MODEL_FM_VOICE:
+    case RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED:
+      break;
+    default:
+      return false;
+  }
+
   excitation_filter_[voice].Init();
   dc_blocker_[voice].Init(1.0f - 10.0f / kSampleRate);
   plucker_[voice].Init();
