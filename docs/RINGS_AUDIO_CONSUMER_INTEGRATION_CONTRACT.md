@@ -478,3 +478,25 @@ complete sequencer/ARP note transaction coverage, a build-time activation
 path, the owner-aware DSP renderer, and the audio consumer remain separate
 unmet requirements. No producer, DSP, mixer, or boot source was changed by
 this audit. Keep the live audio gate closed.
+
+
+## Producer/consumer transaction ABI drift (22 December 2026)
+
+The transaction header currently differs between the audio and producer
+feature branches. The audio branch copy
+(`firmware/src/rings_event_transaction.h`, blob
+`8280246dc20a6c0142d919cb98b2b23e35f89810`) defines
+`RIC_RINGS_STRUM_T1 = 1` and `RIC_RINGS_STRUM_T2 = 2`. The producer branch
+copy (blob `f014de61be753816fd203c454e2600eb72367266`) defines
+`RIC_RINGS_STRUM_T1 = 1` and `RIC_RINGS_STRUM_T3 = 2`. Both copies use the
+same underlying trigger-mask field and validation pattern, so this is a
+semantic ABI mismatch: a producer T3 event would be interpreted by the audio
+branch as T2.
+
+The producer source explicitly documents and builds its second Marbles trigger
+from T3; T2 is the master-clock pulse and must not become a Rings strum.
+Therefore the producer header is the current source of truth for trigger
+identity. Do not integrate these branch snapshots or enable the consumer until
+the transaction header is reconciled and the consumer's trigger tests assert
+T1/T3 identity. This audit records the mismatch only; it does not change the
+shared transaction header or producer-owned source.
