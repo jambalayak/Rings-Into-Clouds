@@ -84,3 +84,48 @@ the reverb while the processor remains disconnected.
 No timer code, audio ISR, or production routing was changed as part of this
 audit. The reverb's target CPU cost remains unmeasured until a standalone
 PI32v2 diagnostic is actually built and run on hardware.
+
+## Existing standalone diagnostic integration point (2026-12-22)
+
+The repository already has a dedicated diagnostic boot path:
+
+- `tools/build.py` recognises `FELUCCA_RINGS_BENCH_DIAG=1` and links an
+  isolated Rings benchmark object set rather than the normal Rings/Clouds
+  runtime link.
+- `firmware/src/felucca.c` includes `tests/rings_benchmark_diag.c` only for
+  this build.
+- `firmware/src/main.c` checks the diagnostic flag before normal firmware
+  initialisation, calls `lcd_init()`, enables IRQs, runs
+  `rings_bench_diag_boot()`, and then stays in a watchdog-fed diagnostic
+  loop. It does not call `audio_init()`, start USB, or enter the normal
+  audio path.
+- `tests/rings_benchmark_diag.c` runs the existing benchmark in bounded
+  steps and reads `fm1_ticks()`. Its UI explicitly labels the current
+  result as Harbor-emulator-only and warns that emulator ticks are not CPU
+  cycles or FM-1 hardware performance.
+- `tools/rings_delay_test/benchmark_runner.cc` currently measures the five
+  Rings models at 1/2/4 polyphony. It does not instantiate or process the
+  standalone C stereo reverb.
+
+This is a suitable host location for a separate reverb-only diagnostic case,
+but the existing benchmark is not itself a reverb benchmark. The target
+diagnostic build currently obtains its DSP objects from
+`tools/rings_delay_test/pi32v2_packed24_compile.py`; that object manifest
+does not include `firmware/src/rings_stereo_reverb.c`. The diagnostic runner
+and display also have no reverb result fields.
+
+### Safe next implementation
+
+A reverb benchmark should be added as a distinct diagnostic mode or appended
+case, with its own static reverb state and stereo input/output buffers. The
+diagnostic build must compile and link `rings_stereo_reverb.c` explicitly.
+It should report raw TIMER4 ticks for repeated fixed-size calls, separately
+measure ordinary processing, bypass processing, and the first block after a
+queued clear, and display the sample count and timer frequency alongside
+results. Keep this code behind `FELUCCA_RINGS_BENCH_DIAG`; do not include it
+in normal boot or the audio ISR.
+
+The diagnostic screen's current emulator-only warning must remain unless
+there is an actual run on FM-1 hardware. A successful PI32v2 compile/link
+proves target compatibility, not measured hardware timing. No reverb
+benchmark has been run on the device yet.
