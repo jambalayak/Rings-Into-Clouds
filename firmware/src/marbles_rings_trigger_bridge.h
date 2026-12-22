@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Isolated Marbles -> Rings trigger event planner.
  *
- * This preserves trigger offsets and T1/T2 identity for a future offset-aware
- * Rings Part API. It does not call Strummer or Rings and is not audio routing.
+ * This preserves trigger offsets and T1/T3 identity for a future offset-aware
+ * Rings Part API. T2 is the master clock, not a Rings strum source.
  */
 #ifndef RIC_MARBLES_RINGS_TRIGGER_BRIDGE_H
 #define RIC_MARBLES_RINGS_TRIGGER_BRIDGE_H
@@ -29,11 +29,11 @@ typedef struct {
  * Returns 1 for a valid plan (including an empty plan), 0 for invalid input.
  * A single event at offset zero can be represented by today's block boolean.
  * Any non-zero offset or multiple source/event identity requires a future
- * offset-aware Part API. T3 is deliberately not accepted here: it is clock. */
+ * offset-aware Part API. T2 is deliberately not accepted here: it is clock. */
 static inline int marbles_rings_trigger_plan_build(
     const marbles_routing_t *routing,
     uint8_t t1, uint32_t t1_offset,
-    uint8_t t2, uint32_t t2_offset,
+    uint8_t t3, uint32_t t3_offset,
     uint32_t block_samples,
     marbles_rings_trigger_plan_t *plan)
 {
@@ -46,17 +46,17 @@ static inline int marbles_rings_trigger_plan_build(
     if (t1 && routing->trigger_destination[0] == MARBLES_ROUTE_STRUM &&
         t1_offset >= block_samples)
         return 0;
-    if (t2 && routing->trigger_destination[1] == MARBLES_ROUTE_STRUM &&
-        t2_offset >= block_samples)
+    if (t3 && routing->trigger_destination[1] == MARBLES_ROUTE_STRUM &&
+        t3_offset >= block_samples)
         return 0;
 
     plan->event_count = marbles_routing_collect_strums(
-        routing, t1, t1_offset, t2, t2_offset, block_samples,
+        routing, t1, t1_offset, t3, t3_offset, block_samples,
         plan->events, MARBLES_RINGS_TRIGGER_MAX_EVENTS);
 
     for (i = 0u; i < plan->event_count; ++i) {
         if (plan->events[i].source_mask ==
-            (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T2))
+            (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T3))
             plan->flags |= MARBLES_RINGS_TRIGGER_HAS_MULTIPLE_SOURCES;
     }
 
@@ -93,8 +93,8 @@ static inline int marbles_rings_trigger_plan_append(
         uint8_t trigger = 0u;
         if (event->source_mask & MARBLES_TRIGGER_MASK_T1)
             trigger |= RIC_RINGS_STRUM_T1;
-        if (event->source_mask & MARBLES_TRIGGER_MASK_T2)
-            trigger |= RIC_RINGS_STRUM_T2;
+        if (event->source_mask & MARBLES_TRIGGER_MASK_T3)
+            trigger |= RIC_RINGS_STRUM_T3;
         if ((event->source_mask & (uint8_t)~(MARBLES_TRIGGER_MASK_T1 |
                                              MARBLES_TRIGGER_MASK_T2)) ||
             !ric_rings_event_push_strum(&pending, event->sample_offset, trigger))
