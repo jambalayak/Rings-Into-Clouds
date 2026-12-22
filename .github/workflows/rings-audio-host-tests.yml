@@ -1,0 +1,33 @@
+name: Rings audio processor host tests
+
+on:
+  push:
+    branches:
+      - feature/rings-dry-audio-consumer-v1
+    paths:
+      - 'firmware/src/rings_stereo_reverb.h'
+      - 'firmware/src/rings_stereo_reverb.c'
+      - 'tests/rings_stereo_reverb_test.c'
+      - '.github/workflows/rings-audio-host-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rings-audio-host-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reverb-host-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run fixed-point stereo reverb tests
+        run: |
+          mkdir -p build/host
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            -o build/host/rings_stereo_reverb_test \
+            tests/rings_stereo_reverb_test.c firmware/src/rings_stereo_reverb.c
+          build/host/rings_stereo_reverb_test

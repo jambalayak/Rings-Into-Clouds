@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#include "firmware/src/rings_stereo_reverb.h"
+
+static void test_size_and_defaults(void)
+{
+    ric_stereo_reverb_t r;
+    ric_stereo_reverb_init(&r);
+    assert(sizeof(r.delay_0) + sizeof(r.delay_1) +
+           sizeof(r.delay_2) + sizeof(r.delay_3) == RIC_REVERB_MEMORY_BYTES);
+    assert(r.feedback_q15 == 24576u && r.damping_q15 == 12000u);
+    assert(r.mix_q15 == 8192u && !r.bypass);
+    assert(!ric_stereo_reverb_tail_active(&r));
+}
+
+static void test_dry_and_bypass_keep_tails(void)
+{
+    ric_stereo_reverb_t r;
+    int16_t in[2u * 1800u] = {}, out[2u * 1800u] = {};
+    ric_stereo_reverb_init(&r);
+    in[0] = 24000;
+    assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
+    assert(ric_stereo_reverb_tail_active(&r));
+    assert(ric_stereo_reverb_set_params(&r, 30000u, 10000u, 32767u, 1u) == 0);
+    memset(in, 0, sizeof in);
+    memset(out, 0, sizeof out);
+    assert(ric_stereo_reverb_process(&r, in, out, 1800u) == 0);
+    for (uint32_t i = 0; i < 3600u; ++i) assert(out[i] == 0);
+    assert(ric_stereo_reverb_tail_active(&r));
+    assert(ric_stereo_reverb_set_params(&r, 30000u, 10000u, 32767u, 0u) == 0);
+    assert(ric_stereo_reverb_process(&r, in, out, 1800u) == 0);
+    assert(ric_stereo_reverb_tail_active(&r));
+}
+
+static void test_stereo_decay_is_bounded(void)
+{
+    ric_stereo_reverb_t r;
+    int16_t in[2u * 256u] = {}, out[2u * 256u] = {};
+    uint32_t peak = 0u;
+    ric_stereo_reverb_init(&r);
+    assert(ric_stereo_reverb_set_params(&r, RIC_REVERB_MAX_FEEDBACK_Q15,
+                                        0u, 32767u, 0u) == 0);
+    in[0] = 30000;
+    in[1] = -18000;
+    assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
+    memset(in, 0, sizeof in);
+    for (uint32_t b = 0; b < 200u; ++b) {
+        assert(ric_stereo_reverb_process(&r, in, out, 256u) == 0);
+        for (uint32_t i = 0; i < 512u; ++i) {
+            uint32_t a = (uint32_t)(out[i] < 0 ? -out[i] : out[i]);
+            if (a > peak) peak = a;
+        }
+    }
+    assert(peak <= 32768u);
+    assert(ric_stereo_reverb_tail_active(&r));
+}
+
+static void test_clear_and_validation(void)
+{
+    ric_stereo_reverb_t r;
+    int16_t in[2] = {20000, -20000}, out[2] = {};
+    ric_stereo_reverb_init(&r);
+    assert(ric_stereo_reverb_set_params(&r, 32113u, 0u, 0u, 0u) == -1);
+    assert(ric_stereo_reverb_set_params(&r, 20000u, 0u, 0u, 2u) == -1);
+    assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
+    assert(ric_stereo_reverb_tail_active(&r));
+    ric_stereo_reverb_clear(&r);
+    assert(!ric_stereo_reverb_tail_active(&r));
+}
+
+int main(void)
+{
+    test_size_and_defaults();
+    test_dry_and_bypass_keep_tails();
+    test_stereo_decay_is_bounded();
+    test_clear_and_validation();
+    return 0;
+}
