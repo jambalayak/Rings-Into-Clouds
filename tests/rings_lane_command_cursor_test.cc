@@ -14,6 +14,7 @@ static VoiceCommand Note(uint16_t offset, uint8_t kind, uint8_t voice,
   c.sample_offset = offset; c.kind = kind; c.voice = voice;
   c.owner_id = owner; c.note = note; c.velocity = 100u;
   c.batch_index = 0u; c.batch_count = 1u;
+  c.batch_kind = kVoiceBatchNoteGroup;
   return c;
 }
 static VoiceCommand Strum(uint16_t offset, uint8_t mask) {
@@ -21,6 +22,7 @@ static VoiceCommand Strum(uint16_t offset, uint8_t mask) {
   c.sample_offset = offset; c.kind = kVoiceCommandStrum;
   c.voice = kGlobalCommandVoice; c.trigger_mask = mask;
   c.batch_index = 0u; c.batch_count = 1u;
+  c.batch_kind = kVoiceBatchStrum;
   return c;
 }
 static void TestConsumesMergedEventsExactlyOnce() {
@@ -123,11 +125,42 @@ static void TestEmptyTimelineAndCoincidentOrder() {
           LaneCommandCursorComplete(&cursor),
           "coincident events were emitted more than once");
 }
+static void TestBatchCursorIsAllOrNothing() {
+  VoiceCommand input[] = {
+    Note(6u, kVoiceCommandNoteOn, 0u, 77u, 60u),
+    Note(6u, kVoiceCommandNoteOn, 1u, 77u, 64u),
+    Note(6u, kVoiceCommandNoteOn, 2u, 77u, 67u)
+  };
+  for (uint8_t i = 0u; i < 3u; ++i) {
+    input[i].batch_index = i;
+    input[i].batch_count = 3u;
+  }
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(4u, input, 3u, &schedule),
+          "atomic chord schedule rejected");
+  LaneCommandCursor cursor = {};
+  Require(InitLaneCommandCursor(&schedule, 16u, &cursor),
+          "atomic chord cursor init failed");
+  VoiceCommand output[3] = {};
+  uint8_t count = 91u;
+  Require(ConsumeLaneCommandBatchAtSample(&cursor, 6u, output, 2u, &count) ==
+              kLaneCursorInvalid && cursor.next_index == 0u && count == 91u,
+          "undersized batch output partially consumed chord");
+  Require(ConsumeLaneCommandBatchAtSample(&cursor, 6u, output, 3u, &count) ==
+              kLaneCursorCommandConsumed && count == 3u &&
+              cursor.next_index == 3u,
+          "complete chord batch was not consumed atomically");
+  for (uint8_t i = 0u; i < 3u; ++i)
+    Require(output[i].batch_index == i && output[i].batch_count == 3u &&
+            output[i].sample_offset == 6u,
+            "atomic chord metadata or sample position changed");
+}
 int main() {
   TestConsumesMergedEventsExactlyOnce();
   TestSkippedEventIsReported();
   TestRejectsOutOfBlockTimelineAtomically();
   TestEmptyTimelineAndCoincidentOrder();
+  TestBatchCursorIsAllOrNothing();
   std::puts("Rings lane command cursor tests: PASS");
   return 0;
 }
