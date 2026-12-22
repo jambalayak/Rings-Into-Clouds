@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include "rings_event_transaction.h"
 
-/* The producer transaction stores T1 and T2 as separate ordered actions.
+/* The producer transaction stores T1 and T3 as separate ordered actions; T2 is reserved for the Marbles master clock.
  * The current Rings Part API represents a coincident pair as one physical
  * excitation with both source bits retained. This adapter converts that
  * representation without mutating the validated transaction.

@@ -24,7 +24,7 @@ The consumer must read only a validated transaction. It must not infer missing l
 
 ## Required consumer shape
 
-The consumer needs a new note-group-aware DSP boundary. Reusing the current T1/T2-only C ABI is insufficient.
+The consumer needs a new note-group-aware DSP boundary. Reusing the current T1/T3-only C ABI is insufficient.
 
 1. Validate and retain the complete transaction before advancing any converter or DSP state.
 2. Iterate actions with `ric_rings_event_transaction_next()`; do not copy the potentially large action stream into another stack array.
