@@ -30,7 +30,7 @@ static inline int ric_arp_timeline_collect(
     uint32_t *next_step_index)
 {
     ric_arp_timeline_crossing_t pending[RIC_ARP_TIMELINE_MAX_CROSSINGS];
-    uint32_t count = 0u, phase, index, limit;
+    uint32_t count = 0u, phase, index, elapsed = 0u;
     if (!crossing_count || !phase_after || !next_step_index ||
         !block_samples || block_samples > 65535u ||
         !period || swing >= period || capacity > RIC_ARP_TIMELINE_MAX_CROSSINGS ||
@@ -42,16 +42,17 @@ static inline int ric_arp_timeline_collect(
     if (phase_advance > 0x7FFFFFFFu || phase_before > 0x7FFFFFFFu - phase_advance)
         return 0;
     phase = phase_before + phase_advance;
-    limit = phase;
     index = step_index;
     while (1) {
         uint32_t duration = (index & 1u) ? period + swing : period - swing;
-        uint32_t threshold, offset;
-        if (phase_before > 0x7FFFFFFFu - duration)
-            return 0;
-        threshold = phase_before + duration;
-        if (threshold > limit)
+        uint32_t distance, threshold, offset;
+        if (phase < duration)
             break;
+        distance = duration;
+        if (elapsed > 0x7FFFFFFFu - distance)
+            return 0;
+        elapsed += distance;
+        threshold = elapsed;
         if (count >= capacity || count >= RIC_ARP_TIMELINE_MAX_CROSSINGS)
             return 0;
         if (external_segment) {
@@ -59,20 +60,19 @@ static inline int ric_arp_timeline_collect(
                     external_segment, threshold, &offset))
                 return 0;
         } else {
-            uint32_t relative = threshold - phase_before;
-            if (relative >= block_samples)
+            if (threshold >= block_samples)
                 return 0; /* final block boundary is end-exclusive */
-            offset = relative;
+            offset = threshold;
         }
         pending[count].phase_threshold = threshold;
         pending[count].sample_offset = offset;
         pending[count].step_index = index;
         ++count;
-        phase_before = threshold;
+        phase -= duration;
         ++index;
     }
     *crossing_count = count;
-    *phase_after = limit - phase_before;
+    *phase_after = phase;
     *next_step_index = index;
     for (uint32_t i = 0u; i < count; ++i)
         crossings[i] = pending[i];
