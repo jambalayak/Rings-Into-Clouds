@@ -20,6 +20,7 @@
 #include "marbles_engine.h"
 #include "marbles_transport.h"
 #include "marbles_outputs.h"
+#include "marbles_routing.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1563,7 +1564,9 @@ static void marbles_runtime_init(void)
  * consumer, which owns applying it to the live Rings DSP parameters. */
 static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_samples)
 {
+#if FELUCCA_RIC_EVENT_STAGING
     marbles_rings_trigger_plan_t plan;
+#endif
     marbles_outputs_tick(&marbles_outputs);
     marbles_t1_gate = marbles_outputs.t[0];
     marbles_t2_clock = marbles_outputs.t[1];
@@ -1585,7 +1588,6 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
             &ric_rings_event_transaction_storage);
     }
 #else
-    (void)plan;
     (void)block_samples;
 #endif
 }
@@ -1941,6 +1943,7 @@ static void events_block(uint32_t n)
                 marbles_event_gate = marbles_pending_event.gate;
                 marbles_event_pulse = marbles_pending_event.pulse;
                 marbles_event_step = marbles_pending_event.step;
+                marbles_stage_control_event(event_offset, n);
                 marbles_pending_event = marbles_engine_next(
                     &marbles_engine, &marbles_ui, div_samples(2u));
                 marbles_interval_samples = marbles_pending_event.interval_samples;
