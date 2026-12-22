@@ -67,6 +67,52 @@ static void TestEqualOffsetOrderIsStable() {
           schedule.lanes[1][2].kind == kVoiceCommandRetrigger,
           "same-sample transaction ordering was not preserved");
 }
+static void TestResetMarkerIsPreservedAndRestrictedToStolenNoteOn() {
+  VoiceCommand stolen = Note(3u, kVoiceCommandNoteOn, 1u, 55u, 67u);
+  stolen.reset_before_note_on = 1u;
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(4u, &stolen, 1u, &schedule),
+          "valid stolen NOTE_ON reset marker rejected");
+  Require(schedule.ordered[0].reset_before_note_on == 1u &&
+          schedule.lanes[1][0].reset_before_note_on == 1u,
+          "lane dispatcher dropped explicit reset marker");
+
+  VoiceCommand invalid = Note(4u, kVoiceCommandNoteOff, 1u, 55u, 67u);
+  invalid.reset_before_note_on = 1u;
+  std::memset(&schedule, 0x4d, sizeof(schedule));
+  LaneCommandSchedule before = schedule;
+  Require(!BuildLaneCommandSchedule(4u, &invalid, 1u, &schedule),
+          "reset marker on NOTE_OFF was accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "invalid reset marker partially modified lane schedule");
+
+  invalid = Note(4u, kVoiceCommandNoteOn, 1u, 55u, 67u);
+  invalid.reset_before_note_on = 2u;
+  Require(!BuildLaneCommandSchedule(4u, &invalid, 1u, &schedule),
+          "non-boolean reset marker was accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "non-boolean reset marker partially modified lane schedule");
+
+  invalid = Note(4u, kVoiceCommandRetrigger, 1u, 55u, 67u);
+  invalid.reset_before_note_on = 1u;
+  Require(!BuildLaneCommandSchedule(4u, &invalid, 1u, &schedule),
+          "reset marker on RETRIGGER was accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "invalid RETRIGGER marker partially modified lane schedule");
+
+  invalid = {};
+  invalid.sample_offset = 4u;
+  invalid.kind = kVoiceCommandStrum;
+  invalid.voice = kGlobalCommandVoice;
+  invalid.trigger_mask = 1u;
+  invalid.batch_count = 1u;
+  invalid.batch_kind = kVoiceBatchStrum;
+  invalid.reset_before_note_on = 1u;
+  Require(!BuildLaneCommandSchedule(4u, &invalid, 1u, &schedule),
+          "reset marker on global STRUM was accepted");
+  Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
+          "invalid STRUM marker partially modified lane schedule");
+}
 static void TestInvalidScheduleIsAtomic() {
   VoiceCommand commands[2] = {
     Note(4u, kVoiceCommandNoteOn, 0u, 31u, 60u),
@@ -96,6 +142,7 @@ static void TestInvalidScheduleIsAtomic() {
 int main() {
   TestRoutesCommandsToPersistentLanes();
   TestEqualOffsetOrderIsStable();
+  TestResetMarkerIsPreservedAndRestrictedToStolenNoteOn();
   TestInvalidScheduleIsAtomic();
   std::puts("Rings lane command dispatch tests: PASS");
   return 0;
