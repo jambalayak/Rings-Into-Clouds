@@ -175,5 +175,6 @@ static void usb_poll(void)
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
 #if FELUCCA_RINGS_BENCH_DIAG
 #include "../../tests/rings_benchmark_diag.c"
+#include "../../tests/rings_stereo_reverb_benchmark_diag.c"
 #endif
 #include "main.c"
