@@ -1,6 +1,6 @@
 # Rings owner-aware DSP renderer contract
 
-Status: bounded command batches are implemented and host-tested by the branch workflow; the production DSP renderer is not yet connected. This document is a contract, not an enablement switch.
+Status: an additive owner-addressed Part renderer is implemented and the five-model host regression passed in run #898. It is not enablement-ready: global T1/T3 strum actions are currently rejected, reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset, and production per-lane tail measurement is still missing. The legacy no-command path remains unchanged.
 
 ## Command batches
 
@@ -21,23 +21,24 @@ The production adapter must expose an additive owner/lane-addressed entry point.
 
 ```cpp
 bool Part::ProcessWithVoiceCommands(
+    const PerformanceState& performance_state,
+    const Patch& patch,
     const float* in,
     float* out,
     float* aux,
     size_t size,
-    const VoiceCommand* commands,
-    size_t command_count);
+    const ric::rings_event::LaneCommandSchedule& schedule);
 ```
 
-The exact declaration may differ to fit the pinned upstream style, but the semantics below are mandatory. This is a design contract, not an implemented API.
+The implementation accepts a prebuilt `LaneCommandSchedule`, revalidates its merged cursor and lane indexes, and keeps the old `Process()` path unchanged. The semantics below remain mandatory; the current implementation has the explicit limitations recorded above.
 
 - Every NOTE_ON, NOTE_OFF and RETRIGGER names its destination `voice` explicitly. The adapter must never infer the destination from `active_voice_`, `step_counter_`, or legacy strum rotation.
 - Validate the complete command list before mutating DSP state: voice range, sample offsets, stable ordering, command-kind fields, finite pitch/velocity values, batch boundaries, and reset-marker legality. Reject the entire call atomically on malformed input.
 - At a shared sample offset, apply each complete note-group batch before rendering that sample. A chord is therefore simultaneous at the sample level, regardless of member order.
 - A NOTE_ON updates only the named lane's note/frequency state and excites only that lane. It must not overwrite another lane's note or excitation state.
 - A RETRIGGER affects only the named lane and must preserve its lane ownership. A NOTE_OFF releases only the named lane's logical gate; it must not change damping or clear resonator state.
-- `reset_before_note_on` is legal only on a NOTE_ON member of a complete note-group batch. When set, call the existing lane-local `ResetVoice(voice)` before applying that lane's new excitation. The reset must not touch other lanes or shared block effects.
-- Strum events remain separately bounded and sample-positioned. They may excite a lane only when the validated event explicitly identifies that lane; they must not silently rotate the legacy active voice.
+- `reset_before_note_on` is legal only on a NOTE_ON member of a complete note-group batch. The current implementation calls lane-local `ResetVoice(voice)` before rendering the containing block, then keeps that lane's input gate closed until the NOTE_ON sample. This truncates the stolen tail earlier than the exact event offset; sample-exact reset timing remains to be implemented.
+- Global STRUM actions are currently rejected by `ProcessWithVoiceCommands`; no lane is guessed from `active_voice_`. T1/T3 routing must be resolved before Marbles strum actions can use this entry point.
 - The no-command path must remain equivalent to the existing full-block processing path for legacy callers until the owner-aware adapter is explicitly enabled.
 
 ## Per-model rendering requirements
