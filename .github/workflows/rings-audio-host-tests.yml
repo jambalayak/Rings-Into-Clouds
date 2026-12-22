@@ -14,6 +14,10 @@ on:
       - 'firmware/src/rings_event_transaction.h'
       - 'firmware/src/rings_event_consumer.h'
       - 'tests/rings_event_consumer_test.cc'
+      - 'firmware/src/rings_lane_command_dispatch.h'
+      - 'firmware/src/rings_lane_command_cursor.h'
+      - 'tests/rings_lane_command_dispatch_test.cc'
+      - 'tests/rings_lane_command_cursor_test.cc'
       - 'firmware/src/rings_strum_event_coalescer.h'
       - 'firmware/src/rings_event_scheduler.h'
       - 'firmware/src/rings_block_scheduler.h'
@@ -51,6 +55,20 @@ jobs:
             -o build/host/rings_event_consumer_test \
             tests/rings_event_consumer_test.cc
           build/host/rings_event_consumer_test
+      - name: Compile and run bounded lane command dispatcher regression
+        run: |
+          mkdir -p build/host
+          c++ -std=c++14 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            -o build/host/rings_lane_command_dispatch_test \
+            tests/rings_lane_command_dispatch_test.cc
+          build/host/rings_lane_command_dispatch_test
+      - name: Compile and run atomic lane command cursor regression
+        run: |
+          mkdir -p build/host
+          c++ -std=c++14 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            -o build/host/rings_lane_command_cursor_test \
+            tests/rings_lane_command_cursor_test.cc
+          build/host/rings_lane_command_cursor_test
       - name: Compile and run T1/T3 strum coalescer regression
         run: |
           mkdir -p build/host
