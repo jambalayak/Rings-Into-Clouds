@@ -47,6 +47,7 @@ header = once(header, "  inline bool bypass() const { return bypass_; }",
   }
   uint16_t HostOwnerId(int32_t voice) const { return owner_id_[voice]; }
   uint8_t HostOwnerSource(int32_t voice) const { return owner_source_[voice]; }
+  uint8_t HostOwnerRendererError() const { return host_owner_renderer_error_; }
   bool HostOwnerActive(int32_t voice) const { return owner_active_[voice] != 0; }
   float HostOwnerNote(int32_t voice) const { return note_[voice]; }
 #endif
@@ -57,6 +58,7 @@ header = once(header, "  float note_[kMaxPolyphony];",
   uint8_t owner_source_[kMaxPolyphony];
   uint8_t owner_active_[kMaxPolyphony];
 #ifdef TEST
+  uint8_t host_owner_renderer_error_;
   float host_owner_voice_out_[kMaxPolyphony][kMaxBlockSize];
   float host_owner_voice_aux_[kMaxPolyphony][kMaxBlockSize];
 #endif""", "owner state storage")
@@ -86,6 +88,7 @@ source = once(source, """  fill(&note_[0], &note_[kMaxPolyphony], 0.0f);""", """
   fill(&owner_source_[0], &owner_source_[kMaxPolyphony], 0u);
   fill(&owner_active_[0], &owner_active_[kMaxPolyphony], 0u);
 #ifdef TEST
+  host_owner_renderer_error_ = 0u;
   for (int32_t voice = 0; voice < kMaxPolyphony; ++voice) {
     fill(&host_owner_voice_out_[voice][0],
          &host_owner_voice_out_[voice][kMaxBlockSize], 0.0f);
@@ -104,6 +107,9 @@ bool Part::ProcessWithVoiceCommands(
     size_t size,
     const ric::rings_event::LaneCommandSchedule& schedule) {
   using namespace ric::rings_event;
+#ifdef TEST
+  host_owner_renderer_error_ = 0u;
+#endif
   if (!in || !out || !aux || !size || size > kMaxBlockSize ||
       size > 0xffffu || bypass_ || schedule.polyphony != polyphony_ ||
       schedule.polyphony == 0u ||
@@ -117,6 +123,9 @@ bool Part::ProcessWithVoiceCommands(
       patch.brightness < 0.0f || patch.brightness > 1.0f ||
       patch.damping < 0.0f || patch.damping > 1.0f ||
       patch.position < 0.0f || patch.position > 1.0f) {
+#ifdef TEST
+    host_owner_renderer_error_ = 1u;
+#endif
     return false;
   }
   switch (model_) {
@@ -127,14 +136,21 @@ bool Part::ProcessWithVoiceCommands(
     case RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED:
       break;
     default:
+#ifdef TEST
+      host_owner_renderer_error_ = 2u;
+#endif
       return false;
   }
 
   // Preflight the complete merged stream before touching allocator mirrors,
   // resonators, filters, outputs or reset state.
   LaneCommandCursor cursor = {};
-  if (!InitLaneCommandCursor(&schedule, static_cast<uint16_t>(size), &cursor))
+  if (!InitLaneCommandCursor(&schedule, static_cast<uint16_t>(size), &cursor)) {
+#ifdef TEST
+    host_owner_renderer_error_ = 3u;
+#endif
     return false;
+  }
   for (uint16_t sample = 0; sample < size; ++sample) {
     for (;;) {
       VoiceCommand batch[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
@@ -143,11 +159,21 @@ bool Part::ProcessWithVoiceCommands(
           ConsumeLaneCommandBatchAtSample(
               &cursor, sample, batch, RIC_RINGS_NOTE_GROUP_MAX_NOTES,
               &batch_count);
-      if (result == kLaneCursorInvalid) return false;
+      if (result == kLaneCursorInvalid) {
+#ifdef TEST
+        host_owner_renderer_error_ = 4u;
+#endif
+        return false;
+      }
       if (result == kLaneCursorNoCommandAtSample) break;
     }
   }
-  if (!LaneCommandCursorComplete(&cursor)) return false;
+  if (!LaneCommandCursorComplete(&cursor)) {
+#ifdef TEST
+    host_owner_renderer_error_ = 5u;
+#endif
+    return false;
+  }
 
   // The ordered stream and its lane indexes must describe exactly the same
   // commands. The renderer reads the lane indexes only after this check.
