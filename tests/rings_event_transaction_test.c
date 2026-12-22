@@ -142,7 +142,7 @@ int main(void)
         assert(ric_rings_event_push_arp(&tx, &g));
     }
     assert(ric_rings_event_push_strum(&tx, 0u, RIC_RINGS_STRUM_T1));
-    assert(ric_rings_event_push_strum(&tx, 31u, RIC_RINGS_STRUM_T2));
+    assert(ric_rings_event_push_strum(&tx, 31u, RIC_RINGS_STRUM_T3));
     assert(ric_rings_event_transaction_validate(&tx));
     total = tx.midi.count + tx.keyboard.count + tx.sequencer.count + tx.arp.count;
     assert(total == 214u);
