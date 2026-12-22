@@ -8,7 +8,7 @@ static void test_determinism(void) {
  marbles_outputs_t a,b; uint32_t i; marbles_outputs_init(&a,1234u); marbles_outputs_init(&b,1234u);
  for(i=0;i<64u;i++){marbles_outputs_tick(&a);marbles_outputs_tick(&b);
  CHECK(a.x[0]==b.x[0]&&a.x[1]==b.x[1]&&a.x[2]==b.x[2]); CHECK(a.y==b.y);
- CHECK(a.t[0]==b.t[0]&&a.t[1]==b.t[1]&&a.t[2]==1u);}
+ CHECK(a.t[0]==b.t[0]&&a.t[1]==1u&&a.t[2]==b.t[2]);}
  CHECK(a.rng[0]!=a.rng[1]&&a.rng[1]!=a.rng[2]); CHECK(a.rng[3]!=a.rng[4]&&a.rng[4]!=a.rng[5]);
 }
 static void test_trigger_extremes(void) {
@@ -29,7 +29,7 @@ static void test_spread_bias_and_y_slew(void) {
    if(!limit&&delta) limit=delta>0?1:-1;
    CHECK((int32_t)m.y-before==limit);
    CHECK(abs((int)m.y-(int)before)<=abs((int)m.y_target-(int)before));
-   CHECK(m.t[0]<=1u&&m.t[1]<=1u&&m.t[2]==1u);
+   CHECK(m.t[0]<=1u&&m.t[1]==1u&&m.t[2]<=1u);
  }
 }
 static void test_full_range_slew(void) {
