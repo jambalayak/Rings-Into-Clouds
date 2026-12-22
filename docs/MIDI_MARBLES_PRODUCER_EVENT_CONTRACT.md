@@ -139,3 +139,19 @@ The current `seq.c` implementation has a deliberate split between the legacy voi
 5. Only after the downstream consumer confirms it applies the transaction atomically, switch one producer at a time and compare regression coverage. Remove the legacy note batch only when no live consumer depends on it.
 
 No producer migration should be attempted as a broad replacement: it risks losing exact step timing, chord snapshots, pedal behavior, or same-pitch ownership across producers.
+
+
+## Sequencer sample-position scaffolding audit
+
+The branch already contains isolated timing helpers and regression tests; these must be reused rather than duplicated:
+
+- `rings_seq_sample_offset.h` maps internal-clock phase thresholds, step-local segments, NUDGE/TIME due points, gate countdown expiry, and externally-clocked phase intervals to block-relative sample offsets. Its segment APIs deliberately treat the block end as exclusive. The external helper maps phase progress proportionally to the physical samples represented by the post-grid-advance interval; internal-clock helpers must not be fed external MIDI-grid units.
+- `rings_seq_segment_walker.h` is a pure internal-clock planner for step boundaries and latched NUDGE/TIME events. It has a separate final-active-step ratchet helper. It does not own pattern/chance/tie/slide state and explicitly models the current `seq_tick()` behaviour of checking ratchets once after the boundary loop.
+- `rings_seq_owner_transition.h` plus `rings_seq_owner_transaction.h` already model owner-preserving NOTE/SLIDE/TIE/RATCHET transitions and atomic staging. Their tests cover independent owner IDs, slide pitch replacement, retrigger ownership and transaction-capacity failure.
+- Focused tests `rings_seq_sample_offset_test.c`, `rings_seq_segment_walker_test.c` and `rings_seq_owner_transaction_test.c` are already wired into Quick Host Tests.
+
+**Production integration is still absent.** `seq.c` does not include or call the sample-offset or segment-walker helpers. `seq_tick()` first converts `n` through `midi_grid_advance()` when external clock is selected, then decrements `seq_off` and advances `seq_pos`; it currently emits gate release before tracking a block-relative offset. The boundary loop calls `seq_nd_due()`, `seq_play_on()` / `seq_nd_start()`, and then one `seq_ratchet()` check, but none receives the physical block offset. `seq_step()` continues to dispatch directly to the legacy note functions.
+
+The safe production adapter therefore needs two parallel coordinates: (1) sequencer phase units, which may be post-grid-advance under external MIDI clock, and (2) physical audio samples elapsed in this block. At each segment, retain its phase-before/phase-after and physical-sample span; map NUDGE/TIME thresholds using the matching internal or external helper; derive gate release from the physical sample countdown; and preserve the current one-final-step ratchet scheduling rule unless a separately tested behavioural change is intended. This must not infer a sample offset by treating post-grid `n` as physical samples.
+
+No production `seq.c` behaviour was changed in this pass. The existing helpers are groundwork, not proof of live timestamped sequencer output. The next implementation should connect these helpers to a block-local event-position cursor and test internal clock, external MIDI clock, multi-boundary blocks, NUDGE/TIME, gate expiry, ratchets, TIE and SLIDE against the current playback semantics.
