@@ -70,6 +70,41 @@ inline LaneCommandCursorResult ConsumeLaneCommandAtSample(
   return kLaneCursorCommandConsumed;
 }
 
+// Consume one complete transaction-action batch at an exact sample offset.
+// Capacity/metadata errors leave both cursor and output unchanged. This is the
+// renderer-facing primitive: a chord is never exposed as a sequence of partial
+// note commands that could be rendered between members.
+inline LaneCommandCursorResult ConsumeLaneCommandBatchAtSample(
+    LaneCommandCursor* cursor, uint16_t sample_offset,
+    VoiceCommand* commands, uint8_t capacity, uint8_t* command_count) {
+  if (!cursor || !cursor->schedule || !command_count ||
+      sample_offset >= cursor->block_samples ||
+      cursor->next_index > cursor->schedule->ordered_count) {
+    return kLaneCursorInvalid;
+  }
+  if (cursor->next_index == cursor->schedule->ordered_count)
+    return kLaneCursorNoCommandAtSample;
+  const VoiceCommand& first = cursor->schedule->ordered[cursor->next_index];
+  if (first.sample_offset < sample_offset) return kLaneCursorInvalid;
+  if (first.sample_offset > sample_offset) return kLaneCursorNoCommandAtSample;
+  const uint8_t count = first.batch_count;
+  if (!count || count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
+      first.batch_index != 0u || count > capacity || !commands)
+    return kLaneCursorInvalid;
+  if (static_cast<uint16_t>(cursor->next_index) + count >
+      cursor->schedule->ordered_count) return kLaneCursorInvalid;
+  for (uint8_t i = 0; i < count; ++i) {
+    const VoiceCommand& item = cursor->schedule->ordered[cursor->next_index + i];
+    if (item.sample_offset != sample_offset || item.batch_count != count ||
+        item.batch_index != i || item.kind != first.kind) return kLaneCursorInvalid;
+  }
+  for (uint8_t i = 0; i < count; ++i)
+    commands[i] = cursor->schedule->ordered[cursor->next_index + i];
+  cursor->next_index = static_cast<uint8_t>(cursor->next_index + count);
+  *command_count = count;
+  return kLaneCursorCommandConsumed;
+}
+
 inline bool LaneCommandCursorComplete(const LaneCommandCursor* cursor) {
   return cursor && cursor->schedule &&
       cursor->next_index == cursor->schedule->ordered_count;
