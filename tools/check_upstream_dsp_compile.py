@@ -251,6 +251,9 @@ def main():
     fm_source_patched = patch_root / "rings/dsp/fm_voice.cc"
     fm_header_patched.write_text((eur / "rings/dsp/fm_voice.h").read_text())
     fm_source_patched.write_text((eur / "rings/dsp/fm_voice.cc").read_text())
+    follower_header_patched = patch_root / "rings/dsp/follower.h"
+    follower_header_patched.write_text(
+        (eur / "rings/dsp/follower.h").read_text())
     plucker_header_patched = patch_root / "rings/dsp/plucker.h"
     plucker_header_patched.write_text((eur / "rings/dsp/plucker.h").read_text())
 
@@ -270,6 +273,7 @@ def main():
         ROOT / "tools" / "apply_rings_string_frequency_events.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
+        ROOT / "tools" / "apply_rings_fm_pitch_events.py",
         ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
         ROOT / "tools" / "apply_rings_string_init_phase_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
