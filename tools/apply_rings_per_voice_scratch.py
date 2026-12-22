@@ -26,7 +26,7 @@ header = once(header,
     "  float sympathetic_resonator_input_[kMaxPolyphony][kMaxBlockSize];",
     "lane-local sympathetic feedback storage")
 header = once(header,
-    "  inline bool bypass() const { return bypass_; }\\n",
+    "  inline bool bypass() const { return bypass_; }\n",
     """#ifdef TEST
   void HostCopySympatheticFeedback(int32_t voice, float* destination,
                                    size_t size) const {
