@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
-#include "firmware/src/rings_stereo_reverb.h"
+#include "rings_stereo_reverb.h"
 
 static void test_size_and_defaults(void)
 {
