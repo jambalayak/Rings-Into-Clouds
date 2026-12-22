@@ -5,6 +5,21 @@
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %d: %s\\n", __LINE__, #x); ++failures; } } while (0)
 
+static void test_t2_is_reserved_for_master_clock(void) {
+    marbles_routing_t routing;
+    marbles_routing_init(&routing);
+    CHECK(marbles_routing_trigger_destination(&routing, MARBLES_TRIGGER_T2) ==
+          MARBLES_ROUTE_CLOCK);
+    CHECK(!marbles_routing_set_trigger(&routing, MARBLES_TRIGGER_T2,
+                                       MARBLES_ROUTE_STRUM));
+    CHECK(marbles_routing_trigger_destination(&routing, MARBLES_TRIGGER_T2) ==
+          MARBLES_ROUTE_CLOCK);
+    CHECK(marbles_routing_trigger_destination(&routing, MARBLES_TRIGGER_T1) ==
+          MARBLES_ROUTE_STRUM);
+    CHECK(marbles_routing_trigger_destination(&routing, MARBLES_TRIGGER_T3) ==
+          MARBLES_ROUTE_STRUM);
+}
+
 static void test_single_offset_zero_uses_legacy_boolean(void) {
     marbles_routing_t routing;
     marbles_rings_trigger_plan_t plan;
@@ -67,7 +82,6 @@ static void test_invalid_offsets_and_disabled_routes(void) {
     CHECK(!marbles_rings_trigger_plan_build(&routing, 0, 0, 0, 0, 0, &plan));
 }
 
-
 static void test_plan_appends_atomically_to_rings_transaction(void) {
     marbles_routing_t routing;
     marbles_rings_trigger_plan_t plan;
@@ -104,6 +118,7 @@ static void test_plan_appends_atomically_to_rings_transaction(void) {
 }
 
 int main(void) {
+    test_t2_is_reserved_for_master_clock();
     test_single_offset_zero_uses_legacy_boolean();
     test_nonzero_offset_requires_extended_part();
     test_two_events_are_sorted_and_keep_identity();
