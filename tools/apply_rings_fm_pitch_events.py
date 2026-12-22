@@ -90,6 +90,7 @@ header = once(header, "struct FMVoiceTriggerEvent { uint16_t sample_offset; };",
 struct FMVoicePitchEvent {
   uint16_t sample_offset;
   float normalized_frequency;
+  uint8_t trigger;
 };""", "pitch event type")
 header = once(header, """  bool ProcessWithTriggerEvents(const float* in, float* out, float* aux,
       size_t size, const FMVoiceTriggerEvent* events, size_t event_count);
@@ -122,6 +123,7 @@ method = once(method, "size_t event_count) {", """size_t event_count) {
     const float frequency = events[i].normalized_frequency;
     if (events[i].sample_offset >= size ||
         (i && events[i].sample_offset <= previous_offset) ||
+        events[i].trigger > 1u ||
         !std::isfinite(frequency) || !(frequency > 0.0f && frequency <= 0.5f)) {
       return false;
     }
@@ -147,6 +149,7 @@ method = once(method, """  ParameterInterpolator carrier_increment(
 method = once(method, "  while (size--) {", """  for (size_t sample = 0; sample < size; ++sample) {
     if (event_index < event_count &&
         events[event_index].sample_offset == sample) {
+      if (events[event_index].trigger) TriggerInternalEnvelope();
       const float target_carrier = events[event_index].normalized_frequency;
       float target_modulator = target_carrier * SemitonesToRatio(ratio);
       if (target_modulator > 0.5f) target_modulator = 0.5f;
