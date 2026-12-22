@@ -109,6 +109,13 @@ int main(void)
            events[0].step_index == 1u && phase_after == 1u &&
            next_index == 2u);
 
+    count = 77u; phase_after = 88u; next_index = 99u;
+    assert(!ric_arp_timeline_collect_with_index_advance(
+        0u, 10u, 40u, 10u, 0u, 2u, 128u, 0,
+        events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 77u && phase_after == 88u && next_index == 99u);
+
     /* Capacity failure is atomic: no partial crossing list or output state. */
     count = 77u; phase_after = 88u; next_index = 99u;
     assert(!ric_arp_timeline_collect(0u, 100u, 20u, 0u, 0u, 128u,
