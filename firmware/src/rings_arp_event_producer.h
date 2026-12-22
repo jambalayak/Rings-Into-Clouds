@@ -107,6 +107,17 @@ static inline int ric_rings_arp_event_producer_retrigger(
         producer->notes, producer->note_count, velocity);
 }
 
+/* Track-wide silence/owner teardown has already killed the ARP voices.
+ * Forget only the active owner snapshot; retain allocator monotonicity so a
+ * later ARP activation cannot reuse an identity from the same producer life. */
+static inline void ric_rings_arp_event_producer_forget(
+    ric_rings_arp_event_producer_t *producer)
+{
+    if (!producer) return;
+    producer->owner_id = 0u;
+    producer->note_count = 0u;
+}
+
 static inline int ric_rings_arp_event_producer_off(
     ric_rings_event_transaction_t *tx,
     ric_rings_arp_event_producer_t *producer, uint32_t sample_offset)
