@@ -97,20 +97,23 @@ follow the same voice index.
 
 ## Scratch memory
 
-The three shared 24-sample float scratch arrays currently used for resonator
-input, sympathetic input and Plucker noise occupy 288 bytes.
+The pinned Part starts with three shared 24-sample float work arrays:
+resonator input, sympathetic feedback input and Plucker noise (288 bytes
+total). The project scratch overlay now separates the persistent sympathetic
+feedback state by lane:
 
-A direct four-voice persistent replacement is:
+- resonator input: one reusable 24-float work array (96 bytes)
+- sympathetic feedback: 4 x 24 floats (384 bytes), one persistent buffer per
+  lane so string-zero feedback cannot cross into another note's strings
+- Plucker noise: one reusable 24-float work array (96 bytes)
+- total: 576 bytes, +288 bytes over the pinned shared-scratch baseline.
 
-- excitation input: 4 x 24 x 4 = 384 bytes
-- sympathetic input: 4 x 24 x 4 = 384 bytes
-- Plucker noise: 4 x 24 x 4 = 384 bytes
-- total: 1,152 bytes, +864 bytes over the existing three shared arrays.
-
-Keep OUT/AUX accumulation buffers shared: voice render calls are serial, and
-each voice's segment output can be accumulated into the full-block destination
-before the next voice is rendered. Do not allocate these arrays on the audio
-stack. Verify the final target RAM and stack map after implementation.
+The resonator-input and Plucker-noise arrays remain shared temporary work
+buffers because Part renders lanes serially; neither stores cross-lane DSP
+history. The String, Plucker, filter and resonator objects themselves remain
+lane-indexed. OUT/AUX accumulation buffers also remain shared and block-scoped.
+Do not allocate scratch on the audio stack. Verify target RAM and stack maps
+after the complete renderer is implemented.
 
 ## Segment execution details
 
