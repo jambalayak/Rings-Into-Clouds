@@ -13,12 +13,14 @@ static VoiceCommand Note(uint16_t offset, uint8_t kind, uint8_t voice,
   VoiceCommand c = {};
   c.sample_offset = offset; c.kind = kind; c.voice = voice;
   c.owner_id = owner; c.note = note; c.velocity = 100u;
+  c.batch_index = 0u; c.batch_count = 1u;
   return c;
 }
 static VoiceCommand Strum(uint16_t offset, uint8_t mask) {
   VoiceCommand c = {};
   c.sample_offset = offset; c.kind = kVoiceCommandStrum;
   c.voice = kGlobalCommandVoice; c.trigger_mask = mask;
+  c.batch_index = 0u; c.batch_count = 1u;
   return c;
 }
 static void TestConsumesMergedEventsExactlyOnce() {
