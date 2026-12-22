@@ -11,6 +11,10 @@ on:
       - 'tests/rings_stereo_reverb_benchmark.c'
       - 'tests/rings_stereo_reverb_benchmark.h'
       - 'tests/rings_stereo_reverb_benchmark_test.c'
+      - 'firmware/src/rings_event_transaction.h'
+      - 'firmware/src/rings_strum_event_coalescer.h'
+      - 'tests/rings_event_transaction_test.c'
+      - 'tests/rings_strum_event_coalescer_test.c'
       - '.github/workflows/rings-audio-host-tests.yml'
   workflow_dispatch:
 
@@ -27,6 +31,20 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+      - name: Compile and run T1/T3 event transaction regression
+        run: |
+          mkdir -p build/host
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \\
+            -o build/host/rings_event_transaction_test \\
+            tests/rings_event_transaction_test.c
+          build/host/rings_event_transaction_test
+      - name: Compile and run T1/T3 strum coalescer regression
+        run: |
+          mkdir -p build/host
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \\
+            -o build/host/rings_strum_event_coalescer_test \\
+            tests/rings_strum_event_coalescer_test.c
+          build/host/rings_strum_event_coalescer_test
       - name: Compile and run fixed-point stereo reverb tests
         run: |
           mkdir -p build/host
