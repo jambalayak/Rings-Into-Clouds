@@ -196,6 +196,37 @@ void TestWholeTransactionCapacityFailureIsAtomic() {
           std::memcmp(output, before_output, sizeof(output)) == 0,
           "whole-transaction capacity failure partially committed caller state/output");
 }
+void TestWholeTransactionSuccessAppendsAfterExistingOutput() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx, 32u);
+  ric_rings_note_group_t on = Group(RIC_RINGS_NOTE_ON, 63u, 52u, 59u);
+  Require(ric_rings_event_push_sequencer(&tx, &on),
+          "stage successful transaction chord");
+  Require(ric_rings_event_transaction_validate(&tx),
+          "validate successful transaction");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator, 4u),
+          "init successful transaction allocator");
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx, &cursor);
+  VoiceCommand output[3] = {};
+  std::memset(output, 0x3c, sizeof(output));
+  const VoiceCommand prefix = output[0];
+  size_t count = 1u;
+  Require(ConsumeTransaction(tx, &cursor, &allocator, output, 3u, &count) == 1,
+          "consume valid complete transaction");
+  Require(count == 3u && std::memcmp(&output[0], &prefix, sizeof(prefix)) == 0,
+          "successful transaction did not preserve existing output prefix");
+  Require(output[1].kind == kVoiceCommandNoteOn &&
+          output[2].kind == kVoiceCommandNoteOn &&
+          output[1].sample_offset == 4u && output[2].sample_offset == 4u &&
+          output[1].note == 52u && output[2].note == 59u,
+          "successful transaction did not append complete chord commands");
+  Require(allocator.voices[0].owned && allocator.voices[1].owned,
+          "successful transaction did not commit allocator ownership");
+  Require(ConsumeNextAction(tx, &cursor, &allocator, output, 3u, &count) == 0,
+          "successful transaction did not advance cursor to end");
+}
 }
 void TestWholeTransactionSemanticFailureIsAtomic() {
   ric_rings_event_transaction_t tx = {};
@@ -231,6 +262,7 @@ int main() {
   TestMidiBulkReleaseUsesOriginalInputIdentity();
   TestWholeTransactionSemanticFailureIsAtomic();
   TestWholeTransactionCapacityFailureIsAtomic();
+  TestWholeTransactionSuccessAppendsAfterExistingOutput();
   std::puts("Rings transaction consumer chord/strum/release-all/MIDI tests: PASS");
   return 0;
 }
