@@ -19,6 +19,9 @@ on:
       - "firmware/src/rings_lane_command_cursor.h"
       - "firmware/src/rings_lane_command_dispatch.h"
       - "firmware/src/rings_event_consumer.h"
+      - "tests/rings_part_owner_renderer_test.cc"
+      - "tests/rings_string_frequency_event_test.cc"
+      - "tests/rings_fm_voice_pitch_event_test.cc"
   workflow_dispatch:
 
 permissions:
