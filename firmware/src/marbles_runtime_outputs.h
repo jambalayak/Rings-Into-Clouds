@@ -31,7 +31,7 @@ static inline uint32_t marbles_runtime_output_write_begin(
 {
     uint32_t sequence = __atomic_load_n(&snapshot->sequence, __ATOMIC_RELAXED);
     uint32_t odd = (sequence + 1u) | 1u;
-    __atomic_store_n(&snapshot->sequence, odd, __ATOMIC_RELEASE);
+    __atomic_store_n(&snapshot->sequence, odd, __ATOMIC_SEQ_CST);
     return odd;
 }
 
