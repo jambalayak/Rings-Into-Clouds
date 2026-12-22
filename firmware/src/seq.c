@@ -292,11 +292,16 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 typedef struct { uint32_t remainder; } midi_grid_t;
 static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
 static ric_midi_grid_segment_t midi_seq_segment[NTRK];
+/* ARP phase is independent of sequencer phase/rate. Preserve its own external
+ * clock segment so future owner-event dispatch can resolve ARP crossings to
+ * physical block sample offsets without reconstructing a different carry. */
+static ric_midi_grid_segment_t midi_arp_segment[NPART];
 static ric_arp_timing_config_t ric_arp_timing[NPART];
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
     memset(midi_seq_segment, 0, sizeof midi_seq_segment);
+    memset(midi_arp_segment, 0, sizeof midi_arp_segment);
     memset(midi_arp_grid, 0, sizeof midi_arp_grid);
     memset(&midi_click_grid, 0, sizeof midi_click_grid);
     memset(&midi_beat_grid, 0, sizeof midi_beat_grid);
@@ -1739,16 +1744,34 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
     for (i = 0; i < NPART_LIVE; i++) {
         p = live_project_track(i);
         {
-            uint32_t arp_n = midi_grid_advance(
-                &midi_arp_grid[p], grid_n, (uint32_t)trk[p].p[P_ARATE]);
-            arp_step(&trk[p], arp_n, song.playing ? arp_n : gate_samples);
+            track_t *t = &trk[p];
+            uint32_t div = (uint32_t)t->p[P_ARATE];
+            uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+            uint32_t arp_n;
+            if (ric_midi_grid_segment_capture(&midi_arp_segment[p],
+                    &midi_arp_grid[p].remainder, grid_n, beat_samples(),
+                    denominator, sample_before, sample_after, block_samples,
+                    include_segment_end))
+                arp_n = midi_arp_segment[p].phase_advance;
+            else
+                arp_n = midi_grid_advance(&midi_arp_grid[p], grid_n, div);
+            arp_step(t, arp_n, song.playing ? arp_n : gate_samples);
         }
     }
 #else
     for (i = 0; i < NPART; i++) {
-        uint32_t arp_n = midi_grid_advance(
-            &midi_arp_grid[i], grid_n, (uint32_t)trk[i].p[P_ARATE]);
-        arp_step(&trk[i], arp_n, song.playing ? arp_n : gate_samples);
+        track_t *t = &trk[i];
+        uint32_t div = (uint32_t)t->p[P_ARATE];
+        uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+        uint32_t arp_n;
+        if (ric_midi_grid_segment_capture(&midi_arp_segment[i],
+                &midi_arp_grid[i].remainder, grid_n, beat_samples(),
+                denominator, sample_before, sample_after, block_samples,
+                include_segment_end))
+            arp_n = midi_arp_segment[i].phase_advance;
+        else
+            arp_n = midi_grid_advance(&midi_arp_grid[i], grid_n, div);
+        arp_step(t, arp_n, song.playing ? arp_n : gate_samples);
     }
 #endif
     beat_pos += midi_grid_advance(&midi_beat_grid, grid_n, 0u);
