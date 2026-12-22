@@ -1578,10 +1578,6 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     event.t1 = marbles_outputs.t[0];
     event.t2 = marbles_outputs.t[1];
     event.t3 = marbles_outputs.t[2];
-    event.note = marbles_pending_event.note;
-    event.gate = marbles_pending_event.gate;
-    event.pulse = marbles_pending_event.pulse;
-    event.step = marbles_pending_event.step;
     if (!marbles_runtime_event_queue_push(&marbles_runtime_event_queue, &event)) {
 #if FELUCCA_RIC_EVENT_STAGING
         ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
