@@ -18,6 +18,7 @@ typedef struct {
 
 typedef struct {
     uint32_t sample_offset;
+    uint32_t sample_ticks;
     int16_t x1, x2, x3, y;
     uint8_t t1, t2, t3;
 } marbles_runtime_output_t;
@@ -121,6 +122,7 @@ static inline uint8_t marbles_runtime_event_queue_push(
     }
     slot = &queue->entries[write_index & MARBLES_RUNTIME_EVENT_MASK];
     __atomic_store_n(&slot->sample_offset, event->sample_offset, __ATOMIC_RELAXED);
+    __atomic_store_n(&slot->sample_ticks, event->sample_ticks, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->x1, event->x1, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->x2, event->x2, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->x3, event->x3, __ATOMIC_RELAXED);
@@ -151,6 +153,7 @@ static inline uint8_t marbles_runtime_event_queue_pop(
     if (read_index == write_index) return 0u;
     slot = &queue->entries[read_index & MARBLES_RUNTIME_EVENT_MASK];
     event->sample_offset = __atomic_load_n(&slot->sample_offset, __ATOMIC_RELAXED);
+    event->sample_ticks = __atomic_load_n(&slot->sample_ticks, __ATOMIC_RELAXED);
     event->x1 = __atomic_load_n(&slot->x1, __ATOMIC_RELAXED);
     event->x2 = __atomic_load_n(&slot->x2, __ATOMIC_RELAXED);
     event->x3 = __atomic_load_n(&slot->x3, __ATOMIC_RELAXED);
