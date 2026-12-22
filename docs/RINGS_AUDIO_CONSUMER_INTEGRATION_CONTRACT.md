@@ -402,3 +402,41 @@ A fresh source-call-site inspection was made against the producer branch after t
 This supersedes the earlier statement that the Marbles trigger bridge had no production call site, but it does not establish complete Marbles note generation, sequencer/ARP staging, or audible trigger delivery. The transaction still lacks complete source coverage and the Rings DSP still lacks the owner-aware note-group renderer. Do not enable the audio consumer or connect it to `mix_part()` on the strength of these producer call sites.
 
 The audio workstream made no changes to producer-owned files. This section is an audit update only; all existing live-audio, boot, Clouds, reverb-routing, and device-validation gates remain unchanged.
+
+
+## Post-audit branch refresh (22 December 2026)
+
+The two parallel implementation branches advanced after the source-call-site
+audit above. Their latest targeted host workflows are green, but the new
+commits are test corrections rather than completion of the missing interfaces:
+
+- Producer branch `feature/marbles-midi-event-producer-v1` is at
+  `1bb760e9aed11d31d6aa45e00d00aaaca8bf5e48`. Its latest change removes an
+  invalid extra queue-pop expectation from
+  `tests/marbles_runtime_outputs_test.c`. Quick host tests passed in run
+  [50973030937](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50973030937).
+  This does not add sequencer/ARP transaction call sites or remove the
+  `FELUCCA_RIC_EVENT_STAGING` build-activation and stack-copy concerns.
+
+- Rings DSP branch `feature/rings-dsp-polyphony` is at
+  `5ea91111ad7a530d9d8f29fe77ab886283080638`. Its latest changes correct
+  the final-sample frequency-event continuity assertions in
+  `tests/rings_resonator_frequency_event_test.cc`. The pinned Rings C++
+  host harness passed in run
+  [50972970857](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50972970857).
+  This verifies the sample-positioned Modal frequency primitive only; it
+  does not provide the owner-aware multi-note group renderer, independent
+  per-voice NOTE_OFF, or tail-safe voice reuse.
+
+- The audio branch remains at
+  `adfa8e48363eb9f1025e698156b23acc269e3fb2`. Its focused reverb/audio
+  host tests passed in run
+  [50971494475](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/50971494475).
+  The standalone target reverb diagnostic remains the previously verified
+  compile/link/resource-only path; no physical FM-1 timing or listening
+  measurement is available.
+
+No prerequisite has changed the live-audio decision: do not attach the
+transaction timeline or reverb prototype to `mix_part()`, change boot
+ordering, enable a product engine slot, or route Clouds/reverb into production
+audio. Keep the current link-anchor-only DSP boot and dry-consumer boundary.
