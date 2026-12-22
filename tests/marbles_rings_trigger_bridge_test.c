@@ -89,12 +89,12 @@ static void test_plan_appends_atomically_to_rings_transaction(void) {
     CHECK(ric_rings_event_transaction_next(&tx, &cursor, &action));
     CHECK(action.kind == RIC_RINGS_ACTION_STRUM);
     CHECK(action.strum.trigger_mask ==
-          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T2));
+          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
 
     /* A full transaction rejects the entire plan without changing its lane. */
     ric_rings_event_transaction_init(&tx, 32u);
     CHECK(ric_rings_event_push_strum(&tx, 2u, RIC_RINGS_STRUM_T1));
-    CHECK(ric_rings_event_push_strum(&tx, 20u, RIC_RINGS_STRUM_T2));
+    CHECK(ric_rings_event_push_strum(&tx, 20u, RIC_RINGS_STRUM_T3));
     CHECK(ric_rings_event_transaction_validate(&tx));
     CHECK(!marbles_rings_trigger_plan_append(&plan, &tx));
     CHECK(tx.strum.count == 2u);
