@@ -59,6 +59,21 @@ void Run(rings::ResonatorModel model, const char* label) {
               std::fabs(aux[i]) > 1.0e-10f;
   }
   Require(audible, label);
+
+  // Strum the other slot on the next full block. The first resonator must
+  // continue rendering its tail while the second slot receives excitation.
+  state.note = 67.0f;
+  fixture.get()->Process(state, patch, input, out, aux, kBlock);
+  Require(std::isfinite(fixture.get()->voice_peak(0)) &&
+          fixture.get()->voice_peak(0) > 0.0f,
+          "second voice did not produce an independent excitation");
+  Require(std::isfinite(fixture.get()->voice_peak(1)) &&
+          fixture.get()->voice_peak(1) > 0.0f,
+          "first voice tail did not continue beside the second excitation");
+  for (size_t i = 0; i < kBlock; ++i) {
+    Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+            "overlapping two-voice render produced non-finite output");
+  }
 }
 }
 int main() {
