@@ -146,7 +146,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   // This order is not the legacy active_voice_ round-robin order.
   VoiceCommand initial[] = {
     Command(0u, 500u, ric::rings_event::kVoiceCommandNoteOn, 1u, 12u),
-    Command(32u, 501u, ric::rings_event::kVoiceCommandNoteOn, 0u, 19u)
+    Command(12u, 501u, ric::rings_event::kVoiceCommandNoteOn, 0u, 19u)
   };
   LaneCommandSchedule schedule = Schedule(initial, 2u);
   Render(part, schedule, input, out, aux);
