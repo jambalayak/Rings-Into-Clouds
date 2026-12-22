@@ -197,17 +197,23 @@ producer-owned transition or adapter files.
 The transaction contract declares `RIC_RINGS_STRUM_CAPACITY = 2`. This is
 the maximum number of distinct T1/T2 strum actions staged in one source block;
 coincident T1 and T2 are coalesced by the consumer bridge into one
-`source_mask=3` event before the Part API. The C ABI and
-`Part::ProcessWithStrumEvents()` both accept at most two strictly increasing
-physical excitation offsets. This is a matched producer/consumer bound, not
-an accidental truncation of the merged note-action stream.
+`source_mask=3` event before the Part API. The C ABI supports up to two
+strictly increasing physical excitation offsets. The current pinned
+`Part::ProcessWithStrumEvents()` patch is still an earlier stage: it accepts
+at most one event, and only at offset zero. It explicitly rejects nonzero
+offsets and multiple events without mutating DSP state. Therefore the
+transaction/C-ABI capacity is two, but the Part implementation has not yet
+reached that capacity or the required offset-aware behavior.
 
 Other larger limits in `rings_event_transaction.h` apply to different action
 classes: MIDI bulk releases, note groups, and the merged MIDI action order.
 They must not be reinterpreted as a requirement for more than two physical
-strum events. Keep the existing two-event T1/T2 API and its compatibility
-tests unchanged. The owner-aware note-group consumer is a separate DSP
-interface and must not overload the strum-only C ABI.
+strum events. Keep the two-event transaction/C-ABI bound and its compatibility
+tests unchanged. Advancing the Part API to two ordered physical offsets is a
+separate DSP implementation task; do not claim it is complete until the
+pinned Part patch and its host tests prove it. The owner-aware note-group
+consumer is a separate DSP interface and must not overload the strum-only C
+ABI.
 
 ### Pinned String processing has several coupled block ramps
 
