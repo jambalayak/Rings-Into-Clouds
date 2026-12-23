@@ -21,10 +21,10 @@ struct Probe {
   uint32_t strummer_calls;
   uint32_t process_calls;
   uint32_t command_count;
-  uint64_t command_frame[16];
-  uint8_t command_kind[16];
-  uint8_t command_batch_index[16];
-  uint8_t command_batch_count[16];
+  uint64_t command_frame[128];
+  uint8_t command_kind[128];
+  uint8_t command_batch_index[128];
+  uint8_t command_batch_count[128];
 };
 static Probe probe = {};
 
@@ -47,7 +47,7 @@ static int32_t process_owner(
     assert(commands && commands[i].sample_offset < frames);
     assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
            commands[i].kind == RIC_RINGS_ABI_NOTE_OFF);
-    assert(probe.command_count < 16u);
+    assert(probe.command_count < 128u);
     const uint32_t at = probe.command_count++;
     probe.command_frame[at] = probe.frames + commands[i].sample_offset;
     probe.command_kind[at] = commands[i].kind;
@@ -121,6 +121,45 @@ static void test_transaction_storage_workspace_lifetime(void) {
   assert(workspace->rings_aux[0] == 0.75f);
 }
 
+static void test_split_pending_queue_crosses_pool_boundary(void) {
+  ric::rings_event::OwnerStream stream = {};
+  ric::rings_event::PendingVoiceCommand overflow[64] = {};
+  assert(ric::rings_event::OwnerStreamInit(&stream, 4u, overflow));
+  for (uint32_t i = 0u; i < 64u; ++i) {
+    ric::rings_event::PendingVoiceCommand command = {};
+    command.owner_id = static_cast<uint16_t>(i + 1u);
+    command.sample_offset = static_cast<uint8_t>(i % 24u);
+    command.kind = RIC_RINGS_ABI_NOTE_OFF;
+    command.source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
+    command.voice = static_cast<uint8_t>(i % 4u);
+    command.note = 60u;
+    command.batch_count = 1u;
+    command.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
+    assert(ric::rings_event::OwnerStreamInsertCompact(&stream, command));
+  }
+  assert(stream.pending_count == 64u);
+  for (uint32_t i = 0u; i < 64u; ++i)
+    assert(ric::rings_event::OwnerStreamPendingAt(&stream, i)->owner_id == i + 1u);
+
+  float input[32] = {};
+  float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage),
+                   32u, 30u, RIC_RINGS_NOTE_ON, true);
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  probe = {};
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &storage,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
+  assert(probe.command_count == 67u);
+  assert(probe.command_kind[64] == RIC_RINGS_ABI_NOTE_ON);
+  assert(probe.command_batch_count[64] == 3u);
+  assert(stream.pending_count == 0u);
+}
+
 static void test_compact_pending_command_round_trip(void) {
   ric_rings_voice_command_t source = {};
   source.sample_offset = 0x1234u;
@@ -159,6 +198,7 @@ int main() {
   ric::rings_event::PendingVoiceCommand edge_overflow[64] = {};
   test_mono_exciter_converter_matches_duplicate_stereo();
   test_compact_pending_command_round_trip();
+  test_split_pending_queue_crosses_pool_boundary();
   test_transaction_storage_workspace_lifetime();
   std::printf("OWNERSTREAM_BYTES=%zu\\n", sizeof(ric::rings_event::OwnerStream));
   ric::rings_event::OwnerStream stream = {};
