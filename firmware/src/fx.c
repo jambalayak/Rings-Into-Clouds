@@ -432,7 +432,7 @@ static __attribute__((unused)) int32_t mix_rings_stereo_effects(
     rings_stereo_effect_context_t context;
     int32_t peak;
     int insert_type;
-    mod_begin(t);
+    /* Caller runs mod_begin() before the Rings DSP block; close its tick here. */
     insert_type = track_insert_type(t);
     if (!ric_rings_effect_tail_continue(
             &t->tail, rings_active,
