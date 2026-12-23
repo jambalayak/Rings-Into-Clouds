@@ -6,7 +6,7 @@ import os
 
 ROOT = Path(__file__).resolve().parents[1]
 RINGS = Path(os.environ.get("RINGS_DSP_ROOT", ROOT / "third_party/eurorack/rings/dsp"))
-STMLIB = Path(os.environ.get("STMLIB_DSP_ROOT", ROOT / "third_party/stmlib/dsp"))
+STMLIB = Path(os.environ.get("STMLIB_DSP_ROOT", ROOT / "third_party/eurorack/stmlib/dsp"))
 COMPACT = Path(os.environ.get("COMPACT_DELAY_LINE", ROOT / "firmware/cxx/compact_delay_line.h"))
 
 def once(text, old, new, label):
