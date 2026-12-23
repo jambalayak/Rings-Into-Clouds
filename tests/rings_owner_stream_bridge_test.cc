@@ -125,6 +125,31 @@ static void test_transaction_storage_workspace_lifetime(void) {
   assert(workspace->abi_command_scratch[0].kind == RIC_RINGS_ABI_NOTE_ON);
 }
 
+static void test_owner_stream_active_output_predicate(void) {
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  assert(!OwnerStreamHasActiveOutput(&stream));
+
+  /* A future delayed event alone is not current resonator output. */
+  stream.pending_count = 1u;
+  assert(!OwnerStreamHasActiveOutput(&stream));
+  stream.pending_count = 0u;
+
+  stream.allocator.voices[0].owned = 1u;
+  assert(OwnerStreamHasActiveOutput(&stream));
+  stream.allocator.voices[0].owned = 0u;
+  stream.allocator.voices[0].tail_active = 1u;
+  assert(OwnerStreamHasActiveOutput(&stream));
+  stream.allocator.voices[0].tail_active = 0u;
+  assert(!OwnerStreamHasActiveOutput(&stream));
+
+  stream.allocator.voices[0].owned = 1u;
+  stream.faulted = 1u;
+  assert(!OwnerStreamHasActiveOutput(&stream));
+}
+
 static void test_split_pending_queue_crosses_pool_boundary(void) {
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::PendingVoiceCommand overflow[64] = {};
@@ -258,6 +283,7 @@ int main() {
   ric::rings_event::PendingVoiceCommand edge_overflow[64] = {};
   test_mono_exciter_converter_matches_duplicate_stereo();
   test_compact_pending_command_round_trip();
+  test_owner_stream_active_output_predicate();
   test_split_pending_queue_crosses_pool_boundary();
   test_pending_merge_preserves_stable_equal_offset_order();
   test_transaction_storage_workspace_lifetime();
