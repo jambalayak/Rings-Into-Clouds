@@ -16,8 +16,11 @@
 #include "rings_owner_stream_bridge.h"
 #include "rings_stereo_scratch.h"
 
+#ifndef FELUCCA_RIC_RINGS_ONLY
+#define FELUCCA_RIC_RINGS_ONLY 0
+#endif
 #ifndef RIC_RINGS_ONLY
-#define RIC_RINGS_ONLY 0
+#define RIC_RINGS_ONLY FELUCCA_RIC_RINGS_ONLY
 #endif
 
 #include "rings/dsp/part.h"
