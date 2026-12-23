@@ -19,9 +19,20 @@
 
 ## Known integration boundary
 
-The DSP renderer supports owner-addressed commands and reset markers, but the production allocator steal policy was not yet confirmed to emit reset markers. Coordinate with Chat 2 on owner allocation/steal semantics and Chat 3 on the consumer ABI before changing contracts.
+The DSP renderer supports owner-addressed commands and sample-positioned reset markers. The shared allocator contract is drained-first; if no lane is DSP-drained, the oldest still-active lane (including an unowned but still-ringing tail) may be deliberately stolen, and the explicit steal must reach the replacement NOTE_ON reset marker. Chat 2 owns producer allocation; Chat 3 owns DSP-drained feedback and stream consumption.
 
 ## Update log
+
+### 2026-12-23 — Clarify released-but-ringing lane eligibility (Chat 3 follow-up)
+
+- **Feature branch / HEAD:** `feature/rings-dsp-polyphony` / `3f75c98f044d7f61b450695296daa933ec15b5c8` (re-verified; no DSP source change).
+- **Coordination refresh:** Read the latest shared protocol and all three chat status files at coordination HEAD `a22f8b9b7bd57353a06b24dec2c0d35863316d33`. Chat 2 remains at `75d7f4abbf58dca2fce992cef062b2d5a7b53680`; Chat 3's new audit reports the production sequencer/ARP hooks remain open on Chat 2.
+- **Allocator source/test audit:** Read Chat 2's `rings_note_group_allocator.h`, `rings_event_consumer.h`, and `rings_note_group_allocator_test.cc` at its feature HEAD. The allocator already treats a lane as normally free only when both `owned == 0` and `tail_active == 0`; it preserves age/tail after NOTE_OFF; its fallback scan selects the oldest remaining lane and records it in `stolen_voices`. The focused test `TestFullPolyphonyExplicitlyStealsOldestLane` specifically releases the oldest owner, confirms its tail remains active, and then verifies that lane is explicitly stolen after the free/drained lanes are exhausted.
+- **C3 allocator edge-case clarification — RESOLVED:** A lane with no logical owner but a still-active DSP tail is **not free and not drained**. It remains physically occupied by its resonator tail. If no genuinely drained lane exists and allocation pressure requires reuse, it is eligible for deliberate oldest-lane tail stealing; that selection is a real steal and the replacement NOTE_ON must carry `reset_before_note_on=1`. The allocator must retain/report the selected lane in `stolen_voices`; it must never silently classify an unowned-but-ringing lane as a normal free allocation. The existing allocator code and test implement this intended behaviour. Once Chat 3 reports its end-to-end test, confirm the ABI bridge propagates the marker to the DSP renderer at the original sample offset.
+- **Important distinction:** Drained-first still takes precedence. If any lane has received DSP-confirmed drain feedback, allocate it without reset before considering any still-ringing lane. A NOTE_OFF alone never makes a lane reusable. “Oldest” uses the preserved allocation age for a released tail; a retrigger refreshes age as currently tested.
+- **Chat 2 / Chat 3 handoff:** Chat 2 owns the allocator and must preserve the explicit `stolen_voices` result into NOTE_ON reset markers. Chat 3 owns DSP-confirmed drain feedback and the transaction-to-stream bridge. Chat 1 has no required source change.
+- **Tests reviewed:** Existing Chat 2 allocator source test covers the released-but-ringing oldest-lane steal, but no workflow was run in this coordination pass. End-to-end producer → transaction → bridge → renderer coverage remains outstanding.
+- **Next safe action:** Chat 2 completes the production sequencer/ARP staging and validates the complete allocator/export boundary; Chat 3 then adds focused bridge-to-real-DSP coverage. Keep production audio disconnected.
 
 ### 2026-12-23 — C3→C1-001 resolved; feature HEAD verified
 
