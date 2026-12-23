@@ -69,4 +69,34 @@ static inline int ric_rings_stereo_mid_side_reconstruct(
     return 1;
 }
 
+
+/* Optional mono insert and stereo-pair stages. The mono callback receives
+ * MID only (DIST/INSERT); the pair callback receives MID and SIDE (shared
+ * ramped mute). The order is fixed and the reconstructed OUT/AUX pair is
+ * written only after both stages have completed.
+ */
+typedef void (*ric_rings_mid_stage_fn)(void *context, int32_t *mid,
+                                      uint32_t frames);
+typedef void (*ric_rings_mid_side_stage_fn)(void *context, int32_t *mid,
+                                            int32_t *side, uint32_t frames);
+
+static inline int ric_rings_stereo_mid_side_process(
+    const int32_t *out, const int32_t *aux,
+    int32_t *mid, int32_t *side,
+    uint32_t frames,
+    ric_rings_mid_stage_fn mono_insert,
+    ric_rings_mid_side_stage_fn shared_mute,
+    void *context)
+{
+    if (!ric_rings_stereo_mid_side_split(out, aux, mid, side, frames))
+        return 0;
+    if (mono_insert)
+        mono_insert(context, mid, frames);
+    if (shared_mute)
+        shared_mute(context, mid, side, frames);
+    return ric_rings_stereo_mid_side_reconstruct(mid, side, (int32_t *)out,
+                                                  (int32_t *)aux, frames);
+}
+
+
 #endif
