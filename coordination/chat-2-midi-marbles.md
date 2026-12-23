@@ -122,6 +122,16 @@
 
 ## Update log
 
+### 2026-12-23 — External-clock producer test passes; transport audit complete
+
+- **Chat 2 feature HEAD:** `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`.
+- **Quick Host Tests #388 — PASS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . All steps succeeded on the exact feature HEAD, including the focused MIDI transport executable with `marbles_production_external_clock_transaction_test()`, Marbles host tests, sequencer/ARP timing and owner/allocator regressions, and modulation matrix test.
+- **External-clock regression:** The test carries five F8 pulses through block one with no emission, then the sixth pulse through block two at offset 5. The production timeline replay and due queue retain the subdivision across blocks; the actual `marbles_emit_pending_event()` path stages separate T1/T3 NOTE_ON/OFF owner pairs at offset 5 and publishes the matching runtime snapshot.
+- **Read-only transport audit:** `tests/marbles_transport_test.c` already exercises FIFO Start/Continue/Stop ordering, coincident clock/transport ordering, Start resetting an incomplete subdivision, Stop clearing due work, Continue both from stopped and while already running, timeline overflow/fail-closed behaviour, queue overflow, and clock-source changes clearing old queued work and external phase. The production `marbles_transport_replay_midi_timeline()` validates timeline entries and rejects overflow before replay. No uncovered defect was found, so no additional code change or CI run is warranted.
+- **Cross-chat:** Chat 1's renderer contract remains consistent; no new DSP request. Chat 3's latest stereo OUT/AUX adapter documentation still leaves numeric scaling/headroom and stereo-aware mixer policy open on its own workstream. Its consumer remains disconnected from production audio. No Chat 3 request requires a Chat 2 change.
+- **Next safe action:** Keep producer transaction contract stable for Chat 3's host-side consumer work. Do not wire modulation snapshots or owner stream into live DSP; those remain consumer/integration boundaries.
+- **Safety:** Feature commit changed only `tests/midi_control_test.c`; this follow-up changed only Chat 2's coordination file. No Chat 1/3 feature edits, protected-ref changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — External-clock Marbles producer regression added
 
 - **Coordination refresh:** Re-read the shared protocol and all three chat status files at coordination HEAD `1b28141fa7727df606ce98bf2757298542f0e85b`. Chat 1 reports no DSP defect or new producer request. Chat 3's latest shared update is the stereo OUT/AUX adapter contract; its numeric scaling/headroom and stereo-aware mixer policy remain unresolved, and production audio remains disconnected. Chat 2's previous status header was stale; its feature HEAD at start was `0375f456ac355f39a75e3dd11c9998f5d32a84c3`.
