@@ -469,6 +469,56 @@ static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no M
     uint32_t i, ms0 = fm1_ms;
     for (i = 0; i < ms * 23u / 16u; i++) { fm1_ms = ms0 + i * 16u / 23u; events_block(CTL); }
 }
+static int seq_production_owner_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_rings_note_group_t *group;
+    uint16_t owner;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SQNT] = 1;
+    t->p[P_SDIV] = 2;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 2u;
+    t->step[0].note[0] = 60u;
+    t->step[0].note[1] = 64u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    transport_req = 1u;
+    events_block(CTL);
+    bad += check("production standard sequencer stages owner NOTE_ON",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    owner = group->owner_id;
+    bad += check("standard sequencer NOTE_ON preserves its quantized chord",
+        group->kind == RIC_RINGS_NOTE_ON &&
+        group->source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+        group->sample_offset == 0u && group->note_count == 2u &&
+        group->notes[0] == 60u && group->notes[1] == 64u);
+    t->seq_off = 1u;
+    events_block(CTL);
+    bad += check("production standard sequencer gate expiry stages owner NOTE_OFF",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    bad += check("standard sequencer NOTE_OFF retains owner and exact chord",
+        group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
+        group->sample_offset == 1u && group->note_count == 2u &&
+        group->notes[0] == 60u && group->notes[1] == 64u);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_production_owner_transaction_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1655,6 +1705,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
