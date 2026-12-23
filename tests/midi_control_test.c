@@ -877,6 +877,95 @@ static int marbles_production_trigger_transaction_test(void)
 #endif
 }
 
+
+static int marbles_production_external_clock_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    uint32_t event_offset = UINT32_MAX;
+    uint8_t flags;
+    ric_rings_note_group_t *groups;
+    uint16_t owner_t1, owner_t3;
+    midi_test_reset();
+    marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
+    marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
+    marbles_outputs_init(&marbles_outputs, 0x4D415242u);
+    marbles_outputs.t_probability[0] = 65535u;
+    marbles_outputs.t_probability[1] = 65535u;
+    marbles_routing_init(&marbles_rings_routing);
+    marbles_pending_event.note = 60u;
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 8u);
+    marbles_transport_init(&marbles_transport);
+    marbles_transport_set_external(&marbles_transport, 1u);
+    marbles_transport_start(&marbles_transport);
+    marbles_timed_event_queue_init(&marbles_due_queue);
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
+
+    /* Five clocks in block one leave a partial six-clock subdivision. */
+    marbles_timed_event_queue_advance(&marbles_due_queue, 8u);
+    for (uint32_t i = 0u; i < 5u; ++i)
+        bad += check("external Marbles first five MIDI clocks enter the production timeline",
+            ric_midi_transport_timeline_push(&marbles_midi_timeline, i, 8u,
+                RIC_MIDI_TRANSPORT_CLOCK));
+    flags = marbles_transport_replay_midi_timeline(
+        &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, 8u);
+    bad += check("external Marbles waits for all six MIDI clocks",
+        flags == 0u && marbles_transport.external_phase == 5u &&
+        marbles_due_queue.count == 0u);
+
+    /* The sixth clock is in the next block; its exact offset must survive
+     * replay and reach the real production Marbles emission/staging wrapper. */
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
+    marbles_timed_event_queue_advance(&marbles_due_queue, 8u);
+    bad += check("external Marbles sixth MIDI clock enters the next block timeline",
+        ric_midi_transport_timeline_push(&marbles_midi_timeline, 5u, 8u,
+            RIC_MIDI_TRANSPORT_CLOCK));
+    flags = marbles_transport_replay_midi_timeline(
+        &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, 8u);
+    bad += check("external Marbles schedules the event on the sixth clock at its exact sample",
+        flags == 0u && marbles_transport.external_phase == 0u &&
+        marbles_timed_event_queue_take(&marbles_due_queue, 8u, &event_offset) == 1u &&
+        event_offset == 5u);
+    if (event_offset != UINT32_MAX)
+        marbles_emit_pending_event(event_offset, 8u);
+
+    bad += check("external-clock Marbles event stages independent T1/T3 owner pairs",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 4u);
+    groups = ric_rings_event_transaction_storage.sequencer.groups;
+    if (ric_rings_event_transaction_storage.sequencer.count == 4u) {
+        owner_t1 = groups[0].owner_id;
+        owner_t3 = groups[2].owner_id;
+        bad += check("external-clock T1/T3 pairs preserve the sixth-clock sample offset",
+            groups[0].kind == RIC_RINGS_NOTE_ON &&
+            groups[1].kind == RIC_RINGS_NOTE_OFF &&
+            groups[2].kind == RIC_RINGS_NOTE_ON &&
+            groups[3].kind == RIC_RINGS_NOTE_OFF &&
+            groups[0].sample_offset == 5u && groups[1].sample_offset == 5u &&
+            groups[2].sample_offset == 5u && groups[3].sample_offset == 5u);
+        bad += check("external-clock T1/T3 retain distinct paired owner identities",
+            owner_t1 != 0u && owner_t3 != 0u && owner_t1 != owner_t3 &&
+            groups[0].owner_id == groups[1].owner_id &&
+            groups[2].owner_id == groups[3].owner_id &&
+            groups[0].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+            groups[2].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER);
+        {
+            marbles_runtime_event_t scheduled;
+            bad += check("external-clock runtime snapshot publishes the sixth-clock sample",
+                marbles_runtime_event_queue_pop(&marbles_runtime_event_queue, &scheduled) == 1u &&
+                scheduled.sample_offset == 5u && scheduled.note == 60u);
+        }
+    } else {
+        bad += check("external-clock Marbles owner pairs are complete", 0);
+    }
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_production_external_crossing_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2145,6 +2234,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
