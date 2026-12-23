@@ -8,4 +8,7 @@ extern "C" {
 __attribute__((used))
 extern const unsigned char ric_owner_stream_target_size_probe[
     sizeof(ric::rings_event::OwnerStream)] = {0u};
+__attribute__((used))
+extern const unsigned char ric_event_transaction_target_size_probe[
+    sizeof(ric_rings_event_transaction_t)] = {0u};
 }
