@@ -1322,6 +1322,7 @@ static void seq_start(void)
 static void seq_release(track_t *t)
 {
     uint32_t i;
+    ric_seq_stage_release(t);
     for (i = 0; i < t->seq_n; i++)
         trk_note_off_owned(t, t->seq_notes[i], NOTE_OWNER_SEQ);
     t->seq_n = 0;
@@ -1413,7 +1414,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t next_tie = seq_steps(t)[(idx + 1u) % len].time == ST_TIE;
     uint32_t hits = step_ratchet(s);
     uint8_t nn[4 + NLANE], vv[4 + NLANE];           /* the notes it plays: its notes, then its hits */
-    uint32_t m = 0, sk = 0;
+    uint8_t owner_notes[RIC_RINGS_SEQ_OWNER_MAX_NOTES];
+    uint32_t m = 0, sk = 0, note_m = 0u, owner_note_count = 0u;
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
      * or another engine that maps the keys itself. SEQ+T (#218): moved by TRN first, as the keys are. seq_notes keeps
      * the notes that sound: their note-offs match */
@@ -1457,6 +1459,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         sk |= ((skip >> i) & 1u) << m;
         m++;
     }
+    note_m = m;
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u) {
             nn[m] = DRUM_LANE_NOTE[i];
@@ -1465,8 +1468,45 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
             m++;
         }
     t->slide_glide = (uint8_t)slide_in;
-    if (!slide_in)
+#if FELUCCA_RIC_EVENT_STAGING
+    if (song.playing && ric_rings_target_track(t)) {
+        for (i = 0u; i < note_m; ++i)
+            if (!((sk >> i) & 1u))
+                owner_notes[owner_note_count++] = nn[i];
+    }
+#endif
+    if (!slide_in) {
+#if FELUCCA_RIC_EVENT_STAGING
+        if ((skip & SEQ_REP) && owner_note_count)
+            ric_seq_suppress_staging = 1u;
+#endif
         seq_release(t);
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_seq_suppress_staging = 0u;
+#endif
+    }
+#if FELUCCA_RIC_EVENT_STAGING
+    if (song.playing && ric_rings_target_track(t)) {
+        uint8_t transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
+        if (owner_note_count) {
+            if (skip & SEQ_REP) {
+                const ric_rings_seq_owner_state_t *owner = &ric_seq_owner[trk_index(t)].owner;
+                uint32_t k;
+                if (owner->count == owner_note_count) {
+                    for (k = 0u; k < owner_note_count && owner->notes[k] == owner_notes[k]; ++k) {}
+                    if (k == owner_note_count)
+                        transition = RIC_RINGS_SEQ_TRANSITION_RATCHET;
+                }
+            } else if (slide_in && ric_seq_owner[trk_index(t)].owner.count) {
+                transition = RIC_RINGS_SEQ_TRANSITION_SLIDE;
+            }
+            ric_seq_stage_transition(t, transition, owner_notes,
+                owner_note_count, (uint8_t)vel);
+        } else if (slide_in) {
+            ric_seq_stage_release(t);
+        }
+    }
+#endif
     for (i = 0; i < m; i++)
         if (!((sk >> i) & 1u))
             trk_note_on(t, nn[i], vv[i]);
