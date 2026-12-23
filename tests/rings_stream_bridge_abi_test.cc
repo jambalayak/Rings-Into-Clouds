@@ -17,6 +17,8 @@ static void init(uint32_t model)
 }
 
 static ric_rings_voice_command_t captured_commands[32] = {};
+static uint64_t captured_command_frames[32] = {};
+static uint64_t captured_render_frames = 0u;
 static uint32_t captured_command_count = 0u;
 
 static int32_t capture_process(
@@ -25,10 +27,16 @@ static int32_t capture_process(
     const ric_rings_voice_command_t* commands, uint32_t count)
 {
     assert(captured_command_count + count <= 32u);
-    for (uint32_t i = 0; i < count; ++i)
-        captured_commands[captured_command_count++] = commands[i];
-    return ric_rings_process_voice_commands(performance, patch, input, out,
-                                            aux, frames, commands, count);
+    for (uint32_t i = 0; i < count; ++i) {
+        captured_commands[captured_command_count] = commands[i];
+        captured_command_frames[captured_command_count] =
+            captured_render_frames + commands[i].sample_offset;
+        ++captured_command_count;
+    }
+    const int32_t result = ric_rings_process_voice_commands(
+        performance, patch, input, out, aux, frames, commands, count);
+    captured_render_frames += frames;
+    return result;
 }
 
 static void render(uint32_t model, bool with_event,
@@ -122,6 +130,7 @@ static void test_owner_steal_reset_reaches_real_dsp()
     ric::rings_event::OwnerStreamBindAbi(&ops);
     ops.process = capture_process;
     captured_command_count = 0u;
+    captured_render_frames = 0u;
 
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -163,7 +172,7 @@ static void test_owner_steal_reset_reaches_real_dsp()
             ++reset_count;
             assert(command.owner_id == 104u);
             assert(command.voice == 0u);
-            assert(command.sample_offset ==
+            assert(captured_command_frames[i] ==
                    ric_rate_event_frame(12u, 0u));
         }
     }
