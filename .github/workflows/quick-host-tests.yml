@@ -34,6 +34,8 @@ on:
       - 'tests/rings_midi_owner_state_test.c'
       - 'tests/rings_midi_bulk_release_test.c'
       - 'tests/rings_note_group_source_test.c'
+      - 'firmware/src/rings_note_group_allocator.h'
+      - 'tests/rings_note_group_allocator_test.cc'
       - 'firmware/src/rings_note_owner_ids.h'
       - 'tests/rings_note_owner_ids_test.c'
       - 'firmware/src/rings_note_ownership.h'
@@ -235,6 +237,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_owner_ids_test tests/rings_note_owner_ids_test.c
           build/host/rings_note_owner_ids_test
+
+      - name: Run shared Rings note-group allocator regression
+        run: |
+          mkdir -p build/host
+          c++ -std=c++11 -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_group_allocator_test tests/rings_note_group_allocator_test.cc
+          build/host/rings_note_group_allocator_test
 
       - name: Run isolated Rings voice-event scheduler regression
         run: |
