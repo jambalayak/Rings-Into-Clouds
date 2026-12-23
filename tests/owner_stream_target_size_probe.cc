@@ -12,5 +12,18 @@ extern const unsigned char ric_owner_stream_target_size_probe[
 __attribute__((used))
 extern const unsigned char ric_event_transaction_target_size_probe[
     sizeof(ric_rings_event_transaction_t)] = {0u};
+#define RIC_OWNER_FIELD_SIZE_PROBE(name, field) \
+  __attribute__((used)) extern const unsigned char \
+      ric_owner_stream_##name##_size_probe[ \
+          sizeof(((ric::rings_event::OwnerStream*)0)->field)] = {0u}
+RIC_OWNER_FIELD_SIZE_PROBE(to_rings, to_rings);
+RIC_OWNER_FIELD_SIZE_PROBE(to_fm, to_fm);
+RIC_OWNER_FIELD_SIZE_PROBE(allocator, allocator);
+RIC_OWNER_FIELD_SIZE_PROBE(pending, pending);
+RIC_OWNER_FIELD_SIZE_PROBE(rings_out, rings_out);
+RIC_OWNER_FIELD_SIZE_PROBE(rings_aux, rings_aux);
+RIC_OWNER_FIELD_SIZE_PROBE(abi_scratch, abi_scratch);
+RIC_OWNER_FIELD_SIZE_PROBE(exciter, exciter);
+#undef RIC_OWNER_FIELD_SIZE_PROBE
 }
 
