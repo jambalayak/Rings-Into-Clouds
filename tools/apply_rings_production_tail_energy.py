@@ -321,7 +321,7 @@ bool Part::VoiceTailDrained(int32_t voice) const {
        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) &&
       plucker_[voice].HasPendingExcitation()) return false;
-  return VoiceTailEnergy(voice) <= 1.0e-12;
+  return VoiceTailEnergy(voice) <= 1.0e-10;
 }
 
 """
