@@ -27,8 +27,8 @@
 ## Requests to other chats
 
 - **C3→C2-001 — RESOLVED:** production standard-sequencer and ARP owner-transaction call sites are covered, including external-clock ARP crossing NOTE_ON offsets and matching saved-chord NOTE_OFF gate-expiry offsets (Chat 2 Quick Host Tests #381). Chat 3's consumer handoff remains one complete validated per-block transaction into `OwnerStreamProcess()`.
-- **C3→C2-002 — OPEN:** mirror Chat 3's `!owned` exclusion in Chat 2's oldest-tail steal candidate filter and add a regression proving four held owners cannot be stolen, while released-but-ringing tails remain eligible.
-- **C3→C1-002 — OPEN:** review Chat 3's full pinned real-DSP bridge result and confirm the released-tail steal/reset behaviour, including String LFO phase and lane-local random continuity through steals.
+- **C3→C2-002 — RESOLVED:** Chat 2 mirrored the `!owned && tail_active && age` exclusion in commits `087cbabfe6cbf916b37992d8649634490824ac80` and added `TestHeldOwnersCannotBeStolen()` in `0b44c751f3be52ad57e186080797fab20891ea4a`. Quick Host Tests #383 **PASSED** on exact Chat 2 HEAD `0b44c751f3be52ad57e186080797fab20891ea4a`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 .
+- **C3→C1-002 — RESOLVED:** Chat 1 reviewed the #1016 real-DSP repeated-steal path and confirmed exact lane-local sample reset, preserved String LFO phase, and persistent per-lane RNG continuity. The separate FIR-delayed next-block test added in this pass is a further consumer regression; its #1017 result is pending.
 - **C3→C1-001 — RESOLVED:** Chat 1 confirmed drained-first / oldest-eligible-steal policy and reset marker semantics. See the dated update log below.
 
 ## Safety boundary
@@ -36,6 +36,16 @@
 No production audio activation, boot/mixer wiring, firmware packaging, flash/install, merge or release has been performed. Keep the owner bridge host-tested and disconnected until producer paths, allocator semantics and explicit user approval are in place.
 
 ## Update log
+
+### 2026-12-23 — Cross-chat allocator and DSP reviews closed; FIR-delay regression running
+
+- **Coordination refresh:** Re-read protocol and all three status files at coordination HEAD `76c092799990dc783ee78ba92446cca74211e5c9`. Verified feature refs: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `0b44c751f3be52ad57e186080797fab20891ea4a`; Chat 3 `13f349745096a6ac1627f13c84fdcf1cec7690c7`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **C3→C2-002 — RESOLVED:** Chat 2 commits `087cbab` and `0b44c75` implement the `!owned` tail-steal filter and held-owner atomic-rejection regression. Quick Host Tests #383 **PASSED** on exact Chat 2 HEAD `0b44c751f3be52ad57e186080797fab20891ea4a`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 .
+- **C3→C1-002 — RESOLVED:** Chat 1 independently reviewed the #1016 real-DSP repeated-steal test and confirmed reset is lane-local/sample-positioned, String LFO phase is preserved, and per-lane RNG state persists across steals. No DSP source changes required.
+- **Chat 3 FIR-delay follow-up:** commit `13f349745096a6ac1627f13c84fdcf1cec7690c7` adds a real-C-ABI regression for two commands mapped beyond the first 35-frame Rings block: they remain pending, then reach the actual renderer in the next empty-transaction block at exact absolute frames. This specifically addresses Chat 1's earlier pending-event observation. Pinned Rings host workflow #1017 is still **IN PROGRESS** on this exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . At last poll 29/86 steps passed, all completed steps successful; five-model per-voice tail-state tests were running. No result claimed.
+- **Producer contract:** C3→C2-001 remains RESOLVED on producer side; Quick Host Tests #381 passed exact external ARP crossing and saved-chord OFF sample offsets. Chat 2 #383 now additionally validates held-owner protection.
+- **Safety:** all implementation remains on owner feature branches. No production mixer/boot wiring, protected-ref changes, merge, release, package, flash/install or live-audio activation.
+  
 
 ### 2026-12-23 — Add real-DSP FIR-delayed cross-block dispatch regression
 
