@@ -628,6 +628,137 @@ static int seq_production_owner_transaction_test(void)
 #endif
 }
 
+static int seq_production_tie_slide_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_rings_note_group_t *group;
+    uint16_t owner;
+    uint32_t period;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_event_producer_init(&ric_seq_owner[0]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SDIV] = 2;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->rat_left = 0u;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 2u;
+    t->step[0].note[0] = 60u;
+    t->step[0].note[1] = 64u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    t->step[0].flags = 0u;
+    t->step[1].time = ST_TIE;
+    t->step[1].n = 0u;
+    t->step[1].hit = 0u;
+    t->step[1].flags = 0u;
+    t->step[2].time = ST_NOTE;
+    t->step[2].n = 1u;
+    t->step[2].note[0] = 67u;
+    t->step[2].hit = 0u;
+    t->step[2].flags = 0u;
+    period = div_samples((uint32_t)t->p[P_SDIV]);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    song.playing = 1;
+    seq_step(t, &t->step[0], 0u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    bad += check("production sequencer NOTE establishes owner before tie",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    owner = group->owner_id;
+    bad += check("production sequencer note chains into following TIE",
+        owner != 0u && group->kind == RIC_RINGS_NOTE_ON &&
+        group->note_count == 2u && group->notes[0] == 60u &&
+        group->notes[1] == 64u && t->seq_hold && t->seq_n == 2u);
+
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    seq_step(t, &t->step[1], 1u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    bad += check("production sequencer TIE validates without emitting a new owner event",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u);
+    bad += check("production sequencer TIE retains the same owner and chord",
+        ric_seq_owner[0].owner.owner_id == owner &&
+        ric_seq_owner[0].owner.count == 2u &&
+        ric_seq_owner[0].owner.notes[0] == 60u &&
+        ric_seq_owner[0].owner.notes[1] == 64u &&
+        t->seq_n == 2u && t->seq_notes[0] == 60u &&
+        t->seq_notes[1] == 64u && !t->seq_hold);
+    ric_rings_staging_active = 0u;
+
+    /* Start a fresh owner, then verify a slide changes the chord without
+     * allocating a new identity and releases only pitches absent from it. */
+    ric_rings_seq_event_producer_init(&ric_seq_owner[0]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->step[0].flags = SF_SLIDE;
+    t->step[1].time = ST_NOTE;
+    t->step[1].n = 2u;
+    t->step[1].note[0] = 64u;
+    t->step[1].note[1] = 67u;
+    t->step[1].hit = 0u;
+    t->step[1].vel = 100u;
+    t->step[1].flags = 0u;
+    t->step[2].time = ST_REST;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    seq_step(t, &t->step[0], 0u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    owner = group->owner_id;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 3u;
+    seq_step(t, &t->step[1], 1u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    bad += check("production sequencer SLIDE validates as same-owner chord transition",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u);
+    if (ric_rings_event_transaction_storage.sequencer.count == 2u) {
+        group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+        bad += check("sequencer SLIDE stages same-owner NOTE_ON for overlapping and new pitches",
+            group->kind == RIC_RINGS_NOTE_ON && group->owner_id == owner &&
+            group->sample_offset == 3u && group->note_count == 2u &&
+            group->notes[0] == 64u && group->notes[1] == 67u);
+        group = &ric_rings_event_transaction_storage.sequencer.groups[1];
+        bad += check("sequencer SLIDE stages NOTE_OFF only for the old-only pitch",
+            group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
+            group->sample_offset == 3u && group->note_count == 1u &&
+            group->notes[0] == 60u);
+    } else {
+        bad += check("sequencer SLIDE emits expected two groups", 0);
+    }
+    bad += check("sequencer SLIDE retains owner identity and updates chord snapshot",
+        ric_seq_owner[0].owner.owner_id == owner &&
+        ric_seq_owner[0].owner.count == 2u &&
+        ric_seq_owner[0].owner.notes[0] == 64u &&
+        ric_seq_owner[0].owner.notes[1] == 67u &&
+        t->seq_n == 2u && t->seq_notes[0] == 64u &&
+        t->seq_notes[1] == 67u);
+    song.playing = 0;
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_production_external_crossing_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1896,6 +2027,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
