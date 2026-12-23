@@ -341,7 +341,7 @@ bool Part::ProcessWithVoiceCommands(
     const uint32_t base_seed = Random::state();
     for (int32_t voice = 0; voice < kMaxPolyphony; ++voice) {
       owner_random_state_[voice] =
-          base_seed ^ (0x9e3779b9u * static_cast<uint32_t>(voice + 1));
+          base_seed + (0x9e3779b9u * static_cast<uint32_t>(voice));
     }
     owner_random_initialized_ = 1u;
   }
