@@ -15,7 +15,7 @@ static const size_t kMaxEventsPerBlock = 2;
 
 struct Event {
   uint16_t sample_offset;
-  uint8_t source_mask;  // bit 0 = T1, bit 1 = T2
+  uint8_t source_mask;  // bit 0 = T1, bit 1 = T3
   float stable_note;
   float current_note;
 };
@@ -101,7 +101,7 @@ inline void ApplyOne(State* state, const Event& event,
 }
 
 // Validates the complete block before mutating state. Events must already be
-// sorted and coincident T1/T2 sources must be merged into one source mask.
+// sorted and coincident T1/T3 sources must be merged into one source mask.
 // With no events, the current note is assigned to the active voice exactly as
 // in the legacy Part::Process block-start path.
 // Returns the voice that owns the external input at one sample. The voice
