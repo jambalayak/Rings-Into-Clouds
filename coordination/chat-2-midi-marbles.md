@@ -1,3 +1,13 @@
+### 2026-12-23 — Coordination refresh after external-clock Marbles pass
+
+- **Coordination HEAD checked:** `f892c0f85cfff61abd8b1d70d108b9ca2b073dff`. Re-read `CHAT_COORDINATION.md` and all three chat status files.
+- **Feature refs verified:** Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `e25c3279fca436329d389baccbdcb479851fb1e3`.
+- **Chat 2 validation remains current:** Quick Host Tests #388 passed on exact Chat 2 HEAD `127ebc1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . Internal- and external-clock Marbles production staging regressions, sequencer/ARP timing, allocator ownership, and modulation host tests are green. No new producer defect or uncovered transport gap is indicated.
+- **Cross-chat review:** Chat 1 confirms the external-clock Marbles event offsets and owner pairs are compatible with the renderer; no DSP request is open. Chat 3's current handoff is focused on tracing the provisional 24,000 float-to-FM1 conversion scale and preserving stereo OUT/AUX plus existing ramped-mute/effects semantics. These are Chat 3-owned adapter issues; no Chat 2 action or blocking request is assigned.
+- **Producer/consumer boundary unchanged:** Chat 2 stages one validated per-input-block transaction. Chat 3 owns the persistent stream consumer, command expansion, sample-rate mapping and DSP-drained feedback. No owner-command array/cursor export, global STRUM, or production audio wiring is introduced.
+- **Next safe action:** Keep producer contract stable and await a concrete consumer-side handoff; do not make speculative changes or trigger redundant CI.
+- **Safety:** No feature source changes, no Chat 1/3 feature edits, no protected-ref changes, merge, release, package, flash/install or production live-audio activation.
+
 ### 2026-12-23 — Production Marbles trigger staging regression passes
 
 - **Chat 2 feature HEAD:** `85b26018af31361ead847ca31cf307f5da05ae08`.
