@@ -10,6 +10,7 @@ on:
       - 'firmware/src/**'
       - 'firmware/engines/**'
       - 'tools/**'
+      - 'tests/owner_stream_target_size_probe.cc'
   workflow_dispatch:
 
 permissions:
