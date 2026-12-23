@@ -111,7 +111,7 @@ static uint8_t ric_seq_pending_count[NPART];
 
 static int ric_rings_target_track(const track_t *t)
 {
-    return project_live_part(trk_index(t)) == 0u && !drum_track(t);
+    return project_live_part(trk_index(t)) == LIVE_PART_RINGS && !drum_track(t);
 }
 
 static void ric_rings_event_fail_closed(void)
@@ -1543,7 +1543,13 @@ static __attribute__((noinline)) void seq_audition(void)
     t = &trk[i];
     at = t->seq_idx;
     t->seq_idx = (uint16_t)idx;
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_seq_suppress_staging = 1u;
+#endif
     seq_step(t, &t->step[idx], idx, div_samples(2), SEQ_ROLLED);
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_seq_suppress_staging = 0u;
+#endif
     t->seq_idx = at;
     t->seq_hold = 0;
     t->rat_left = 0;
