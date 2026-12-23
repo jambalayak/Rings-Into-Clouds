@@ -206,13 +206,14 @@ def follower_header(text):
         text = once(text, """  void Process(
       float sample,""", """#ifdef TEST
   double HostStateSumSquares() const {
-    double sum = low_mid_filter_.StateEnergy() +
-                 mid_high_filter_.StateEnergy() +
-                 static_cast<double>(centroid_) * centroid_;
-    for (int32_t i = 0; i < 3; ++i) {
-      const double value = detector_[i];
-      sum += value * value;
-    }
+    const double values[] = {
+      low_mid_filter_.HostLowPassState(), low_mid_filter_.HostBandPassState(),
+      mid_high_filter_.HostLowPassState(), mid_high_filter_.HostBandPassState(),
+      detector_[0], detector_[1], detector_[2], centroid_
+    };
+    double sum = 0.0;
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+      sum += values[i] * values[i];
     return sum;
   }
 #endif
