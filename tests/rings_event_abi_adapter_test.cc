@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "firmware/src/rings_event_abi_adapter.h"
+#include "rings_event_abi_adapter.h"
 
 static int failures;
 #define CHECK(x) do { if (!(x)) { \
