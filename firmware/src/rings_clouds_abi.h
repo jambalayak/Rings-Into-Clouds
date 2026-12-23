@@ -32,6 +32,38 @@ typedef struct {
     float position;
 } ric_rings_patch_t;
 
+/* Stable additive owner-addressed command ABI (v1). Deliberate-steal reset is
+ * currently block-start in the DSP overlay, not sample-exact: keep that marker
+ * disabled until the five-model exact-sample reset gate is closed. */
+enum {
+    RIC_RINGS_ABI_NOTE_ON = 1u,
+    RIC_RINGS_ABI_NOTE_OFF = 2u,
+    RIC_RINGS_ABI_RETRIGGER = 3u,
+    RIC_RINGS_ABI_SOURCE_MIDI = 1u,
+    RIC_RINGS_ABI_SOURCE_KEYBOARD = 2u,
+    RIC_RINGS_ABI_SOURCE_SEQUENCER = 3u,
+    RIC_RINGS_ABI_SOURCE_ARPEGGIATOR = 4u,
+    RIC_RINGS_ABI_BATCH_NOTE_GROUP = 1u,
+    RIC_RINGS_ABI_BATCH_STRUM = 2u,
+    RIC_RINGS_ABI_BATCH_RELEASE_ALL = 3u,
+    RIC_RINGS_ABI_BATCH_MIDI_RELEASE = 4u
+};
+typedef struct {
+    uint16_t sample_offset;
+    uint16_t owner_id;
+    uint8_t kind;
+    uint8_t source;
+    uint8_t voice;
+    uint8_t note;
+    uint8_t velocity;
+    uint8_t trigger_mask;
+    uint8_t batch_index;
+    uint8_t batch_count;
+    uint8_t batch_kind;
+    uint8_t reset_before_note_on;
+    uint8_t reserved[2];
+} ric_rings_voice_command_t;
+
 /* Pure preflight used before advancing converter/DSP state. */
 int32_t ric_rings_validate_stream_inputs(const ric_rings_performance_t *performance_state,
                                          const ric_rings_patch_t *patch);
@@ -102,6 +134,15 @@ int32_t ric_rings_process_events(const ric_rings_performance_t *performance_stat
                                  uint32_t frames,
                                  const ric_rings_strum_event_t *events,
                                  uint32_t event_count);
+/* Owner-addressed renderer: 1..24 frames, at most 64 ordered commands.
+ * Global STRUM is rejected; producers expand T1/T3 to lane NOTE_ON/OFF. */
+int32_t ric_rings_process_voice_commands(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_voice_command_t *commands, uint32_t command_count);
+int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy);
+int32_t ric_rings_voice_tail_drained(uint32_t voice, uint32_t *drained);
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
