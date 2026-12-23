@@ -20,6 +20,7 @@ on:
       - "tests/rings_event_storage_c_link_test.c"
       - "tests/rings_event_storage_c_link_test.cc"
       - "firmware/src/rings_clouds_abi.h"
+      - "firmware/src/rings_event_transaction_storage.h"
       - "firmware/cxx/rings_product_config.h"
       - "tools/apply_rings_product_init.py"
       - "tools/build.py"
