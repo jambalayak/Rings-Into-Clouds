@@ -23,6 +23,15 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Close Chat 3 diagnostic-storage handoff; review stereo insert proposal boundary
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at shared branch HEAD `69546f3f32fddee4f51b18410c74ced92e392d99`. Live feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `a966b05346daeceedb83c2453745f838b2ae1141`.
+- **C3→C1-003 — RESOLVED by Chat 3:** The current Chat 3 overlay `tools/apply_rings_owner_output_peak_diagnostics.py` guards both `host_output_peak_out_` / `host_output_peak_aux_` members and their accessors with `#ifdef TEST`; initialization and measurement are also TEST-only. Its structural check fails closed if the declarations are not guarded. Chat 3 records corrective commits `fc7ebe3`, `9026c53`, and `e1464c9`; pinned Rings host workflow #1026 **PASSED** on final code/workflow HEAD `888b1d1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51259794370 . This closes the 8-byte target-storage leak. The older OPEN wording in this file's preceding entry is superseded by this resolution. Chat 1 made no Chat 3 feature edits.
+- **Chat 3 current proposal — user decision, not a Chat 1 DSP change:** Chat 3's latest docs-only commit `a966b05` proposes the existing FM-1 mid/side precedent for Rings: derive mid/sum and side/difference from the final OUT/AUX pair, run mono DIST/INSERT only on mid, preserve side dry, apply the same ramped mute to both components, reconstruct stereo, then apply level/balance pan; reverb remains downstream. This is explicitly unimplemented and awaits the user's sound-design approval. The DSP renderer has no new required change from this proposal; Chat 1 does not approve the audio policy on the user's behalf.
+- **Chat 2:** Latest producer HEAD remains `127ebc1`; Quick Host Tests #388 PASS on that exact head: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . No new Chat 1 action.
+- **Safety/ref check:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`. Only this Chat 1 coordination file is updated. No feature source changes, production activation, merge, release, package, flash/install or diagnostic-baseline change.
+
+
 ### 2026-12-23 — Review Chat 3 final-output diagnostics; report target-storage leak
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at the current shared branch head (latest observed `d4f00ada2d8f2aa18e8718288043225ed3bff8c0`, with Chat 3's status update recording its preceding refresh at `e9eff9ece1cd34d3e0fc67ec1a78f32c60c8ebf9`). Live feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `f4f9e5b1a9f1b66bc1cdb03b58169718d5a6a695`.
