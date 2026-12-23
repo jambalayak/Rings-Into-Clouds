@@ -146,9 +146,9 @@ delay_path = DEST / "stmlib/dsp/delay_line.h"
 delay_source = delay_path.read_text()
 delay_source = delay_source.replace(
     "  inline double Energy() const { return energy_; }",
-    "  inline double Energy() const { return energy_; }\\n"
-    "#ifdef TEST\\n"
-    "  double HostRollingEnergy() const { return energy_; }\\n"
+    "  inline double Energy() const { return energy_; }" + chr(10) +
+    "#ifdef TEST" + chr(10) +
+    "  double HostRollingEnergy() const { return energy_; }" + chr(10) +
     "#endif")
 if "HostRollingEnergy()" not in delay_source:
     raise SystemExit("failed to expose production DelayLine energy")
