@@ -903,3 +903,33 @@ policy and risk collapsing or altering Rings' native stereo image. Preserve
 OUT/AUX as independent channels; design a deliberate stereo-aware effect
 stage before enabling the consumer. Reverb remains downstream of the Rings
 stereo pair.
+
+
+## Proposed stereo DIST/INSERT topology (awaiting approval)
+
+The existing `mix_spread()` path provides a native precedent for processing a
+stereo voice pair with mono per-track effects: it forms a mono sum and a side
+difference, runs DIST/INSERT on the mono sum, leaves the side difference dry,
+and applies the same ramped mute to both components before stereo reconstruction.
+
+For Rings OUT/AUX, the proposed equivalent is:
+
+1. Treat OUT and AUX as the already-formed left/right pair. Derive a bounded
+   mid/sum component `mid = OUT + AUX` and side/difference component
+   `side = OUT - AUX` using widened intermediate arithmetic.
+2. Run the existing per-track DIST and INSERT state once on `mid`; leave
+   `side` untouched by those mono effects. This preserves the native Rings
+   stereo difference and avoids inventing a second set of insert states.
+3. Apply one existing ramped mute gain to both `mid` and `side` (the
+   `perf_mute_sd()` pattern), then reconstruct left/right from their
+   half-sum/half-difference.
+4. Apply track level and balance pan after reconstruction. Do not apply
+   legacy `P_SPRD` voice-spread offsets: OUT/AUX are already stereo.
+5. Keep reverb downstream of the reconstructed stereo pair.
+
+This is a proposal, not an implemented or user-approved sound-design decision.
+It follows the existing spread mixer policy where mono effects process the
+sum and the stereo side bypasses them. It must receive host tests for
+round-trip stereo identity with effects off, side preservation through DIST
+and INSERT, mute-ramp continuity, saturation/overflow boundaries, and
+post-effect tail handling before any production integration.
