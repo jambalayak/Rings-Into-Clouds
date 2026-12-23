@@ -118,7 +118,7 @@ int main() {
   for (uint32_t i = 3u; i < 6u; ++i) {
     assert(probe.command_frame[i] == expected_off);
     assert(probe.command_kind[i] == RIC_RINGS_ABI_NOTE_OFF);
-    assert(probe.command_batch_index[i - 3u] == i - 3u);
+    assert(probe.command_batch_index[i] == i - 3u);
     assert(probe.command_batch_count[i] == 3u);
   }
   for (uint32_t voice = 0; voice < 3u; ++voice)
