@@ -24,7 +24,7 @@ if "HostOutputPeakOut()" not in header:
   float HostOutputPeakOut() const { return host_output_peak_out_; }
   float HostOutputPeakAux() const { return host_output_peak_aux_; }""",
         "host output peak accessors")
-if "host_output_peak_out_" not in header:
+if "  float host_output_peak_out_;" not in header:
     header = once(
         header,
         "  uint8_t host_owner_renderer_error_;",
