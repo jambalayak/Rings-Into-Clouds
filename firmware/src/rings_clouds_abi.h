@@ -32,9 +32,9 @@ typedef struct {
     float position;
 } ric_rings_patch_t;
 
-/* Stable additive owner-addressed command ABI (v1). Deliberate-steal reset is
- * currently block-start in the DSP overlay, not sample-exact: keep that marker
- * disabled until the five-model exact-sample reset gate is closed. */
+/* Stable additive owner-addressed command ABI (v1). The DSP marker still
+ * resets at render-chunk start, not at the event sample. The C bridge rejects
+ * reset_before_note_on until exact-sample reset passes for all five models. */
 enum {
     RIC_RINGS_ABI_NOTE_ON = 1u,
     RIC_RINGS_ABI_NOTE_OFF = 2u,
