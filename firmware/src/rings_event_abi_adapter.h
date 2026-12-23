@@ -40,7 +40,6 @@ inline bool BuildAbiCommandsFromTransaction(
   ric_rings_event_cursor_t check_cursor = *cursor;
   GroupAllocatorState check_allocator = *allocator;
   size_t required = 0u;
-  bool reset_seen[kGroupAllocatorVoices] = {};
   for (;;) {
     VoiceCommand action_commands[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
     size_t action_count = 0u;
@@ -59,11 +58,11 @@ inline bool BuildAbiCommandsFromTransaction(
           command.reset_before_note_on > 1u ||
           (command.reset_before_note_on &&
            (command.kind != kVoiceCommandNoteOn ||
-            command.voice >= check_allocator.polyphony ||
-            reset_seen[command.voice])))
+            command.voice >= check_allocator.polyphony)))
         return false;
-      if (command.reset_before_note_on)
-        reset_seen[command.voice] = true;
+      // Duplicate reset markers are checked by OwnerStreamProcess after
+      // sample-rate mapping, per actual 24-frame DSP chunk. Do not reject a
+      // valid second steal of the same lane in a later chunk here.
     }
     required += action_count;
   }
