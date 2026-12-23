@@ -189,6 +189,7 @@ source = once_text(
               normalized[event].sample_offset;
           modal_frequency_events[voice][event].frequency =
               SemitonesToRatio(event_note - 69.0f) * a3;
+          modal_frequency_events[voice][event].reset = 0u;
         }
       }
       if (!modal_timeline_valid) {
