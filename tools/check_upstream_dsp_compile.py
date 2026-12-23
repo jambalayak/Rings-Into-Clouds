@@ -39,6 +39,7 @@ def invoke(args):
 
 
 def main():
+    print("UPSTREAM_DSP_PROFILE:", "FELUCCA_RIC_RINGS_ONLY=" + repr(os.environ.get("FELUCCA_RIC_RINGS_ONLY")), "RINGS_ONLY=" + repr(RINGS_ONLY))
     if not (BIN / "clang++").is_file():
         raise SystemExit(f"Missing target C++ compiler: {BIN / 'clang++'}")
     eur = ROOT / "third_party" / "eurorack"
