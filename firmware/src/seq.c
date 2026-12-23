@@ -713,7 +713,8 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n,
             t->arp_pos = phase_after;
             return;
         }
-        ric_arp_event_offset[p] = crossing[0].sample_offset;
+        ric_arp_event_offset[p] = external_segment
+            ? external_segment->sample_before : crossing[0].sample_offset;
         t->arp_pos = 0u; /* preserve legacy internal-clock single-fire behaviour */
         arp_fire(t, period);
         (void)next_index;
