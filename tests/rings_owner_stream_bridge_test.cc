@@ -192,6 +192,36 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   assert(stream.pending_count == 0u);
 }
 
+static void test_pending_merge_preserves_stable_equal_offset_order(void) {
+  ric::rings_event::OwnerStream stream = {};
+  ric::rings_event::PendingVoiceCommand overflow[64] = {};
+  assert(ric::rings_event::OwnerStreamInit(&stream, 4u, overflow));
+  const uint8_t old_offsets[3] = {5u, 10u, 10u};
+  const uint16_t old_ids[3] = {1u, 2u, 3u};
+  const uint8_t new_offsets[3] = {4u, 10u, 12u};
+  const uint16_t new_ids[3] = {4u, 5u, 6u};
+  for (uint32_t i = 0u; i < 3u; ++i) {
+    stream.pending[i].sample_offset = old_offsets[i];
+    stream.pending[i].owner_id = old_ids[i];
+    ric::rings_event::PendingVoiceCommand command = {};
+    command.sample_offset = new_offsets[i];
+    command.owner_id = new_ids[i];
+    *ric::rings_event::OwnerStreamPendingAt(
+        &stream, static_cast<uint16_t>(3u + i)) = command;
+  }
+  stream.pending_count = 3u;
+  assert(ric::rings_event::OwnerStreamMergePendingTail(&stream, 3u, 3u));
+  const uint8_t expected_offsets[6] = {4u, 5u, 10u, 10u, 10u, 12u};
+  const uint16_t expected_ids[6] = {4u, 1u, 2u, 3u, 5u, 6u};
+  assert(stream.pending_count == 6u);
+  for (uint32_t i = 0u; i < 6u; ++i) {
+    const auto* command = ric::rings_event::OwnerStreamPendingAt(
+        &stream, static_cast<uint16_t>(i));
+    assert(command->sample_offset == expected_offsets[i]);
+    assert(command->owner_id == expected_ids[i]);
+  }
+}
+
 static void test_compact_pending_command_round_trip(void) {
   ric_rings_voice_command_t source = {};
   source.sample_offset = 0x1234u;
@@ -231,6 +261,7 @@ int main() {
   test_mono_exciter_converter_matches_duplicate_stereo();
   test_compact_pending_command_round_trip();
   test_split_pending_queue_crosses_pool_boundary();
+  test_pending_merge_preserves_stable_equal_offset_order();
   test_transaction_storage_workspace_lifetime();
   probe = {};  // Isolate the end-to-end streaming assertions below.
   std::printf("OWNERSTREAM_BYTES=%zu\\n", sizeof(ric::rings_event::OwnerStream));
