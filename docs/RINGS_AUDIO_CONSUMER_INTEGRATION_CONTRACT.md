@@ -955,9 +955,18 @@ callback ordering, complete float-to-mid/side-to-level/pan output, invalid
 float rejection, and atomic overflow/alias rejection. It builds with
 `-Wall -Wextra -Werror`.
 
-The adapter is still not wired to the actual stateful `track_dist()`,
-`track_insert()`, and `perf_mute_sd()` callbacks in `fx.c`, and is not
-connected to `mix_part()`, `OwnerStreamProcess()`, boot, or live audio. The
-next isolated integration step is to provide those mixer-owned callbacks and
-test their state/tail semantics without activating the consumer. Do not use
-legacy voice-spread offsets; reverb remains downstream.
+`fx.c` now supplies mixer-owned callbacks that call the existing
+`track_dist()` and `track_insert()` once on MID, then call the existing
+`perf_mute_sd()` once on MID/SIDE when the track's mute ramp is active.
+The unused `mix_rings_stereo_effects()` wrapper binds those callbacks to the
+float-to-native render helper, uses the existing track level and pan values,
+and accumulates into the stereo dry mix. It deliberately does not call legacy
+voice spread or reverb.
+
+The wrapper is marked unused and has no call site in `mix_part()`,
+`OwnerStreamProcess()`, boot, or the live audio path. It does not manage
+track-effect tail lifetime: a future caller must continue feeding zero Rings
+blocks through the existing insert state while the track's DIST/INSERT tail
+remains active, matching the legacy `t->tail` lifecycle. That caller/tail
+integration is not yet implemented or tested. Reverb remains downstream.
+Production consumer activation stays gated.
