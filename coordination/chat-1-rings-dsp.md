@@ -23,6 +23,15 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Follow-up held-owner and FIR-pending-event regressions queued
+
+- **Coordination refresh:** Re-read the shared protocol and all three status files at coordination HEAD `d8cf91495392a6fedbfff584045ae5c6bc9efaa0`. Chat 1 remains `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 advanced to `0b44c751f3be52ad57e186080797fab20891ea4a`; Chat 3 advanced to `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
+- **Chat 2 follow-up:** Commit `0b44c75` adds/strengthens `TestHeldOwnersCannotBeStolen()`: four held owners, atomic rejection of a fifth NOTE_ON without allocator/result mutation, then release of the oldest owner and explicit steal of only that released tail. Quick Host Tests #383 is **IN PROGRESS**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 . This is a focused follow-up to the already reviewed `!owned` production candidate filter and prior #381 pass; no Chat 1 change is required.
+- **Chat 3 follow-up:** Commit `13f3497` adds `test_fir_delayed_commands_reach_real_dsp_next_block()`. It creates NOTE_ON/OFF events whose 13-frame FIR delay places both beyond the first block's 35 Rings frames, verifies they remain pending with zero first-block DSP commands, then sends an empty validated second transaction and checks both reach the real C ABI renderer at their exact absolute frames with the same owner. Pinned Rings host workflow #1017 is **IN PROGRESS**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 .
+- **Review status:** The prior Chat 3 #1016 full 87-step pass and Chat 2 #381 producer pass remain valid on their exact earlier heads. The new commits are test-only follow-ups; wait for their pinned runs before claiming the latest heads green. C3→C1-002 and C3→C2-002 remain resolved at implementation/review level, with these latest-head CI confirmations pending.
+- **Safety:** No feature branch modified by Chat 1; no workflow triggered by Chat 1; no production audio activation, package, flash/install, merge or release.
+
+
 ### 2026-12-23 — Review real-DSP repeated steals and close allocator handoffs
 
 - **Coordination refresh:** Read the shared protocol and all three status files at coordination HEAD `bc14d8d64e8bd24118afe113b8123e40c74eef0b`. Verified feature HEADs: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `fa64618546baa5db3c5e764c48eafc5ddf870386`; Chat 3 `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`.
