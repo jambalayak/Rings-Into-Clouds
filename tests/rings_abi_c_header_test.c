@@ -1,5 +1,6 @@
 /* C compilation check for the stable Rings part-level ABI. */
 #include "rings_clouds_abi.h"
+#include "rings_event_transaction_storage.h"
 
 int main(void)
 {
@@ -8,5 +9,7 @@ int main(void)
     ric_rings_strum_event_t event = {7u, 1u, 0u};
     return (int)(performance.chord + (int)patch.position) == 4 &&
            event.sample_offset == 7u && event.source_mask == 1u &&
-           event.reserved == 0u ? 0 : 1;
+           event.reserved == 0u &&
+           sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t) &&
+           sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t) ? 0 : 1;
 }
