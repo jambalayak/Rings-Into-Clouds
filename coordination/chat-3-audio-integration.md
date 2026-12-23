@@ -1,3 +1,19 @@
+### 2026-12-24 — Go: validate Clouds frame object-lifetime correction
+
+- **Coordination refresh:** Re-read the protocol and all three chat handoffs at coordination HEAD `a7460ca32063ccd288e9891a149b53038829e94d`. Chat 1/2 feature refs remain unchanged and there is no new request for Chat 3. Chat 3 feature branch current HEAD: `fdc5e6dc2d9076ef4b7adaae1ed8c3c20443f6ac`. Protected refs remain unchanged.
+- **Clouds object lifetime — RESOLVED in source and validated:** PI32v2 does not provide a usable placement `operator new[]` overload in this build. Replaced that attempted approach with scalar placement construction of two small wrapper structs whose member arrays are actual `clouds::ShortFrame[32]` and `int16_t[64]` objects. This begins and restores the correct array lifetimes in the same caller-provided 128-byte buffer without a new allocation, placement-array-new, or stack array. The wrapper statically checks size and alignment.
+- **C ABI contract:** `ric_clouds_process` now documents/requires 32-stereo-frame capacity (64 `int16_t` samples) for each buffer regardless of the active frame count; exact alias remains supported, partial overlap is rejected. It restores the public `int16_t[]` view before return. Host test covers separate buffers, exact in-place, partial-overlap rejection, and subsequent sample access.
+- **Files/commits:** `firmware/cxx/rings_clouds_abi.cc` — `157ce819`; `firmware/src/rings_clouds_abi.h` — `fdc5e6dc`; `tests/rings_abi_event_test.cc` — `bba6ecd0`; `.github/workflows/ric-engine-link-diagnostic.yml` — `7a37d80b` (prints captured build diagnostics if a target link fails).
+- **Final validation — all PASS on source HEAD `fdc5e6dc`:**
+  - Pinned Rings C++ host harness #1155: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51449554813
+  - PI32v2 target compile-only #456: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51449554800
+  - Two-slot plus strict Rings-only target link #482: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51449554797
+- **Target memory:** Combined image 509,260 B (32 B above the previous 509,228 B diagnostic); RAM 69,452 / 73,728 B, free 4,276 B; POOL 360,384 / 368,640 B, free 8,256 B. Strict Rings-only image 429,488 B; RAM free 4,912 B; POOL free 176,440 B. No persistent storage increase. Existing combined reserve margins remain tight.
+- **Stack:** `ric_clouds_process` frame is 16 B; `ric_rings_process_voice_commands` remains 1,000 B. The stack report remains static per-function evidence, not runtime nested-interrupt/high-water proof.
+- **Intermediate target failure:** The first placement-array-new[] attempt failed to compile on PI32v2 because its toolchain lacked the required placement `operator new[]` overload. The diagnostic workflow was adjusted to print captured logs on failure; the source was changed to scalar wrapper construction, and all final runs above pass. Do not treat the intermediate failure as a final-HEAD failure.
+- **Next safe action:** Audit the Q15-to-Clouds/reverb chain and ensure the 32-frame buffer-capacity contract is met by the intended audio workspace. Keep all processors disconnected from live audio pending explicit activation approval.
+- **Safety:** No production audio wiring, boot activation, package, flash/install, merge, release or diagnostic-baseline changes. Only Chat 3 branch and Chat 3 coordination status were changed.
+
 ### 2026-12-24 — Go: flag pending Clouds ShortFrame object-lifetime audit
 
 - **Coordination refresh:** Re-read protocol and all three chat handoffs at coordination HEAD `56bc8e3052242f4d6e1ceb87d489094cdcb66e61`. Chat 1 and Chat 2 retain their existing owner/producer contracts and have no new request for Chat 3. Feature refs remain Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`, Chat 3 `bd8611ca37f847784ca532eb8cd35f806a403383`. Protected refs unchanged.
