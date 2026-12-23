@@ -21,16 +21,20 @@ if "HostOutputPeakOut()" not in header:
         header,
         "  float HostOwnerNote(int32_t voice) const { return note_[voice]; }",
         """  float HostOwnerNote(int32_t voice) const { return note_[voice]; }
+#ifdef TEST
   float HostOutputPeakOut() const { return host_output_peak_out_; }
-  float HostOutputPeakAux() const { return host_output_peak_aux_; }""",
+  float HostOutputPeakAux() const { return host_output_peak_aux_; }
+#endif""",
         "host output peak accessors")
 if "  float host_output_peak_out_;" not in header:
     header = once(
         header,
         "  uint8_t host_owner_renderer_error_;",
         """  uint8_t host_owner_renderer_error_;
+#ifdef TEST
   float host_output_peak_out_;
-  float host_output_peak_aux_;""",
+  float host_output_peak_aux_;
+#endif""",
         "host output peak storage")
 
 if "host_output_peak_out_ = 0.0f;" not in source:
