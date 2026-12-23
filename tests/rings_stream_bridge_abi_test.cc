@@ -6,6 +6,7 @@
 #include <cstdio>
 #include "rings_clouds_abi.h"
 #include "rings_stereo_reverb.h"
+#include "firmware/src/rings_stereo_render.h"
 #include "firmware/src/rings_owner_stream_bridge.h"
 
 static void init(uint32_t model)
@@ -312,6 +313,50 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     assert(!stream.allocator.voices[0].owned);
 }
 
+static void test_clouds_workspace_q15_lifetime() {
+    init(0u);
+    ric_rings_event_storage_t storage = {};
+    ric_rings_event_transaction_t* transaction =
+        ric::rings_event::OwnerStreamBeginTransaction(&storage);
+    ric_rings_event_transaction_init(transaction, 32u);
+    assert(ric_rings_event_transaction_validate(transaction));
+    ric_rings_event_workspace_t* workspace =
+        ric::rings_event::OwnerStreamBeginWorkspace(&storage);
+
+    int32_t source[64] = {};
+    int32_t destination[64] = {};
+    for (uint32_t i = 0u; i < 64u; ++i)
+        source[i] = static_cast<int32_t>(i * 700u) - 22000;
+    assert(ric_audio_pack_q15_stereo(
+        source, workspace->effects_q15.samples, 32u));
+    assert(ric_audio_unpack_q15_stereo(
+        workspace->effects_q15.samples, destination, 32u));
+
+    ric_clouds_params_t params = {
+        0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 1.0f, 0.5f, 0.0f, 0.0f,
+        0u, RIC_CLOUDS_MODE_GRANULAR, 1u
+    };
+    assert(ric_clouds_set_params(&params) == 0);
+    ric_clouds_prepare();
+    int16_t before[64] = {};
+    for (uint32_t i = 0u; i < 64u; ++i)
+        before[i] = workspace->effects_q15.samples[i];
+    ric_clouds_process(&workspace->effects_q15, &workspace->effects_q15, 32u);
+    for (uint32_t i = 0u; i < 64u; ++i)
+        assert(workspace->effects_q15.samples[i] == before[i]);
+
+    /* The non-bypass granular path is also exact-in-place safe. */
+    params.bypass = 0u;
+    params.dry_wet = 1.0f;
+    assert(ric_clouds_set_params(&params) == 0);
+    ric_clouds_prepare();
+    ric_clouds_process(&workspace->effects_q15, &workspace->effects_q15, 32u);
+    assert(ric_reverb_process(workspace->effects_q15.samples,
+                              workspace->effects_q15.samples, 32u) == 0);
+    assert(ric_audio_unpack_q15_stereo(
+        workspace->effects_q15.samples, destination, 32u));
+}
+
 static void test_clouds_modes_and_bypass()
 {
     assert(ric_dsp_init(48000u, 20000u) == 0);
@@ -411,6 +456,7 @@ int main()
     }
     test_owner_steal_reset_reaches_real_dsp();
     test_fir_delayed_commands_reach_real_dsp_next_block();
+    test_clouds_workspace_q15_lifetime();
     test_clouds_modes_and_bypass();
     std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned sequencer/ARP owner commands, explicit steal resets and FIR-delayed next-block dispatch");
     return 0;
