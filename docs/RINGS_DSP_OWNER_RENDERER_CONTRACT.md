@@ -1,6 +1,6 @@
 # Rings owner-aware DSP renderer contract
 
-Status: an additive owner-addressed Part renderer and production per-lane tail-energy query are implemented. Host run #915 passed the owner renderer and natural-tail-drain tests for all five models; the full host harness is still running. PI32v2 compile-only run #22 passed both the normal float-delay production path and the separate compact-delay diagnostic. It is not enablement-ready: global T1/T3 strum actions are currently rejected, and reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset. The legacy no-command path remains unchanged.
+Status: an additive owner-addressed Part renderer and production per-lane tail-energy query are implemented. Host run #915 passed the complete host harness, including owner rendering and natural-tail-drain tests for all five models. PI32v2 compile-only run #22 passed both the normal float-delay production path and the separate compact-delay diagnostic. It is not enablement-ready: global T1/T3 strum actions are currently rejected, and reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset. The legacy no-command path remains unchanged.
 
 ## Command batches
 
