@@ -108,6 +108,43 @@ static void test_full_float_to_mid_side_to_level_pan_pipeline(void)
     }
 }
 
+
+typedef struct {
+    int32_t previous;
+    uint32_t calls;
+} tail_insert_context_t;
+
+static void mono_insert_with_one_block_tail(void *opaque, int32_t *mid,
+                                            uint32_t frames)
+{
+    tail_insert_context_t *ctx = (tail_insert_context_t *)opaque;
+    ++ctx->calls;
+    for (uint32_t i = 0; i < frames; ++i) {
+        int32_t input = mid[i];
+        mid[i] += ctx->previous / 2;
+        ctx->previous = input;
+    }
+}
+
+static void test_insert_tail_continues_on_zero_rings_block(void)
+{
+    int32_t out[1] = { 1000 }, aux[1] = { 0 }, mid[1], side[1];
+    tail_insert_context_t ctx = { 0, 0u };
+    assert(ric_rings_stereo_mid_side_process(
+        out, aux, mid, side, 1u, mono_insert_with_one_block_tail, 0, &ctx));
+    assert(out[0] == 1000 && aux[0] == 0);
+    assert(ctx.calls == 1u && ctx.previous == 1000);
+
+    /* No Rings voice signal remains, but the caller continues the insert
+     * callback so its stateful tail is rendered into the next stereo block. */
+    out[0] = 0;
+    aux[0] = 0;
+    assert(ric_rings_stereo_mid_side_process(
+        out, aux, mid, side, 1u, mono_insert_with_one_block_tail, 0, &ctx));
+    assert(ctx.calls == 2u);
+    assert(out[0] == 250 && aux[0] == 250);
+}
+
 static void test_overflow_and_overlap_are_atomic(void)
 {
     int32_t out[2] = { INT32_MAX, 10 };
@@ -127,6 +164,7 @@ int main(void)
     test_mono_insert_preserves_side();
     test_mute_ramp_runs_after_insert_on_both_components();
     test_full_float_to_mid_side_to_level_pan_pipeline();
+    test_insert_tail_continues_on_zero_rings_block();
     test_overflow_and_overlap_are_atomic();
     return 0;
 }
