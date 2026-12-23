@@ -190,7 +190,7 @@ int main() {
     duplicate.pending[i].voice = 0u;
     duplicate.pending[i].owner_id = 200u;
     duplicate.pending[i].reset_before_note_on = 1u;
-    duplicate.pending_offset[i] = static_cast<uint8_t>(4u + i * 5u);
+    duplicate.pending[i].sample_offset = static_cast<uint8_t>(4u + i * 5u);
   }
   make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
   const uint64_t duplicate_before = duplicate.input_frames;
@@ -220,9 +220,8 @@ int main() {
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 128);
   assert(edge.pending_count == 3u);
   assert(last_event_frame > edge.rings_frames);
-  assert(edge.pending_offset[0] ==
+  assert(edge.pending[0].sample_offset ==
          last_event_frame - edge.rings_frames);
-  assert(edge.pending_offset[0] <= UINT8_MAX);
 
   make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
   assert(ric::rings_event::OwnerStreamProcess(
