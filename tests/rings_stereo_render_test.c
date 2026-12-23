@@ -56,13 +56,37 @@ int main(void)
         const int16_t expected[8] = {
             INT16_MIN, INT16_MIN, INT16_MIN, -1, 0, 1, INT16_MAX, INT16_MAX
         };
-        int16_t packed[8] = {0};
-        int32_t expanded[8] = {0};
+        int16_t packed[10] = {0,0,0,0,0,0,0,0,2345,6789};
+        int32_t expanded[10] = {0};
         assert(ric_audio_pack_q15_stereo(source, packed, 4u));
         for (uint32_t i = 0; i < 8u; ++i) assert(packed[i] == expected[i]);
+        assert(packed[8] == 2345 && packed[9] == 6789);
         assert(ric_audio_unpack_q15_stereo(packed, expanded, 4u));
         for (uint32_t i = 0; i < 8u; ++i)
             assert(expanded[i] == (int32_t)expected[i]);
+        assert(expanded[8] == 0 && expanded[9] == 0);
+    }
+
+    /* Invalid/overlapping ranges fail closed; zero-frame blocks are valid
+     * no-ops and never touch trailing storage. */
+    {
+        union {
+            int32_t words[8];
+            int16_t halves[16];
+        } aliased = {{0}};
+        int32_t source[2] = {123, -456};
+        int16_t packed[6] = {11, 22, 33, 44, 55, 66};
+        int32_t expanded[6] = {7, 8, 9, 10, 11, 12};
+        assert(!ric_audio_pack_q15_stereo(NULL, packed, 1u));
+        assert(!ric_audio_pack_q15_stereo(source, NULL, 1u));
+        assert(!ric_audio_unpack_q15_stereo(NULL, expanded, 1u));
+        assert(!ric_audio_unpack_q15_stereo(packed, NULL, 1u));
+        assert(!ric_audio_pack_q15_stereo(aliased.words, aliased.halves, 4u));
+        assert(!ric_audio_unpack_q15_stereo(aliased.halves, aliased.words, 4u));
+        assert(ric_audio_pack_q15_stereo(source, packed, 0u));
+        assert(ric_audio_unpack_q15_stereo(packed, expanded, 0u));
+        assert(packed[0] == 11 && packed[5] == 66);
+        assert(expanded[0] == 7 && expanded[5] == 12);
     }
 
     /* The current FM-1 audio boundary is 32 frames; larger blocks fail closed
