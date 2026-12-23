@@ -71,8 +71,23 @@ jobs:
             -DFELUCCA_ID=\"FM-1_900\" \
             -c firmware/src/felucca.c -o build/ric-engine-two-slot.o
 
+      - name: Measure persistent Rings owner stream under target ABI (compile-only)
+        env:
+          JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
+        run: |
+          /home/runner/.jieli/toolchain/pi32v2/bin/clang \
+            -x c++ -target pi32v2 -mcpu=r3 -mfprev1 -Os \
+            -ffunction-sections -fdata-sections -fno-builtin -Wall -Wno-unused-function \
+            -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 \
+            -Ifirmware/src -Ibuild/gen \
+            -c tests/owner_stream_target_size_probe.cc \
+            -o build/ric-owner-stream-size-probe.o
+          nm -S --size-sort build/ric-owner-stream-size-probe.o | \
+            grep 'ric_owner_stream_target_size_probe'
+
       - name: Confirm compile-only outputs
         run: |
           test -s build/ric-engine-legacy.o
           test -s build/ric-engine-two-slot.o
-          echo "Both target translation units compiled. No linker, firmware image, or Harbor package was produced."
+          test -s build/ric-owner-stream-size-probe.o
+          echo "Target ABI size probe compiled separately; it is not linked into firmware."
