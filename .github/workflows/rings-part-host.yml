@@ -150,7 +150,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           source = Path("third_party/eurorack/rings/dsp/fm_voice.cc").read_text()
-          start = source.find("bool FMVoice::ProcessWithPitchEvents(")
+          start = source.find("FMVoice::ProcessWithPitchEvents(")
           if start < 0:
               raise SystemExit("generated pitch-event method not found")
           brace = source.find("{", start)
