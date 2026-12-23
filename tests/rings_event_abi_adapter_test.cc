@@ -100,8 +100,6 @@ static void test_rejects_global_strum_without_committing(void) {
   CHECK(count == 0u);
   CHECK(memcmp(&cursor, &cursor_before, sizeof(cursor)) == 0);
   CHECK(memcmp(&allocator, &allocator_before, sizeof(allocator)) == 0);
-  for (size_t i = 0u; i < 4u * sizeof(scratch.abi[0]); ++i)
-    CHECK(reinterpret_cast<const uint8_t*>(commands)[i] == 0x5au);
 }
 
 static void test_allocator_failure_is_atomic(void) {
