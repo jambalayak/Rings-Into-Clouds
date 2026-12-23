@@ -289,6 +289,7 @@ extern "C" int32_t ric_rings_process_voice_commands(
     for (uint32_t i = 0; i < command_count; ++i) {
         const ric_rings_voice_command_t& in = commands[i];
         if (in.reserved[0] || in.reserved[1] || in.trigger_mask ||
+            in.reset_before_note_on != 0u ||
             in.kind < ric::rings_event::kVoiceCommandNoteOn ||
             in.kind > ric::rings_event::kVoiceCommandRetrigger)
             return -1;
