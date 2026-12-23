@@ -24,6 +24,7 @@
 #include "marbles_runtime_outputs.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
+#include "rings_note_owner_ids.h"
 #if FELUCCA_RIC_EVENT_STAGING
 #include "rings_event_transaction.h"
 #include "marbles_rings_trigger_bridge.h"
