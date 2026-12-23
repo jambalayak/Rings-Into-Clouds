@@ -193,9 +193,11 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
       size_t oldest = pending.polyphony;
       for (size_t i = 0; i < pending.polyphony; ++i) {
         if (selected[i]) continue;
-        // Every non-free candidate must still have a live DSP tail and a
-        // preserved allocation age. NOTE_OFF drops ownership, not occupancy.
-        if (!pending.voices[i].tail_active || !pending.voices[i].age)
+        // Only released-but-ringing tails are stealable. A held owner is
+        // never eligible, even though its DSP lane is active and has an age.
+        // NOTE_OFF drops ownership, not occupancy.
+        if (pending.voices[i].owned || !pending.voices[i].tail_active ||
+            !pending.voices[i].age)
           continue;
         if (oldest == pending.polyphony ||
             static_cast<int32_t>(pending.voices[i].age -
