@@ -469,6 +469,59 @@ static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no M
     uint32_t i, ms0 = fm1_ms;
     for (i = 0; i < ms * 23u / 16u; i++) { fm1_ms = ms0 + i * 16u / 23u; events_block(CTL); }
 }
+static int seq_production_nudge_sample_offset_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_midi_grid_segment_t segment;
+    ric_rings_note_group_t *group;
+    uint32_t remainder = 0u;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SQNT] = 0;
+    t->p[P_SDIV] = 5;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 1u;
+    t->step[0].note[0] = 69u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->nd_late = 121u; /* phase threshold 120 inside the captured segment */
+    t->nd_early = ND_NONE;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 300u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    bad += check("external sequencer segment captures its fractional phase",
+        ric_midi_grid_segment_capture(&segment, &remainder, 240u, 24000u,
+            0u, 10u, 250u, 300u, 1u) && segment.phase_advance == 240u);
+    song.g[G_CLOCK] = 1;
+    song.playing = 1;
+    seq_tick_phase(t, segment.phase_advance, &segment);
+    ric_rings_staging_active = 0u;
+    song.g[G_CLOCK] = 0;
+    bad += check("external production sequencer transaction validates",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    bad += check("external NUDGE owner event maps phase 120 to physical sample 130",
+        group->kind == RIC_RINGS_NOTE_ON && group->sample_offset == 130u &&
+        group->note_count == 1u && group->notes[0] == 69u);
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int seq_production_owner_transaction_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1705,6 +1758,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
