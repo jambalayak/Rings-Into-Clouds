@@ -473,7 +473,7 @@ extern "C" uint32_t ric_reverb_tail_active(void)
 
 extern "C" uint32_t ric_dsp_abi_version(void)
 {
-    return 0x00010002u;
+    return 0x00010003u;
 }
 
 extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
