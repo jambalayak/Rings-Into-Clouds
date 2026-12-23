@@ -36,7 +36,9 @@ source = once(
     """    if (command.owner_id == 0u || command.note > 127u ||
         command.reset_before_note_on > 1u ||
         command.source < RIC_RINGS_NOTE_SOURCE_MIDI ||
-        command.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR) {""",
+        command.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
+        (command.reset_before_note_on &&
+         command.kind != kVoiceCommandNoteOn)) {""",
     "reset marker validation")
 
 source = once(
