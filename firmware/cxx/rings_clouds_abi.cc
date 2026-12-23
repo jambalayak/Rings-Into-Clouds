@@ -11,6 +11,7 @@
 #include "rings_clouds_abi.h"
 #include "rings_product_config.h"
 #include "rings_event_transaction.h"
+#include "rings_lane_command_dispatch.h"
 
 #ifndef RIC_RINGS_ONLY
 #define RIC_RINGS_ONLY 0
@@ -248,6 +249,83 @@ extern "C" int32_t ric_rings_strummer_process(const float *exciter, uint32_t fra
     return 0;
 }
 
+
+/* Single audio-consumer workspace. This bridge is single-writer/single-caller,
+ * matching the firmware's one Rings render stream; no heap allocation. */
+static ric::rings_event::LaneCommandSchedule ric_owner_schedule;
+
+extern "C" int32_t ric_rings_process_voice_commands(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_voice_command_t *commands, uint32_t command_count)
+{
+    if (!ric_dsp_initialised ||
+        !ric_rings_valid_performance(performance_state) ||
+        !ric_rings_valid_patch(patch) || !input || !out || !aux ||
+        frames == 0u || frames > rings::kMaxBlockSize ||
+        command_count > ric::rings_event::kLaneDispatchMaxCommands ||
+        (command_count && !commands))
+        return -1;
+
+    ric::rings_event::VoiceCommand native_commands[
+        ric::rings_event::kLaneDispatchMaxCommands] = {};
+    for (uint32_t i = 0; i < command_count; ++i) {
+        const ric_rings_voice_command_t& in = commands[i];
+        if (in.reserved[0] || in.reserved[1] || in.trigger_mask ||
+            in.kind < ric::rings_event::kVoiceCommandNoteOn ||
+            in.kind > ric::rings_event::kVoiceCommandRetrigger)
+            return -1;
+        ric::rings_event::VoiceCommand& out_command = native_commands[i];
+        out_command.sample_offset = in.sample_offset;
+        out_command.owner_id = in.owner_id;
+        out_command.kind = in.kind;
+        out_command.source = in.source;
+        out_command.voice = in.voice;
+        out_command.note = in.note;
+        out_command.velocity = in.velocity;
+        out_command.trigger_mask = in.trigger_mask;
+        out_command.batch_index = in.batch_index;
+        out_command.batch_count = in.batch_count;
+        out_command.batch_kind = in.batch_kind;
+        out_command.reset_before_note_on = in.reset_before_note_on;
+    }
+
+    if (!ric::rings_event::BuildLaneCommandSchedule(
+            static_cast<uint8_t>(rings_part()->polyphony()),
+            command_count ? native_commands : NULL,
+            command_count, &ric_owner_schedule) ||
+        ric_owner_schedule.global_count != 0u)
+        return -1;
+
+    const rings::PerformanceState state =
+        ric_rings_to_cpp(*performance_state);
+    const rings::Patch product_patch = ric_rings_to_cpp(*patch);
+    return rings_part()->ProcessWithVoiceCommands(
+        state, product_patch, input, out, aux, frames,
+        ric_owner_schedule) ? 0 : -1;
+}
+
+extern "C" int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy)
+{
+    if (!ric_dsp_initialised || !energy ||
+        voice >= static_cast<uint32_t>(rings_part()->polyphony()))
+        return -1;
+    *energy = rings_part()->VoiceTailEnergy(static_cast<int32_t>(voice));
+    return 0;
+}
+
+extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
+                                                  uint32_t *drained)
+{
+    if (!ric_dsp_initialised || !drained ||
+        voice >= static_cast<uint32_t>(rings_part()->polyphony()))
+        return -1;
+    *drained = rings_part()->VoiceTailDrained(static_cast<int32_t>(voice))
+        ? 1u : 0u;
+    return 0;
+}
+
 extern "C" int32_t ric_rings_process_events(
     const ric_rings_performance_t *performance_state,
     const ric_rings_patch_t *patch,
@@ -374,6 +452,9 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_rings_strummer_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process_events),
+        reinterpret_cast<ric_root_fn>(&ric_rings_process_voice_commands),
+        reinterpret_cast<ric_root_fn>(&ric_rings_voice_tail_energy),
+        reinterpret_cast<ric_root_fn>(&ric_rings_voice_tail_drained),
 #if !RIC_RINGS_ONLY
         reinterpret_cast<ric_root_fn>(&ric_clouds_prepare),
         reinterpret_cast<ric_root_fn>(&ric_clouds_process),
