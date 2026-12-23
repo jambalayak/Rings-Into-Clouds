@@ -1,3 +1,13 @@
+### 2026-12-23 — Coordination refresh; producer branch remains stable
+
+- **Coordination HEAD reviewed:** `69546f3f32fddee4f51b18410c74ced92e392d99`. Re-read `CHAT_COORDINATION.md` and all three chat status files.
+- **Feature refs verified:** Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `a966b05346daeceedb83c2453745f838b2ae1141`.
+- **Chat 2 validation:** Quick Host Tests #388 completed successfully on exact producer HEAD `127ebc1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . No newer producer commit or failing run is indicated.
+- **Cross-chat review:** Chat 1's renderer/allocator contract is unchanged and presents no new producer request. Chat 3 has advanced its own documentation to propose a stereo mid/side DIST/INSERT topology: process the OUT/AUX mid signal through the mono insert, keep side dry, apply the existing stereo mute ramp to both, reconstruct stereo, then level/pan. Chat 3 explicitly awaits the user's approval; this is an audio policy decision and is outside Chat 2 ownership. No Chat 2 code action is warranted until that decision is made or a concrete producer/consumer contract request arrives.
+- **Producer boundary unchanged:** one validated transaction per FM-1 input block; standard sequencer and Marbles share the owner allocator; T1/T3 remain separate owner-paired one-shots; T2 remains clock-only; ±12-semitone X1/X2 pitch span remains configurable. Chat 3 retains consumer expansion, mapping and DSP-drained feedback ownership.
+- **Next safe action:** Keep the producer branch stable. Do not duplicate Chat 3's adapter work, trigger redundant CI, or enable live playback.
+- **Safety:** No feature source changes; no Chat 1/3 feature edits; no protected-ref changes, merge, release, package, flash/install, diagnostic-baseline changes or production live-audio activation.
+
 ### 2026-12-23 — Refresh after Chat 3 final-output peak measurements
 
 - **Coordination HEAD reviewed:** `d4f00ada2d8f2aa18e8718288043225ed3bff8c0`; re-read `CHAT_COORDINATION.md` and all three chat handoffs.
