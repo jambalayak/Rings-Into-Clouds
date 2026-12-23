@@ -37,6 +37,18 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — FIR-delayed real-DSP regression passes; production integration seam audited
+
+- **Chat 3 feature HEAD:** `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
+- **Pinned Rings C++ host workflow #1017 — PASS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . All 87 steps completed successfully on exact HEAD `13f3497`, including the real C ABI repeated released-tail-steal regression and the new FIR-delayed next-block NOTE_ON/OFF regression.
+- **FIR pending-event result:** first 32-frame input transaction maps the events beyond the first 35-frame Rings output block; both commands remain queued and zero commands are dispatched in block 1. The next validated empty transaction dispatches both through the actual `ric_rings_process_voice_commands()` C ABI at the exact absolute mapped frames. Same owner and NOTE_ON→NOTE_OFF order are retained; pending queue empties and allocator ownership closes.
+- **Chat 2 latest producer state:** branch HEAD advanced to `65f6e8d9bec0106c1b29a0cacda15425e67987a9`. Quick Host Tests #384 **PASSED** on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251832207 . New production `seq_step()` tests cover TIE retaining owner/chord without emitting a new group and SLIDE emitting same-owner NOTE_ON plus old-only NOTE_OFF at the exact sample offset. The `!owned` tail-steal fix and held-owner rejection test remain present from #383.
+- **Cross-chat closures:** C3→C1-002 RESOLVED by Chat 1's review of LFO/RNG/reset invariants; C3→C2-002 RESOLVED by Chat 2 implementation and #383 pass; C3→C2-001 RESOLVED for production standard-sequencer/ARP staging and exact external ARP gate offsets.
+- **Production seam audit (read-only):** Chat 2's `seq.c::events_block(n)` initializes and validates the global `ric_rings_event_transaction_storage`. In the current FM-1 mixer, `fx.c::mix_block()` calls `events_block(n)` before `mix_part()`; `mix_part()` currently invokes legacy `track_render()`. `audio.c` only calls `mix_block()`; no production call to `OwnerStreamProcess()` exists in `audio.c`, `fx.c`, or `voice.c`. Thus producer staging and host-tested consumer are not yet connected. A safe production integration must explicitly resolve the Rings-part render seam, float/int audio-buffer conversion, and CPU1/CPU2 ownership before activation; no such wiring was attempted.
+- **Next safe boundary:** continue read-only integration design and host-side validation. Production mixer/boot activation remains gated on explicit user approval. Chat 2's remaining deferred exact block-end producer regression is useful hardening but is not a failure of the tested consumer boundary.
+- **Safety:** no production source changes in this pass, no protected-ref changes, merge, release, package, flash/install, or live-audio activation.
+  
+
 ### 2026-12-23 — Cross-chat allocator and DSP reviews closed; FIR-delay regression running
 
 - **Coordination refresh:** Re-read protocol and all three status files at coordination HEAD `76c092799990dc783ee78ba92446cca74211e5c9`. Verified feature refs: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `0b44c751f3be52ad57e186080797fab20891ea4a`; Chat 3 `13f349745096a6ac1627f13c84fdcf1cec7690c7`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`.
