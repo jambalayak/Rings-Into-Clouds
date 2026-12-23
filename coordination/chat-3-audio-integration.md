@@ -1,3 +1,14 @@
+### 2026-12-24 — Approved parameter baseline adapter implemented; host validation running
+
+- **Coordination refresh:** Re-read protocol and all three chat handoffs at coordination HEAD `fe8ecb9270af2554c2dd349ee840914d5a92bd7d`. No new cross-chat request. Chat 3 branch final code/workflow HEAD `b711364a278988ce4a5eda0db60a686b06b66042`. Protected refs unchanged.
+- **Approved implementation:** Added pure, no-storage `firmware/src/rings_parameter_adapter.h`. It initializes exact 0.5 patch defaults and performance defaults (strum 0, internal exciter 1, internal strum/note 0, tonic/note/fm 0, chord 0). It converts E2..E5 raw 0..127 to [0,1], rejecting invalid values atomically. It intentionally does not touch MODEL/POLY, E6/E7 ranges, descriptors, project/preset loading, motion migration, or producer pitch events.
+- **Midpoint precision:** 0.5 is the fresh baseline. The closest integer stored midpoint is 64, which converts to 64/127 (approximately 0.50394); this quantisation is explicitly documented and tested rather than silently changing the linear mapping.
+- **Pitch:** X1/X2 default ±12 semitones remains in the existing Marbles producer projection and is not duplicated in the E-slot adapter.
+- **Tests/workflow:** Added `tests/rings_parameter_adapter_test.c` covering defaults, all four slot endpoints/midpoint, invalid values and unchanged-on-reject. Added a focused step and path filters to `.github/workflows/rings-part-host.yml`. Host workflow #1177 equivalent run ID #51456368024 is currently running; do not claim pass until complete.
+- **Commits:** `cf7e7dda` adapter header; `5b6c9a09` focused test; `b711364a` host workflow integration. Docs approval recorded in `25b0adff`.
+- **Next safe action:** Confirm host harness and target compile/link checks on the new source; then proceed to consumer-failure/tail policy and a draft dispatch prototype only behind the disabled gate. Production descriptors/UI/migration still need separate decisions.
+- **Safety:** No live audio callsite, boot activation, firmware package, flash/install, merge, release or diagnostic-baseline changes. Only Chat 3 feature branch and Chat 3 coordination status updated.
+
 ### 2026-12-24 — User approved provisional Rings parameter baseline
 
 - **Owner decision:** User approved the provisional baseline proposed by Chat 3. STRUCT, BRITE, DAMP and POS default to 0.5; E2..E5 retain 0..127 storage and linear conversion to [0,1] (default raw midpoint 64, exact value 64/127). Performance base: strum=0, internal_exciter=1, internal_strum=0, internal_note=0, tonic=0, fm=0, chord=0 (OCT). Marbles X1/X2 pitch span defaults to ±12 semitones around the generated base note, remaining configurable.
