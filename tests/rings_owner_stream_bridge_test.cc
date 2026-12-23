@@ -83,7 +83,30 @@ static void make_transaction(ric_rings_event_transaction_t* tx,
   assert(ric_rings_event_transaction_validate(tx));
 }
 
+static void test_mono_exciter_converter_matches_duplicate_stereo(void) {
+  ric_rate_converter_t stereo = {};
+  ric_rate_mono_converter_t mono = {};
+  ric_rate_converter_init(&stereo, 0u);
+  ric_rate_mono_converter_init(&mono, 0u);
+  for (uint32_t i = 0u; i < 128u; ++i) {
+    const float input = (static_cast<int32_t>(i) - 64) * 0.0031f;
+    float left[2], right[2], mono_out[2];
+    const uint32_t stereo_count =
+        ric_rate_converter_push(&stereo, input, input, left, right);
+    const uint32_t mono_count =
+        ric_rate_mono_converter_push(&mono, input, mono_out);
+    assert(stereo_count == mono_count);
+    for (uint32_t j = 0u; j < mono_count; ++j) {
+      assert(fabsf(left[j] - mono_out[j]) < 1.0e-7f);
+      assert(fabsf(right[j] - mono_out[j]) < 1.0e-7f);
+    }
+  }
+  assert(stereo.phase == mono.phase);
+  assert(stereo.write == mono.write);
+}
+
 int main() {
+  test_mono_exciter_converter_matches_duplicate_stereo();
   std::printf("OWNERSTREAM_BYTES=%zu\\n", sizeof(ric::rings_event::OwnerStream));
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
