@@ -11,13 +11,14 @@
 
 #include <stdint.h>
 #include "rings_event_transaction.h"
+#include "rings_clouds_abi.h"
 
 #define RIC_RINGS_EVENT_WORKSPACE_FRAMES 141u
 #define RIC_RINGS_EVENT_WORKSPACE_COMMAND_BYTES 1024u
 
 typedef struct {
-    /* Reused first for compact pending records, then for public ABI commands. */
-    uint32_t command_scratch_words[RIC_RINGS_EVENT_WORKSPACE_COMMAND_BYTES / sizeof(uint32_t)];
+    /* Typed public ABI command array; no aliasing of uint32_t scratch storage. */
+    ric_rings_voice_command_t abi_command_scratch[64u];
     float exciter[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
     float rings_out[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
     float rings_aux[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
