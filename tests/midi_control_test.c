@@ -685,7 +685,7 @@ static int arp_production_external_crossing_test(void)
                 ric_rings_note_group_t *off =
                     &ric_rings_event_transaction_storage.arp.groups[group_index++];
                 ric_rings_note_group_t *previous_on =
-                    &ric_rings_event_transaction_storage.arp.groups[group_index - 1u];
+                    &ric_rings_event_transaction_storage.arp.groups[group_index - 2u];
                 bad += check("external ARP releases the prior owner at the next crossing",
                     off->kind == RIC_RINGS_NOTE_OFF &&
                     off->owner_id == previous_on->owner_id &&
