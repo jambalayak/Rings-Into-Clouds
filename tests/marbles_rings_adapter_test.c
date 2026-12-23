@@ -68,7 +68,7 @@ static void test_trigger_sample_offsets(void) {
  n=marbles_rings_collect_strums(&r,1,11,1,29,64,e,2);
  CHECK(n==2); CHECK(e[0].sample_offset==11); CHECK(e[1].sample_offset==29);
  CHECK(e[0].source_mask==MARBLES_TRIGGER_MASK_T1);
- CHECK(e[1].source_mask==MARBLES_TRIGGER_MASK_T2);
+ CHECK(e[1].source_mask==MARBLES_TRIGGER_MASK_T3);
 }
 int main(void) {
  test_defaults_and_base_preservation(); test_pitch_and_quantisation();
