@@ -148,7 +148,8 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
         if (selected[i]) continue;
         // Every non-free candidate must still have a live DSP tail and a
         // preserved allocation age. NOTE_OFF drops ownership, not occupancy.
-        if (!pending.voices[i].tail_active || !pending.voices[i].age)
+        if (pending.voices[i].owned || !pending.voices[i].tail_active ||
+            !pending.voices[i].age)
           continue;
         if (oldest == pending.polyphony ||
             static_cast<int32_t>(pending.voices[i].age -
