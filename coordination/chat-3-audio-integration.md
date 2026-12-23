@@ -37,6 +37,17 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Go: refreshed producer status and mapped the CPU1 production render seam
+
+- **Coordination refresh:** Re-read the protocol and all three chat status files at coordination HEAD `d07870b15ebc0224349c136e84d7e01a7240e340`. Verified feature refs: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`; Chat 3 `13f349745096a6ac1627f13c84fdcf1cec7690c7`. Protected refs unchanged: main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **Chat 2 producer completion:** Quick Host Tests #385 **PASSED** on exact Chat 2 HEAD `8ef4f16`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251975039 . The deferred block-end regression verifies the event is excluded from the 64-sample block and flushed at offset zero in the following transaction. Chat 2's audit correctly records that this tests the production resolver/queue/flush boundary, not a full `seq_tick_phase()` traversal. C3→C2-001 and C3→C2-002 remain **RESOLVED**; no producer blocker remains for the agreed transaction interface.
+- **Chat 3 consumer validation:** Pinned Rings host workflow #1017 **PASSED** on exact Chat 3 HEAD `13f3497`, all 87 steps: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . The FIR-delayed NOTE_ON/OFF pair remains pending after block 1 and reaches the real Rings C ABI renderer in block 2 at the exact absolute mapped frames.
+- **Production seam re-audit (read-only):** `audio.c::audio_block()` calls `mix_block()`; `fx.c::mix_block()` calls `events_block(n)` before any part rendering; then `mix_part()` calls legacy `track_render()`. There is still no production `OwnerStreamProcess()` call. Under the CPU2 configuration, the RIC live-part mask deliberately excludes the Rings slot from `c1_parts()`, so the Rings consumer/state must remain on CPU1 in `mix_part()`; do not move it to CPU2. The transaction is ready before the part render, so the seam is correctly ordered.
+- **Remaining integration design:** The consumer produces rate-converted floating-point OUT/AUX buffers, while the existing part mixer expects the legacy integer mono part buffer and then applies insert/distortion, mute, pan/spread and stereo accumulation. A production adapter therefore needs an explicit Rings dry-output scaling/quantization and OUT/AUX-to-stereo policy, plus stable persistent consumer/converter/DSP state and parameter snapshots. Directly replacing `track_render()` with the bridge would be incorrect; no implementation or live-path edit was made.
+- **Requests / blockers:** No new blocking request to Chat 1 or Chat 2. **User approval remains required** before connecting the consumer to the production Rings render path or activating the Rings DSP in the live audio ISR.
+- **Safety:** No Chat 3 feature source change, no workflow triggered, no protected-ref change, merge, release, package, flash/install, diagnostic-baseline change or production audio activation.
+
+
 ### 2026-12-23 — FIR-delayed real-DSP regression passes; production integration seam audited
 
 - **Chat 3 feature HEAD:** `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
