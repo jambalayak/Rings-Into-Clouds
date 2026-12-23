@@ -228,6 +228,7 @@ int main() {
   test_compact_pending_command_round_trip();
   test_split_pending_queue_crosses_pool_boundary();
   test_transaction_storage_workspace_lifetime();
+  probe = {};  // Isolate the end-to-end streaming assertions below.
   std::printf("OWNERSTREAM_BYTES=%zu\\n", sizeof(ric::rings_event::OwnerStream));
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
