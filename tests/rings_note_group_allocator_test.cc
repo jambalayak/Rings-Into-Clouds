@@ -83,18 +83,25 @@ void TestNoteOffReleasesOwnerButKeepsTailBusy() {
   Require(state.voices[0].tail_active && state.voices[1].tail_active,
           "NOTE_OFF incorrectly cleared DSP tail state");
 
-  const GroupAllocatorState before = state;
   const ric_rings_note_group_t next =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 32, 62, 69, 2);
-  Require(!GroupAllocatorApplyGroup(&state, next, 128u, &result),
-          "allocator reused voices with audible tails");
-  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
-          "tail-blocked allocation changed state");
+  Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
+          "allocator did not explicitly steal when all lanes still had tails");
+  Require(result.count == 2u && result.stolen_count == 2u &&
+          result.stolen_voices[0] == 0u && result.stolen_voices[1] == 1u &&
+          result.voices[0] == 0u && result.voices[1] == 1u,
+          "oldest-tail chord steal was not explicit and lane-addressed");
+  Require(state.voices[0].owned && state.voices[1].owned &&
+          state.voices[0].owner_id == 32u && state.voices[1].owner_id == 32u,
+          "stolen tails were not reassigned to the new owner");
 
+  Require(GroupAllocatorReleaseAll(&state), "release replacement chord owners");
   Require(GroupAllocatorMarkTailDrained(&state, 0), "mark first tail drained");
   Require(GroupAllocatorMarkTailDrained(&state, 1), "mark second tail drained");
   Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
           "allocator did not reuse fully drained voices");
+  Require(result.stolen_count == 0u,
+          "drained-lane reuse was incorrectly marked as a steal");
 }
 
 void TestOwnerAndSourceIsolationAndRetrigger() {
