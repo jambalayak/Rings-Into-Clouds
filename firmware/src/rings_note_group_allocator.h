@@ -41,7 +41,7 @@ struct GroupAllocation {
 
 inline bool GroupAllocatorInit(GroupAllocatorState* state,
                                uint8_t polyphony) {
-  if (!state || polyphony < 1u || polyphony > kGroupAllocatorVoices)
+  if (!state || (polyphony != 1u && polyphony != 2u && polyphony != 4u))
     return false;
   GroupAllocatorState pending = {};
   pending.polyphony = polyphony;
@@ -56,7 +56,8 @@ inline bool GroupAllocatorValid(const GroupAllocatorState& state) {
   for (size_t i = 0; i < kGroupAllocatorVoices; ++i) {
     const GroupVoice& voice = state.voices[i];
     if (voice.owned > 1u || voice.tail_active > 1u) return false;
-    if (voice.owned && !voice.age) return false;
+    if (voice.owned && (!voice.age || voice.quiet_blocks)) return false;
+    if (!voice.tail_active && voice.quiet_blocks) return false;
     if (i >= state.polyphony) {
       if (voice.owned || voice.tail_active) return false;
       continue;
@@ -215,6 +216,7 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
       voice.note = group.notes[n];
       voice.owned = 1u;
       voice.tail_active = 1u;
+      voice.quiet_blocks = 0u;
       voice.age = pending.next_age++;
       if (!pending.next_age) pending.next_age = 1u;
       result.voices[n] = free_slots[n];
@@ -261,6 +263,7 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
       for (size_t n = 0; n < result.count; ++n) {
         GroupVoice& voice = pending.voices[result.voices[n]];
         voice.tail_active = 1u;
+        voice.quiet_blocks = 0u;
         voice.age = pending.next_age++;
         if (!pending.next_age) pending.next_age = 1u;
       }
