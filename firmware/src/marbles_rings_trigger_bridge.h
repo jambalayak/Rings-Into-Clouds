@@ -73,9 +73,10 @@ static inline int marbles_rings_trigger_plan_build(
         plan->flags |= MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART;
     return 1;
 }
-/* Atomically append a complete Marbles trigger plan to the Rings transaction.
- * The transaction is copied first, so a bad plan or full strum lane cannot
- * expose a partial set of triggers to the downstream renderer. */
+/* Append a complete Marbles trigger plan without copying the shared
+ * transaction onto the audio-block stack. Preflight validates the existing
+ * transaction, all plan entries, owner IDs and lane capacity before the first
+ * write. Once preflight succeeds, the bounded sorted lane pushes cannot fail. */
 static inline int marbles_rings_trigger_plan_append(
     const marbles_rings_trigger_plan_t *plan,
     const marbles_routing_t *routing,
@@ -84,20 +85,24 @@ static inline int marbles_rings_trigger_plan_append(
     uint8_t pitch_span_semitones, uint8_t velocity,
     ric_rings_event_transaction_t *transaction)
 {
-    ric_rings_event_transaction_t pending;
     ric_rings_owner_allocator_t next_allocator;
+    ric_rings_note_group_t staged[MARBLES_RINGS_TRIGGER_MAX_EVENTS * 2u];
     uint8_t i, notes[1];
+    uint32_t needed;
     int32_t pitch_q8, semitone_delta, note;
     if (!plan || !routing || !allocator || !transaction ||
         !plan->block_samples || !velocity || velocity > 127u ||
         plan->event_count > MARBLES_RINGS_TRIGGER_MAX_EVENTS ||
         plan->block_samples != transaction->midi.block_samples ||
-        base_note > 127u)
+        base_note > 127u || transaction->failed_closed ||
+        !ric_rings_event_transaction_validate(transaction))
         return 0;
-    pending = *transaction;
+    needed = (uint32_t)plan->event_count * 2u;
+    if (transaction->sequencer.count > RIC_RINGS_SEQ_GROUP_CAPACITY ||
+        needed > RIC_RINGS_SEQ_GROUP_CAPACITY - transaction->sequencer.count)
+        return 0;
+
     next_allocator = *allocator;
-    if (!ric_rings_event_transaction_validate(&pending))
-        return 0;
     pitch_q8 = marbles_routing_pitch_offset_q8(
         routing, x1, x2, pitch_span_semitones);
     semitone_delta = pitch_q8 >= 0
@@ -107,30 +112,40 @@ static inline int marbles_rings_trigger_plan_append(
     if (note < 0) note = 0;
     if (note > 127) note = 127;
     notes[0] = (uint8_t)note;
+
+    /* Build every owner pair before mutating the shared transaction. */
     for (i = 0u; i < plan->event_count; ++i) {
         const marbles_strum_event_t *event = &plan->events[i];
         uint16_t owner_id;
-        ric_rings_note_group_t on, off;
-        if (event->source_mask != MARBLES_TRIGGER_MASK_T1 &&
-            event->source_mask != MARBLES_TRIGGER_MASK_T3)
+        if ((event->source_mask != MARBLES_TRIGGER_MASK_T1 &&
+             event->source_mask != MARBLES_TRIGGER_MASK_T3) ||
+            event->sample_offset >= plan->block_samples)
             return 0;
         owner_id = ric_rings_owner_allocator_next(&next_allocator);
         if (!owner_id ||
-            !ric_rings_note_group_build(&on, plan->block_samples,
+            !ric_rings_note_group_build(&staged[2u * i], plan->block_samples,
                 event->sample_offset, RIC_RINGS_NOTE_ON,
                 RIC_RINGS_NOTE_SOURCE_SEQUENCER, owner_id, velocity,
                 notes, 1u) ||
-            !ric_rings_note_group_build(&off, plan->block_samples,
+            !ric_rings_note_group_build(&staged[2u * i + 1u], plan->block_samples,
                 event->sample_offset, RIC_RINGS_NOTE_OFF,
                 RIC_RINGS_NOTE_SOURCE_SEQUENCER, owner_id, 0u,
-                notes, 1u) ||
-            !ric_rings_event_push_sequencer(&pending, &on) ||
-            !ric_rings_event_push_sequencer(&pending, &off))
+                notes, 1u))
             return 0;
     }
-    if (!ric_rings_event_transaction_validate(&pending))
+
+    for (i = 0u; i < (uint8_t)needed; ++i) {
+        /* Capacity, source, offset and group validity were all preflighted. */
+        if (!ric_rings_event_push_sequencer(transaction, &staged[i])) {
+            ric_rings_event_transaction_fail_closed(transaction);
+            return 0;
+        }
+    }
+    if (!ric_rings_event_transaction_validate(transaction)) {
+        ric_rings_event_transaction_fail_closed(transaction);
+        (void)ric_rings_event_transaction_validate(transaction);
         return 0;
-    *transaction = pending;
+    }
     *allocator = next_allocator;
     return 1;
 }
