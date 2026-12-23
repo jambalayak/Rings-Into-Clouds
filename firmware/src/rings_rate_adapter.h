@@ -27,16 +27,54 @@ static inline void ric_rate_converter_init(ric_rate_converter_t*s,uint8_t direct
  for(c=0;c<2u;++c)for(i=0;i<RIC_RATE_HISTORY_TAPS;++i)s->history[c][i]=0.0f;
  s->write=0u;s->phase=0u;s->input_frames=0u;s->output_frames=0u;s->direction=direction?1u:0u;
 }
-static inline int32_t ric_rate_coefficient(const ric_rate_converter_t*s,uint32_t phase,uint32_t tap){
- uint32_t l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;
- uint32_t half=s->direction?RIC_RATE_DOWN_PHASES:RIC_RATE_UP_PHASES;
- uint32_t taps=ric_rate_taps(s);
- if(!s->direction){
+static inline int32_t ric_rate_coefficient_direction(uint8_t direction,
+                                                   uint32_t phase,
+                                                   uint32_t tap){
+ uint32_t l=direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;
+ uint32_t half=direction?RIC_RATE_DOWN_PHASES:RIC_RATE_UP_PHASES;
+ uint32_t taps=direction?RIC_RATE_DOWN_TAPS:RIC_RATE_UP_TAPS;
+ if(!direction){
   if(phase<half)return ric_rate_up_fir[phase][tap];
   return ric_rate_up_fir[l-1u-phase][taps-1u-tap];
  }
  if(phase<half)return ric_rate_down_fir[phase][tap];
  return ric_rate_down_fir[l-1u-phase][taps-1u-tap];
+}
+static inline int32_t ric_rate_coefficient(const ric_rate_converter_t*s,uint32_t phase,uint32_t tap){
+ return ric_rate_coefficient_direction(s->direction,phase,tap);
+}
+
+/* Mono input converter for the Rings exciter. The old bridge stored identical
+ * left/right histories for this signal; one history is sufficient. */
+typedef struct {
+ float history[RIC_RATE_HISTORY_TAPS];
+ uint32_t write,phase;
+ uint8_t direction;
+} ric_rate_mono_converter_t;
+static inline void ric_rate_mono_converter_init(ric_rate_mono_converter_t*s,uint8_t direction){
+ uint32_t i;if(!s)return;
+ for(i=0;i<RIC_RATE_HISTORY_TAPS;++i)s->history[i]=0.0f;
+ s->write=0u;s->phase=0u;s->direction=direction?1u:0u;
+}
+static inline uint32_t ric_rate_mono_converter_push(ric_rate_mono_converter_t*s,float input,float out[2]){
+ uint32_t l,m,taps,start,count=0u,tap;if(!s||!out)return 0u;
+ l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;
+ m=s->direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;
+ taps=s->direction?RIC_RATE_DOWN_TAPS:RIC_RATE_UP_TAPS;
+ s->history[s->write]=input;
+ s->write=(s->write+1u)%RIC_RATE_HISTORY_TAPS;
+ start=(s->write+RIC_RATE_HISTORY_TAPS-taps)%RIC_RATE_HISTORY_TAPS;
+ while(s->phase<l&&count<2u){
+  float accum=0.0f;
+  for(tap=0;tap<taps;++tap){
+   uint32_t at=(start+tap)%RIC_RATE_HISTORY_TAPS;
+   int32_t coeff=ric_rate_coefficient_direction(s->direction,s->phase,tap);
+   accum+=(float)coeff*(1.0f/1073741824.0f)*s->history[at];
+  }
+  out[count++]=accum;s->phase+=m;
+ }
+ s->phase-=l;
+ return count;
 }
 static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left,float right,float out_left[2],float out_right[2]){
  uint32_t l,m,taps,start,count=0u,tap;if(!s||!out_left||!out_right)return 0u;
