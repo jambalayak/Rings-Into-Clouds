@@ -57,6 +57,8 @@ header = once(header, "  inline bool bypass() const { return bypass_; }",
   inline bool bypass() const { return bypass_; }""", "owner renderer public API")
 header = once(header, "  float note_[kMaxPolyphony];",
 """  float note_[kMaxPolyphony];
+  uint32_t owner_random_state_[kMaxPolyphony];
+  uint8_t owner_random_initialized_;
   uint16_t owner_id_[kMaxPolyphony];
   uint8_t owner_source_[kMaxPolyphony];
   uint8_t owner_active_[kMaxPolyphony];
@@ -79,6 +81,11 @@ header = once(header, """    dirty_ = true;
 
   inline ResonatorModel model() const""", "clear inactive owner lanes")
 
+source = once(source, '#include "stmlib/dsp/units.h"\n',
+"""#include "stmlib/dsp/units.h"
+#include "stmlib/utils/random.h"
+""", "owner-local random include")
+
 source = once(source, '#include "rings/resources.h"\n',
 """#include "rings/resources.h"
 #include """ + '"' + os.environ.get(
@@ -90,6 +97,8 @@ source = once(source, """  fill(&note_[0], &note_[kMaxPolyphony], 0.0f);""", """
   fill(&owner_id_[0], &owner_id_[kMaxPolyphony], 0u);
   fill(&owner_source_[0], &owner_source_[kMaxPolyphony], 0u);
   fill(&owner_active_[0], &owner_active_[kMaxPolyphony], 0u);
+  fill(&owner_random_state_[0], &owner_random_state_[kMaxPolyphony], 0u);
+  owner_random_initialized_ = 0u;
 #ifdef TEST
   host_owner_renderer_error_ = 0u;
   fill(&host_owner_reset_count_[0],
@@ -103,6 +112,17 @@ source = once(source, """  fill(&note_[0], &note_[kMaxPolyphony], 0.0f);""", """
 #endif""", "initialise owner state")
 
 method = r"""
+namespace {
+class OwnerRandomStateGuard {
+ public:
+  OwnerRandomStateGuard() : state_(Random::state()) { }
+  ~OwnerRandomStateGuard() { Random::Seed(state_); }
+  void Restore() const { Random::Seed(state_); }
+ private:
+  uint32_t state_;
+};
+}
+
 bool Part::ProcessWithVoiceCommands(
     const PerformanceState& performance_state,
     const Patch& patch,
@@ -317,6 +337,16 @@ bool Part::ProcessWithVoiceCommands(
     }
   }
 
+  if (!owner_random_initialized_) {
+    const uint32_t base_seed = Random::state();
+    for (int32_t voice = 0; voice < kMaxPolyphony; ++voice) {
+      owner_random_state_[voice] =
+          base_seed ^ (0x9e3779b9u * static_cast<uint32_t>(voice + 1));
+    }
+    owner_random_initialized_ = 1u;
+  }
+  OwnerRandomStateGuard random_guard;
+
   ConfigureResonators();
   for (int32_t voice = 0; voice < polyphony_; ++voice) {
     if (reset_lane[voice]) {
@@ -340,6 +370,7 @@ bool Part::ProcessWithVoiceCommands(
   } scratch;
 
   for (int32_t voice = 0; voice < polyphony_; ++voice) {
+    Random::Seed(owner_random_state_[voice]);
     const VoiceCommand* lane_commands = schedule.lanes[voice];
     const size_t lane_count = schedule.lane_counts[voice];
     const float initial_note = note_[voice];
@@ -616,6 +647,8 @@ bool Part::ProcessWithVoiceCommands(
         destination[sample] += out_buffer_[sample] - aux_buffer_[sample];
       }
     }
+    owner_random_state_[voice] = Random::state();
+    random_guard.Restore();
     note_[voice] = next_note[voice];
   }
 
