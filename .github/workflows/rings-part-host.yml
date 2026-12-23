@@ -17,6 +17,8 @@ on:
       - "tests/rings_product_init_test.cc"
       - "firmware/cxx/rings_clouds_abi.cc"
       - "firmware/cxx/rings_event_transaction_storage.cc"
+      - "tests/rings_event_storage_c_link_test.c"
+      - "tests/rings_event_storage_c_link_test.cc"
       - "firmware/src/rings_clouds_abi.h"
       - "firmware/cxx/rings_product_config.h"
       - "tools/apply_rings_product_init.py"
@@ -338,6 +340,17 @@ jobs:
           else:
               raise SystemExit("unexpected Clouds debug-pin include state: " + repr(debug_lines))
           PY
+      - name: Link C producer accessor against the single C++ transaction storage definition
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            -c tests/rings_event_storage_c_link_test.c \
+            -o /tmp/rings_event_storage_c_link_test_c.o
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_event_storage_c_link_test.cc \
+            /tmp/rings_event_storage_c_link_test_c.o \
+            firmware/cxx/rings_event_transaction_storage.cc \
+            -o /tmp/rings_event_storage_c_link_test
+          /tmp/rings_event_storage_c_link_test
       - name: Compile and run the Rings C ABI event bridge
         run: |
           mapfile -t sources < <(
