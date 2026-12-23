@@ -72,7 +72,7 @@ static void test_mute_ramp_runs_after_insert_on_both_components(void)
         out, aux, mid, side, 4u, mono_insert_half, shared_mute_ramp, &ctx));
     assert(ctx.order == 2u && ctx.calls == 1u);
     /* Mono insert halves the sum; the same ramp then gates mid and side. */
-    assert(out[0] > 0 && aux[0] > 0);
+    assert(out[0] > 0 && aux[0] < 0);
     assert(out[1] < 0 && aux[1] > 0);
     assert(out[2] > 0 && aux[2] < 0);
     assert(out[3] < 0 && aux[3] > 0);
