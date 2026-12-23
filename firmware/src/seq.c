@@ -224,17 +224,17 @@ static int ric_seq_set_event_offset(track_t *t, uint32_t phase_threshold,
 /* Production ARP owner snapshots are persistent across input blocks. The
  * transaction itself is reinitialized once per block by events_block(). */
 static ric_rings_arp_event_producer_t ric_arp_owner[NPART];
-static uint32_t ric_arp_event_offset[NPART];
 
 static void ric_arp_event_fail_closed(void)
 {
-    ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+    ric_rings_event_fail_closed();
 }
 
 static void ric_arp_stage_off(track_t *t)
 {
     uint32_t p = trk_index(t);
-    if (!ric_arp_owner[p].owner_id) return;
+    if (!ric_rings_staging_active || !ric_rings_target_track(t) ||
+        !ric_arp_owner[p].owner_id) return;
     if (!ric_rings_arp_event_producer_off(&ric_rings_event_transaction_storage,
             &ric_arp_owner[p], ric_arp_event_offset[p]))
         ric_arp_event_fail_closed();
@@ -244,6 +244,7 @@ static void ric_arp_stage_on(track_t *t)
 {
     uint32_t p = trk_index(t), i, count = 0u;
     uint8_t notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    if (!ric_rings_staging_active || !ric_rings_target_track(t)) return;
     if (t->arp_note) notes[count++] = t->arp_note;
     for (i = 0u; i < 3u; ++i) {
         uint32_t j;
