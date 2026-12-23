@@ -162,6 +162,26 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
       out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
+  /* The three new notes map beyond this block after FIR group delay.
+   * The 64 pre-existing commands drain now; the chord must remain queued. */
+  assert(probe.command_count == 64u);
+  assert(stream.pending_count == 3u);
+  for (uint32_t i = 0u; i < 3u; ++i) {
+    const auto* pending = ric::rings_event::OwnerStreamPendingAt(
+        &stream, static_cast<uint16_t>(i));
+    assert(pending->owner_id == 100u);
+    assert(ric::rings_event::OwnerStreamPendingKind(*pending) ==
+           RIC_RINGS_ABI_NOTE_ON);
+    assert(pending->batch_count == 3u);
+    assert(pending->batch_index == i);
+  }
+
+  /* The following empty producer block dispatches the delayed chord. */
+  make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage),
+                   32u, 0u, RIC_RINGS_NOTE_ON, false);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &storage,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
   assert(probe.command_count == 67u);
   assert(probe.command_kind[64] == RIC_RINGS_ABI_NOTE_ON);
   assert(probe.command_batch_count[64] == 3u);
