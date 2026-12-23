@@ -140,6 +140,7 @@ static uint32_t div_samples(uint32_t div)
 }
 
 #include "rings_stereo_render.h"
+#include "rings_stereo_scratch.h"
 #include "rings_effect_tail.h"
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
@@ -425,8 +426,7 @@ static void rings_stereo_shared_mute(void *opaque, int32_t *mid, int32_t *side,
 static __attribute__((unused)) int32_t mix_rings_stereo_effects(
     track_t *t, int rings_active,
     int32_t *left_accum, int32_t *right_accum,
-    const float *rings_out, const float *rings_aux,
-    int32_t *mid, int32_t *side, uint32_t n)
+    const float *rings_out, const float *rings_aux, uint32_t n)
 {
     rings_stereo_effect_context_t context;
     int32_t peak;
@@ -446,7 +446,8 @@ static __attribute__((unused)) int32_t mix_rings_stereo_effects(
     context.track_index = (uint32_t)(t - trk);
     peak = ric_rings_render_mix_stereo_mid_side_compact(
         left_accum, right_accum, rings_out, rings_aux,
-        mid, side, n, LEVEL_Q12[t->p[P_LEVEL] & 127], t->p[P_PAN],
+        ric_rings_stereo_mid_scratch, ric_rings_stereo_side_scratch,
+        n, LEVEL_Q12[t->p[P_LEVEL] & 127], t->p[P_PAN],
         rings_stereo_mid_insert, rings_stereo_shared_mute, &context);
     if (peak >= 0 && peak > t->peak)
         t->peak = peak;
