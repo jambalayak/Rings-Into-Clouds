@@ -1,279 +1,180 @@
-/* SPDX-License-Identifier: GPL-3.0-only
- * Bounded owner-command audio consumer. This is host-tested and is not wired
- * into boot or the production mixer.
- */
-#ifndef RIC_RINGS_OWNER_STREAM_BRIDGE_H
-#define RIC_RINGS_OWNER_STREAM_BRIDGE_H
-#include <stddef.h>
-#include <stdint.h>
-#include "rings_clouds_abi.h"
-#include "rings_event_abi_adapter.h"
-#include "rings_rate_adapter.h"
-#include "rings_buffer_ranges.h"
+// SPDX-License-Identifier: GPL-3.0-only
+// Host tests for the validated transaction -> rate conversion -> owner DSP path.
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include "rings_owner_stream_bridge.h"
 
-#define RIC_RINGS_OWNER_PENDING_MAX 128u
-#define RIC_RINGS_OWNER_STREAM_MAX_OUTPUT 130u
-
-namespace ric {
-namespace rings_event {
-
-struct OwnerStreamOps {
-  int32_t (*validate)(const ric_rings_performance_t*, const ric_rings_patch_t*);
-  int32_t (*strummer)(const float*, uint32_t, ric_rings_performance_t*);
-  int32_t (*process)(const ric_rings_performance_t*, const ric_rings_patch_t*,
-                     const float*, float*, float*, uint32_t,
-                     const ric_rings_voice_command_t*, uint32_t);
-};
-
-struct OwnerStream {
-  ric_rate_converter_t to_rings;
-  ric_rate_converter_t to_fm;
-  TransactionAbiScratch abi_scratch;
-  GroupAllocatorState allocator;
-  ric_rings_voice_command_t pending[RIC_RINGS_OWNER_PENDING_MAX];
-  uint64_t pending_frame[RIC_RINGS_OWNER_PENDING_MAX];
-  float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
-  float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
-  float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
-  float fm_out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT];
-  float fm_aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT];
-  uint64_t input_frames;
-  uint64_t rings_frames;
-  uint16_t pending_count;
-  uint8_t faulted;
-};
-
-inline int32_t OwnerStreamAbiValidate(
-    const ric_rings_performance_t* p, const ric_rings_patch_t* patch) {
-  return ric_rings_validate_stream_inputs(p, patch);
+static uint32_t tail_drained[4] = {};
+static int32_t tail_status[4] = {};
+extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
+                                                  uint32_t* drained) {
+  if (voice >= 4u || !drained || tail_status[voice]) return -1;
+  *drained = tail_drained[voice];
+  return 0;
 }
-inline int32_t OwnerStreamAbiStrummer(
-    const float* input, uint32_t frames, ric_rings_performance_t* p) {
-  return ric_rings_strummer_process(input, frames, p);
+
+struct Probe {
+  uint64_t frames;
+  uint32_t strummer_calls;
+  uint32_t process_calls;
+  uint32_t command_count;
+  uint64_t command_frame[16];
+  uint8_t command_kind[16];
+  uint8_t command_batch_index[16];
+  uint8_t command_batch_count[16];
+};
+static Probe probe = {};
+
+static int32_t validate(const ric_rings_performance_t*,
+                        const ric_rings_patch_t*) { return 0; }
+static int32_t strummer(const float*, uint32_t,
+                        ric_rings_performance_t* performance) {
+  ++probe.strummer_calls;
+  performance->strum = 1u;  // owner consumer must clear this before DSP dispatch.
+  return 0;
 }
-inline int32_t OwnerStreamAbiProcess(
-    const ric_rings_performance_t* p, const ric_rings_patch_t* patch,
+static int32_t process_owner(
+    const ric_rings_performance_t* performance, const ric_rings_patch_t*,
     const float* input, float* out, float* aux, uint32_t frames,
-    const ric_rings_voice_command_t* commands, uint32_t count) {
-  return ric_rings_process_voice_commands(p, patch, input, out, aux,
-                                          frames, commands, count);
-}
-inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
-  if (!ops) return;
-  ops->validate = OwnerStreamAbiValidate;
-  ops->strummer = OwnerStreamAbiStrummer;
-  ops->process = OwnerStreamAbiProcess;
-}
-
-inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
-  if (!s) return false;
-  OwnerStream pending = {};
-  ric_rate_converter_init(&pending.to_rings, 0u);
-  ric_rate_converter_init(&pending.to_fm, 1u);
-  pending.to_fm.phase = RIC_RATE_DOWN_M - 1u;
-  if (!GroupAllocatorInit(&pending.allocator, polyphony)) return false;
-  *s = pending;
-  return true;
-}
-
-inline bool OwnerStreamInsert(OwnerStream* s,
-                              const ric_rings_voice_command_t& command,
-                              uint64_t frame) {
-  if (!s || s->pending_count >= RIC_RINGS_OWNER_PENDING_MAX) return false;
-  size_t at = s->pending_count;
-  while (at && s->pending_frame[at - 1u] > frame) {
-    s->pending[at] = s->pending[at - 1u];
-    s->pending_frame[at] = s->pending_frame[at - 1u];
-    --at;
+    const ric_rings_voice_command_t* commands, uint32_t command_count) {
+  assert(performance && performance->strum == 0u);
+  assert(input && out && aux && frames && frames <= 24u);
+  ++probe.process_calls;
+  for (uint32_t i = 0; i < command_count; ++i) {
+    assert(commands && commands[i].sample_offset < frames);
+    assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
+           commands[i].kind == RIC_RINGS_ABI_NOTE_OFF);
+    assert(probe.command_count < 16u);
+    const uint32_t at = probe.command_count++;
+    probe.command_frame[at] = probe.frames + commands[i].sample_offset;
+    probe.command_kind[at] = commands[i].kind;
+    probe.command_batch_index[at] = commands[i].batch_index;
+    probe.command_batch_count[at] = commands[i].batch_count;
   }
-  s->pending[at] = command;
-  s->pending_frame[at] = frame;
-  ++s->pending_count;
-  return true;
+  for (uint32_t i = 0; i < frames; ++i) {
+    out[i] = input[i] * 2.0f;
+    aux[i] = input[i] * 3.0f;
+  }
+  probe.frames += frames;
+  return 0;
 }
 
-inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
-  if (!count) return;
-  for (uint16_t i = count; i < s->pending_count; ++i) {
-    s->pending[i - count] = s->pending[i];
-    s->pending_frame[i - count] = s->pending_frame[i];
+static void make_transaction(ric_rings_event_transaction_t* tx,
+                             uint32_t block_samples,
+                             uint16_t offset, uint8_t kind,
+                             bool add_group) {
+  ric_rings_event_transaction_init(tx, block_samples);
+  if (add_group) {
+    const uint8_t notes[3] = {60u, 64u, 67u};
+    ric_rings_note_group_t group = {};
+    group.sample_offset = offset;
+    group.owner_id = 100u;
+    group.kind = kind;
+    group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    group.note_count = 3u;
+    group.velocity = kind == RIC_RINGS_NOTE_ON ? 96u : 0u;
+    for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
+    assert(ric_rings_note_group_valid(&group, block_samples));
+    assert(ric_rings_event_push_sequencer(tx, &group));
   }
-  s->pending_count = static_cast<uint16_t>(s->pending_count - count);
+  assert(ric_rings_event_transaction_validate(tx));
 }
 
-/* Consume one validated transaction. Command offsets are in FM-1 input-block
- * frames; each is mapped once to the absolute Rings-rate frame, retained if
- * FIR group delay places it in a later block, then dispatched at chunk offset
- * zero. Global STRUM actions fail in BuildAbiCommandsFromTransaction. */
-inline int32_t OwnerStreamProcess(
-    OwnerStream* s, const OwnerStreamOps* ops,
-    ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
-    const float* input, uint32_t input_frames,
-    const ric_rings_event_transaction_t* transaction,
-    float* out, float* aux, uint32_t output_capacity) {
-  if (!s || s->faulted || !ops || !ops->validate || !ops->strummer ||
-      !ops->process || !performance || !patch || !input || !transaction ||
-      !out || !aux || out == aux || !input_frames ||
-      input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
-      transaction->midi.block_samples != input_frames ||
-      transaction->validated != 1u || transaction->failed_closed ||
-      output_capacity > RIC_RINGS_OWNER_STREAM_MAX_OUTPUT)
-    return -1;
-  if (ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(transaction, sizeof(*transaction), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), out,
-                                      output_capacity * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), aux,
-                                      output_capacity * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float),
-                                      performance, sizeof(*performance)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float),
-                                      performance, sizeof(*performance)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float),
-                                      patch, sizeof(*patch)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float),
-                                      patch, sizeof(*patch)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float),
-                                      transaction, sizeof(*transaction)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float),
-                                      transaction, sizeof(*transaction)) ||
-      ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), patch, sizeof(*patch)))
-    return -1;
-  if (ops->validate(performance, patch) != 0 ||
-      UINT64_MAX - s->input_frames < input_frames)
-    return -1;
+int main() {
+  ric::rings_event::OwnerStream stream = {};
+  ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
+  const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float input[32], out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  for (uint32_t i = 0; i < 32u; ++i) input[i] = 0.1f + i * 0.001f;
+  assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
 
-  const uint32_t expected_rings =
-      (input_frames * RIC_RATE_UP_L - s->to_rings.phase +
-       RIC_RATE_UP_M - 1u) / RIC_RATE_UP_M;
-  const uint32_t expected_fm =
-      (expected_rings * RIC_RATE_DOWN_L - s->to_fm.phase +
-       RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
-  if (!expected_rings || expected_rings > RIC_RATE_MAX_OUTPUT_BLOCK ||
-      expected_fm > output_capacity || expected_fm > RIC_RINGS_OWNER_STREAM_MAX_OUTPUT ||
-      ric_rings_buffer_ranges_overlap(out, expected_fm * sizeof(float),
-                                      aux, expected_fm * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(out, expected_fm * sizeof(float), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(aux, expected_fm * sizeof(float), s, sizeof(*s)))
-    return -1;
+  ric_rings_event_transaction_t tx = {};
+  make_transaction(&tx, 32u, 10u, RIC_RINGS_NOTE_ON, true);
+  const uint64_t expected_on = ric_rate_event_frame(10u, 0u);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(probe.strummer_calls == 1u);
+  assert(stream.pending_count <= 3u);
 
-  ric_rings_event_cursor_t cursor = {};
-  GroupAllocatorState next_allocator = s->allocator;
-  size_t new_count = 0u;
-  if (!BuildAbiCommandsFromTransaction(*transaction, &cursor, &next_allocator,
-                                       &s->abi_scratch, &new_count) ||
-      new_count > kLaneDispatchMaxCommands ||
-      static_cast<size_t>(s->pending_count) + new_count >
-          RIC_RINGS_OWNER_PENDING_MAX)
-    return -1;
-
-  for (uint16_t i = 0; i < s->pending_count; ++i)
-    if (s->pending_frame[i] < s->rings_frames) return -1;
-  if (UINT64_MAX - s->rings_frames < expected_rings) return -1;
-  uint64_t mapped[kLaneDispatchMaxCommands] = {};
-  for (size_t i = 0; i < new_count; ++i) {
-    const uint16_t offset = s->abi_scratch.abi[i].sample_offset;
-    if (offset >= input_frames ||
-        UINT64_MAX - s->input_frames < offset) return -1;
-    mapped[i] = ric_rate_event_frame(s->input_frames + offset, 0u);
-    if (mapped[i] < s->rings_frames) return -1;
-  }
-  /* Preflight the merged queue: the renderer accepts at most 64 commands at
-   * one sample. Existing equal-frame commands precede newly appended ones. */
-  size_t old_i = 0u, new_i = 0u, run = 0u;
-  uint64_t last = UINT64_MAX;
-  while (old_i < s->pending_count || new_i < new_count) {
-    uint64_t frame;
-    if (new_i == new_count ||
-        (old_i < s->pending_count &&
-         s->pending_frame[old_i] <= mapped[new_i])) {
-      frame = s->pending_frame[old_i++];
-    } else {
-      frame = mapped[new_i++];
-    }
-    run = frame == last ? run + 1u : 1u;
-    if (run > kLaneDispatchMaxCommands) return -1;
-    last = frame;
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(probe.command_count == 3u);
+  for (uint32_t i = 0; i < 3u; ++i) {
+    assert(probe.command_frame[i] == expected_on);
+    assert(probe.command_kind[i] == RIC_RINGS_ABI_NOTE_ON);
+    assert(probe.command_batch_index[i] == i);
+    assert(probe.command_batch_count[i] == 3u);
   }
 
-  s->faulted = 1u;
-  for (size_t i = 0; i < new_count; ++i)
-    if (!OwnerStreamInsert(s, s->abi_scratch.abi[i], mapped[i])) return -1;
-
-  uint32_t converted = 0u, returned = 0u;
-  float left[2], right[2];
-  for (uint32_t i = 0; i < input_frames; ++i) {
-    const uint32_t count = ric_rate_converter_push(
-        &s->to_rings, input[i], input[i], left, right);
-    for (uint32_t j = 0; j < count; ++j) {
-      if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
-      s->exciter[converted++] = left[j];
-    }
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_OFF, true);
+  const uint64_t expected_off = ric_rate_event_frame(64u, 0u);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(probe.command_count == 6u);
+  for (uint32_t i = 3u; i < 6u; ++i) {
+    assert(probe.command_frame[i] == expected_off);
+    assert(probe.command_kind[i] == RIC_RINGS_ABI_NOTE_OFF);
+    assert(probe.command_batch_index[i] == i - 3u);
+    assert(probe.command_batch_count[i] == 3u);
   }
-  if (converted != expected_rings ||
-      ops->strummer(s->exciter, converted, performance) != 0)
-    return -1;
+  for (uint32_t voice = 0; voice < 3u; ++voice)
+    assert(stream.allocator.voices[voice].tail_active);
 
-  uint32_t offset = 0u;
-  const uint64_t block_start = s->rings_frames;
-  while (offset < converted) {
-    const uint64_t chunk_start = block_start + offset;
-    uint32_t chunk = ric_rate_part_chunk(converted - offset);
-    uint16_t command_count = 0u;
-    if (s->pending_count && s->pending_frame[0] < chunk_start) return -1;
-    if (s->pending_count && s->pending_frame[0] == chunk_start) {
-      while (command_count < s->pending_count &&
-             s->pending_frame[command_count] == chunk_start) {
-        s->pending[command_count].sample_offset = 0u;
-        ++command_count;
-      }
-      if (!command_count || command_count > kLaneDispatchMaxCommands) return -1;
-      if (command_count < s->pending_count &&
-          s->pending_frame[command_count] < chunk_start + chunk)
-        chunk = static_cast<uint32_t>(
-            s->pending_frame[command_count] - chunk_start);
-    } else if (s->pending_count &&
-               s->pending_frame[0] < chunk_start + chunk) {
-      chunk = static_cast<uint32_t>(s->pending_frame[0] - chunk_start);
-    }
-    if (!chunk) return -1;
-    ric_rings_performance_t chunk_performance = *performance;
-    chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
-    if (ops->process(&chunk_performance, patch, s->exciter + offset,
-                     s->rings_out + offset, s->rings_aux + offset, chunk,
-                     command_count ? s->pending : 0, command_count) != 0)
-      return -1;
-    if (command_count) OwnerStreamRemove(s, command_count);
-    offset += chunk;
+  for (uint32_t voice = 0; voice < 3u; ++voice) tail_drained[voice] = 1u;
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  for (uint32_t voice = 0; voice < 3u; ++voice)
+    assert(!stream.allocator.voices[voice].tail_active);
+
+  assert(stream.input_frames == 128u);
+  assert(stream.rings_frames == probe.frames);
+  assert(probe.strummer_calls == 4u);
+  assert(probe.process_calls > 4u);
+  for (uint32_t i = 0; i < 32u; ++i) {
+    assert(std::isfinite(out[i]) && std::isfinite(aux[i]));
+    assert(std::fabs(aux[i] - out[i] * 1.5f) < 1.0e-5f);
   }
 
-  s->rings_frames += converted;
-  if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
-    return -1;
-  for (uint32_t i = 0; i < converted; ++i) {
-    const uint32_t count = ric_rate_converter_push(
-        &s->to_fm, s->rings_out[i], s->rings_aux[i], left, right);
-    for (uint32_t j = 0; j < count; ++j) {
-      if (returned >= output_capacity || returned >= RIC_RINGS_OWNER_STREAM_MAX_OUTPUT)
-        return -1;
-      s->fm_out[returned] = left[j];
-      s->fm_aux[returned] = right[j];
-      ++returned;
-    }
+  // Global STRUM is intentionally rejected before converter or DSP mutation.
+  ric_rings_event_transaction_init(&tx, 32u);
+  assert(ric_rings_event_push_strum(&tx, 7u, RIC_RINGS_STRUM_T1));
+  assert(ric_rings_event_transaction_validate(&tx));
+  const uint64_t before = stream.input_frames;
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+  assert(stream.input_frames == before && !stream.faulted);
+
+  // Two reset markers for one lane in the same fixed 24-frame chunk are
+  // rejected before converter, pending queue, or DSP state is mutated.
+  ric::rings_event::OwnerStream duplicate = {};
+  assert(ric::rings_event::OwnerStreamInit(&duplicate, 4u));
+  duplicate.pending_count = 2u;
+  for (uint32_t i = 0; i < 2u; ++i) {
+    duplicate.pending[i].kind = RIC_RINGS_ABI_NOTE_ON;
+    duplicate.pending[i].voice = 0u;
+    duplicate.pending[i].owner_id = 200u;
+    duplicate.pending[i].reset_before_note_on = 1u;
+    duplicate.pending_frame[i] = 4u + i * 5u;
   }
-  if (returned != expected_fm) return -1;
-  for (uint32_t i = 0; i < returned; ++i) {
-    out[i] = s->fm_out[i];
-    aux[i] = s->fm_aux[i];
-  }
-  s->allocator = next_allocator;
-  s->input_frames += input_frames;
-  s->faulted = 0u;
-  return static_cast<int32_t>(returned);
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  const uint64_t duplicate_before = duplicate.input_frames;
+  assert(ric::rings_event::OwnerStreamProcess(
+      &duplicate, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+  assert(duplicate.input_frames == duplicate_before);
+  assert(duplicate.pending_count == 2u && !duplicate.faulted);
+
+  std::puts("Owner stream bridge: transaction order, sample mapping, chord batches, delayed events and DSP-confirmed tails passed.");
+  return 0;
 }
-
-}  // namespace rings_event
-}  // namespace ric
-#endif

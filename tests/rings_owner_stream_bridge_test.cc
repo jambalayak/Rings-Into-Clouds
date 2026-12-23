@@ -43,12 +43,12 @@ static int32_t process_owner(
   assert(input && out && aux && frames && frames <= 24u);
   ++probe.process_calls;
   for (uint32_t i = 0; i < command_count; ++i) {
-    assert(commands && commands[i].sample_offset == 0u);
+    assert(commands && commands[i].sample_offset < frames);
     assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
            commands[i].kind == RIC_RINGS_ABI_NOTE_OFF);
     assert(probe.command_count < 16u);
     const uint32_t at = probe.command_count++;
-    probe.command_frame[at] = probe.frames;
+    probe.command_frame[at] = probe.frames + commands[i].sample_offset;
     probe.command_kind[at] = commands[i].kind;
     probe.command_batch_index[at] = commands[i].batch_index;
     probe.command_batch_count[at] = commands[i].batch_count;
@@ -154,6 +154,26 @@ int main() {
       &stream, &ops, &performance, &patch, input, 32u, &tx,
       out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
   assert(stream.input_frames == before && !stream.faulted);
+
+  // Two reset markers for one lane in the same fixed 24-frame chunk are
+  // rejected before converter, pending queue, or DSP state is mutated.
+  ric::rings_event::OwnerStream duplicate = {};
+  assert(ric::rings_event::OwnerStreamInit(&duplicate, 4u));
+  duplicate.pending_count = 2u;
+  for (uint32_t i = 0; i < 2u; ++i) {
+    duplicate.pending[i].kind = RIC_RINGS_ABI_NOTE_ON;
+    duplicate.pending[i].voice = 0u;
+    duplicate.pending[i].owner_id = 200u;
+    duplicate.pending[i].reset_before_note_on = 1u;
+    duplicate.pending_frame[i] = 4u + i * 5u;
+  }
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  const uint64_t duplicate_before = duplicate.input_frames;
+  assert(ric::rings_event::OwnerStreamProcess(
+      &duplicate, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+  assert(duplicate.input_frames == duplicate_before);
+  assert(duplicate.pending_count == 2u && !duplicate.faulted);
 
   std::puts("Owner stream bridge: transaction order, sample mapping, chord batches, delayed events and DSP-confirmed tails passed.");
   return 0;
