@@ -230,3 +230,32 @@ The host pass does not close the stream-to-owner-command adapter gate: the
 existing streaming bridge regression still exercises the legacy strum callback.
 The owner-command C ABI is tested independently and is not yet wired into that
 bridge.
+
+## Producer-to-ABI adapter progress (2026-12-23)
+
+The producer's transaction offsets are FM-1 input-block frame offsets:
+`events_block(n)` initialises `block_samples` with `n`, while Marbles
+publishes the same `sample_offset` in its event record and derives the FM-1
+timestamp using 544 cycles per frame. The rate adapter defines FM-1 as
+24,000,000 / 544 Hz. Chat 3 will therefore map each offset through the
+input-to-Rings converter exactly once.
+
+Chat 3 added `rings_event_abi_adapter.h`, which performs a two-pass,
+all-or-nothing transaction conversion using the shared note-group allocator.
+It emits the public 16-byte owner-command records with complete batch metadata
+for note groups, RELEASE_ALL, and MIDI bulk releases. Its only persistent
+scratch is a caller-owned 64-command ABI array; no multi-kilobyte schedule is
+created on the audio stack. Global STRUM and non-sample-exact reset markers
+remain rejected.
+
+The Marbles routing/trigger bridge now uses T1 and T3 for Rings triggers;
+T2 remains master clock. The corrected routing, parameter adapter, trigger
+bridge, and streaming scheduler tests are being run in the Chat 3 host
+workflows.
+
+Producer integration is still incomplete: current production call-site audit
+finds keyboard/MIDI group staging and raw Marbles STRUM staging, but no
+standard-sequencer owner-transition, ARP owner-producer, or transaction
+consumer call site in `seq.c`. Chat 2 must connect those producers and expand
+T1/T3 into lane-addressed one-shot NOTE_ON/OFF commands before Chat 3 can
+enable the owner-command stream adapter.
