@@ -11,6 +11,20 @@ static std::vector<float> convert(uint8_t dir,const std::vector<float>&in,const 
 }
 static double rms(const std::vector<float>&v,size_t skip){double p=0;size_t n=0;for(size_t i=skip;i<v.size();++i){p+=v[i]*v[i];++n;}return std::sqrt(p/n);}
 int main(){
+ ric_rate_mono_converter_t generic_up = {};
+ ric_rate_mono_up_converter_t compact_up = {};
+ ric_rate_mono_converter_init(&generic_up, 0u);
+ ric_rate_mono_up_converter_init(&compact_up);
+ for(uint32_t i=0u;i<12000u;++i){
+  const float sample=0.37f*std::sin(0.017f*i)+0.11f*std::cos(0.0031f*i);
+  float generic_out[2],compact_out[2];
+  const uint32_t gn=ric_rate_mono_converter_push(&generic_up,sample,generic_out);
+  const uint32_t cn=ric_rate_mono_up_converter_push(&compact_up,sample,compact_out);
+  assert(gn==cn);
+  for(uint32_t j=0u;j<gn;++j)assert(std::fabs(generic_out[j]-compact_out[j])<1e-7f);
+ }
+ assert(generic_up.phase==compact_up.phase&&generic_up.write==compact_up.write);
+ assert(sizeof(ric_rate_mono_up_converter_t)==sizeof(float)*RIC_RATE_UP_TAPS+sizeof(uint32_t)*2u);
  std::vector<float>a(125u,0.25f);auto up=convert(0,a,{1u,7u,32u,3u});assert(up.size()==136u);assert(std::fabs(up.back()-0.25f)<0.002f);
  std::vector<float>b(136u,0.125f);auto down=convert(1,b,{24u,1u,9u});assert(down.size()==125u);assert(std::fabs(down.back()-0.125f)<0.002f);
  std::vector<float>sine(12000u);for(size_t i=0;i<sine.size();++i)sine[i]=0.5f*std::sin(2.0*3.141592653589793*1000.0*i/(24000000.0/544.0));
