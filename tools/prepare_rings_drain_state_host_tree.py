@@ -87,7 +87,14 @@ part_source = part_source.replace(
     '  }\n'
     '#endif')
 part_cc.write_text(part_source)
+# Re-root the owner renderer's lane-cursor include for this isolated tree.
+part_source = part_cc.read_text().replace(
+    '"../../../../firmware/src/rings_lane_command_cursor.h"',
+    '"../../firmware/src/rings_lane_command_cursor.h"')
+part_cc.write_text(part_source)
 shutil.copytree(STMLIB / "dsp", DEST / "stmlib/dsp")
+(DEST / "firmware").mkdir(parents=True, exist_ok=True)
+shutil.copytree(ROOT / "firmware/src", DEST / "firmware/src")
 
 def add_accessor(path, class_name, accessor, required_anchor, label):
     source = path.read_text()
@@ -296,7 +303,6 @@ add_accessor(
 add_accessor(
     DEST / "rings/dsp/part.h", "Part",
     "  double HostResonatorVoiceStateSumSquares(int32_t voice) const { return resonator_[voice].HostModeStateSumSquares(); }\n"
-    "  double HostFMVoiceStateSumSquares(int32_t voice) const { return fm_voice_[voice].HostStateSumSquares(); }\n"
     "  double HostPluckerVoiceStateSumSquares(int32_t voice) const { return plucker_[voice].HostStateSumSquares(); }\n"
     "  size_t HostPluckerVoiceRemainingSamples(int32_t voice) const { return plucker_[voice].HostRemainingSamples(); }",
     "\n private:", "Part model transition state")
