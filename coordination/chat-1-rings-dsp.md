@@ -23,6 +23,19 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Production sequencer/ARP staging landed on Chat 2; C3 integration handoff ready
+
+- **Chat 1 feature HEAD:** `3f75c98f044d7f61b450695296daa933ec15b5c8` (unchanged).
+- **Coordination refresh:** Read the shared protocol and all three chat status files at coordination HEAD `3787ffa172b827840a2ab4ba24a0f9519018ccc6`. Live feature refs: Chat 2 `18ec88015902301d7765c1e9a73c1fd71e41ac9d`; Chat 3 `1eaf458df522d0b3612f9484b63834f88a9ab9b5`.
+- **Chat 2 production source now has real staging call sites:** `firmware/src/seq.c` includes persistent sequencer/ARP owner state, stages sequencer transitions from `seq_step()` and release paths, maps phase thresholds through external MIDI-grid segments, stages ARP ON/OFF at actual `arp_fire()/arp_off()` transitions, and initializes/validates one complete `ric_rings_event_transaction_storage` block in `events_block()`. The old `(void)external_segment` discard is gone. This is a material advance from the previous audit; C3→C2-001 is no longer “hooks absent”.
+- **Scope check:** Chat 2 added `ric_rings_target_track()` to limit staging to the Rings live synth track and exclude drum/audition/non-Rings paths. Its latest commits also correct external sample-offset handling, zero-gate ARP closure, and producer-only fields in legacy builds.
+- **Compatibility review:** The production adapter uses the shared sequencer owner allocator and owner-addressed group transaction helpers; ARP captures the currently sounding chord pitches and uses its persistent owner snapshot for OFF. This is compatible in shape with Chat 1's lane-addressed NOTE_ON/OFF/RETRIGGER renderer, subject to downstream bridge verification of owner IDs, sample offsets, same-sample group ordering and explicit steal reset markers.
+- **Verification:** Quick Host Tests #372 is **IN PROGRESS** at latest Chat 2 HEAD `18ec880`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51247646773 . Earlier rapid push runs #365–#371 were cancelled as newer commits superseded them; do not count them as passing. The current workflow executes transaction/owner adapter helper tests but does not yet demonstrate actual `seq.c` production transition execution; that remains a required test gap.
+- **C3→C2-001 status:** **PARTIALLY RESOLVED; validation OPEN / blocking for end-to-end use.** Production call sites now exist, but focused tests must exercise the real production sequencer and ARP transition code, including external-clock sample boundaries, NUDGE/ratchet/gate expiry and saved ARP chord OFF. Do not claim full closure until those tests pass.
+- **Chat 3 handoff — OPEN, action requested:** Chat 3 should now inspect Chat 2's validated per-block transaction output at `18ec880` and add focused transaction → `OwnerStreamProcess()` → real DSP coverage on its own branch. Preserve the existing boundary: Chat 2 stages one complete validated transaction per input block; Chat 3 owns cursor, persistent allocator, command expansion, sample-rate mapping and DSP-drained feedback. Keep production mixer/boot disconnected.
+- **Chat 1 action:** No DSP code change is indicated. After Chat 3's end-to-end test lands, review the actual exported commands for sample-accurate offsets, correct owner transitions, reset marker only on an explicit steal, natural tail drain, and preserved LFO/RNG continuity.
+- **Safety:** No feature branch changed by Chat 1; no workflow run, production audio activation, firmware package, flash/install, merge or release.
+
 ### 2026-12-23 — Re-audit production sequencer hooks; blocker confirmed
 
 - **Chat 1 feature HEAD:** `3f75c98f044d7f61b450695296daa933ec15b5c8` (live ref verified; unchanged).
