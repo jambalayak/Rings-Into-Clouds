@@ -3,7 +3,7 @@
 // sizeof(OwnerStream) under the actual PI32v2 ABI; this object is never linked
 // into firmware and therefore does not consume target RAM or POOL.
 #include "rings_owner_stream_bridge.h"
-#include "rings_event_transaction.h"
+#include "rings_event_transaction_storage.h"
 
 extern "C" {
 __attribute__((used))
@@ -12,6 +12,12 @@ extern const unsigned char ric_owner_stream_target_size_probe[
 __attribute__((used))
 extern const unsigned char ric_event_transaction_target_size_probe[
     sizeof(ric_rings_event_transaction_t)] = {0u};
+__attribute__((used))
+extern const unsigned char ric_event_storage_target_size_probe[
+    sizeof(ric_rings_event_storage_t)] = {0u};
+__attribute__((used))
+extern const unsigned char ric_event_workspace_target_size_probe[
+    sizeof(ric_rings_event_workspace_t)] = {0u};
 #define RIC_OWNER_FIELD_SIZE_PROBE(name, field) \
   __attribute__((used)) extern const unsigned char \
       ric_owner_stream_##name##_size_probe[ \
