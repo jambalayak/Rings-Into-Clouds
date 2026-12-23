@@ -145,7 +145,7 @@ static void test_owner_steal_reset_reaches_real_dsp()
     // through the bridge into the real C ABI renderer at its original sample.
     ric_rings_event_transaction_t transaction = {};
     ric_rings_event_transaction_init(&transaction, 32u);
-    for (uint32_t i = 0; i < 5u; ++i) {
+    for (uint32_t i = 0; i < 9u; ++i) {
         const uint8_t note[1] = {static_cast<uint8_t>(48u + i * 3u)};
         ric_rings_note_group_t group = {};
         group.sample_offset = static_cast<uint16_t>(i * 3u);
@@ -163,22 +163,30 @@ static void test_owner_steal_reset_reaches_real_dsp()
         &stream, &ops, &performance, &patch, input, 32u, &transaction,
         out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
 
-    assert(captured_command_count == 5u);
+    assert(captured_command_count == 9u);
     uint32_t reset_count = 0u;
     for (uint32_t i = 0; i < captured_command_count; ++i) {
         const ric_rings_voice_command_t& command = captured_commands[i];
         assert(command.kind == RIC_RINGS_ABI_NOTE_ON);
         if (command.reset_before_note_on) {
             ++reset_count;
-            assert(command.owner_id == 104u);
-            assert(command.voice == 0u);
+            assert(command.owner_id >= 104u && command.owner_id <= 108u);
+            const uint8_t expected_voice =
+                command.owner_id == 104u || command.owner_id == 108u ? 0u :
+                static_cast<uint8_t>(command.owner_id - 104u);
+            assert(command.voice == expected_voice);
+            const uint16_t input_offset =
+                static_cast<uint16_t>((command.owner_id - 100u) * 3u);
             assert(captured_command_frames[i] ==
-                   ric_rate_event_frame(12u, 0u));
+                   ric_rate_event_frame(input_offset, 0u));
         }
     }
-    assert(reset_count == 1u);
+    assert(reset_count == 5u);
     assert(stream.allocator.voices[0].owned);
-    assert(stream.allocator.voices[0].owner_id == 104u);
+    assert(stream.allocator.voices[0].owner_id == 108u);
+    assert(stream.allocator.voices[1].owner_id == 105u);
+    assert(stream.allocator.voices[2].owner_id == 106u);
+    assert(stream.allocator.voices[3].owner_id == 107u);
 }
 
 static void test_clouds_modes_and_bypass()
