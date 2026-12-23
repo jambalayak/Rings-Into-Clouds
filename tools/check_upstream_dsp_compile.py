@@ -251,6 +251,8 @@ def main():
     fm_source_patched = patch_root / "rings/dsp/fm_voice.cc"
     fm_header_patched.write_text((eur / "rings/dsp/fm_voice.h").read_text())
     fm_source_patched.write_text((eur / "rings/dsp/fm_voice.cc").read_text())
+    follower_header_patched = patch_root / "rings/dsp/follower.h"
+    follower_header_patched.write_text((eur / "rings/dsp/follower.h").read_text())
     plucker_header_patched = patch_root / "rings/dsp/plucker.h"
     plucker_header_patched.write_text((eur / "rings/dsp/plucker.h").read_text())
 
@@ -259,13 +261,28 @@ def main():
     overlay_env = os.environ.copy()
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
+    overlay_env["RINGS_LANE_COMMAND_HEADER"] = "rings_lane_command_cursor.h"
+    overlay_env["STMLIB_DSP_ROOT"] = str(patch_root / "stmlib" / "dsp")
+    overlay_env["COMPACT_DELAY_LINE"] = str(compact_delay_patched)
+    # Tail accounting instruments only generated source copies. Keep the
+    # upstream pinned submodules and Chat 3's reverb/Clouds code untouched.
+    for header_name in ("filter.h", "delay_line.h"):
+        target_header = patch_root / "stmlib" / "dsp" / header_name
+        target_header.parent.mkdir(parents=True, exist_ok=True)
+        target_header.write_text((eur / "stmlib" / "dsp" / header_name).read_text())
     overlays = [
+        ROOT / "tools" / "apply_rings_per_voice_scratch.py",
+        ROOT / "tools" / "apply_rings_voice_reset.py",
         ROOT / "tools" / "apply_rings_event_api.py",
+        ROOT / "tools" / "apply_rings_string_frequency_events.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
         ROOT / "tools" / "apply_rings_fm_event_cursor.py",
+        ROOT / "tools" / "apply_rings_fm_pitch_events.py",
         ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
         ROOT / "tools" / "apply_rings_string_init_phase_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
+        ROOT / "tools" / "apply_rings_part_owner_renderer.py",
+        ROOT / "tools" / "apply_rings_production_tail_energy.py",
     ]
     # build.py and the target-link workflow may already have expanded this
     # header in the pinned source tree before it was copied. Apply it here
