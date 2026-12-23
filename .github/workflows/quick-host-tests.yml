@@ -134,7 +134,7 @@ jobs:
         run: |
           mkdir -p build/host
           HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src -Ibuild/gen"
-          cc -O1 -w -DFELUCCA_RIC_RINGS_ONLY=1 $HALI -o build/host/midi_control_test tests/midi_control_test.c -lm
+          cc -O1 -w -DFELUCCA_RIC_RINGS_ONLY=1 -DFELUCCA_RIC_EVENT_STAGING=1 $HALI -o build/host/midi_control_test tests/midi_control_test.c -lm
           build/host/midi_control_test
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_clock_sample_phase_test tests/rings_midi_clock_sample_phase_test.c
           build/host/rings_midi_clock_sample_phase_test
