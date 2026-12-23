@@ -241,7 +241,7 @@ jobs:
       - name: Run shared Rings note-group allocator regression
         run: |
           mkdir -p build/host
-          c++ -std=c++11 -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_group_allocator_test tests/rings_note_group_allocator_test.cc
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -o build/host/rings_note_group_allocator_test tests/rings_note_group_allocator_test.cc
           build/host/rings_note_group_allocator_test
 
       - name: Run isolated Rings voice-event scheduler regression
