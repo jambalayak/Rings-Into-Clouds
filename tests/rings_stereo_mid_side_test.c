@@ -5,6 +5,7 @@
 #include <math.h>
 #include "firmware/src/rings_stereo_mid_side.h"
 #include "firmware/src/rings_stereo_render.h"
+#include "firmware/src/rings_effect_tail.h"
 
 typedef struct {
     int32_t gain_q15;
@@ -145,6 +146,35 @@ static void test_insert_tail_continues_on_zero_rings_block(void)
     assert(out[0] == 250 && aux[0] == 250);
 }
 
+
+static void test_effect_tail_policy_matches_legacy_lifecycle(void)
+{
+    uint8_t tail = 0u;
+    /* Active Rings audio refreshes the same legacy 64-block insert tail. */
+    assert(ric_rings_effect_tail_continue(&tail, 1, 1, 1));
+    assert(tail == 64u);
+    /* Silent blocks keep the stateful insert alive while counting down. */
+    for (uint32_t i = 0u; i < 63u; ++i)
+        assert(ric_rings_effect_tail_continue(&tail, 0, 1, 1));
+    assert(tail == 1u);
+    assert(!ric_rings_effect_tail_continue(&tail, 0, 1, 1));
+    assert(tail == 0u);
+
+    /* DIST-only follows the existing shorter 16-block tail. */
+    assert(ric_rings_effect_tail_continue(&tail, 1, 1, 0));
+    assert(tail == 16u);
+    for (uint32_t i = 0u; i < 15u; ++i)
+        assert(ric_rings_effect_tail_continue(&tail, 0, 1, 0));
+    assert(tail == 1u);
+    assert(!ric_rings_effect_tail_continue(&tail, 0, 1, 0));
+
+    /* With no configured effects, silent blocks stop immediately. */
+    assert(ric_rings_effect_tail_continue(&tail, 1, 0, 0));
+    assert(!ric_rings_effect_tail_continue(&tail, 0, 0, 0));
+    assert(tail == 15u);
+    assert(!ric_rings_effect_tail_continue(0, 1, 1, 1));
+}
+
 static void test_overflow_and_overlap_are_atomic(void)
 {
     int32_t out[2] = { INT32_MAX, 10 };
@@ -165,6 +195,7 @@ int main(void)
     test_mute_ramp_runs_after_insert_on_both_components();
     test_full_float_to_mid_side_to_level_pan_pipeline();
     test_insert_tail_continues_on_zero_rings_block();
+    test_effect_tail_policy_matches_legacy_lifecycle();
     test_overflow_and_overlap_are_atomic();
     return 0;
 }
