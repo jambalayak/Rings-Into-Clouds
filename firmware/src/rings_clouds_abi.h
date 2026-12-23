@@ -32,9 +32,8 @@ typedef struct {
     float position;
 } ric_rings_patch_t;
 
-/* Stable additive owner-addressed command ABI (v1). The DSP marker still
- * resets at render-chunk start, not at the event sample. The C bridge rejects
- * reset_before_note_on until exact-sample reset passes for all five models. */
+/* Stable additive owner-addressed command ABI (v1). A reset marker is valid
+ * only on NOTE_ON and is applied at its exact sample within the render chunk. */
 enum {
     RIC_RINGS_ABI_NOTE_ON = 1u,
     RIC_RINGS_ABI_NOTE_OFF = 2u,
