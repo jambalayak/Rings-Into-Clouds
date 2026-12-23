@@ -848,8 +848,14 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n,
     if (t->arp_pos < period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw) &&
         t->arp_pos != 0xFFFFFFFu + n &&
         !(song.g[G_CLOCK] && song.playing && external_segment &&
-          t->arp_note && t->arp_off <= n))
+          t->arp_note && t->arp_off <= n)) {
+#if FELUCCA_RIC_EVENT_STAGING
+        if (song.g[G_CLOCK] && song.playing && external_segment &&
+            t->arp_note && t->arp_off > n)
+            t->arp_off -= n;
+#endif
         return;
+    }
     if (song.g[G_CLOCK] && t->arp_pos != 0xFFFFFFFu + n) {
         arp_external_due(t, period, sw, phase_before, external_segment);
         return;
