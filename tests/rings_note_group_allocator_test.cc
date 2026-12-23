@@ -533,20 +533,61 @@ void TestThreeVoicePolyphonyMatchesUpstreamRange() {
   Require(result.count == 3u && result.voices[0] == 0u &&
           result.voices[1] == 1u && result.voices[2] == 2u,
           "three-note chord did not occupy three voices");
+  ric_rings_note_group_t release =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 301, 48, 55, 3);
+  release.notes[2] = 64u;
+  Require(GroupAllocatorApplyGroup(&state, release, 128u, &result),
+          "release three-note chord before tail steal");
   const ric_rings_note_group_t extra =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 21, 72);
   Require(GroupAllocatorApplyGroup(&state, extra, 128u, &result),
-          "three-voice allocator failed to steal for a fourth simultaneous note");
+          "three-voice allocator failed to steal a released ringing tail");
   Require(result.count == 1u && result.stolen_count == 1u &&
           result.stolen_voices[0] == 0u && result.voices[0] == 0u,
-          "three-voice allocator did not explicitly report its oldest-lane steal");
+          "three-voice allocator did not explicitly report its oldest released-tail steal");
   Require(state.voices[0].owned &&
           state.voices[0].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
           state.voices[0].owner_id == 21u && state.voices[0].note == 72u &&
-          state.voices[1].owner_id == 301u &&
-          state.voices[2].owner_id == 301u,
-          "three-voice steal reassigned the wrong lane or disturbed newer chord voices");
+          !state.voices[1].owned && !state.voices[2].owned &&
+          state.voices[1].tail_active && state.voices[2].tail_active,
+          "three-voice steal reassigned the wrong lane or disturbed released tails");
   Require(GroupAllocatorInit(&state, 4), "init four-voice maximum");
+}
+
+void TestHeldOwnersCannotBeStolen() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 4), "init held-owner exclusion allocator");
+  GroupAllocation result = {};
+  for (uint16_t owner = 1u; owner <= 4u; ++owner) {
+    Require(GroupAllocatorApplyGroup(&state,
+        Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, owner,
+              static_cast<uint8_t>(59u + owner)), 128u, &result),
+        "allocate held owner in full polyphony");
+  }
+  const ric_rings_note_group_t fifth =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 27u, 72u);
+  const GroupAllocatorState before = state;
+  result.count = 91u;
+  Require(!GroupAllocatorApplyGroup(&state, fifth, 128u, &result),
+          "allocator stole a lane whose logical owner was still held");
+  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
+          "rejected held-owner steal changed allocator state");
+  Require(result.count == 91u,
+          "rejected held-owner steal modified allocation result");
+
+  const ric_rings_note_group_t release_oldest =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 1u, 60u);
+  Require(GroupAllocatorApplyGroup(&state, release_oldest, 128u, &result),
+          "release oldest owner to make its tail eligible");
+  Require(GroupAllocatorApplyGroup(&state, fifth, 128u, &result),
+          "released ringing tail was not eligible for explicit steal");
+  Require(result.count == 1u && result.stolen_count == 1u &&
+          result.stolen_voices[0] == 0u && result.voices[0] == 0u,
+          "released-tail steal did not select only the released oldest lane");
+  for (size_t i = 1u; i < 4u; ++i) {
+    Require(state.voices[i].owned && state.voices[i].owner_id == i + 1u,
+            "released-tail steal disturbed a still-held owner");
+  }
 }
 
 void TestInvalidStateAndPolyphony() {
@@ -576,6 +617,7 @@ int main() {
   TestUnownedTailMustRetainAgeToBeStealable();
   TestFullPolyphonyExplicitlyStealsOldestLane();
   TestThreeVoicePolyphonyMatchesUpstreamRange();
+  TestHeldOwnersCannotBeStolen();
   TestInvalidStateAndPolyphony();
   TestPhysicalOwnerIdDomainsFailClosed();
   TestMalformedGroupsRejectedAtomically();
