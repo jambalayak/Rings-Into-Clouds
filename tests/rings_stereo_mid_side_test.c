@@ -171,7 +171,7 @@ static void test_effect_tail_policy_matches_legacy_lifecycle(void)
     /* With no configured effects, silent blocks stop immediately. */
     assert(ric_rings_effect_tail_continue(&tail, 1, 0, 0));
     assert(!ric_rings_effect_tail_continue(&tail, 0, 0, 0));
-    assert(tail == 15u);
+    assert(tail == 16u); /* Disabled effects stop without consuming the timer. */
     assert(!ric_rings_effect_tail_continue(0, 1, 1, 1));
 }
 
