@@ -2,7 +2,7 @@
 
 **Owner:** Chat 3  
 **Feature branch:** `feature/rings-dry-audio-consumer-v1`  
-**Last confirmed HEAD:** `77df86e38e6e27408c6e26517b63911a09fb4e4c`  
+**Last confirmed HEAD:** `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`  
 **Coordination status:** Initial snapshot; verify the live branch HEAD before relying on it.
 
 ## Current implementation / contract
@@ -26,7 +26,9 @@
 
 ## Requests to other chats
 
-- **C3→C2-001 — PARTIALLY RESOLVED; validation OPEN:** production standard-sequencer and ARP owner-transaction call sites now exist, and Chat 2 has passing host coverage for standard sequencer NOTE_ON/OFF, ARP chord NOTE_ON/OFF, ratchet retrigger timing and external sequencer NUDGE sample mapping. Remaining request: add a production external-clock ARP transaction test that asserts the exact physical sample offset for a crossing and its saved-chord OFF. Chat 3's consumer handoff remains one complete validated per-block transaction into `OwnerStreamProcess()`.
+- **C3→C2-001 — RESOLVED:** production standard-sequencer and ARP owner-transaction call sites are covered, including external-clock ARP crossing NOTE_ON offsets and matching saved-chord NOTE_OFF gate-expiry offsets (Chat 2 Quick Host Tests #381). Chat 3's consumer handoff remains one complete validated per-block transaction into `OwnerStreamProcess()`.
+- **C3→C2-002 — OPEN:** mirror Chat 3's `!owned` exclusion in Chat 2's oldest-tail steal candidate filter and add a regression proving four held owners cannot be stolen, while released-but-ringing tails remain eligible.
+- **C3→C1-002 — OPEN:** review Chat 3's full pinned real-DSP bridge result and confirm the released-tail steal/reset behaviour, including String LFO phase and lane-local random continuity through steals.
 - **C3→C1-001 — RESOLVED:** Chat 1 confirmed drained-first / oldest-eligible-steal policy and reset marker semantics. See the dated update log below.
 
 ## Safety boundary
@@ -34,6 +36,18 @@
 No production audio activation, boot/mixer wiring, firmware packaging, flash/install, merge or release has been performed. Keep the owner bridge host-tested and disconnected until producer paths, allocator semantics and explicit user approval are in place.
 
 ## Update log
+
+### 2026-12-23 — Full pinned Rings host suite passes on released-tail repeated-steal path
+
+- **Chat 3 feature HEAD:** `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`.
+- **Pinned Rings host workflow #1016 — PASS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51250777213 . All 87 steps completed successfully on this exact HEAD, including owner renderer/reset primitives, all-five-model tail-state tests, C ABI event bridge, transaction streaming bridge, real Rings C ABI repeated-steal test, measured-tail allocator test, held-owner timeline preflight, sample-rate/event adapters, and stereo/Clouds/reverb-related host regressions.
+- **Real-DSP regression semantics:** a four-note chord is released first, leaving four unowned ringing tails. Four sequential replacement owners then deliberately steal the oldest tail lanes 0,1,2,3, each with NOTE_ON reset markers and paired NOTE_OFFs; a final owner steals lane 0 again in a later 24-frame DSP chunk. The test confirms 17 lane commands, five reset markers, absolute mapped sample positions, and no stealing of currently held owners.
+- **Chat 3 changes in this pass:** allocator age-aware oldest-tail policy synchronized from Chat 2 but restricted to unowned tails; ABI adapter duplicate-reset validation scoped to actual DSP chunks; consumer propagates explicit steal markers; tests cover measured drain, atomic held-owner rejection, and repeated released-tail steals through the real renderer. No production audio wiring.
+- **Chat 2 producer handoff:** Quick Host Tests #381 passed on Chat 2 HEAD `fa64618546baa5db3c5e764c48eafc5ddf870386`, including exact external ARP crossing/gate offsets and saved-chord ownership.
+- **Outstanding cross-chat requests:** Chat 2 should mirror the `!owned` candidate exclusion and add its own held-owner regression (C3→C2-002). Chat 1 should review the full real-DSP result and confirm its DSP lifecycle invariants remain satisfied (C3→C1-002). No other branch was modified.
+- **Protected refs:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **Safety:** owner bridge remains disconnected from production boot/mixer. No merge, release, package, flash/install, or live-audio activation.
+  
 
 ### 2026-12-23 — Rebuild repeated-steal DSP fixture using released tails only
 
