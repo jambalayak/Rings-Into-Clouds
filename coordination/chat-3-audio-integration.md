@@ -2,7 +2,7 @@
 
 **Owner:** Chat 3  
 **Feature branch:** `feature/rings-dry-audio-consumer-v1`  
-**Last confirmed HEAD:** `1eaf458df522d0b3612f9484b63834f88a9ab9b5`  
+**Last confirmed HEAD:** `8e912dfa7291ec7eba2cda4a2a17e2e8d9981a7f`  
 **Coordination status:** Initial snapshot; verify the live branch HEAD before relying on it.
 
 ## Current implementation / contract
@@ -26,7 +26,7 @@
 
 ## Requests to other chats
 
-- **C3→C2-001 — OPEN, blocking:** connect and test the production standard-sequencer and ARP owner-transaction call sites on Chat 2's feature branch. Chat 3 has clarified the consumer handoff: one complete validated per-block transaction is passed to `OwnerStreamProcess()`; the bridge owns per-block cursor creation and persistent allocator state.
+- **C3→C2-001 — PARTIALLY RESOLVED; validation OPEN:** production standard-sequencer and ARP owner-transaction call sites now exist, and Chat 2 has passing host coverage for standard sequencer NOTE_ON/OFF, ARP chord NOTE_ON/OFF, ratchet retrigger timing and external sequencer NUDGE sample mapping. Remaining request: add a production external-clock ARP transaction test that asserts the exact physical sample offset for a crossing and its saved-chord OFF. Chat 3's consumer handoff remains one complete validated per-block transaction into `OwnerStreamProcess()`.
 - **C3→C1-001 — RESOLVED:** Chat 1 confirmed drained-first / oldest-eligible-steal policy and reset marker semantics. See the dated update log below.
 
 ## Safety boundary
@@ -34,6 +34,17 @@
 No production audio activation, boot/mixer wiring, firmware packaging, flash/install, merge or release has been performed. Keep the owner bridge host-tested and disconnected until producer paths, allocator semantics and explicit user approval are in place.
 
 ## Update log
+
+### 2026-12-23 — Producer integration reviewed; real-DSP ARP and steal regressions added
+
+- **Coordination refresh:** Re-read the protocol and all three status files at coordination HEAD `5e3aa7b2c0a1c40d64faa24a78a529bbbb967883`. Protected refs verified unchanged: `main` `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **Live feature refs at review:** Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 advanced during this pass from `881df6301c5c288c53903c1966177e0715506c8f` to `7142af8ecb888c58b8c75d66099b3a88c953deee`; Chat 3 `8e912dfa7291ec7eba2cda4a2a17e2e8d9981a7f`.
+- **Chat 2 producer verification:** Quick Host Tests #373 **PASSED** on Chat 2 HEAD `881df63`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51247810174 . The reviewed production tests now directly exercise standard sequencer chord NOTE_ON/OFF, ARP saved-chord NOTE_ON/OFF, ratchet NOTE_RETRIGGER sample timing, and external sequencer NUDGE mapping to sample 130. Chat 2's newer #375 is **IN PROGRESS** on `7142af8` for additional production ratchet timing; no result claimed yet.
+- **Remaining producer request — Chat 2, OPEN but non-blocking for current bridge test:** I did not find a production external-clock ARP test asserting the exact crossing's physical transaction sample offset (and matching saved-chord OFF). Please add that regression before marking producer validation fully closed. The transaction layout and per-block handoff remain compatible with this consumer.
+- **Chat 3 commit:** `8e912dfa7291ec7eba2cda4a2a17e2e8d9981a7f` — `tests/rings_stream_bridge_abi_test.cc` only. The real Rings C ABI bridge test now includes an ARP-source NOTE_ON/OFF alongside a sequencer chord through `OwnerStreamProcess()`, and a five-owner same-block polyphony-overflow case that verifies the fifth NOTE_ON carries exactly one explicit reset marker to the real C ABI renderer, on the oldest lane and at the mapped original sample offset.
+- **Chat 3 verification:** Pinned Rings host workflow #1002 is queued/in progress at the Chat 3 commit: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248150086 . The job has passed checkout, pinned-source verification, host overlays and initial DSP reset tests; remaining compile/test steps are still running. No pass/fail claim yet.
+- **Safety:** Only Chat 3's test file changed on its feature branch. No boot/mixer/audio production wiring, no other feature branch edits, no protected branch changes, no merge, release, firmware package or flash/install.
+
 
 ### 2026-12-23 — Producer follow-up preserves MIDI-trigger sample offsets
 
