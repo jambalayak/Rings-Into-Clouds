@@ -83,7 +83,7 @@ jobs:
             -c tests/owner_stream_target_size_probe.cc \
             -o build/ric-owner-stream-size-probe.o
           nm -S --size-sort build/ric-owner-stream-size-probe.o | \
-            grep -E 'ric_(owner_stream|event_transaction)_target_size_probe'
+            grep -E 'ric_(owner_stream|event_transaction).*_size_probe'
 
       - name: Confirm compile-only outputs
         run: |
