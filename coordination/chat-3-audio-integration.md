@@ -1,3 +1,18 @@
+### 2026-12-24 — Go: return owner stereo directly from bounded workspace
+
+- **Coordination refresh:** Re-read the protocol and all three chat handoffs at coordination HEAD `041be1f3cb699a569b64ba3a0e70681aef99d37d`. Chat 1/2 feature refs remain unchanged; no new interface request. Chat 3 source/test HEAD: `92866aa6603801a5e7a351da745a2437cc8ec336`. Protected refs unchanged.
+- **Owner-stream output contract:** Removed external `out`/`aux` output pointers from `OwnerStreamProcess`. On success, the final FM-1-rate stereo pair remains in `storage->workspace.rings_out` and `rings_aux`; caller must consume those arrays before beginning the next producer transaction. This directly feeds the dormant `mix_rings_stereo_effects()` helper, which already accepts Rings float OUT/AUX plus the two existing POOL mid/side scratch arrays. No new float output buffers, no extra persistent RAM, and no additional large stack array.
+- **Preflight:** Removed obsolete output-buffer overlap checks and added explicit rejection for input/performance/patch ranges overlapping the transaction storage. Storage remains disjoint from the owner stream and overflow queue. Output capacity remains bounded by `RIC_RINGS_OWNER_STREAM_MAX_OUTPUT`.
+- **Files/commits:** `firmware/src/rings_owner_stream_bridge.h` — `6195b950`, `a73a85cd`, `92866aa6`; `tests/rings_owner_stream_bridge_test.cc` — `b2882d8d`; `tests/rings_stream_bridge_abi_test.cc` — `be5b60d6`; `tools/cpp_smoke/owner_stream_stack_probe.cc` — `441845df`.
+- **Final validation — all PASS on source/test HEAD `92866aa6`:**
+  - Pinned Rings C++ host harness #1168: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51452504961
+  - PI32v2 target compile-only #464: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51452504862
+  - Two-slot plus strict Rings-only target link #490: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51452504887
+- **Target memory unchanged:** Combined image 509,292 B; RAM 69,452 / 73,728 B (4,276 B free); POOL 360,384 / 368,640 B (8,256 B free). Strict Rings-only image 429,488 B; RAM free 4,912 B; POOL free 176,440 B. `OwnerStreamProcess` static frame 344 B; `ric_rings_process_voice_commands` 1,000 B. These are individual static frames, not runtime nested-interrupt/high-water proof.
+- **Intermediate failures:** First refactor missed four output-overlap references in the bridge, then the target stack probe and ABI integration tests still used the old 10-argument signature. The final source commit removed the remaining references, updated the probe and all tests, and the three final-HEAD workflows above pass. Do not treat intermediate failures as final-HEAD failures.
+- **Integration boundary:** The workspace output is now ready for the existing stereo mid/side mixer helper without additional output scratch. No production callsite was added. Remaining review item before activation is the exact Rings active/tail predicate and the sequencing of modulation/tail closure in the CPU1 dispatch seam.
+- **Safety:** No live audio callsite, boot activation, package, flash/install, merge, release or diagnostic-baseline changes. Only Chat 3 feature branch and Chat 3 coordination status updated.
+
 ### 2026-12-24 — Go: complete typed Q15 effect-boundary audit
 
 - **Coordination refresh:** Re-read the protocol and all three chat handoffs at coordination HEAD `f32cdd3a235c25e8a9fdaa0644be7c7104470b08`. Chat 1 and Chat 2 feature refs remain unchanged; no new interface request. Chat 3 source/test HEAD: `236f1df0abd103c3175eec56b2c754e35244eab1`. Protected refs unchanged.
