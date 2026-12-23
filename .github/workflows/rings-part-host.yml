@@ -37,6 +37,8 @@ on:
       - "firmware/src/rings_stereo_mix.h"
       - "firmware/src/rings_float_to_fm1.h"
       - "firmware/src/rings_stereo_render.h"
+      - "firmware/src/rings_stereo_mid_side.h"
+      - "tests/rings_stereo_mid_side_test.c"
       - "tests/rings_stereo_render_test.c"
       - "tests/rings_stream_bridge_abi_test.cc"
       - "firmware/src/rings_stereo_reverb.h"
@@ -747,3 +749,9 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_stereo_render_test.c -o /tmp/rings_stereo_render_test
           /tmp/rings_stereo_render_test
+
+      - name: Compile and run Rings stereo mid-side staging tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
+            tests/rings_stereo_mid_side_test.c -o /tmp/rings_stereo_mid_side_test
+          /tmp/rings_stereo_mid_side_test
