@@ -70,6 +70,8 @@ on:
       - 'firmware/src/marbles_runtime_outputs.h'
       - 'tests/marbles_runtime_outputs_test.c'
       - 'firmware/src/marbles_routing.h'
+      - 'firmware/src/marbles_rings_adapter.h'
+      - 'firmware/src/marbles_outputs.h'
       - 'firmware/src/marbles_rings_trigger_bridge.h'
       - 'firmware/src/rings_note_owner_ids.h'
       - 'tests/marbles_rings_trigger_bridge_test.c'
