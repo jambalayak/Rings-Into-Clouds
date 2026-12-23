@@ -82,9 +82,12 @@ inline ric_rings_voice_command_t OwnerStreamExpandPending(
 inline bool OwnerStreamBuildPendingCommands(
     const ric_rings_event_transaction_t& transaction,
     GroupAllocatorState* allocator,
-    PendingVoiceCommand* output, size_t output_capacity,
+    PendingVoiceCommand* output_a, size_t output_a_capacity,
+    PendingVoiceCommand* output_b, size_t output_b_capacity,
     size_t* output_count) {
-  if (!allocator || !output || !output_count ||
+  if (!allocator || !output_count ||
+      (output_a_capacity && !output_a) ||
+      (output_b_capacity && !output_b) ||
       !GroupAllocatorValid(*allocator)) return false;
   ric_rings_event_cursor_t check_cursor = {};
   GroupAllocatorState check_allocator = *allocator;
@@ -111,7 +114,8 @@ inline bool OwnerStreamBuildPendingCommands(
     }
     required += action_count;
   }
-  if (required > output_capacity || required > kLaneDispatchMaxCommands)
+  if (required > output_a_capacity + output_b_capacity ||
+      required > kLaneDispatchMaxCommands)
     return false;
 
   ric_rings_event_cursor_t next_cursor = {};
@@ -140,8 +144,13 @@ inline bool OwnerStreamBuildPendingCommands(
       command.batch_count = source.batch_count;
       command.batch_kind = source.batch_kind;
       command.reset_before_note_on = source.reset_before_note_on;
-      output[written++] = OwnerStreamPackPending(
+      const PendingVoiceCommand pending = OwnerStreamPackPending(
           command, static_cast<uint8_t>(source.sample_offset));
+      if (written < output_a_capacity)
+        output_a[written] = pending;
+      else
+        output_b[written - output_a_capacity] = pending;
+      ++written;
     }
   }
   if (written != required) return false;
@@ -339,9 +348,21 @@ inline int32_t OwnerStreamProcess(
   const uint16_t old_pending_count = s->pending_count;
   GroupAllocatorState next_allocator = s->allocator;
   size_t new_count = 0u;
+  const size_t ram_tail_capacity =
+      old_pending_count < RIC_RINGS_OWNER_PENDING_RAM_CAPACITY
+          ? RIC_RINGS_OWNER_PENDING_RAM_CAPACITY - old_pending_count : 0u;
+  const size_t pool_start =
+      old_pending_count > RIC_RINGS_OWNER_PENDING_RAM_CAPACITY
+          ? old_pending_count - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY : 0u;
+  const size_t pool_tail_capacity =
+      RIC_RINGS_OWNER_PENDING_MAX - old_pending_count - ram_tail_capacity;
+  PendingVoiceCommand* ram_tail = ram_tail_capacity
+      ? &s->pending[old_pending_count] : 0;
+  PendingVoiceCommand* pool_tail = pool_tail_capacity
+      ? s->pending_overflow + pool_start : 0;
   if (!OwnerStreamBuildPendingCommands(
-          *transaction, &next_allocator, s->pending + old_pending_count,
-          RIC_RINGS_OWNER_PENDING_MAX - old_pending_count, &new_count) ||
+          *transaction, &next_allocator, ram_tail, ram_tail_capacity,
+          pool_tail, pool_tail_capacity, &new_count) ||
       new_count > kLaneDispatchMaxCommands ||
       static_cast<size_t>(old_pending_count) + new_count >
           RIC_RINGS_OWNER_PENDING_MAX)
@@ -349,7 +370,7 @@ inline int32_t OwnerStreamProcess(
 
   if (UINT64_MAX - s->rings_frames < expected_rings) return -1;
   for (size_t i = 0; i < new_count; ++i) {
-    const uint16_t offset = s->pending[old_pending_count + i].sample_offset;
+    const uint16_t offset = OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + i))->sample_offset;
     if (offset >= input_frames ||
         UINT64_MAX - s->input_frames < offset) return -1;
     const uint64_t absolute_frame =
@@ -373,16 +394,16 @@ inline int32_t OwnerStreamProcess(
     uint8_t reset_before_note_on, kind, voice;
     if (new_i == new_count ||
         (old_i < old_pending_count &&
-         s->pending[old_i].sample_offset <=
-             s->pending[old_pending_count + new_i].sample_offset)) {
-      const PendingVoiceCommand& command = s->pending[old_i++];
+         OwnerStreamPendingAt(s, old_i)->sample_offset <=
+             OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + new_i))->sample_offset)) {
+      const PendingVoiceCommand& command = *OwnerStreamPendingAt(s, old_i++);
       frame = command.sample_offset;
       reset_before_note_on = command.reset_before_note_on;
       kind = command.kind;
       voice = command.voice;
     } else {
       const PendingVoiceCommand& command =
-          s->pending[old_pending_count + new_i++];
+          *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + new_i++));
       frame = command.sample_offset;
       reset_before_note_on = command.reset_before_note_on;
       kind = command.kind;
@@ -416,7 +437,8 @@ inline int32_t OwnerStreamProcess(
   PendingVoiceCommand* staged = reinterpret_cast<PendingVoiceCommand*>(
       workspace->command_scratch_words);
   for (size_t i = 0u; i < new_count; ++i)
-    staged[i] = s->pending[old_pending_count + i];
+    staged[i] = *OwnerStreamPendingAt(
+        s, static_cast<uint16_t>(old_pending_count + i));
   s->pending_count = old_pending_count;
   for (size_t i = 0u; i < new_count; ++i)
     if (!OwnerStreamInsertCompact(s, staged[i])) return -1;
@@ -444,7 +466,7 @@ inline int32_t OwnerStreamProcess(
     const uint32_t chunk_end = chunk_start + chunk;
     uint16_t command_count = 0u;
     while (command_count < s->pending_count &&
-           s->pending[command_count].sample_offset < chunk_end) {
+           OwnerStreamPendingAt(s, command_count)->sample_offset < chunk_end) {
       if (s->pending[command_count].sample_offset < chunk_start) return -1;
       s->pending[command_count].sample_offset = static_cast<uint16_t>(
           s->pending[command_count].sample_offset - chunk_start);
@@ -452,7 +474,7 @@ inline int32_t OwnerStreamProcess(
     }
     if (command_count > kLaneDispatchMaxCommands) return -1;
     for (uint16_t i = 0u; i < command_count; ++i)
-      abi_scratch[i] = OwnerStreamExpandPending(s->pending[i]);
+      abi_scratch[i] = OwnerStreamExpandPending(*OwnerStreamPendingAt(s, i));
     ric_rings_performance_t chunk_performance = *performance;
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
     if (ops->process(&chunk_performance, patch, workspace->exciter + offset,
