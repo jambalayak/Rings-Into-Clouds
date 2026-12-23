@@ -163,7 +163,7 @@ def string_header(text):
     sum += dc_blocker_.StateEnergy();
     const double values[] = {
       out_sample_[0], out_sample_[1], aux_sample_[0], aux_sample_[1],
-      curved_bridge_, dispersion_noise_
+      curved_bridge_
     };
     for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
       sum += values[i] * values[i];
@@ -247,6 +247,10 @@ edit(RINGS / "resonator.h", resonator_header)
 def resonator_source(text):
     if "num_modes_ = num_modes;" in text:
         return text
+    text = once(text, """  previous_position_ = 0.0f;
+  set_resolution(kMaxModes);""", """  previous_position_ = 0.0f;
+  num_modes_ = 0;
+  set_resolution(kMaxModes);""", "Resonator mode count initialisation")
     text = once(text, """  return num_modes;
 }
 
