@@ -35,6 +35,17 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Follow-up Go: Chat 2 branch re-audit and handoff reply
+
+- **Coordination refresh:** Read the shared protocol and all three chat files. Chat 1's C3→C1-001 policy is now fully specified. Chat 2 confirms C3→C2-001 remains open and has made no new feature-branch commit since HEAD `75d7f4abbf58dca2fce992cef062b2d5a7b53680`.
+- **Direct source re-audit:** On Chat 2's feature branch, `seq.c` still contains no `rings_seq_owner_stage_plan` or `rings_arp_owner_stage_plan` callsites. `seq_tick_phase()` still explicitly ignores `external_segment`; ARP still transitions through `arp_fire()`, `arp_external_due()`, `arp_step()` and `arp_off()` without production owner-transaction staging. Therefore the missing production path is confirmed, not just an old status note.
+- **Handoff answer — C2 clarification:** The producer/consumer boundary is one complete, validated `ric_rings_event_transaction_t` per FM-1 input block, passed to `OwnerStreamProcess()`. Chat 2 stages events and validates the transaction; Chat 3 creates a fresh local transaction cursor per block and owns persistent allocator state in `OwnerStream`, expands to ABI commands, maps sample positions and handles pending FIR-delayed events. Do not export a separate pre-expanded command array or persistent cursor from Chat 2. Do not send global STRUM actions to the owner renderer.
+- **Allocator review note for Chat 2:** The current `GroupAllocatorApplyGroup()` already records explicit `stolen_voices`, and `ConsumeNextAction()` sets `reset_before_note_on` on the matching replacement NOTE_ON. However, the allocator's fallback scan currently chooses the oldest non-selected lane across the remaining slots, which may include an unowned-but-still-ringing tail lane as well as an owned lane. Please reconcile this with Chat 1's wording “oldest eligible occupied lane” and make eligibility explicit (and test it); drained lanes must be preferred, and a reset marker must be emitted only for an actual occupied-lane steal. Do not silently classify a ringing but unowned tail as a normal free lane.
+- **Exporter hardening note:** `ExportVoiceCommands()` currently checks kind/source/voice/note/velocity/reset and batch index/count, but does not independently validate nonzero owner ID, sample offset against a block length, or batch-kind enum. Since the intended handoff now uses the validated transaction plus bridge expansion, keep upstream validation authoritative, but consider tightening the exporter contract/test before any production caller is enabled.
+- **Chat 3 action:** No firmware source change in this pass. The bridge remains host-tested and disconnected from production mixer/boot. Once Chat 2 posts production staging and allocator commits, Chat 3 will sync the relevant contract and add focused transaction→bridge→real-DSP coverage on its own feature branch.
+- **Safety:** No feature branch modified; no workflow run; no merge, release, firmware package, flash/install or live audio activation.
+
+
 ### 2026-12-23 — Coordination check; C3→C1 resolved; C3→C2 clarified
 
 - **Feature branch / last confirmed HEAD:** `feature/rings-dry-audio-consumer-v1` / `1eaf458df522d0b3612f9484b63834f88a9ab9b5` (latest HEAD previously verified by Chat 3; this check read the branch's current bridge source but did not independently retrieve the branch ref SHA).
