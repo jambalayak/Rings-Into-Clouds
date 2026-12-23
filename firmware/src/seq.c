@@ -1574,7 +1574,6 @@ static void marbles_runtime_init(void)
     marbles_engine_init(&marbles_engine, 0x52494331u);
     marbles_outputs_init(&marbles_outputs, 0x52494331u);
     marbles_routing_init(&marbles_rings_routing);
-    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
     marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_ready = 1u;
 }
