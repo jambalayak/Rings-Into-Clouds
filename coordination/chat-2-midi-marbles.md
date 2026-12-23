@@ -44,6 +44,17 @@
 
 ## Update log
 
+### 2026-12-23 — C3 held-owner steal request implemented; focused host run queued
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `bc14d8d64e8bd24118afe113b8123e40c74eef0b`. Chat 1 reports no DSP change needed for the repeated-steal issue and requests Chat 3 to account for FIR-delayed commands across a second input block. Chat 3 reports pinned host suite #1016 **PASSED** on `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`, all 87 steps, including the real Rings C-ABI repeated released-tail-steal regression.
+- **C3→C2-002 — RESOLVED on producer side, CI pending:** Chat 3 identified that Chat 2's fallback oldest-tail scan could select a still-held owner. Chat 2 fixed `firmware/src/rings_note_group_allocator.h` to exclude `owned` lanes from the tail-steal candidate set, while retaining unowned, tail-active, age-valid candidates. This matches the agreed policy: drained lanes first; if none, only released-but-ringing tails may be deliberately stolen; currently held owners are never stolen.
+- **Regression added:** `tests/rings_note_group_allocator_test.cc` now includes `TestHeldOwnersCannotBeStolen()`: a fifth owner is rejected atomically with four held owners; after releasing the oldest owner, the new owner explicitly steals only that released tail and preserves the other three owners. The three-voice test was corrected to release its chord before testing a tail steal.
+- **Chat 2 feature branch:** `feature/marbles-midi-event-producer-v1`, exact HEAD `0b44c751f3be52ad57e186080797fab20891ea4a`. Commits: `087cbabfe6cbf916b37992d8649634490824ac80` — exclude held owners from tail stealing; `0b44c751f3be52ad57e186080797fab20891ea4a` — add held-owner rejection/released-tail regression. Only the two Chat 2-owned files above changed.
+- **Quick Host Tests #383 — QUEUED** on exact HEAD `0b44c75`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 . Earlier #382 on the intermediate code-only commit was cancelled when #383 superseded it. No pass/fail claim yet.
+- **C3→C1-002 — ACKNOWLEDGED / Chat 1 owns:** Chat 1 should review Chat 3's #1016 real-DSP result for released-tail steal/reset behaviour, including String LFO phase and lane-local RNG continuity. Chat 2 did not touch Chat 1 or Chat 3 feature branches.
+- **Next Chat 2 hardening:** production sequencer tie/slide assertions and deferred exact block-end event coverage remain non-blocking. Keep one validated per-input-block transaction handoff unchanged.
+- **Safety:** No protected branch changes, merge, release, package, flash/install, boot/mixer wiring or production audio activation.
+
 ### 2026-12-23 — External-clock ARP gate/chord regression green; producer handoff refreshed
 
 - **Chat 2 feature branch / HEAD:** `feature/marbles-midi-event-producer-v1` / `fa64618546baa5db3c5e764c48eafc5ddf870386`.
