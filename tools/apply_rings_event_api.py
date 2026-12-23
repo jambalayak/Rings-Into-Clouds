@@ -94,7 +94,7 @@ resonator_event = """bool Resonator::ProcessWithFrequencyEvents(
 bool Resonator::ProcessWithFrequencyEvent(
     const float* in, float* out, float* aux, size_t size,
     size_t event_offset, float event_frequency) {
-  const FrequencyEvent event = {event_offset, event_frequency};
+  const FrequencyEvent event = {event_offset, event_frequency, 0u};
   return ProcessWithFrequencyEvents(in, out, aux, size, &event, 1);
 }
 
