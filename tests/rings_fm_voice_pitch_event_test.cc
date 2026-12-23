@@ -70,7 +70,7 @@ void TestOffset(size_t offset) {
     std::exit(1);
   }
   reference->Process(in, a, aa, kBlock);
-  rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.027f, 0u};
+  rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.027f, 0u, 0u};
   Require(changed->ProcessWithPitchEvents(in, b, ba, kBlock, &event, 1),
           "valid FM pitch event rejected");
   Compare(a, b, 0, offset, "FM pitch changed audio before its offset");
@@ -95,7 +95,7 @@ void TestNoOpEventBaseline() {
   reference->Process(in, warm_a, warm_aa, kBlock);
   cursor->Process(in, warm_b, warm_ba, kBlock);
   reference->Process(in, a, aa, kBlock);
-  rings::FMVoicePitchEvent noop = {1, 0.009f, 0u};
+  rings::FMVoicePitchEvent noop = {1, 0.009f, 0u, 0u};
   Require(cursor->ProcessWithPitchEvents(in, b, ba, kBlock, &noop, 1),
           "no-op FM pitch event rejected");
   Compare(a, b, 0, 1, "no-op event changed pre-offset main output");
@@ -112,8 +112,8 @@ void TestFuturePitchDoesNotLeakBeforeOffset() {
   Fill(in);
   noop->Process(in, warm_a, warm_aa, kBlock);
   future->Process(in, warm_b, warm_ba, kBlock);
-  rings::FMVoicePitchEvent same = {1, 0.009f, 0u};
-  rings::FMVoicePitchEvent changed = {1, 0.027f, 0u};
+  rings::FMVoicePitchEvent same = {1, 0.009f, 0u, 0u};
+  rings::FMVoicePitchEvent changed = {1, 0.027f, 0u, 0u};
   Require(noop->ProcessWithPitchEvents(in, a, aa, kBlock, &same, 1),
           "no-op event render rejected");
   Require(future->ProcessWithPitchEvents(in, b, ba, kBlock, &changed, 1),
@@ -128,7 +128,7 @@ void TestInvalidTimelineIsAtomic() {
   rejected->TriggerInternalEnvelope(); control->TriggerInternalEnvelope();
   float in[kBlock], a[kBlock], aa[kBlock], b[kBlock], ba[kBlock];
   Fill(in);
-  rings::FMVoicePitchEvent bad[2] = {{7, 0.02f, 0u}, {7, 0.03f, 0u}};
+  rings::FMVoicePitchEvent bad[2] = {{7, 0.02f, 0u, 0u}, {7, 0.03f, 0u, 0u}};
   Require(!rejected->ProcessWithPitchEvents(in, a, aa, kBlock, bad, 2),
           "duplicate-offset FM pitch timeline accepted");
   rejected->Process(in, a, aa, kBlock);
