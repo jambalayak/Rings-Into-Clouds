@@ -340,19 +340,19 @@ static void test_clouds_modes_and_bypass()
     assert(readback.playback_mode == RIC_CLOUDS_MODE_GRANULAR);
     assert(readback.bypass == 1u);
 
-    int16_t input[64], output[64];
+    ric_stereo_q15_buffer_t input = {}, output = {};
     for (uint32_t i = 0; i < 64u; ++i)
-        input[i] = static_cast<int16_t>((static_cast<int32_t>(i) * 997) - 31000);
+        input.samples[i] = static_cast<int16_t>((static_cast<int32_t>(i) * 997) - 31000);
     for (uint32_t mode = 0; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
         params.playback_mode = mode;
         params.bypass = 1u;
         assert(ric_clouds_set_params(&params) == 0);
         ric_clouds_prepare(); /* mode transitions and buffer preparation are main-loop work */
         for (uint32_t i = 0; i < 64u; ++i)
-            output[i] = 0;
-        ric_clouds_process(input, output, 32u);
+            output.samples[i] = 0;
+        ric_clouds_process(&input, &output, 32u);
         for (uint32_t i = 0; i < 64u; ++i)
-            assert(output[i] == input[i]);
+            assert(output.samples[i] == input.samples[i]);
         assert(ric_clouds_get_params(&readback) == 0);
         assert(readback.playback_mode == mode && readback.bypass == 1u);
 
@@ -362,7 +362,7 @@ static void test_clouds_modes_and_bypass()
         assert(ric_clouds_set_params(&params) == 0);
         ric_clouds_prepare();
         for (uint32_t block = 0; block < 8u; ++block)
-            ric_clouds_process(input, output, 32u);
+            ric_clouds_process(&input, &output, 32u);
     }
     params.playback_mode = RIC_CLOUDS_MODE_COUNT;
     assert(ric_clouds_set_params(&params) == -1);
@@ -379,10 +379,15 @@ int main()
     assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == -1);
     assert(ric_dsp_construct() == 0);
     {
-        int16_t clouds_input[2] = {1234, -2345};
-        int16_t clouds_output[2] = {111, -222};
-        ric_clouds_process(clouds_input, clouds_output, 1u);
-        assert(clouds_output[0] == 111 && clouds_output[1] == -222);
+        ric_stereo_q15_buffer_t clouds_input = {};
+        ric_stereo_q15_buffer_t clouds_output = {};
+        clouds_input.samples[0] = 1234;
+        clouds_input.samples[1] = -2345;
+        clouds_output.samples[0] = 111;
+        clouds_output.samples[1] = -222;
+        ric_clouds_process(&clouds_input, &clouds_output, 1u);
+        assert(clouds_output.samples[0] == 111 &&
+               clouds_output.samples[1] == -222);
     }
     init(0u);
     assert(ric_rings_validate_stream_inputs(&initial_performance, &initial_patch) == 0);
