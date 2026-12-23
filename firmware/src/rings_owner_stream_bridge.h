@@ -223,6 +223,39 @@ inline const PendingVoiceCommand* OwnerStreamPendingAt(
       : &s->pending_overflow[index - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY];
 }
 
+/* Merge the sorted transaction tail with the sorted delayed-command prefix.
+ * Work backwards so the append region remains readable until consumed. Equal
+ * offsets retain stable order: older pending commands precede new commands. */
+inline bool OwnerStreamMergePendingTail(OwnerStream* s,
+                                        uint16_t old_count,
+                                        uint16_t new_count) {
+  if (!s || old_count > RIC_RINGS_OWNER_PENDING_MAX ||
+      new_count > RIC_RINGS_OWNER_PENDING_MAX - old_count ||
+      s->pending_count != old_count) return false;
+  size_t old_remaining = old_count;
+  size_t new_end = static_cast<size_t>(old_count) + new_count;
+  size_t write_at = new_end;
+  while (old_remaining && new_end > old_count) {
+    const PendingVoiceCommand old_command =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_remaining - 1u));
+    const PendingVoiceCommand new_command =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(new_end - 1u));
+    if (old_command.sample_offset > new_command.sample_offset) {
+      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = old_command;
+      --old_remaining;
+    } else {
+      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = new_command;
+      --new_end;
+    }
+  }
+  while (new_end > old_count) {
+    *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(--new_end));
+  }
+  s->pending_count = static_cast<uint16_t>(old_count + new_count);
+  return true;
+}
+
 inline int32_t OwnerStreamAbiValidate(
     const ric_rings_performance_t* p, const ric_rings_patch_t* patch) {
   return ric_rings_validate_stream_inputs(p, patch);
@@ -479,30 +512,10 @@ inline int32_t OwnerStreamProcess(
   s->faulted = 1u;
 
   /* New commands were built directly into the unused tail of the persistent
-   * queue. Merge the two already ordered ranges in place, backwards, so no
-   * scratch bytes need to masquerade as PendingVoiceCommand objects. */
-  size_t old_remaining = old_pending_count;
-  size_t new_end = static_cast<size_t>(old_pending_count) + new_count;
-  size_t write_at = new_end;
-  while (old_remaining && new_end > old_pending_count) {
-    const PendingVoiceCommand old_command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_remaining - 1u));
-    const PendingVoiceCommand new_command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(new_end - 1u));
-    /* On equal offsets, place the new command last to preserve stable order. */
-    if (old_command.sample_offset > new_command.sample_offset) {
-      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = old_command;
-      --old_remaining;
-    } else {
-      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = new_command;
-      --new_end;
-    }
-  }
-  while (new_end > old_pending_count) {
-    *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(--new_end));
-  }
-  s->pending_count = static_cast<uint16_t>(old_pending_count + new_count);
+   * queue. Merge both sorted ranges in place without untyped scratch storage. */
+  if (!OwnerStreamMergePendingTail(s, old_pending_count,
+                                   static_cast<uint16_t>(new_count)))
+    return -1;
 
   /* The producer transaction is now fully expanded and no longer read.
    * Switch the shared backing to its typed transient audio workspace. */
