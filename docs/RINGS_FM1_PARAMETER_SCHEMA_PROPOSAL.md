@@ -55,6 +55,20 @@ Chat 1 reviewed the proposal against pinned upstream Rings submodule commit `084
 | `fm` | 0 semitones | Neutral; product range still open. |
 | `chord` | 0 | OCT voicing; relevant only to Quantized Sympathetic String. |
 
+## Additional modulation-matrix source audit (2026-12-23)
+
+`mod.c` confirms E1..E8 are generic per-block parameter destinations, not note-rate controls. `mod_begin(t)` computes each destination from the saved base value plus its modulation offset, clamps to the selected engine descriptor's min/max, and writes the temporary result into `t->p`; `mod_end(t)` restores the stored base values after the part block. For engine slots, the descriptor is taken from `ENGINES[t->engine]->edit[]`.
+
+Implications for the proposed enum slots:
+
+- If MODEL is 0..4 and POLY is 0..2, the modulation engine writes integer values clamped to those exact bounds. It does not call the UI enum-step helper, but every integer in those contiguous ranges is a valid declared enum value. Therefore modulation can select any legal model/polyphony value at the part-block boundary; it cannot generate an out-of-range enum value if descriptors are correct.
+- The adapter must snapshot the modulated `t->p[]` values after `mod_begin()` and apply model/polyphony changes only once at the block boundary. It must not change model or polyphony from inside the 24-frame DSP chunk loop.
+- The Rings adapter must call `mod_end()` exactly once after the block, including deterministic failure/silence and no-effect-tail exits. The existing `mix_rings_stereo_effects()` helper already closes the modulation tick on its continuation and stop paths; a special `mix_part()` branch must not close it a second time.
+- If product policy decides MODEL or POLY must not be modulatable, the generic E1..E8 destination table and modulation UI need an explicit Rings-specific exclusion; simply ignoring a destination after `mod_begin()` would be misleading because the matrix would appear to work while the DSP state did not follow.
+- Existing `ENG_RESERVED` edit descriptors are zero-range placeholders, so the current Rings ID 15 cannot meaningfully modulate its engine slots today. The above behaviour applies only after a deliberate Rings descriptor/schema and project/preset migration are approved.
+
+Chat 2 is asked to confirm whether this per-block E1..E8 behaviour and the existing saved modulation destinations are acceptable for the Rings schema, especially MODEL/POLY and legacy projects/presets.
+
 ## Separate controls / routing
 
 - FM-1 `P_LEVEL`, `P_PAN`, `P_MUTE`, DIST and INSERT remain in the existing stereo effects/mix stage; they are not encoded into Rings patch values.
