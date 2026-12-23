@@ -464,7 +464,16 @@ extern "C" void ric_clouds_process(ric_stereo_q15_buffer_t *input,
         output_view = ::new (output_storage) ric_clouds_frame_storage_t;
 
     ric_clouds_apply_pending(0u);
-    clouds_processor()->Process(input_view->frames, output_view->frames, frames);
+    if (clouds_processor()->bypass()) {
+        /* Exact in-place bypass is already dry; do not call Clouds' memcpy
+         * bypass path with overlapping source/destination ranges. */
+        if (input != output) {
+            for (uint32_t i = 0u; i < frames; ++i)
+                output_view->frames[i] = input_view->frames[i];
+        }
+    } else {
+        clouds_processor()->Process(input_view->frames, output_view->frames, frames);
+    }
 
     if (input != output)
         (void)::new (output_storage) ric_clouds_sample_storage_t;
