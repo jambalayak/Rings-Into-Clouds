@@ -6,7 +6,6 @@
 #define RIC_RINGS_OWNER_STREAM_BRIDGE_H
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 #include "rings_clouds_abi.h"
 #include "rings_event_abi_adapter.h"
 #include "rings_rate_adapter.h"
@@ -124,7 +123,8 @@ inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
   GroupAllocatorState allocator = {};
   if (!GroupAllocatorInit(&allocator, polyphony)) return false;
   /* Never place the multi-kilobyte stream object on the audio stack. */
-  memset(s, 0, sizeof(*s));
+  uint8_t* storage = reinterpret_cast<uint8_t*>(s);
+  for (size_t i = 0u; i < sizeof(*s); ++i) storage[i] = 0u;
   ric_rate_mono_up_converter_init(&s->to_rings);
   ric_rate_converter_init(&s->to_fm, 1u);
   s->to_fm.phase = RIC_RATE_DOWN_M - 1u;
