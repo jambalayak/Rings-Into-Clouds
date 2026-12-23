@@ -422,12 +422,39 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
                                     int16_t *output_interleaved, uint32_t frames)
 {
     if (!ric_dsp_initialised || !input_interleaved || !output_interleaved ||
-        frames > clouds::kMaxBlockSize)
+        !frames || frames > clouds::kMaxBlockSize)
         return;
+    const size_t bytes = static_cast<size_t>(frames) * 2u * sizeof(int16_t);
+    const uintptr_t input_address = reinterpret_cast<uintptr_t>(input_interleaved);
+    const uintptr_t output_address = reinterpret_cast<uintptr_t>(output_interleaved);
+    if (input_interleaved != output_interleaved &&
+        ((input_address <= output_address && output_address - input_address < bytes) ||
+         (output_address < input_address && input_address - output_address < bytes)))
+        return;  // exact alias is supported; partial overlap is not.
+
+    /* ShortFrame is a real struct type, not an alias for two adjacent int16_t
+     * objects. Begin its array lifetime in the caller's existing interleaved
+     * storage before passing it to Clouds. Non-allocating placement new[] has
+     * no array cookie/overhead (CWG 2382, applied retroactively to C++11). */
+    static_assert(sizeof(clouds::ShortFrame) == 2u * sizeof(int16_t),
+                  "Clouds ShortFrame must remain two interleaved int16 samples");
+    static_assert(alignof(clouds::ShortFrame) <= alignof(int16_t),
+                  "Clouds ShortFrame must fit the Q15 buffer alignment");
+    void *input_storage = static_cast<void *>(input_interleaved);
+    void *output_storage = static_cast<void *>(output_interleaved);
+    clouds::ShortFrame *input_frames =
+        ::new (input_storage) clouds::ShortFrame[frames];
+    clouds::ShortFrame *output_frames = input_frames;
+    if (input_interleaved != output_interleaved)
+        output_frames = ::new (output_storage) clouds::ShortFrame[frames];
+
     ric_clouds_apply_pending(0u);
-    clouds_processor()->Process(
-        reinterpret_cast<clouds::ShortFrame *>(input_interleaved),
-        reinterpret_cast<clouds::ShortFrame *>(output_interleaved), frames);
+    clouds_processor()->Process(input_frames, output_frames, frames);
+
+    /* Restore the public C ABI's int16_t array view before returning. */
+    if (input_interleaved != output_interleaved)
+        (void)::new (output_storage) int16_t[2u * frames];
+    (void)::new (input_storage) int16_t[2u * frames];
 }
 
 extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
