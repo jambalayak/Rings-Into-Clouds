@@ -29,11 +29,14 @@ int main(void)
     /* The same first-fire sentinel bypasses external phase mapping too:
      * the held-key transition is immediate even inside a MIDI clock segment. */
     {
-        ric_midi_grid_segment_t segment = {0u, 1u, 24000u, 1u, 0xFFFFFFFFu,
-            0u, 16u, 32u, 64u, 0u};
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 0u;
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            12000u, 24000u, 0u, 16u, 32u, 64u, 0u));
         assert(ric_arp_timeline_collect_with_index_advance(
-            0x0FFFFFFFu, 0xFFFFFFFFu, 40u, 10u, 0xFFFFFFFFu, 1u, 64u,
-            &segment, events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+            0x0FFFFFFFu, segment.phase_advance, 40u, 10u,
+            0xFFFFFFFFu, 1u, 64u, &segment, events,
+            RIC_ARP_TIMELINE_MAX_CROSSINGS,
             &count, &phase_after, &next_index));
         assert(count == 1u && events[0].sample_offset == 0u &&
                events[0].phase_threshold == 0u && phase_after == 0u &&
