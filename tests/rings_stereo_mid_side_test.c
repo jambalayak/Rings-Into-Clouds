@@ -127,6 +127,36 @@ static void mono_insert_with_one_block_tail(void *opaque, int32_t *mid,
     }
 }
 
+static void test_compact_two_buffer_pipeline(void)
+{
+    const float rings_out[2] = { 0.5f, -0.25f };
+    const float rings_aux[2] = { 0.25f, 0.5f };
+    int32_t mix_l[2] = { 0, 0 }, mix_r[2] = { 0, 0 };
+    int32_t mid[2], side[2];
+    stage_context_t ctx = { 32768, 0u, 0u };
+    assert(ric_rings_render_mix_stereo_mid_side_compact(
+        mix_l, mix_r, rings_out, rings_aux, mid, side,
+        2u, 4096, 0, mono_insert_half, 0, &ctx) == 10500);
+    assert(ctx.order == 1u);
+    assert(mix_l[0] == 7500 && mix_r[0] == 1500);
+    assert(mix_l[1] == -7500 && mix_r[1] == 10500);
+
+    {
+        const float bad_aux[2] = { 0.0f, NAN };
+        mix_l[0] = mix_l[1] = 123;
+        mix_r[0] = mix_r[1] = -456;
+        mid[0] = 111; mid[1] = 222;
+        side[0] = 333; side[1] = 444;
+        assert(ric_rings_render_mix_stereo_mid_side_compact(
+            mix_l, mix_r, rings_out, bad_aux, mid, side,
+            2u, 4096, 0, 0, 0, 0) == -1);
+        assert(mix_l[0] == 123 && mix_l[1] == 123);
+        assert(mix_r[0] == -456 && mix_r[1] == -456);
+        assert(mid[0] == 111 && mid[1] == 222);
+        assert(side[0] == 333 && side[1] == 444);
+    }
+}
+
 static void test_insert_tail_continues_on_zero_rings_block(void)
 {
     int32_t out[1] = { 1000 }, aux[1] = { 0 }, mid[1], side[1];
@@ -194,6 +224,7 @@ int main(void)
     test_mono_insert_preserves_side();
     test_mute_ramp_runs_after_insert_on_both_components();
     test_full_float_to_mid_side_to_level_pan_pipeline();
+    test_compact_two_buffer_pipeline();
     test_insert_tail_continues_on_zero_rings_block();
     test_effect_tail_policy_matches_legacy_lifecycle();
     test_overflow_and_overlap_are_atomic();
