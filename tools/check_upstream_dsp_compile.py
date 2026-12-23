@@ -287,6 +287,7 @@ def main():
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
         ROOT / "tools" / "apply_rings_sample_positioned_reset_primitives.py",
         ROOT / "tools" / "apply_rings_part_owner_renderer.py",
+        ROOT / "tools" / "apply_rings_part_sample_reset.py",
         ROOT / "tools" / "apply_rings_production_tail_energy.py",
     ]
     # build.py and the target-link workflow may already have expanded this
