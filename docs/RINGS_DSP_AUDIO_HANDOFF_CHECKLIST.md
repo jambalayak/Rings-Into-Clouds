@@ -179,3 +179,24 @@ add a guessed renderer function pointer.
 
 This review is documentation only. It changes no exported ABI, generated DSP
 source, mixer call path, boot sequence, or playback enablement.
+
+## Published DSP interface update (2026-12-23)
+
+The preceding 2026-12-22 review is superseded for interface availability:
+Chat 1 has published the owner-addressed Part renderer and per-lane tail
+queries, and Chat 3 has ported them to this branch. The additive C ABI now
+exposes `ric_rings_process_voice_commands()`,
+`ric_rings_voice_tail_energy()`, and
+`ric_rings_voice_tail_drained()`; ABI version is `0x00010003`.
+
+The owner renderer and DSP dependencies compile/link in the target diagnostic.
+The stream bridge remains on its legacy strum-event ops table and has not yet
+been adapted to consume owner commands. The transaction producer's sample
+clock domain must be confirmed with Chat 2 before mapping its offsets through
+the FM-to-Rings rate converter.
+
+The bridge rejects `reset_before_note_on` until Chat 1's sample-exact reset
+gate passes for all five models. The existing reset primitive's block-start
+semantics are not acceptable for deliberate stealing. No mixer, CPU2, boot,
+or live-audio path is enabled. The requirements above for timing, batch
+atomicity, ownership, stereo output, and target budgets remain in force.
