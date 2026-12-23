@@ -152,4 +152,47 @@ static inline int32_t ric_rings_render_mix_stereo_mid_side_compact(
 }
 
 
+
+/* Typed Q15 staging for the FM-1's 32-frame stereo effect boundary.
+ * The caller supplies a real int16_t array (not an int16_t* alias over the
+ * int32_t DMA buffer). Pack saturates; unpack sign-extends exactly.
+ */
+#define RIC_AUDIO_Q15_MAX_FRAMES 32u
+
+static inline int ric_audio_pack_q15_stereo(
+    const int32_t *source, int16_t *scratch, uint32_t frames)
+{
+    uint32_t i, samples;
+    if (!source || !scratch || frames > RIC_AUDIO_Q15_MAX_FRAMES)
+        return 0;
+    samples = frames * 2u;
+    if (ric_rings_buffer_ranges_overlap(
+            source, (size_t)samples * sizeof(*source),
+            scratch, (size_t)samples * sizeof(*scratch)))
+        return 0;
+    for (i = 0u; i < samples; ++i) {
+        int32_t value = source[i];
+        if (value > INT16_MAX) value = INT16_MAX;
+        if (value < INT16_MIN) value = INT16_MIN;
+        scratch[i] = (int16_t)value;
+    }
+    return 1;
+}
+
+static inline int ric_audio_unpack_q15_stereo(
+    const int16_t *scratch, int32_t *destination, uint32_t frames)
+{
+    uint32_t i, samples;
+    if (!scratch || !destination || frames > RIC_AUDIO_Q15_MAX_FRAMES)
+        return 0;
+    samples = frames * 2u;
+    if (ric_rings_buffer_ranges_overlap(
+            scratch, (size_t)samples * sizeof(*scratch),
+            destination, (size_t)samples * sizeof(*destination)))
+        return 0;
+    for (i = 0u; i < samples; ++i)
+        destination[i] = (int32_t)scratch[i];
+    return 1;
+}
+
 #endif
