@@ -378,11 +378,7 @@ inline int32_t OwnerStreamProcess(
       (expected_rings * RIC_RATE_DOWN_L - s->to_fm.phase +
        RIC_RATE_DOWN_M - 1u) / RIC_RATE_DOWN_M;
   if (!expected_rings || expected_rings > RIC_RATE_MAX_OUTPUT_BLOCK ||
-      expected_fm > output_capacity || expected_fm > RIC_RINGS_OWNER_STREAM_MAX_OUTPUT ||
-      ric_rings_buffer_ranges_overlap(out, expected_fm * sizeof(float),
-                                      aux, expected_fm * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(out, expected_fm * sizeof(float), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(aux, expected_fm * sizeof(float), s, sizeof(*s)))
+      expected_fm > output_capacity || expected_fm > RIC_RINGS_OWNER_STREAM_MAX_OUTPUT)
     return -1;
 
   const uint16_t old_pending_count = s->pending_count;
