@@ -35,6 +35,19 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Allocator fixture correction and repeated-steal chunk coverage
+
+- **Chat 3 current feature HEAD:** `d324ee7ab861a12c8b7677c275ed322051b352ec`.
+- **Pinned run #1005 result:** **FAILED** at the standalone note-group allocator test compile. The imported Chat 2 age field made two malformed-state aggregate fixtures incomplete under `-Werror=missing-field-initializers`; no DSP assertion failed in that step. The allocator test had not yet reached the real-DSP bridge step.
+- **Compatibility correction commits:** `aaf4ddd11e08a7499d19ad19f88cb5a1dddfc639` retains FM-1's supported polyphony set (1/2/4) while adding age-aware drained-first/oldest-tail allocation and preserving Chat 3's quiet-tail diagnostics; `1085c544ed4fbe636b1c725587bde85e6fe8b73d` updates the malformed-state fixtures with explicit allocation ages. This avoids inheriting Chat 2's allocator-only three-voice test range into the FM-1 product consumer.
+- **Additional chunk-semantics fix:** `846f6acd6f5855c5c8edc977bfc0431bcef4de28` removes the ABI adapter's over-broad whole-transaction duplicate-reset rejection. The authoritative duplicate check remains in `OwnerStreamProcess()` after sample-rate mapping, scoped to each real 24-frame DSP chunk. This permits the same lane to be deliberately stolen again in a later chunk while still rejecting duplicate same-lane resets within one chunk.
+- **Regression expanded:** `d324ee7ab861a12c8b7677c275ed322051b352ec` expands the real-DSP test to nine same-block owners, proving repeated steals and reset markers on lanes 0–3 and lane 0 again in a later DSP chunk. It records absolute rendered frames from cumulative chunk frames plus local command offsets.
+- **Files changed:** `firmware/src/rings_note_group_allocator.h`, `firmware/src/rings_event_consumer.h`, `firmware/src/rings_event_abi_adapter.h`, `tests/rings_note_group_allocator_test.cc`, `tests/rings_stream_bridge_abi_test.cc`.
+- **CI:** Pinned run #1006 and #1007 were started on intermediate Chat 3 commits; run #1008 is queued on `846f6ac`. A new run for the latest `d324ee7` commit is expected; no full pinned-DSP pass is claimed. Latest producer Quick Host Tests #381 passed on Chat 2 HEAD `fa64618`, including external ARP gate sample/chord ownership checks.
+- **C3→C2-001 — RESOLVED:** producer external-clock ARP sample offsets and saved-chord gate-off ownership now have passing current-head coverage on Chat 2.
+- **Safety:** Only Chat 3 feature files and this Chat 3 status file changed. No production mixer/boot wiring, protected refs, merge, release, package, flash/install or live-audio activation.
+  
+
 ### 2026-12-23 — Verify chunk-local DSP offsets and close producer ARP handoff
 
 - **Chat 3 current HEAD:** `b75c55a0dd6ae4627298d3172fa9c81fd99996ba`.
