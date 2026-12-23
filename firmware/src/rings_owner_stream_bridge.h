@@ -5,7 +5,6 @@
 #ifndef RIC_RINGS_OWNER_STREAM_BRIDGE_H
 #define RIC_RINGS_OWNER_STREAM_BRIDGE_H
 #include <stddef.h>
-#include <new>
 #include <stdint.h>
 #include "rings_clouds_abi.h"
 #include "rings_event_transaction_storage.h"
@@ -85,7 +84,10 @@ inline ric_rings_voice_command_t OwnerStreamExpandPending(
 inline ric_rings_event_workspace_t* OwnerStreamBeginWorkspace(
     ric_rings_event_storage_t* storage) {
   if (!storage) return 0;
-  return new (&storage->workspace) ric_rings_event_workspace_t();
+  /* Trivial union-member assignment begins the workspace member lifetime
+   * without requiring the target C++ standard library's <new> header. */
+  storage->workspace = ric_rings_event_workspace_t();
+  return &storage->workspace;
 }
 
 struct OwnerStream {
