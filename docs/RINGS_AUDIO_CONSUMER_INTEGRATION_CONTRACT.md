@@ -1062,3 +1062,34 @@ Source review of the current `fx.c` confirms the intended sequencing and the rem
 - The current helper performs the approved MID-only DIST/INSERT, shared MID/SIDE mute, reconstruction and level/pan staging into the dry stereo accumulator. `mix_block()` then applies master scaling and `master_out()`. It does not call reverb. Optional Clouds and downstream reverb still need a separately specified and tested insertion point before live activation.
 
 **Not yet authorised or implemented:** no `mix_part()` call site, boot construction, engine-ID-15 registration, reverb route, or live audio activation is added by this audit. The E0..E7 parameter schema remains gated on Chat 2's project/preset/modulation review and the UI's bounded E6/E7 range decision. The combined two-slot target link still has only 180 B RAM and 64 B POOL beyond the project reserves, so this seam must reuse existing storage and be followed by a fresh target link, stack-watermark and CPU timing measurements.
+
+## Clouds and reverb lifecycle constraints (source audit, 2026-12-23)
+
+The public C ABI and pinned implementation establish the following constraints for a future routing change. These are interface facts, not permission to activate the processors.
+
+### Clouds
+
+- Supported product modes remain Granular, Stretch, Looping Delay and Spectral (\`RIC_CLOUDS_MODE_*\`, values 0..3).
+- \`ric_clouds_set_params()\` is a coherent snapshot handoff for the UI/main-loop writer and audio-block reader. The snapshot includes the nine float controls, freeze, playback mode and bypass.
+- A playback-mode change is not applied merely by setting the parameter snapshot: \`ric_clouds_prepare()\` must be called from the main loop, because \`Prepare()\` may clear/reconfigure large DSP buffers and must never run in the audio interrupt.
+- Bypass is applied at the next audio block. The integration must still respect the API's lifecycle and must not confuse bypass with destroying/reinitialising the processor.
+- \`ric_clouds_process()\` consumes and produces interleaved signed 16-bit stereo frames. The caller must provide non-null input/output buffers and a frame count no greater than the pinned \`clouds::kMaxBlockSize\`. The function has no status return, so the caller must validate those preconditions before calling it.
+- \`ric_clouds_process()\` and \`ric_clouds_prepare()\` are separate operations. Never call \`Prepare()\` from \`mix_part()\`, \`mix_block()\` or the audio ISR.
+
+### Reverb
+
+- The independent stereo reverb is a separate C ABI node, not the legacy Rings Part reverb member (the product overlay removes that member/model).
+- \`ric_reverb_set_params()\` accepts bounded Q15 feedback, damping and mix controls plus bypass. The reverb implementation documents that bypass preserves and continues processing its running tail while selecting dry output.
+- \`ric_reverb_process()\` consumes interleaved signed Q15 stereo input and writes interleaved signed Q15 stereo output; it returns a status code. Validate initialization, pointers and frame count at the integration boundary and handle a nonzero result without publishing partial/invalid output.
+- \`ric_reverb_clear()\` queues a clear for the next process block; \`ric_reverb_tail_active()\` is intended for main-loop/status use, not the audio interrupt.
+- The reverb state is separately constructed/initialised by the explicit \`ric_dsp_construct()\` / \`ric_dsp_init()\` lifecycle. Neither lifecycle call is currently part of normal boot, and neither processor is currently called by \`mix_block()\`.
+
+### Routing and real-time boundary
+
+- The intended product order remains Rings → optional/bypassable Clouds → stereo reverb → final stereo output. Do not route the dry Rings pair around Clouds when Clouds is enabled, and do not accidentally apply reverb twice (Clouds also has its own internal \`reverb\` parameter).
+- \`audio.c::audio_block()\` calls \`mix_block()\` before the USB audio tap and then renders the metronome click. The click is intentionally dry. The existing \`mix_block()\` performs track summing and master processing; a future reverb insertion must explicitly define its position relative to that master stage and preserve the USB tap's existing signal contract.
+- Clouds and reverb both expose interleaved int16 stereo interfaces, whereas the Rings consumer and FM-1 track accumulator use float OUT/AUX and int32 staging. A future adapter must define and test the exact conversion/headroom boundary and scratch-buffer lifetime; it must not add unmeasured static storage or large audio-ISR stack arrays.
+- The current combined two-slot target link leaves only 180 B RAM and 64 B POOL above the required reserves. This source audit does not justify allocating additional ping-pong buffers or changing the current storage union. Any implementation must first demonstrate buffer reuse/lifetime safety and pass a fresh exact target link, stack watermark and CPU timing checks.
+
+No production call site, boot lifecycle call, routing change, parameter mapping or buffer allocation is added by this section.
+
