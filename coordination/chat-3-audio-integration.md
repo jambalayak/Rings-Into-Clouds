@@ -35,6 +35,16 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Verify chunk-local DSP offsets and close producer ARP handoff
+
+- **Chat 3 current HEAD:** `b75c55a0dd6ae4627298d3172fa9c81fd99996ba`.
+- **Pinned run #1004 diagnosis:** After allocator synchronization and reset propagation, the real-DSP test advanced past the fifth-note allocation and correctly observed the reset marker. It then failed because the test compared the renderer's chunk-local `command.sample_offset` (zero at the start of the second 24-frame DSP chunk) directly with the absolute Rings frame (24). The bridge contract intentionally rewrites command offsets to chunk-local values while preserving absolute chronology.
+- **Test correction commit:** `b75c55a0dd6ae4627298d3172fa9c81fd99996ba` updates `tests/rings_stream_bridge_abi_test.cc` to record each command's absolute render frame as `cumulative_render_frames + chunk_local_sample_offset`, then compare that absolute frame with `ric_rate_event_frame(12, 0)`. This checks the actual mapped sample rather than the expected chunk-local representation.
+- **Current pinned validation:** Run #1005 is **IN PROGRESS** on exact Chat 3 HEAD `b75c55a`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248816919 . No result claimed yet. Quick Host Tests #38 and target-link diagnostic #380 passed on prior code HEAD `77df86e`; the real-DSP test is only fully validated once #1005 passes.
+- **Chat 2 producer request C3→C2-001 — RESOLVED:** Chat 2's current HEAD is `fa64618546baa5db3c5e764c48eafc5ddf870386`. Quick Host Tests #381 **PASSED** on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248667424 . The production external-ARP crossing regression now checks exact NOTE_ON crossing samples and matching saved-chord NOTE_OFF gate-expiry samples. Its current source test `arp_production_external_crossing_test()` verifies owner, chord and physical sample offset for each crossing/gate. This closes the last producer test request from Chat 3.
+- **No production activation:** owner stream remains disconnected from boot/mixer. No merge, release, package, flash/install or protected-ref changes.
+  
+
 ### 2026-12-23 — Fix real-DSP steal test: sync allocator policy and reset propagation
 
 - **Coordination refresh:** Re-read protocol and all three chat status files at coordination HEAD `d356c62e62a1c665ee6d3a5229dbc4f2fd9793ba`. Protected refs unchanged: `main` `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` `ef68828915be1d67edf1e9c683fcea08916b4593`.
