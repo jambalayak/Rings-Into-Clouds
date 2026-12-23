@@ -708,6 +708,7 @@ implementation = once(implementation, """  if (performance_state.internal_excite
         events[i].frequency = frequency;
         events[i].cutoff = filter_cutoff * 8.0f;
         events[i].position = patch.position;
+        events[i].reset = 0u;
       }
       plucker_[voice].ProcessWithTriggerEvents(
           noise_burst_buffer_, size, events, trigger_event_count);
