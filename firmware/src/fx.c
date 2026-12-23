@@ -139,6 +139,7 @@ static uint32_t div_samples(uint32_t div)
     return div < 6u ? quarter / DIV_DEN[div] : div < 10u ? quarter << (div - 5u) : quarter / DIV_DEN[div % 6u];
 }
 
+#include "rings_stereo_render.h"
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
@@ -388,6 +389,56 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
         SM(r)[i] += ((x * grm) >> 12) + ((y * grd) >> 12);
     }
     t->peak = pk;
+}
+
+/* Rings native stereo effects adapter. These callbacks deliberately reuse the
+ * one existing mono DIST/INSERT state and the one existing ramped mute state.
+ * The helper is not called by mix_part(): the owner consumer remains gated.
+ */
+typedef struct {
+    track_t *track;
+    uint32_t track_index;
+} rings_stereo_effect_context_t;
+
+static void rings_stereo_mid_insert(void *opaque, int32_t *mid, uint32_t n)
+{
+    rings_stereo_effect_context_t *context = (rings_stereo_effect_context_t *)opaque;
+    track_t *t = context->track;
+    track_dist(t, mid, n);
+    if (track_insert_type(t) | t->ins_run)
+        track_insert(t, mid, n);
+}
+
+static void rings_stereo_shared_mute(void *opaque, int32_t *mid, int32_t *side,
+                                     uint32_t n)
+{
+    rings_stereo_effect_context_t *context = (rings_stereo_effect_context_t *)opaque;
+    if ((pf.mute >> context->track_index) & 1u)
+        perf_mute_sd(context->track_index, mid, side, n);
+}
+
+/* Caller supplies Rings float OUT/AUX plus fixed scratch for the converted
+ * pair and mid/side. This stages DIST -> INSERT -> shared mute -> reconstruction
+ * -> native level/pan into the existing stereo dry accumulator. It intentionally
+ * does not call legacy spread or reverb. */
+static __attribute__((unused)) int32_t mix_rings_stereo_effects(
+    track_t *t, int32_t *mix_l, int32_t *mix_r,
+    const float *rings_out, const float *rings_aux,
+    int32_t *converted_out, int32_t *converted_aux,
+    int32_t *mid, int32_t *side, uint32_t n)
+{
+    rings_stereo_effect_context_t context;
+    int32_t peak;
+    context.track = t;
+    context.track_index = (uint32_t)(t - trk);
+    peak = ric_rings_render_mix_stereo_mid_side(
+        mix_l, mix_r, rings_out, rings_aux,
+        converted_out, converted_aux, mid, side, n,
+        LEVEL_Q12[t->p[P_LEVEL] & 127], t->p[P_PAN],
+        rings_stereo_mid_insert, rings_stereo_shared_mute, &context);
+    if (peak >= 0 && peak > t->peak)
+        t->peak = peak;
+    return peak;
 }
 
 /* a part's cost for the second core's split (mix_split, after Jangada's): its voices x its engine's cost per
