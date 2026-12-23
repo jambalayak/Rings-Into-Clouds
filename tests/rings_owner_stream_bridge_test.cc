@@ -154,8 +154,6 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   }
 
   float input[32] = {};
-  float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
-  float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
   ric_rings_performance_t performance = {};
   ric_rings_patch_t patch = {};
   ric_rings_event_storage_t storage = {};
@@ -165,7 +163,7 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   probe = {};
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
   /* The three new notes map beyond this block after FIR group delay.
    * The 64 pre-existing commands drain now; the chord must remain queued. */
   assert(probe.command_count == 64u);
@@ -185,7 +183,7 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
                    32u, 0u, RIC_RINGS_NOTE_ON, false);
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
   assert(probe.command_count == 67u);
   assert(probe.command_kind[64] == RIC_RINGS_ABI_NOTE_ON);
   assert(probe.command_batch_count[64] == 3u);
@@ -269,8 +267,7 @@ int main() {
   ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
   ric_rings_performance_t performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
   const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
-  float input[32], out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
-  float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  float input[32];
   for (uint32_t i = 0; i < 32u; ++i) input[i] = 0.1f + i * 0.001f;
   assert(ric::rings_event::OwnerStreamInit(&stream, 4u, stream_overflow));
 
@@ -279,14 +276,14 @@ int main() {
   const uint64_t expected_on = ric_rate_event_frame(10u, 0u);
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
   assert(probe.strummer_calls == 1u);
   assert(stream.pending_count <= 3u);
 
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 0u, RIC_RINGS_NOTE_ON, false);
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
   assert(probe.command_count == 3u);
   for (uint32_t i = 0; i < 3u; ++i) {
     assert(probe.command_frame[i] == expected_on);
@@ -299,7 +296,7 @@ int main() {
   const uint64_t expected_off = ric_rate_event_frame(64u, 0u);
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
   assert(probe.command_count == 6u);
   for (uint32_t i = 3u; i < 6u; ++i) {
     assert(probe.command_frame[i] == expected_off);
@@ -314,7 +311,7 @@ int main() {
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 0u, RIC_RINGS_NOTE_ON, false);
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
   for (uint32_t voice = 0; voice < 3u; ++voice)
     assert(!stream.allocator.voices[voice].tail_active);
 
@@ -323,8 +320,10 @@ int main() {
   assert(probe.strummer_calls == 4u);
   assert(probe.process_calls > 4u);
   for (uint32_t i = 0; i < 32u; ++i) {
-    assert(std::isfinite(out[i]) && std::isfinite(aux[i]));
-    assert(std::fabs(aux[i] - out[i] * 1.5f) < 1.0e-5f);
+    assert(std::isfinite(storage.workspace.rings_out[i]) &&
+           std::isfinite(storage.workspace.rings_aux[i]));
+    assert(std::fabs(storage.workspace.rings_aux[i] -
+                     storage.workspace.rings_out[i] * 1.5f) < 1.0e-5f);
   }
 
   // Global STRUM is intentionally rejected before converter or DSP mutation.
@@ -336,7 +335,7 @@ int main() {
   const uint64_t before = stream.input_frames;
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
   assert(stream.input_frames == before && !stream.faulted);
 
   // Two reset markers for one lane in the same fixed 24-frame chunk are
@@ -357,7 +356,7 @@ int main() {
   const uint64_t duplicate_before = duplicate.input_frames;
   assert(ric::rings_event::OwnerStreamProcess(
       &duplicate, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
   assert(duplicate.input_frames == duplicate_before);
   assert(duplicate.pending_count == 2u && !duplicate.faulted);
 
@@ -377,7 +376,7 @@ int main() {
       ric_rate_event_frame(RIC_RATE_MAX_INPUT_BLOCK - 1u, 0u);
   assert(ric::rings_event::OwnerStreamProcess(
       &edge, &ops, &performance, &patch, max_input,
-      RIC_RATE_MAX_INPUT_BLOCK, &storage, out, aux,
+      RIC_RATE_MAX_INPUT_BLOCK, &storage,
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 128);
   assert(edge.pending_count == 3u);
   assert(last_event_frame > edge.rings_frames);
@@ -388,7 +387,7 @@ int main() {
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 0u, RIC_RINGS_NOTE_ON, false);
   assert(ric::rings_event::OwnerStreamProcess(
       &edge, &ops, &performance, &patch, input, 32u, &storage,
-      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
   assert(edge.pending_count == 0u);
   assert(probe.command_count == 3u);
   for (uint32_t i = 0; i < 3u; ++i) {
