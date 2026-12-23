@@ -223,26 +223,6 @@ inline const PendingVoiceCommand* OwnerStreamPendingAt(
       : &s->pending_overflow[index - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY];
 }
 
-/* Merge the sorted transaction tail with the sorted delayed-command prefix.
- * Work backwards so the append region remains readable until consumed. Equal
- * offsets retain stable order: older pending commands precede new commands. */
-inline bool OwnerStreamMergePendingTail(OwnerStream* s,
-                                        uint16_t old_count,
-                                        uint16_t new_count) {
-  if (!s || old_count > RIC_RINGS_OWNER_PENDING_MAX ||
-      new_count > RIC_RINGS_OWNER_PENDING_MAX - old_count ||
-      s->pending_count != old_count) return false;
-  /* Consume the appended tail in order. Each insertion can shift only the
-   * existing prefix and overwrite its own source slot; later tail records
-   * remain untouched. The insertion's strict '>' comparison preserves stable
-   * order for equal offsets (old records first, then new records). */
-  for (uint16_t i = 0u; i < new_count; ++i) {
-    const PendingVoiceCommand command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_count + i));
-    if (!OwnerStreamInsertCompact(s, command)) return false;
-  }
-  return true;
-}
 
 inline int32_t OwnerStreamAbiValidate(
     const ric_rings_performance_t* p, const ric_rings_patch_t* patch) {
@@ -305,6 +285,27 @@ inline bool OwnerStreamInsertCompact(OwnerStream* s,
   }
   *OwnerStreamPendingAt(s, static_cast<uint16_t>(at)) = command;
   ++s->pending_count;
+  return true;
+}
+
+/* Merge the sorted transaction tail with the sorted delayed-command prefix.
+ * Work backwards so the append region remains readable until consumed. Equal
+ * offsets retain stable order: older pending commands precede new commands. */
+inline bool OwnerStreamMergePendingTail(OwnerStream* s,
+                                        uint16_t old_count,
+                                        uint16_t new_count) {
+  if (!s || old_count > RIC_RINGS_OWNER_PENDING_MAX ||
+      new_count > RIC_RINGS_OWNER_PENDING_MAX - old_count ||
+      s->pending_count != old_count) return false;
+  /* Consume the appended tail in order. Each insertion can shift only the
+   * existing prefix and overwrite its own source slot; later tail records
+   * remain untouched. The insertion's strict '>' comparison preserves stable
+   * order for equal offsets (old records first, then new records). */
+  for (uint16_t i = 0u; i < new_count; ++i) {
+    const PendingVoiceCommand command =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_count + i));
+    if (!OwnerStreamInsertCompact(s, command)) return false;
+  }
   return true;
 }
 
