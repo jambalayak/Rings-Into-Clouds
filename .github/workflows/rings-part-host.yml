@@ -107,6 +107,8 @@ on:
       - "firmware/src/rings_lane_command_dispatch.h"
       - "tests/rings_lane_command_dispatch_test.cc"
       - "firmware/src/rings_event_abi_adapter.h"
+      - "firmware/src/rings_parameter_adapter.h"
+      - "tests/rings_parameter_adapter_test.c"
       - "firmware/src/rings_owner_stream_bridge.h"
       - "tests/rings_owner_stream_bridge_test.cc"
       - "tests/rings_event_abi_adapter_test.cc"
@@ -370,6 +372,12 @@ jobs:
             third_party/eurorack/clouds/resources.cc \
             -o /tmp/rings_abi_event_test
           /tmp/rings_abi_event_test
+      - name: Compile and run approved Rings parameter adapter tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_parameter_adapter_test.c -lm \
+            -o /tmp/rings_parameter_adapter_test
+          /tmp/rings_parameter_adapter_test
       - name: Compile and run owner-command transaction streaming bridge tests
         run: |
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
