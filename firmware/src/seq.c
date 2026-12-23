@@ -578,9 +578,55 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
     }
 }
 
-static __attribute__((noinline)) void arp_external_due(track_t *t, uint32_t period, int32_t sw)
+static __attribute__((noinline)) void arp_external_due(track_t *t,
+    uint32_t period, int32_t sw, uint32_t phase_before,
+    const ric_midi_grid_segment_t *segment)
 {
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_arp_timeline_crossing_t crossings[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+    uint32_t list[64], count = 0u, phase_after = 0u, next_index = 0u;
+    uint32_t p = trk_index(t), block_samples = segment
+        ? segment->block_samples : ric_rings_event_transaction_storage.midi.block_samples;
+    uint32_t held_count = 0u, i;
+    uint8_t advances = (uint8_t)(arp_list(t, list, &held_count) != 0u);
+    if (!segment || !ric_arp_timeline_collect_with_index_advance(phase_before,
+            segment->phase_advance, period, (uint32_t)sw, t->arp_idx,
+            advances, block_samples, segment, crossings,
+            RIC_ARP_TIMELINE_MAX_CROSSINGS, &count, &phase_after,
+            &next_index)) {
+        ric_arp_event_fail_closed();
+        /* Preserve legacy playback if staging metadata is invalid. */
+        while (t->arp_pos >= period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw)) {
+            t->arp_pos -= period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw);
+            ric_arp_event_offset[p] = segment ? segment->sample_before : 0u;
+            arp_fire(t, period);
+        }
+        return;
+    }
+    for (i = 0u; i < count; ++i) {
+        ric_arp_event_offset[p] = crossings[i].sample_offset;
+        arp_fire(t, period);
+    }
+    t->arp_pos = phase_after;
+    if (count && t->arp_note) {
+        uint32_t crossing_phase = segment->phase_advance - phase_after;
+        if (t->arp_off <= phase_after) {
+            uint32_t expiry = crossing_phase + t->arp_off, at;
+            if (ric_midi_grid_segment_threshold_offset(segment, expiry, &at)) {
+                ric_arp_event_offset[p] = at;
+                arp_off(t);
+            } else {
+                /* Carry exact end-exclusive expiry into the next segment. */
+                t->arp_off = 0u;
+            }
+        } else {
+            t->arp_off -= phase_after;
+        }
+    }
+    (void)next_index; /* arp_fire is authoritative for index advancement. */
+#else
     uint32_t duration = period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw);
+    (void)phase_before; (void)segment;
     while (t->arp_pos >= duration) {
         t->arp_pos -= duration;
         arp_fire(t, period);
@@ -590,38 +636,95 @@ static __attribute__((noinline)) void arp_external_due(track_t *t, uint32_t peri
         if (t->arp_off <= t->arp_pos) arp_off(t);
         else t->arp_off -= t->arp_pos;
     }
+#endif
 }
 
-static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
+static void arp_step(track_t *t, uint32_t n, uint32_t gate_n,
+    const ric_midi_grid_segment_t *external_segment)
 {
-    uint32_t period;
+    uint32_t period, phase_before = t->arp_pos;
     int32_t sw;
+#if FELUCCA_RIC_EVENT_STAGING
+    uint32_t p = trk_index(t), at;
+    uint32_t block_samples = ric_rings_event_transaction_storage.midi.block_samples;
+#endif
     if (t->arp_note) {
-        if (t->arp_off <= gate_n)
+        if (t->arp_off <= gate_n) {
+#if FELUCCA_RIC_EVENT_STAGING
+            int due = 0;
+            if (song.g[G_CLOCK] && song.playing && external_segment)
+                due = ric_midi_grid_segment_threshold_offset(
+                    external_segment, t->arp_off, &at);
+            else if (!song.g[G_CLOCK] || !song.playing)
+                due = ric_arp_timeline_gate_expiry(0u, t->arp_off,
+                    block_samples, &at);
+            if (due) {
+                ric_arp_event_offset[p] = at;
+                arp_off(t);
+            } else {
+                /* Exact block/segment-end expiry belongs to the next block. */
+                t->arp_off = 0u;
+            }
+#else
             arp_off(t);
-        else
+#endif
+        } else {
             t->arp_off -= gate_n;
+        }
     }
     if (!t->p[P_AMODE] || !t->nheld) {
-        if (!t->nheld && t->arp_note)
+        if (!t->nheld && t->arp_note) {
+#if FELUCCA_RIC_EVENT_STAGING
+            ric_arp_event_offset[p] = 0u;
+#endif
             arp_off(t);
+        }
         return;
     }
     period = div_samples((uint32_t)t->p[P_ARATE]);
     sw = t->p[P_ASWING] * (int32_t)period / 250;
     t->arp_pos += n;
-    if (t->arp_pos < period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw) && t->arp_pos != 0xFFFFFFF + n)
+    if (t->arp_pos < period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw) &&
+        t->arp_pos != 0xFFFFFFFu + n)
         return;
     if (song.g[G_CLOCK] && t->arp_pos != 0xFFFFFFFu + n) {
-        arp_external_due(t, period, sw);
+        arp_external_due(t, period, sw, phase_before, external_segment);
         return;
     }
     if (song.g[G_CLOCK]) midi_arp_grid[trk_index(t)].remainder = 0;
+#if FELUCCA_RIC_EVENT_STAGING
+    {
+        ric_arp_timeline_crossing_t crossing[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+        uint32_t count = 0u, phase_after = 0u, next_index = 0u;
+        uint32_t list[64], held_count = 0u;
+        uint8_t advances = (uint8_t)(arp_list(t, list, &held_count) != 0u);
+        if (!ric_arp_timeline_collect_with_index_advance(phase_before, n,
+                period, (uint32_t)sw, t->arp_idx, advances, block_samples, 0,
+                crossing, RIC_ARP_TIMELINE_MAX_CROSSINGS, &count,
+                &phase_after, &next_index)) {
+            ric_arp_event_fail_closed();
+            ric_arp_event_offset[p] = 0u;
+            t->arp_pos = 0u;
+            arp_fire(t, period);
+            return;
+        }
+        if (!count) {
+            /* Exact block-end crossing is deferred to offset zero next block. */
+            t->arp_pos = phase_after;
+            return;
+        }
+        ric_arp_event_offset[p] = crossing[0].sample_offset;
+        t->arp_pos = 0u; /* preserve legacy internal-clock single-fire behaviour */
+        arp_fire(t, period);
+        (void)next_index;
+    }
+#else
     t->arp_pos = 0;
     arp_fire(t, period);
+#endif
 }
 
-static void arp_tick(track_t *t, uint32_t n) { arp_step(t, n, n); }
+static void arp_tick(track_t *t, uint32_t n) { arp_step(t, n, n, 0); }
 
 /* -------------------------------------------------------- note input --- */
 /* the length of step idx in samples: SWING (the track's + the global, at most 100) makes the even steps longer
