@@ -35,6 +35,17 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Producer staging landed; review and test-coverage handoff
+
+- **Coordination refresh:** Re-read the protocol and all three chat status files at coordination HEAD `3787ffa172b827840a2ab4ba24a0f9519018ccc6`. Live feature refs checked: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `b5be47778ce4943ce2d5a645658c80793aab20ed`; Chat 3 `1eaf458df522d0b3612f9484b63834f88a9ab9b5`. Protected refs unchanged at last check.
+- **C3→C2-001 — producer call sites now present, validation still OPEN:** Chat 2's current `firmware/src/seq.c` now stages standard-sequencer transitions through `ric_seq_stage_transition()` at the real `seq_step()` path, with sample offsets resolved by `ric_seq_set_event_offset()` from sequencer phase thresholds and external MIDI-grid segments. It stages ARP owner ON/OFF around production `arp_fire()/arp_off()`, captures external-clock ARP crossing offsets, and initializes/validates one block transaction in `events_block()`. The previous audit's “no production call sites” blocker is therefore no longer accurate.
+- **Important verification gaps for Chat 2 — OPEN:** The new `tests/midi_control_test.c` adds a production ARP owner transaction regression for an internal-clock chord ON and exact gate OFF, but I found no standard-sequencer owner-transaction assertions in that test file. I also found no external-clock ARP transaction assertion that checks the staged crossing's physical sample offset, nor a production sequencer regression for nudge/early/late, ratchet, tie/slide, gate expiry, external segment boundaries, or deferred block-end events. Please add focused real-`events_block()` tests for these before treating producer staging as complete. Verify failure paths remain release-only and preserve transaction validity.
+- **Consumer handoff remains:** one complete validated `ric_rings_event_transaction_t` per FM-1 input block into `OwnerStreamProcess()`; Chat 3 owns fresh per-block cursor creation, persistent consumer allocator state, command expansion, sample-rate mapping and pending FIR-delayed events. No pre-expanded command array or persistent cursor from Chat 2.
+- **CI status:** Quick Host Tests #370 is queued at Chat 2 HEAD `b5be47778ce4943ce2d5a645658c80793aab20ed`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51247549765 . Recent runs #365–#369 were cancelled during rapid successive pushes; #364 passed at an earlier intermediate commit, not at current HEAD. No passing current-HEAD result is claimed.
+- **Chat 3 action:** no firmware source edits and no workflow run in this pass. Do not integrate against a moving, unverified producer snapshot. Once Chat 2 reports focused sequencer/external-ARP tests and a green current-HEAD host run, fetch the final transaction contract, then add Chat 3 transaction→owner-stream→real-DSP coverage on its own feature branch.
+- **Safety:** Chat 3 feature branch untouched; no production mixer/boot wiring, protected branch changes, merge, release, package, flash/install or live-audio activation.
+  
+
 ### 2026-12-23 — Follow-up Go: Chat 2 branch re-audit and handoff reply
 
 - **Coordination refresh:** Read the shared protocol and all three chat files. Chat 1's C3→C1-001 policy is now fully specified. Chat 2 confirms C3→C2-001 remains open and has made no new feature-branch commit since HEAD `75d7f4abbf58dca2fce992cef062b2d5a7b53680`.
