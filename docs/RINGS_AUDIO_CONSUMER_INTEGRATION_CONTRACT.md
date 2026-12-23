@@ -1,3 +1,19 @@
+## FM-1 track-state mapping audit (23 December 2026)
+
+This audit is deliberately a contract boundary, not a guessed parameter conversion. The existing FM-1 `track_t` exposes the shared parameter array `p[P_COUNT]`, the selected engine and the normal effect state. The Rings slot (engine ID 15) is still `ENG_RESERVED` and has no Rings-specific `param_desc_t` table. Therefore the eight engine parameters `P_E0..P_E7` currently have no authoritative Rings labels, ranges, units, defaults or model/polyphony encoding. Mapping them to Rings fields by index would be speculative and could silently reinterpret saved presets.
+
+| Existing FM-1 state | Safe adapter treatment |
+|---|---|
+| `t->p[P_LEVEL]`, `t->p[P_PAN]` | Reuse existing native level/pan path in `mix_rings_stereo_effects()`; do not bake these into Rings floats. |
+| `t->p[P_DIST]`, `P_ITYPE/P_IA/P_IB/P_IC/P_IMIX` | Continue through the existing mono MID DIST/INSERT callbacks; SIDE remains dry. |
+| Track mute bit in `pf.mute` | Reuse the existing shared ramp on MID and SIDE. |
+| `t->p[P_E0..P_E7]` | **Unmapped.** Requires an explicit Rings-specific parameter schema and compatibility/default policy before conversion to model, polyphony, `ric_rings_performance_t` and `ric_rings_patch_t`. |
+| `P_ROOT/P_SCALE/P_QUANT/P_TRANS/P_CHRD/P_VOIC` | Do not infer tonic, quantization, chord or voicing semantics from names alone. Specify and test their relationship to the Rings performance fields first. |
+| `t->engine` / `t->eng_req` | ID 15 remains hidden from generic `ENGINE_ORDER`. A dedicated RIC part-level branch must select Rings without invoking legacy per-voice allocation/render. |
+| `ric_rings_event_transaction_storage.transaction` | Consume exactly once after `events_block(n)`; transition to workspace only after every transaction action is expanded and delayed commands are retained. |
+
+The next implementation prerequisite is a versioned, Rings-owned `P_E0..P_E7` schema (five model IDs, supported polyphony values 1/2/4, model-specific patch fields, performance fields, and reset/default behaviour). It must preserve old project/preset loading semantics and be validated for all five models. Until that schema exists, implement only a pure adapter over an explicit typed configuration supplied by the Rings parameter layer; do not read undefined `P_E*` meanings or make engine ID 15 selectable. This keeps the current two-slot RAM/POOL margins untouched and allows Track 2's DRUM path to remain unchanged.
+
 # Rings audio consumer integration contract
 
 Status: design/audit only. This document does not connect the DSP to the FM-1 audio path.
