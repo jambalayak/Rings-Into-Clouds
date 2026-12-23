@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "rings_clouds_abi.h"
-#include "rings_event_consumer.h"
+#include "rings_lane_command_dispatch.h"
 
 namespace ric {
 namespace rings_event {
