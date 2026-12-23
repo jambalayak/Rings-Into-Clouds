@@ -38,6 +38,7 @@ jobs:
       FELUCCA_RIC_RUNTIME: "1"
       FELUCCA_CPU2: "1"
       FELUCCA_SLICE: "0"
+      FELUCCA_STACK_USAGE_DIAG: "1"
     steps:
       - name: Check out feature branch and pinned engine submodules
         uses: actions/checkout@v7
@@ -199,6 +200,46 @@ jobs:
           print(out.read_text())
           PY
 
+      - name: Summarize target compiler stack frames (static only)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          reports = sorted(Path("build").rglob("*.su"))
+          if not reports:
+              raise SystemExit("Target compiler produced no .su stack-usage reports")
+
+          rows = []
+          sections = []
+          for path in reports:
+              content = path.read_text(errors="replace")
+              sections.append(f"## {path}\n{content.rstrip()}")
+              for line in content.splitlines():
+                  fields = line.split("\\t")
+                  if len(fields) >= 2:
+                      try:
+                          size = int(fields[1])
+                      except ValueError:
+                          continue
+                      rows.append((size, str(path), fields[0], fields[2] if len(fields) > 2 else "unknown"))
+
+          rows.sort(reverse=True)
+          report = [
+              "FM-1 TARGET STATIC STACK-FRAME REPORT",
+              "Compiler -fstack-usage output; per-function frame sizes only.",
+              "This is not a runtime stack watermark, call-chain total, recursion proof, or ISR timing result.",
+              f"Reports found: {len(reports)}",
+              f"Function records parsed: {len(rows)}",
+              "",
+              "LARGEST FRAMES (top 100)",
+          ]
+          report.extend(f"{size:>6} B  {kind:<8} {source}: {function}"
+                        for size, source, function, kind in rows[:100])
+          report.extend(["", "RAW COMPILER REPORTS", *sections])
+          Path("build/ric-stack-usage-report.txt").write_text("\\n".join(report) + "\\n")
+          print("\\n".join(report[:106]))
+          PY
+
       - name: Upload memory diagnostic evidence only
         uses: actions/upload-artifact@v4
         with:
@@ -212,6 +253,8 @@ jobs:
             build/rings-clouds.felucca.symbols.txt
             build/rings-clouds.felucca.sections.txt
             build/ric-rings-only-link-report.txt
+            build/ric-stack-usage-report.txt
+            build/**/*.su
             build/rings-only.felucca.map
             build/rings-only.felucca.symbols.txt
             build/rings-only.felucca.sections.txt
