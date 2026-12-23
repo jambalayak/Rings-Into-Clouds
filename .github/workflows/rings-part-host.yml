@@ -80,6 +80,8 @@ on:
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_string_frequency_events.py"
+      - "tools/apply_rings_owner_per_voice_scratch.py"
+      - "tools/apply_rings_voice_peak_diagnostics.py"
       - "tools/apply_rings_voice_reset.py"
       - "tools/apply_rings_part_owner_renderer.py"
       - "tools/apply_rings_production_tail_energy.py"
@@ -167,8 +169,10 @@ jobs:
           PY
       - name: Apply sample-positioned Plucker trigger cursor
         run: python3 tools/apply_rings_plucker_event_cursor.py
-      - name: Apply corrected per-voice scratch index overlay
-        run: python3 tools/apply_rings_per_voice_scratch.py
+      - name: Apply owner-compatible lane-local persistent feedback scratch
+        run: python3 tools/apply_rings_owner_per_voice_scratch.py
+      - name: Preserve host-only per-lane peak diagnostics
+        run: python3 tools/apply_rings_voice_peak_diagnostics.py
       - name: Add lane-local Rings voice reset primitive
         run: python3 tools/apply_rings_voice_reset.py
       - name: Compile and run FMVoice sample-positioned pitch-event tests
