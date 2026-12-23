@@ -36,9 +36,6 @@ struct OwnerStream {
   };
   GroupAllocatorState allocator;
   ric_rings_voice_command_t pending[RIC_RINGS_OWNER_PENDING_MAX];
-  /* Relative Rings-frame offsets from rings_frames; FIR-delayed events stay
-   * within one input block plus the bounded 24-tap upsampler group delay. */
-  uint8_t pending_offset[RIC_RINGS_OWNER_PENDING_MAX];
   float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
   uint64_t input_frames;
@@ -85,13 +82,14 @@ inline bool OwnerStreamInsert(OwnerStream* s,
                               uint8_t offset) {
   if (!s || s->pending_count >= RIC_RINGS_OWNER_PENDING_MAX) return false;
   size_t at = s->pending_count;
-  while (at && s->pending_offset[at - 1u] > offset) {
+  while (at && s->pending[at - 1u].sample_offset > offset) {
     s->pending[at] = s->pending[at - 1u];
-    s->pending_offset[at] = s->pending_offset[at - 1u];
     --at;
   }
   s->pending[at] = command;
-  s->pending_offset[at] = offset;
+  /* The producer's FM-block offset has been mapped; reuse the ABI field for
+   * this bounded block-relative Rings offset while the command is pending. */
+  s->pending[at].sample_offset = offset;
   ++s->pending_count;
   return true;
 }
@@ -100,7 +98,6 @@ inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
   if (!count) return;
   for (uint16_t i = count; i < s->pending_count; ++i) {
     s->pending[i - count] = s->pending[i];
-    s->pending_offset[i - count] = s->pending_offset[i];
   }
   s->pending_count = static_cast<uint16_t>(s->pending_count - count);
 }
@@ -199,8 +196,8 @@ inline int32_t OwnerStreamProcess(
     const ric_rings_voice_command_t* command;
     if (new_i == new_count ||
         (old_i < s->pending_count &&
-         s->pending_offset[old_i] <= mapped[new_i])) {
-      frame = s->pending_offset[old_i];
+         s->pending[old_i].sample_offset <= mapped[new_i])) {
+      frame = s->pending[old_i].sample_offset;
       command = &s->pending[old_i++];
     } else {
       frame = mapped[new_i];
@@ -250,10 +247,10 @@ inline int32_t OwnerStreamProcess(
     const uint32_t chunk_end = chunk_start + chunk;
     uint16_t command_count = 0u;
     while (command_count < s->pending_count &&
-           s->pending_offset[command_count] < chunk_end) {
-      if (s->pending_offset[command_count] < chunk_start) return -1;
-      s->pending[command_count].sample_offset =
-          static_cast<uint16_t>(s->pending_offset[command_count] - chunk_start);
+           s->pending[command_count].sample_offset < chunk_end) {
+      if (s->pending[command_count].sample_offset < chunk_start) return -1;
+      s->pending[command_count].sample_offset = static_cast<uint16_t>(
+          s->pending[command_count].sample_offset - chunk_start);
       ++command_count;
     }
     if (command_count > kLaneDispatchMaxCommands) return -1;
@@ -268,8 +265,9 @@ inline int32_t OwnerStreamProcess(
   }
 
   for (uint16_t i = 0; i < s->pending_count; ++i) {
-    if (s->pending_offset[i] < converted) return -1;
-    s->pending_offset[i] = static_cast<uint8_t>(s->pending_offset[i] - converted);
+    if (s->pending[i].sample_offset < converted) return -1;
+    s->pending[i].sample_offset = static_cast<uint16_t>(
+        s->pending[i].sample_offset - converted);
   }
   s->rings_frames += converted;
   if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
