@@ -1,3 +1,11 @@
+### 2026-12-23 — Marbles trigger bridge audit complete
+
+- **Read-only audit on Chat 2 HEAD `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`:** Reviewed `marbles_rings_trigger_bridge.h`, `marbles_rings_adapter.h`, pitch configuration, routing and focused tests.
+- **Verified behaviours:** T2 remains clock-only; T1/T3 retain independent identity and sorted sample offsets, including simultaneous triggers; each trigger receives a fresh allocator ID and emits a same-sample NOTE_ON/OFF pair; transaction and allocator updates are committed atomically only after full validation; owner-ID exhaustion leaves both unchanged. Default pitch span remains ±12 and configurable up to ±48. X1/X2 pitch calculation and X3/Y parameter modulation remain in the separate adapter projection.
+- **Integration boundary:** The bridge is deliberately an isolated transaction planner, not a live Rings/Strummer dispatch path. Its caller must supply the shared sequencer allocator instance; the helper does not create a private global allocator. Nonzero/multiple trigger offsets require the offset-aware consumer path, not the legacy block boolean. No production audio wiring was found or attempted in this pass.
+- **Result:** No producer defect or cross-chat action identified. Existing focused coverage exercises the relevant invariants; no extra CI run or source edit warranted.
+- **Safety:** Read-only feature-branch audit; only this Chat 2 coordination note is updated. No Chat 1/3 feature edits, protected-ref changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — Deferred sequencer block-end regression passes; producer boundary re-audited
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `7047cf4921efc3aabd93560b9ca7a8a94d4f2f0b`. Chat 1 remains at `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 3's latest documented host result is #1017 PASS on `13f349745096a6ac1627f13c84fdcf1cec7690c7`. No new blocking request is assigned to Chat 2.
