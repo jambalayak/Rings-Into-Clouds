@@ -80,6 +80,7 @@ on:
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_string_frequency_events.py"
       - "tools/apply_rings_part_owner_renderer.py"
+      - "tools/apply_rings_part_sample_reset.py"
       - "tools/apply_rings_production_tail_energy.py"
       - "firmware/cxx/compact_delay_line.h"
       - "tools/apply_rings_per_voice_scratch.py"
@@ -273,6 +274,8 @@ jobs:
         run: python3 tools/apply_rings_product_init.py
       - name: Add the production owner-addressed Rings Part renderer
         run: python3 tools/apply_rings_part_owner_renderer.py
+      - name: Integrate sample-positioned lane resets into the production Part renderer
+        run: python3 tools/apply_rings_part_sample_reset.py
       - name: Add production per-lane DSP tail energy queries
         run: python3 tools/apply_rings_production_tail_energy.py
       - name: Compile the stable Rings ABI header as C11
