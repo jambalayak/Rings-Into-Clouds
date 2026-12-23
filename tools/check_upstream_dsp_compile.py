@@ -87,35 +87,36 @@ def main():
     if "playback_mode_ = playback_mode;" not in clouds_header:
         raise SystemExit("pinned Clouds mode setter does not preserve mode selection")
 
-    # Memory-only experiment: store Rings' eight String and stiffness delay lines as Q3.13.
-    # This overlay is used only by the compile/size probe and the unconnected C ABI memory
-    # diagnostic; the normal firmware build still uses upstream float delay lines.
-    compact_delay_original = ROOT / "firmware" / "cxx" / "compact_delay_line.h"
-    compact_delay_patched = patch_root / "rings/dsp/compact_delay_line.h"
-    compact_delay_patched.parent.mkdir(parents=True, exist_ok=True)
-    compact_delay_patched.write_text(compact_delay_original.read_text())
+    # The normal product renderer uses upstream float delay lines. The Q3.13
+    # CompactDelayLine is a separate memory-only compile/size diagnostic.
+    compact_strings = os.environ.get("RINGS_COMPACT_STRING_DELAY", "1") == "1"
     string_original = eur / "rings/dsp/string.cc"
     string_patched = patch_root / "rings/dsp/string.cc"
     string_header_original = eur / "rings/dsp/string.h"
     string_header_patched = patch_root / "rings/dsp/string.h"
     string_header_patched.parent.mkdir(parents=True, exist_ok=True)
     string_header = string_header_original.read_text()
-    for line in (
-        '#include "stmlib/dsp/delay_line.h"',
-        "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;",
-        "typedef stmlib::DelayLine<float, kDelayLineSize / 2> StiffnessDelayLine;",
-    ):
-        if line not in string_header.splitlines():
-            raise SystemExit("expected upstream Rings String delay declaration not found: " + line)
-    string_header = string_header.replace(
-        '#include "stmlib/dsp/delay_line.h"',
-        '#include "stmlib/dsp/delay_line.h"\n#include "compact_delay_line.h"')
-    string_header = string_header.replace(
-        "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;",
-        "typedef CompactDelayLine<kDelayLineSize, 8192> StringDelayLine;")
-    string_header = string_header.replace(
-        "typedef stmlib::DelayLine<float, kDelayLineSize / 2> StiffnessDelayLine;",
-        "typedef CompactDelayLine<kDelayLineSize / 2, 8192> StiffnessDelayLine;")
+    if compact_strings:
+        compact_delay_original = ROOT / "firmware" / "cxx" / "compact_delay_line.h"
+        compact_delay_patched = patch_root / "rings/dsp/compact_delay_line.h"
+        compact_delay_patched.parent.mkdir(parents=True, exist_ok=True)
+        compact_delay_patched.write_text(compact_delay_original.read_text())
+        for line in (
+            '#include "stmlib/dsp/delay_line.h"',
+            "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;",
+            "typedef stmlib::DelayLine<float, kDelayLineSize / 2> StiffnessDelayLine;",
+        ):
+            if line not in string_header.splitlines():
+                raise SystemExit("expected upstream Rings String delay declaration not found: " + line)
+        string_header = string_header.replace(
+            '#include "stmlib/dsp/delay_line.h"',
+            '#include "stmlib/dsp/delay_line.h"\\n#include "compact_delay_line.h"')
+        string_header = string_header.replace(
+            "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;",
+            "typedef CompactDelayLine<kDelayLineSize, 8192> StringDelayLine;")
+        string_header = string_header.replace(
+            "typedef stmlib::DelayLine<float, kDelayLineSize / 2> StiffnessDelayLine;",
+            "typedef CompactDelayLine<kDelayLineSize / 2, 8192> StiffnessDelayLine;")
     string_header_patched.write_text(string_header)
     string_patched.write_text(string_original.read_text())
 
