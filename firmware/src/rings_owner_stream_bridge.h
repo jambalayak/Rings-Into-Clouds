@@ -35,8 +35,6 @@ struct OwnerStream {
   float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
-  float fm_out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT];
-  float fm_aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT];
   uint64_t input_frames;
   uint64_t rings_frames;
   uint16_t pending_count;
@@ -269,20 +267,27 @@ inline int32_t OwnerStreamProcess(
   if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
     return -1;
   for (uint32_t i = 0; i < converted; ++i) {
+    const float rings_left = s->rings_out[i];
+    const float rings_right = s->rings_aux[i];
     const uint32_t count = ric_rate_converter_push(
-        &s->to_fm, s->rings_out[i], s->rings_aux[i], left, right);
+        &s->to_fm, rings_left, rings_right, left, right);
     for (uint32_t j = 0; j < count; ++j) {
-      if (returned >= output_capacity || returned >= RIC_RINGS_OWNER_STREAM_MAX_OUTPUT)
+      if (returned >= output_capacity || returned >= RIC_RINGS_OWNER_STREAM_MAX_OUTPUT ||
+          returned > i)
         return -1;
-      s->fm_out[returned] = left[j];
-      s->fm_aux[returned] = right[j];
+      /* 48 kHz -> FM-1 is a downsample. Each emitted frame is written behind
+       * the input cursor, so the Rings-rate buffers safely double as the
+       * return-rate staging arrays. Caller output remains untouched until the
+       * complete conversion count has been validated. */
+      s->rings_out[returned] = left[j];
+      s->rings_aux[returned] = right[j];
       ++returned;
     }
   }
   if (returned != expected_fm) return -1;
   for (uint32_t i = 0; i < returned; ++i) {
-    out[i] = s->fm_out[i];
-    aux[i] = s->fm_aux[i];
+    out[i] = s->rings_out[i];
+    aux[i] = s->rings_aux[i];
   }
   s->allocator = next_allocator;
   s->input_frames += input_frames;
