@@ -26,6 +26,7 @@ RIC_OWNER_FIELD_SIZE_PROBE(to_rings, to_rings);
 RIC_OWNER_FIELD_SIZE_PROBE(to_fm, to_fm);
 RIC_OWNER_FIELD_SIZE_PROBE(allocator, allocator);
 RIC_OWNER_FIELD_SIZE_PROBE(pending, pending);
+RIC_OWNER_FIELD_SIZE_PROBE(pending_overflow, pending_overflow);
 #undef RIC_OWNER_FIELD_SIZE_PROBE
 #define RIC_TX_FIELD_SIZE_PROBE(name, field) \
   __attribute__((used)) extern const unsigned char \
