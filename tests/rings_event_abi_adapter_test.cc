@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "rings_event_abi_adapter.h"
+#include "rings_note_group_source.h"
 
 static int failures;
 #define CHECK(x) do { if (!(x)) { \
