@@ -68,7 +68,8 @@ The reset is handled inside each model's processing timeline:
   damping, DC-blocker and bridge histories inside the uninterrupted full-block
   String render.
 - Plucker comb/filter history is cleared at the same event before the new
-  excitation.
+  excitation. The per-string modulation LFO phase is intentionally preserved as a
+continuous control oscillator; it is not part of the resonator tail history.
 
 Only one reset marker per lane is accepted in a render chunk. Reset markers
 outside NOTE_ON commands and duplicate same-lane reset markers are rejected
