@@ -218,6 +218,7 @@ static int ric_seq_set_event_offset(track_t *t, uint32_t phase_threshold,
 #else
 #define ric_seq_stage_release(t) ((void)0)
 #define ric_seq_stage_transition(t, tr, notes, count, velocity) ((void)0)
+#define ric_seq_set_event_offset(t, phase, segment) ((void)(t), (void)(phase), (void)(segment), 0)
 #endif
 
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2168,7 +2169,12 @@ static void events_block(uint32_t n)
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
-    for (i = 0u; i < NPART; ++i) ric_arp_event_offset[i] = 0u;
+    ric_rings_staging_active = 1u;
+    ric_seq_pending_flush();
+    for (i = 0u; i < NPART; ++i) {
+        ric_seq_event_offset[i] = 0u;
+        ric_arp_event_offset[i] = 0u;
+    }
 #endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
@@ -2501,6 +2507,14 @@ static void events_block(uint32_t n)
         ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
         (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
     }
+    if (ric_rings_event_transaction_storage.failed_closed) {
+        for (i = 0u; i < NPART; ++i) {
+            ric_rings_seq_owner_state_init(&ric_seq_owner[i].owner);
+            ric_rings_arp_event_producer_forget(&ric_arp_owner[i]);
+            ric_seq_pending_count[i] = 0u;
+        }
+    }
+    ric_rings_staging_active = 0u;
 #endif
     if (song.playing)
         song.tick++;
