@@ -64,6 +64,9 @@ ric_stereo_reverb_t ric_stereo_reverb_storage;
  * deliberately not initialised or called by the live audio/boot path yet. */
 __attribute__((used, aligned(8)))
 ric::rings_event::OwnerStream ric_owner_stream_storage;
+__attribute__((section(".pool"), aligned(4), used))
+ric::rings_event::PendingVoiceCommand ric_owner_stream_pending_overflow[
+    RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY];
 __attribute__((used, section(".pool"), aligned(16)))
 int32_t ric_rings_stereo_mid_scratch[RIC_RINGS_STEREO_SCRATCH_FRAMES];
 __attribute__((used, section(".pool"), aligned(16)))
@@ -515,6 +518,8 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
      * diagnostic image without creating an audio or boot call site. */
     ric_audio_consumer_storage_anchor =
         reinterpret_cast<uintptr_t>(&ric_owner_stream_storage) ^
+        reinterpret_cast<uintptr_t>(ric_owner_stream_pending_overflow) ^
+        reinterpret_cast<uintptr_t>(&ric_rings_event_storage) ^
         reinterpret_cast<uintptr_t>(&ric_rings_stereo_mid_scratch[0]) ^
         reinterpret_cast<uintptr_t>(&ric_rings_stereo_side_scratch[0]);
 #if RIC_RINGS_ONLY
