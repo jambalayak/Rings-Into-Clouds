@@ -719,13 +719,19 @@ into lane-addressed NOTE_ON and same-sample NOTE_OFF commands.
 `OwnerStreamProcess()` consumes one already-validated transaction per FM-1
 input block. It converts each command's original input-block sample offset to
 an absolute Rings-rate frame exactly once, retains events that fall beyond the
-current converted block because of FIR group delay, and dispatches commands at
-offset zero in bounded 24-frame-or-smaller chunks. Same-sample chord batches
-remain contiguous and ordered. The Strummer still runs once per complete input
-block, but its block-level global strum flag is cleared before owner rendering;
-global STRUM transaction actions fail preflight.
+current converted block because of FIR group delay, and dispatches each fixed
+24-frame chunk with the original command offsets translated to chunk-local
+sample offsets. It does not split chunks at event boundaries, so all reset
+markers in one chunk reach the renderer together and duplicate same-lane
+markers are rejected atomically. Same-sample chord batches remain contiguous
+and ordered. The Strummer still runs once per complete input block, but its
+block-level global strum flag is cleared before owner rendering; global STRUM
+transaction actions fail preflight.
 
 Released-lane reuse is gated by `ric_rings_voice_tail_drained()` through
 `GroupAllocatorMarkDspDrainedLanes()`. Tail queries are deferred while
 sample-mapped commands remain pending, so allocator ownership and DSP command
-delivery cannot be mistaken for being at the same sample-time frontier.
+delivery cannot be mistaken for being at the same sample-time frontier. The
+owner streaming bridge is host-tested but is not wired into boot or the
+production mixer; live audio activation remains gated on the separate producer
+and audio-routing hand-offs.
