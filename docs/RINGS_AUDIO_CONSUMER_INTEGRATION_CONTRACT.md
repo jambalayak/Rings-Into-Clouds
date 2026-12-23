@@ -2,29 +2,27 @@
 
 Status: design/audit only. This document does not connect the DSP to the FM-1 audio path.
 
-## Current verified boundary
+## Current verified boundary (updated 23 December 2026)
 
-- `events_block(n)` runs before part rendering in `mix_block()`.
-- The shared `ric_rings_event_transaction_storage` is initialised at block start, populated by source adapters, and validated at the end of `events_block()`.
-- Invalid or overflowed producer blocks are converted to a release-only transaction before the consumer can see them.
-- `ric_rings_event_transaction_next()` provides a merged, sample-ordered cursor over keyboard, MIDI note groups, MIDI bulk releases, timed release-all, sequencer, ARP, and T1/T3 strum actions; T2 is reserved for the Marbles master clock.
-- `mix_part()` is the CPU1 part-render integration seam. The existing RIC CPU2 gates deliberately exclude the Rings live part; preserve both guards.
-- The C ABI retains the legacy DSP-level strum-event call and now also exposes an additive owner-command boundary: `ric_rings_process_voice_commands()` plus per-lane tail queries. The legacy `ric_rings_process_events()` still accepts at most two T1/T3 events; the stream bridge has not yet switched to the owner-command boundary.
-- The transaction stores T1 and T3 as separate strum actions; T2 is reserved for the Marbles master clock. Before adapting those actions to the current Rings Part API, coalesce disjoint T1/T3 masks at the same sample offset into one physical excitation. The consumer-side `ric_rings_strum_events_coalesce()` helper performs this conversion without mutating the validated transaction; repeated same-source bits at one offset fail closed because the Part source-mask API cannot represent duplicate triggers. Distinct offsets remain distinct events.
-- The streaming bridge maps T1/T3 events through the sample-rate converter, but does not consume note-group actions.
-- The Rings/Clouds ABI is constructed and initialised only through explicit entry points; the normal boot path currently retains a link anchor and does not start DSP.
+- `events_block(n)` runs before part rendering in `mix_block()`. The shared `ric_rings_event_transaction_storage` is initialised at block start, populated by producer adapters, and validated before the consumer can read it. Invalid or overflowed blocks fail closed to release-only actions.
+- Chat 2's producer branch `feature/marbles-midi-event-producer-v1` is at `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Quick Host Tests #388 passed on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . Production call sites stage keyboard and MIDI note/release groups, standard-sequencer owner transitions, ARP owner ON/OFF groups, and scheduled Marbles triggers.
+- Marbles T1 and T3 are converted by `marbles_rings_trigger_plan_append()` into separate owner-allocated, same-sample NOTE_ON/NOTE_OFF pairs in the sequencer lane, preserving the event sample offset and distinct owner IDs. T2 remains master-clock-only. These are not raw global STRUM actions.
+- `OwnerStreamProcess()` consumes one complete validated transaction per FM-1 input block. It creates a fresh cursor, expands note-group/release actions into the public 16-byte owner-command ABI, maps each source offset to an absolute Rings-rate frame once, retains FIR-delayed commands across blocks, and dispatches bounded 24-frame chunks. Raw global STRUM actions fail preflight.
+- The owner-command C ABI is `ric_rings_process_voice_commands()`, with per-lane tail-energy/drained queries. Sample-positioned reset markers apply at the exact NOTE_ON sample; String LFO phase and lane-local random state continue through a steal.
+- The producer handoff and consumer bridge are host-tested, including pinned Rings C ABI coverage, but `OwnerStreamProcess()` is not called by `mix_part()`, boot, or the live audio path. The CPU1-only Rings policy remains: do not move Rings rendering to CPU2.
+- Reverb remains an independent C ABI node; `mix_block()` does not call it, and the current Rings adapter does not consume optional Clouds output. Keep the required order Rings → optional Clouds → reverb → stereo output; exact routing remains unimplemented.
+- The target PI32v2 compile-only size probe measures one persistent `OwnerStream` at 5,460 bytes. The latest two-slot diagnostic has 10,228 B free ordinary RAM and 9,952 B free POOL; a static consumer would project to 4,768 B free RAM, only 672 B above the 4 KiB reserve. The bridge is not linked into that diagnostic, so a real linked memory check remains mandatory before activation.
+- The Rings/Clouds ABI is constructed and initialised only through explicit entry points; the normal boot path retains a link anchor and does not start DSP.
 
-## Producer coordination gate
+## Producer coordination gate — producer staging resolved; audio activation still gated
 
-Do not replace legacy audible note dispatch until the transaction is complete for every source that can target Rings. In the current source audit, MIDI and physical-keyboard staging are present; sequencer and ARP transaction staging still need confirmation from the MIDI/ownership workstream. Preserve the legacy path until that workstream confirms its final producer interface and the transaction has complete source coverage.
+The producer-side source-coverage gate is resolved on Chat 2's current branch and validated by Quick Host Tests #388. The audio workstream must consume only the complete validated per-block transaction; it must not infer missing lanes from legacy voice state, rebuild OFF chords from current controls, or create a parallel MIDI/keyboard/sequencer event route.
 
-Current call-site audit: `seq.c` stages physical keyboard groups and block-start release-all; `midi_control.c` stages MIDI note groups and timed release-all. The sequencer-owner, ARP-owner, and Marbles trigger-bridge adapter headers exist, but their stage functions currently have no production call sites in `seq.c`, `midi_control.c`, `marbles_control.h`, `marbles_engine.h`, `voice.c`, or `fx.c`. Therefore the transaction schema is broader than the currently connected producer set. The producer workstream must connect and test those adapters before the audio consumer is enabled.
-
-The consumer must read only a validated transaction. It must not infer missing lanes from legacy voice state, rebuild OFF chords from current controls, or create a parallel MIDI/keyboard/sequencer event route.
+Production mixer/boot activation remains disabled for separate reasons: the host-tested consumer and stereo adapter are not wired into `mix_part()`; optional Clouds output and downstream reverb are not connected in the required order; the target memory margin is narrow; and CPU1/boot ordering, target timing, listening, and hardware validation remain outstanding. No live-audio activation is implied by producer readiness.
 
 ## Required consumer shape
 
-The owner-command DSP boundary is now available through the additive C ABI. The remaining consumer work is to adapt the existing rate-converting stream bridge to validated owner-command batches; reusing only the legacy T1/T3 strum callback remains insufficient.
+The host-tested `OwnerStreamProcess()` implements the rate-converting transaction-to-owner-command bridge. The remaining work is production integration and its separate memory, CPU1/boot, Clouds/reverb, timing, and hardware-validation gates; do not treat the host-tested bridge as live audio routing.
 
 1. Validate and retain the complete transaction before advancing any converter or DSP state.
 2. Iterate actions with `ric_rings_event_transaction_next()`; do not copy the potentially large action stream into another stack array.
@@ -119,9 +117,17 @@ The DSP lifecycle must be explicit. If enabled, construct and initialise the Rin
 
 - No changes to `seq.c`, `midi_control.c`, or MIDI ownership/CC123 behaviour from this audio workstream.
 - No CPU2 Rings rendering.
-- No production audio routing until producer ownership and the note-group DSP consumer are both complete.
+- No production audio routing until the separately gated mixer/boot activation, target memory/CPU timing, Clouds/reverb order, and explicit user approval are complete. Producer staging and the host-tested note-group consumer are available but are not live-wired.
 
-## Producer-branch source audit (2026-12-18)
+## Historical audit snapshots (superseded by the current verified boundary above)
+
+The dated producer/consumer audits below preserve what was true at their
+recorded revisions. Their conclusions that sequencer/ARP/Marbles staging,
+sample-exact owner resets, or the owner-command streaming bridge were missing
+are historical and must not be used as current integration gates. The latest
+producer and consumer state is summarised at the top of this document.
+
+## Historical producer-branch source audit (2026-12-18; superseded)
 
 The producer branch `feature/marbles-complete-generator` was rechecked at `0b8626bcda137411e022be1dc154425bad6cbe68`. The producer handoff is now partially implemented:
 
@@ -654,10 +660,10 @@ The additive C ABI is now:
   owner/source, voice/note/velocity, batch metadata, and reset marker;
 - ABI version `0x00010003`.
 
-The C bridge rejects any `reset_before_note_on` command for now. The DSP reset
-marker still operates at render-chunk start rather than the event sample, so
-deliberate stealing remains disabled until Chat 1 completes and tests
-sample-exact reset across all five models.
+The current production owner-command C ABI accepts `reset_before_note_on`
+only on NOTE_ON and applies the reset at that command's exact sample. The
+pinned owner-renderer tests cover all five retained models; String LFO phase
+and lane-local random state continue across a lane steal.
 
 The generated target DSP compile chain now includes the owner renderer, lane
 reset, sample-positioned String frequency events, FM Voice event handling,
@@ -683,15 +689,15 @@ cursor/allocator state is committed. It deliberately rejects global STRUM and
 non-sample-exact reset markers. Focused host tests passed on the owner-ABI
 adapter, including chord ON/OFF voice identity and failure atomicity.
 
-The producer integration gate remains open. Current Chat 2 production call
-sites found by source audit stage keyboard and MIDI groups, and Marbles T1/T3
-still append raw STRUM actions. No production `seq.c` call site was found for
-the sequencer owner-transition adapter, ARP owner producer, or transaction
-consumer. Chat 2 must connect standard-sequencer and ARP owner groups and
-expand each T1/T3 trigger into lane-addressed one-shot NOTE_ON/OFF commands
-using the shared allocator. Until those call sites are present and tested,
-the owner-command stream adapter must reject raw STRUM transactions and live
-Rings audio delivery remains disabled.
+The producer integration gate is resolved on Chat 2 HEAD
+`127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`: standard sequencer and ARP
+owner-group staging are present, and Marbles T1/T3 triggers are expanded into
+separate same-sample owner-paired NOTE_ON/OFF groups. Quick Host Tests #388
+passed on that exact producer HEAD. The owner-command stream adapter continues
+to reject raw global STRUM actions because the producer no longer needs to
+send them for Marbles trigger delivery. Production Rings audio remains
+disabled until the independent mixer/boot, memory, Clouds/reverb, CPU timing,
+and hardware gates are satisfied.
 
 
 ## Owner-renderer reset and tail-drain hand-off
