@@ -32,33 +32,44 @@ struct OwnerStreamOps {
 struct PendingVoiceCommand {
   uint16_t owner_id;
   uint8_t sample_offset;
-  uint8_t kind;
-  uint8_t source;
-  uint8_t voice;
+  /* kind: bits 0..1, source: bits 2..4, voice: bits 5..6,
+   * reset_before_note_on: bit 7. */
+  uint8_t flags;
   uint8_t note;
   uint8_t velocity;
   uint8_t batch_index;
   uint8_t batch_count;
   uint8_t batch_kind;
-  uint8_t reset_before_note_on;
 };
 typedef char pending_voice_command_size_check[
-    sizeof(PendingVoiceCommand) == 12u ? 1 : -1];
+    sizeof(PendingVoiceCommand) == 10u ? 1 : -1];
 
+inline uint8_t OwnerStreamPendingKind(const PendingVoiceCommand& pending) {
+  return static_cast<uint8_t>(pending.flags & 0x03u);
+}
+inline uint8_t OwnerStreamPendingSource(const PendingVoiceCommand& pending) {
+  return static_cast<uint8_t>((pending.flags >> 2u) & 0x07u);
+}
+inline uint8_t OwnerStreamPendingVoice(const PendingVoiceCommand& pending) {
+  return static_cast<uint8_t>((pending.flags >> 5u) & 0x03u);
+}
+inline uint8_t OwnerStreamPendingReset(const PendingVoiceCommand& pending) {
+  return static_cast<uint8_t>((pending.flags >> 7u) & 0x01u);
+}
 inline PendingVoiceCommand OwnerStreamPackPending(
     const ric_rings_voice_command_t& command, uint8_t offset) {
   PendingVoiceCommand pending = {};
   pending.owner_id = command.owner_id;
   pending.sample_offset = offset;
-  pending.kind = command.kind;
-  pending.source = command.source;
-  pending.voice = command.voice;
+  pending.flags = static_cast<uint8_t>(
+      (command.kind & 0x03u) | ((command.source & 0x07u) << 2u) |
+      ((command.voice & 0x03u) << 5u) |
+      ((command.reset_before_note_on & 0x01u) << 7u));
   pending.note = command.note;
   pending.velocity = command.velocity;
   pending.batch_index = command.batch_index;
   pending.batch_count = command.batch_count;
   pending.batch_kind = command.batch_kind;
-  pending.reset_before_note_on = command.reset_before_note_on;
   return pending;
 }
 inline ric_rings_voice_command_t OwnerStreamExpandPending(
@@ -66,16 +77,16 @@ inline ric_rings_voice_command_t OwnerStreamExpandPending(
   ric_rings_voice_command_t command = {};
   command.sample_offset = pending.sample_offset;
   command.owner_id = pending.owner_id;
-  command.kind = pending.kind;
-  command.source = pending.source;
-  command.voice = pending.voice;
+  command.kind = OwnerStreamPendingKind(pending);
+  command.source = OwnerStreamPendingSource(pending);
+  command.voice = OwnerStreamPendingVoice(pending);
   command.note = pending.note;
   command.velocity = pending.velocity;
   command.trigger_mask = 0u;
   command.batch_index = pending.batch_index;
   command.batch_count = pending.batch_count;
   command.batch_kind = pending.batch_kind;
-  command.reset_before_note_on = pending.reset_before_note_on;
+  command.reset_before_note_on = OwnerStreamPendingReset(pending);
   return command;
 }
 
@@ -438,9 +449,9 @@ inline int32_t OwnerStreamProcess(
              OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + new_i))->sample_offset)) {
       const PendingVoiceCommand& command = *OwnerStreamPendingAt(s, old_i++);
       frame = command.sample_offset;
-      reset_before_note_on = command.reset_before_note_on;
-      kind = command.kind;
-      voice = command.voice;
+      reset_before_note_on = OwnerStreamPendingReset(command);
+      kind = OwnerStreamPendingKind(command);
+      voice = OwnerStreamPendingVoice(command);
     } else {
       const PendingVoiceCommand& command =
           *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + new_i++));
