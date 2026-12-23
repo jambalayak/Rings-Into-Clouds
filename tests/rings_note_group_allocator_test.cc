@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
 #include "firmware/src/rings_note_group_allocator.h"
 
 namespace {
@@ -68,7 +67,7 @@ void TestInsufficientCapacityDoesNotPartiallyAllocate() {
   Require(result.count == 77, "failed allocation modified result");
 }
 
-void TestNoteOffReleasesOwnerButKeepsTailBusy() {
+void TestNoteOffPreservesTailUntilExplicitStealOrDrain() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 2), "init tail test allocator");
   GroupAllocation result = {};
@@ -83,18 +82,33 @@ void TestNoteOffReleasesOwnerButKeepsTailBusy() {
   Require(state.voices[0].tail_active && state.voices[1].tail_active,
           "NOTE_OFF incorrectly cleared DSP tail state");
 
-  const GroupAllocatorState before = state;
+  // A new chord may use these lanes only by explicitly reporting the
+  // deliberate oldest-lane steals. The DSP adapter must reset both lanes.
   const ric_rings_note_group_t next =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 32, 62, 69, 2);
-  Require(!GroupAllocatorApplyGroup(&state, next, 128u, &result),
-          "allocator reused voices with audible tails");
-  Require(std::memcmp(&state, &before, sizeof(state)) == 0,
-          "tail-blocked allocation changed state");
-
-  Require(GroupAllocatorMarkTailDrained(&state, 0), "mark first tail drained");
-  Require(GroupAllocatorMarkTailDrained(&state, 1), "mark second tail drained");
   Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
+          "full-polyphony chord did not use deliberate voice stealing");
+  Require(result.count == 2u && result.stolen_count == 2u &&
+          result.stolen_voices[0] == 0u && result.stolen_voices[1] == 1u,
+          "tail-active lanes were reused without explicit steal reporting");
+  Require(state.voices[0].owned && state.voices[1].owned &&
+          state.voices[0].source == RIC_RINGS_NOTE_SOURCE_MIDI &&
+          state.voices[1].source == RIC_RINGS_NOTE_SOURCE_MIDI,
+          "stolen lanes were not reassigned to the new chord owner");
+
+  // A drained lane is preferred and can be reused without a steal.
+  GroupAllocatorState drained = {};
+  Require(GroupAllocatorInit(&drained, 2), "init drained-lane allocator");
+  Require(GroupAllocatorApplyGroup(&drained, on, 128u, &result),
+          "allocate drained-lane test chord");
+  Require(GroupAllocatorApplyGroup(&drained, off, 128u, &result),
+          "release drained-lane test chord");
+  Require(GroupAllocatorMarkTailDrained(&drained, 0u), "mark first tail drained");
+  Require(GroupAllocatorMarkTailDrained(&drained, 1u), "mark second tail drained");
+  Require(GroupAllocatorApplyGroup(&drained, next, 128u, &result),
           "allocator did not reuse fully drained voices");
+  Require(result.stolen_count == 0u,
+          "allocator reported a steal when drained lanes were available");
 }
 
 void TestOwnerAndSourceIsolationAndRetrigger() {
@@ -394,8 +408,8 @@ void TestMalformedVoiceStateFailsClosed() {
           "tail state outside configured polyphony accepted");
 
   Require(GroupAllocatorInit(&state, 2), "init duplicate-owner-pitch allocator");
-  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 0u};
-  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 0u};
+  state.voices[0] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 1u};
+  state.voices[1] = {101u, RIC_RINGS_NOTE_SOURCE_MIDI, 60u, 1u, 1u, 2u};
   before = state;
   Require(!GroupAllocatorApplyGroup(&state, on, 128u, &result),
           "duplicate pitch in saved owner state accepted");
@@ -432,91 +446,87 @@ void TestPhysicalOwnerIdDomainsFailClosed() {
           "invalid keyboard owner ID changed allocator state");
 }
 
-
-void TestMeasuredTailDrainRequiresConsecutiveQuietBlocks() {
+void TestFullPolyphonyExplicitlyStealsOldestLane() {
   GroupAllocatorState state = {};
-  Require(GroupAllocatorInit(&state, 2), "init measured-tail allocator");
+  Require(GroupAllocatorInit(&state, 4), "init oldest-steal allocator");
   GroupAllocation result = {};
-  const ric_rings_note_group_t on =
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 401, 48, 55, 2);
-  const ric_rings_note_group_t off =
-      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 401, 48, 55, 2);
-  Require(GroupAllocatorApplyGroup(&state, on, 128u, &result),
-          "allocate measured-tail chord");
-  Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
-          "held voice drained while note was owned");
-  Require(state.voices[0].quiet_blocks == 0u,
-          "held voice accumulated quiet blocks");
-  Require(GroupAllocatorApplyGroup(&state, off, 128u, &result),
-          "release measured-tail chord");
+  for (uint16_t owner = 1u; owner <= 4u; ++owner) {
+    const ric_rings_note_group_t on =
+        Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, owner,
+              static_cast<uint8_t>(59u + owner));
+    Require(GroupAllocatorApplyGroup(&state, on, 128u, &result),
+            "fill one of four voice lanes");
+    Require(result.stolen_count == 0u,
+            "allocator reported a steal while a free lane existed");
+  }
 
-  Require(!GroupAllocatorObserveTail(&state, 0u, 5u, 4u, 3u),
-          "loud tail block drained voice");
-  Require(state.voices[0].quiet_blocks == 0u,
-          "loud block did not reset quiet window");
-  Require(!GroupAllocatorObserveTail(&state, 0u, 4u, 4u, 3u),
-          "first quiet block drained voice");
-  Require(state.voices[0].quiet_blocks == 1u,
-          "first quiet block was not counted");
-  Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
-          "second quiet block drained voice early");
-  Require(!GroupAllocatorApplyGroup(&state,
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
-      128u, &result), "allocator reused voice before quiet window completed");
-  Require(GroupAllocatorObserveTail(&state, 0u, 3u, 4u, 3u),
-          "third consecutive quiet block did not drain first voice");
-  Require(!state.voices[0].tail_active &&
-          state.voices[0].quiet_blocks == 0u,
-          "drain completion did not clear first voice tail state");
-  Require(GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u) == false &&
-          GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u) == false &&
-          GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u),
-          "second voice did not require three quiet blocks to drain");
-  Require(GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
-          "already drained voice was not reported free");
-  Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 0u),
-          "zero quiet-window configuration accepted");
-  Require(GroupAllocatorApplyGroup(&state,
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
-      128u, &result), "allocator did not reuse fully measured-drained chord slots");
+  // NOTE_OFF leaves the oldest resonator tail active. It remains eligible
+  // for deliberate stealing only after every drained lane is exhausted.
+  const ric_rings_note_group_t oldest_off =
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 1u, 60u);
+  Require(GroupAllocatorApplyGroup(&state, oldest_off, 128u, &result),
+          "release oldest owner's logical ownership");
+  Require(!state.voices[0].owned && state.voices[0].tail_active,
+          "oldest NOTE_OFF did not preserve its resonator tail");
+
+  // A retrigger refreshes recency, so lane 0 remains the oldest.
+  const ric_rings_note_group_t retrigger =
+      Group(RIC_RINGS_NOTE_RETRIGGER, RIC_RINGS_NOTE_SOURCE_MIDI, 3u, 62u);
+  Require(GroupAllocatorApplyGroup(&state, retrigger, 128u, &result),
+          "refresh lane recency with retrigger");
+  const ric_rings_note_group_t fifth =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 9u, 72u);
+  Require(GroupAllocatorApplyGroup(&state, fifth, 128u, &result),
+          "fifth note did not deliberately steal a lane");
+  Require(result.count == 1u && result.stolen_count == 1u &&
+          result.stolen_voices[0] == 0u && result.voices[0] == 0u,
+          "oldest lane was not explicitly reported as stolen");
+  Require(state.voices[0].owned &&
+          state.voices[0].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+          state.voices[0].owner_id == 9u && state.voices[0].note == 72u,
+          "stolen lane was not reassigned to the new owner");
+  Require(state.voices[0].tail_active,
+          "newly assigned lane did not enter active DSP state");
+  Require(state.voices[1].owner_id == 2u &&
+          state.voices[2].owner_id == 3u &&
+          state.voices[3].owner_id == 4u,
+          "steal disturbed a newer voice owner");
 }
 
-void TestFloatPeakAdapterFailsSafe() {
+void TestThreeVoicePolyphonyMatchesUpstreamRange() {
   GroupAllocatorState state = {};
-  Require(GroupAllocatorInit(&state, 1), "init float-peak allocator");
+  Require(GroupAllocatorInit(&state, 3), "init three-voice allocator");
   GroupAllocation result = {};
-  Require(GroupAllocatorApplyGroup(&state,
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 501, 60),
-      128u, &result), "allocate float-peak voice");
-  Require(GroupAllocatorApplyGroup(&state,
-      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 501, 60),
-      128u, &result), "release float-peak voice");
-
-  Require(!GroupAllocatorObserveTailFloat(&state, 0u, 0.01f, 0.02f, 2u),
-          "first quiet float block drained voice");
-  Require(state.voices[0].quiet_blocks == 1u,
-          "quiet float block was not counted");
-  Require(!GroupAllocatorObserveTailFloat(
-      &state, 0u, std::numeric_limits<float>::quiet_NaN(), 0.02f, 2u),
-      "NaN measurement drained voice");
-  Require(state.voices[0].quiet_blocks == 0u,
-          "NaN measurement did not reset quiet window");
-  Require(!GroupAllocatorObserveTailFloat(
-      &state, 0u, std::numeric_limits<float>::infinity(), 0.02f, 2u),
-      "infinite measurement drained voice");
-  Require(!GroupAllocatorObserveTailFloat(&state, 0u, -0.01f, 0.02f, 2u),
-          "negative measurement drained voice");
-  Require(state.voices[0].quiet_blocks == 0u,
-          "invalid measurements did not keep the tail protected");
-  Require(!GroupAllocatorObserveTailFloat(&state, 0u, 0.02f, 0.02f, 2u),
-          "threshold-equal first quiet block drained voice");
-  Require(GroupAllocatorObserveTailFloat(&state, 0u, 0.019f, 0.02f, 2u),
-          "second valid quiet float block did not drain voice");
+  const ric_rings_note_group_t triad =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 301, 48, 55, 3);
+  // Fill the third pitch explicitly; Group() initializes only its first two.
+  ric_rings_note_group_t chord = triad;
+  chord.notes[2] = 64u;
+  Require(GroupAllocatorApplyGroup(&state, chord, 128u, &result),
+          "three-note chord rejected at polyphony three");
+  Require(result.count == 3u && result.voices[0] == 0u &&
+          result.voices[1] == 1u && result.voices[2] == 2u,
+          "three-note chord did not occupy three voices");
+  const ric_rings_note_group_t extra =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 21, 72);
+  Require(GroupAllocatorApplyGroup(&state, extra, 128u, &result),
+          "three-voice allocator failed to steal for a fourth simultaneous note");
+  Require(result.count == 1u && result.stolen_count == 1u &&
+          result.stolen_voices[0] == 0u && result.voices[0] == 0u,
+          "three-voice allocator did not explicitly report its oldest-lane steal");
+  Require(state.voices[0].owned &&
+          state.voices[0].source == RIC_RINGS_NOTE_SOURCE_KEYBOARD &&
+          state.voices[0].owner_id == 21u && state.voices[0].note == 72u &&
+          state.voices[1].owner_id == 301u &&
+          state.voices[2].owner_id == 301u,
+          "three-voice steal reassigned the wrong lane or disturbed newer chord voices");
+  Require(GroupAllocatorInit(&state, 4), "init four-voice maximum");
 }
 
 void TestInvalidStateAndPolyphony() {
   GroupAllocatorState state = {};
-  Require(!GroupAllocatorInit(&state, 3), "unsupported polyphony accepted");
+  Require(!GroupAllocatorInit(&state, 0), "zero polyphony accepted");
+  Require(!GroupAllocatorInit(&state, 5), "polyphony above upstream maximum accepted");
   Require(GroupAllocatorInit(&state, 1), "init mono allocator");
   GroupAllocation result = {};
   const ric_rings_note_group_t chord =
@@ -530,15 +540,15 @@ void TestInvalidStateAndPolyphony() {
 int main() {
   TestChordAllocatesAtomically();
   TestInsufficientCapacityDoesNotPartiallyAllocate();
-  TestNoteOffReleasesOwnerButKeepsTailBusy();
-  TestMeasuredTailDrainRequiresConsecutiveQuietBlocks();
-  TestFloatPeakAdapterFailsSafe();
+  TestNoteOffPreservesTailUntilExplicitStealOrDrain();
   TestOwnerAndSourceIsolationAndRetrigger();
   TestDifferentOwnersMayHoldSamePitch();
   TestOwnerIdsAreScopedToSource();
   TestReleaseAllPreservesTailState();
   TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
   TestMidiBulkReleaseSupportsMultipleSourceNotes();
+  TestFullPolyphonyExplicitlyStealsOldestLane();
+  TestThreeVoicePolyphonyMatchesUpstreamRange();
   TestInvalidStateAndPolyphony();
   TestPhysicalOwnerIdDomainsFailClosed();
   TestMalformedGroupsRejectedAtomically();
