@@ -35,6 +35,16 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Align allocator unit regression with explicit tail-steal contract
+
+- **Chat 3 current feature HEAD:** `9c9a4acc77110120a79085780c195a8fdeafc213`.
+- **Pinned run #1011:** **FAILED** at the allocator unit test, not the DSP bridge. The old Chat 3 regression still expected allocation to fail when every lane held an un-drained tail. That expectation predates Chat 1's agreed policy: when no DSP-drained lane exists, allocation may deliberately steal the oldest eligible tail, and the replacement NOTE_ON must be explicitly marked for reset.
+- **Test correction commit:** `9c9a4acc77110120a79085780c195a8fdeafc213` updates `TestNoteOffReleasesOwnerButKeepsTailBusy` to assert that a two-note chord explicitly steals both occupied tail lanes, verifies both lane IDs are reported in `stolen_voices`, then releases/drains the replacements and confirms genuinely drained lanes are reused without a steal marker.
+- **Latest pinned validation:** run #1012 queued on exact Chat 3 HEAD `9c9a4ac`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51249665047 . This is the first run containing the corrected allocator expectation and the 64-frame repeated-steal test fixture; no pass/fail claim yet.
+- **Producer:** Chat 2 external-clock ARP exact NOTE_ON and matching saved-chord NOTE_OFF sample coverage remains green on HEAD `fa64618`, run #381.
+- **Safety:** No production mixer/boot wiring or protected refs touched; no merge, release, package, flash/install or live-audio activation.
+  
+
 ### 2026-12-23 — Allocator fixture correction and repeated-steal chunk coverage
 
 - **Chat 3 current feature HEAD:** `d324ee7ab861a12c8b7677c275ed322051b352ec`.
