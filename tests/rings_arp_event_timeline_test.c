@@ -8,6 +8,24 @@ int main(void)
     ric_arp_timeline_crossing_t events[RIC_ARP_TIMELINE_MAX_CROSSINGS];
     uint32_t count = 99u, phase_after = 99u, next_index = 99u, at = 99u;
 
+    /* The production ARP's first-fire sentinel emits once at offset zero,
+     * resets phase, and bypasses external-clock crossing handling. */
+    assert(ric_arp_timeline_collect_with_index_advance(
+        0x0FFFFFFFu, 64u, 40u, 10u, 0xFFFFFFFFu, 1u, 128u, 0,
+        events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 1u && events[0].sample_offset == 0u &&
+           events[0].phase_threshold == 0u &&
+           events[0].step_index == 0xFFFFFFFFu &&
+           phase_after == 0u && next_index == 0u);
+    /* If the held-note list is empty, the sentinel still resets phase but
+     * arp_idx remains unchanged, matching arp_fire()'s conditional advance. */
+    assert(ric_arp_timeline_collect_with_index_advance(
+        0x0FFFFFFFu, 64u, 40u, 10u, 0xFFFFFFFFu, 0u, 128u, 0,
+        events, RIC_ARP_TIMELINE_MAX_CROSSINGS,
+        &count, &phase_after, &next_index));
+    assert(count == 1u && phase_after == 0u && next_index == 0xFFFFFFFFu);
+
     /* Internal clock: 30, 50, 30 sample alternating intervals. Two crossings
      * occur in this block; residual phase and next parity are retained. */
     assert(ric_arp_timeline_collect(0u, 100u, 40u, 10u, 0u, 128u,
