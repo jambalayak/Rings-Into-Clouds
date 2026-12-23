@@ -426,7 +426,6 @@ static __attribute__((unused)) int32_t mix_rings_stereo_effects(
     track_t *t, int rings_active,
     int32_t *left_accum, int32_t *right_accum,
     const float *rings_out, const float *rings_aux,
-    int32_t *converted_out, int32_t *converted_aux,
     int32_t *mid, int32_t *side, uint32_t n)
 {
     rings_stereo_effect_context_t context;
@@ -445,10 +444,9 @@ static __attribute__((unused)) int32_t mix_rings_stereo_effects(
     }
     context.track = t;
     context.track_index = (uint32_t)(t - trk);
-    peak = ric_rings_render_mix_stereo_mid_side(
+    peak = ric_rings_render_mix_stereo_mid_side_compact(
         left_accum, right_accum, rings_out, rings_aux,
-        converted_out, converted_aux, mid, side, n,
-        LEVEL_Q12[t->p[P_LEVEL] & 127], t->p[P_PAN],
+        mid, side, n, LEVEL_Q12[t->p[P_LEVEL] & 127], t->p[P_PAN],
         rings_stereo_mid_insert, rings_stereo_shared_mute, &context);
     if (peak >= 0 && peak > t->peak)
         t->peak = peak;
