@@ -933,3 +933,27 @@ sum and the stereo side bypasses them. It must receive host tests for
 round-trip stereo identity with effects off, side preservation through DIST
 and INSERT, mute-ramp continuity, saturation/overflow boundaries, and
 post-effect tail handling before any production integration.
+
+
+## Host-tested stereo mid/side staging primitives (23 December 2026)
+
+Added `firmware/src/rings_stereo_mid_side.h` with two checked block operations:
+
+- `ric_rings_stereo_mid_side_split()` forms widened `mid = OUT + AUX` and
+  `side = OUT - AUX`. It preflights the whole block for int32 range and
+  rejects aliasing/overflow before writing either destination.
+- `ric_rings_stereo_mid_side_reconstruct()` rebuilds the OUT/AUX pair from
+  processed mid and side buffers using widened arithmetic. An untouched split
+  reconstructs the original integer samples exactly.
+
+The focused host test covers exact round-trip, a mono-only insert transform
+with side preserved, applying one identical ramp to mid and side, and atomic
+rejection of overflow/overlap. The workflow compiles it as C11 with
+`-Wall -Wextra -Werror`.
+
+This is a reusable staging primitive and host-policy test only. It does not
+call `track_dist()`, `track_insert()`, or `perf_mute_sd()`, and it is not
+connected to `mix_part()`, `OwnerStreamProcess()`, boot, or live audio. The
+next integration step must use the existing mono DIST/INSERT state on mid,
+the existing `perf_mute_sd()` ramp on both mid/side, reconstruct, then apply
+level/balance pan exactly once. Do not use the legacy voice-spread offsets.
