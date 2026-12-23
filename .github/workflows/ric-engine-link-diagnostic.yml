@@ -64,7 +64,7 @@ jobs:
 
       - name: Link two-slot Rings Into Clouds diagnostic and measure memory
         run: |
-          .venv/bin/python - <<'PY' > build/ric-stack-usage-warnings.log 2>&1
+          .venv/bin/python - <<'PY' > build/ric-stack-usage-warnings.log 2>&1 || { cat build/ric-stack-usage-warnings.log; exit 1; }
           import contextlib
           import io
           import os
