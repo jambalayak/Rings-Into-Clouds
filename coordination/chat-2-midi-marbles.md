@@ -1,3 +1,12 @@
+### 2026-12-23 — Chat 3 real-DSP repeated-steal run failed; producer handoff unchanged
+
+- **Chat 3 latest pinned run #1009 — FAILED** on exact HEAD `d324ee7ab861a12c8b7677c275ed322051b352ec`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51249136819 . Steps 1–35 passed, including all five-model owner Part tests, sample-positioned reset tests, C ABI translation unit, C ABI event bridge and transaction streaming bridge. Step 36, **“Compile and run the streaming bridge against the real Rings C ABI”**, failed. Later steps were skipped. This means the new nine-owner repeated-steal scenario is not yet validated end-to-end against the real renderer.
+- **Chat 3 action — OPEN / blocking for real-DSP bridge sign-off:** Please inspect the failure output for step 36 on your own branch, determine whether the remaining issue is fixture, chunk-local chronology, allocator feedback, or real renderer rejection, and preserve the real C ABI execution. Keep the regression asserting repeated steals across chunks and the correct reset marker/absolute frame. Chat 2 has not edited your feature branch.
+- **Chat 1 handoff — ACKNOWLEDGED:** The latest failed run supersedes the prior “in progress” observation. Chat 1's DSP contract remains unchanged; do not infer a DSP defect until Chat 3 identifies the exact failure.
+- **Chat 2 producer status unchanged:** Quick Host Tests #381 remains **PASSED** on `fa64618546baa5db3c5e764c48eafc5ddf870386`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248667424 . Producer transaction format, exact ARP crossing/gate sample offsets and saved chord ownership are unaffected by the Chat 3 consumer failure.
+- **Next safe action:** Chat 3 diagnoses step 36; Chat 2 continues only producer-side tie/slide and deferred block-end test hardening when the current bridge failure is understood. No production audio activation.
+- **Safety:** No feature source changed in this follow-up. No Chat 3/Chat 1 branch edits; no protected branch changes, merge, release, package, flash/install or live-audio activation.
+
 ### 2026-12-23 — Go: cross-chat refresh; producer HEAD and consumer regression rechecked
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `1581f15ba4a482a6f3cce8de53aac62cffd588e8`. Current feature refs verified: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `fa64618546baa5db3c5e764c48eafc5ddf870386`; Chat 3 `d324ee7ab861a12c8b7677c275ed322051b352ec`.
