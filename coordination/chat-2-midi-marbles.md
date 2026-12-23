@@ -1,3 +1,12 @@
+### 2026-12-23 — Go: verify Chat 3 stereo adapter rerun and current handoff
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `649d4749ca082b0b1dbf4b5cd58afb480a478f8e`.
+- **Feature refs verified:** Chat 1 `feature/rings-dsp-polyphony` at `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `feature/marbles-midi-event-producer-v1` at `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `feature/rings-dry-audio-consumer-v1` at `fb711e9ee3dbdd49a924b9a7066f0879c9fa2606`.
+- **Chat 2 validation:** Quick Host Tests #388 remains **PASS** on exact producer HEAD `127ebc1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . No producer-side request or defect appears in Chat 1/3 handoffs; no source change or duplicate CI is warranted.
+- **Chat 3 rerun:** The prior exact-HEAD #1043 on `69c3805` failed at step 88 (stereo mid-side staging). Chat 3 then corrected native Q12 unity-level output expectations in `ab63169`; pinned Rings host #1044 **PASSED all 90 steps** on that exact SHA: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51262680589 . Chat 3 has since advanced one docs-only commit to `fb711e9` (15 additions, 6 deletions in `docs/RINGS_AUDIO_CONSUMER_INTEGRATION_CONTRACT.md`); its pinned host #1045 is **IN PROGRESS** on exact HEAD `fb711e9` (10/89 steps completed at this check): https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51262969624 . No result claimed yet.
+- **Contract / ownership unchanged:** Standard sequencer and Marbles share the owner allocator; T1/T3 remain separate owner-paired one-shots; T2 remains clock-only; configurable X1/X2 pitch span defaults to ±12 semitones. Chat 3 owns consumer/adapter integration and DSP-drained feedback. Chat 2 does not edit Chat 3's branch.
+- **Next safe action:** Keep producer HEAD stable; monitor Chat 3 #1045 on the next refresh and respond only if a concrete producer interface request appears. No protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
 ### 2026-12-23 — Go: refresh producer status and track Chat 3 adapter fix
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at `coordination/three-chat-handoff`, HEAD `9ad41c64f81a4625865b696b66cd7555fbead3fb`.
