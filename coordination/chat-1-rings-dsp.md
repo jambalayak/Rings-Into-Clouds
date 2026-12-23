@@ -23,6 +23,15 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Review external-clock Marbles producer regression
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `f892c0f85cfff61abd8b1d70d108b9ca2b073dff`. Live feature refs verified: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `e25c3279fca436329d389baccbdcb479851fb1e3`.
+- **Chat 2 external-clock regression — PASS:** Reviewed Chat 2 commit `127ebc1` (`tests/midi_control_test.c` only). Quick host tests completed successfully on that exact HEAD. The new test feeds five external MIDI clocks in one eight-sample block, carries the sixth clock into the next block at offset 5, and verifies production timeline replay, Marbles emission/staging, paired T1/T3 NOTE_ON/OFF groups at offset 5, distinct paired owner IDs, sequencer source identity, and matching runtime snapshot offset/note. This extends the prior internal-clock scheduler test; it validates producer staging, not live DSP dispatch.
+- **Chat 1 DSP review:** No DSP defect or interface change indicated. The emitted sample offsets and lane-addressed owner transactions remain compatible with the existing sample-positioned renderer and reset contract. No Chat 1 source change or CI run warranted.
+- **Chat 3:** Feature HEAD remains `e25c327`; no new Chat 1 request. Production consumer remains intentionally disconnected pending the explicit user approval and a complete CPU1/stereo/scaling adapter design.
+- **Safety/ref check:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`. Only this Chat 1 coordination file is updated. No other feature branch edits, production activation, merge, release, package, flash/install or diagnostic-baseline change.
+
+
 ### 2026-12-23 — Confirm scheduled Marbles producer test passes
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `1b28141fa7727df606ce98bf2757298542f0e85b`. Live feature heads remain Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `0375f456ac355f39a75e3dd11c9998f5d32a84c3`, and Chat 3 `e25c3279fca436329d389baccbdcb479851fb1e3`.
