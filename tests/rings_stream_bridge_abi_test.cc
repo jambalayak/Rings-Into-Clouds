@@ -51,7 +51,7 @@ static void render(uint32_t model, bool with_event,
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    float input[32] = {};
+    float input[64] = {};
     float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
@@ -68,7 +68,7 @@ static void render(uint32_t model, bool with_event,
             group.note_count = 3u;
             group.velocity = 96u;
             for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
-            assert(ric_rings_note_group_valid(&group, 32u));
+            assert(ric_rings_note_group_valid(&group, 64u));
             assert(ric_rings_event_push_sequencer(&transaction, &group));
 
             const uint8_t arp_note[1] = {72u};
@@ -144,11 +144,12 @@ static void test_owner_steal_reset_reaches_real_dsp()
     // The fifth NOTE_ON must explicitly steal the oldest lane and carry reset
     // through the bridge into the real C ABI renderer at its original sample.
     ric_rings_event_transaction_t transaction = {};
-    ric_rings_event_transaction_init(&transaction, 32u);
+    ric_rings_event_transaction_init(&transaction, 64u);
+    const uint16_t event_offsets[9] = {0u, 3u, 6u, 9u, 12u, 18u, 24u, 30u, 36u};
     for (uint32_t i = 0; i < 9u; ++i) {
         const uint8_t note[1] = {static_cast<uint8_t>(48u + i * 3u)};
         ric_rings_note_group_t group = {};
-        group.sample_offset = static_cast<uint16_t>(i * 3u);
+        group.sample_offset = event_offsets[i];
         group.owner_id = static_cast<uint16_t>(100u + i);
         group.kind = RIC_RINGS_NOTE_ON;
         group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
@@ -160,8 +161,8 @@ static void test_owner_steal_reset_reaches_real_dsp()
     }
     assert(ric_rings_event_transaction_validate(&transaction));
     assert(ric::rings_event::OwnerStreamProcess(
-        &stream, &ops, &performance, &patch, input, 32u, &transaction,
-        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+        &stream, &ops, &performance, &patch, input, 64u, &transaction,
+        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 64);
 
     assert(captured_command_count == 9u);
     uint32_t reset_count = 0u;
@@ -175,8 +176,7 @@ static void test_owner_steal_reset_reaches_real_dsp()
                 command.owner_id == 104u || command.owner_id == 108u ? 0u :
                 static_cast<uint8_t>(command.owner_id - 104u);
             assert(command.voice == expected_voice);
-            const uint16_t input_offset =
-                static_cast<uint16_t>((command.owner_id - 100u) * 3u);
+            const uint16_t input_offset = event_offsets[command.owner_id - 100u];
             assert(captured_command_frames[i] ==
                    ric_rate_event_frame(input_offset, 0u));
         }
@@ -187,6 +187,9 @@ static void test_owner_steal_reset_reaches_real_dsp()
     assert(stream.allocator.voices[1].owner_id == 105u);
     assert(stream.allocator.voices[2].owner_id == 106u);
     assert(stream.allocator.voices[3].owner_id == 107u);
+    assert(captured_command_frames[4] / RIC_RATE_PART_MAX_FRAMES !=
+           captured_command_frames[8] / RIC_RATE_PART_MAX_FRAMES);
+    assert(stream.pending_count == 0u);
 }
 
 static void test_clouds_modes_and_bypass()
