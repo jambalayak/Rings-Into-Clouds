@@ -47,7 +47,11 @@ The implementation accepts a prebuilt `LaneCommandSchedule`, revalidates its mer
 - A NOTE_ON updates only the named lane's note/frequency state and excites only that lane. It must not overwrite another lane's note or excitation state.
 - A RETRIGGER affects only the named lane and must preserve its lane ownership. A NOTE_OFF releases only the named lane's logical gate; it must not change damping or clear resonator state.
 - `reset_before_note_on` is legal only on a NOTE_ON member of a complete note-group batch. The current implementation calls lane-local `ResetVoice(voice)` before rendering the containing block, then keeps that lane's input gate closed until the NOTE_ON sample. This truncates the stolen tail earlier than the exact event offset; sample-exact reset timing remains to be implemented.
-- Global STRUM actions are currently rejected by `ProcessWithVoiceCommands`; no lane is guessed from `active_voice_`. T1/T3 routing must be resolved before Marbles strum actions can use this entry point.
+- A raw global STRUM action is a producer-side trigger, not a command to retrigger all active DSP lanes. The original Rings-style behaviour is to allocate a **new note voice** at the trigger sample, while previous resonators continue their natural tails.
+- The producer must resolve the current Marbles pitch at that sample and pass the trigger through the shared group allocator. It must prefer a genuinely drained lane; if none exists, it deliberately steals the oldest lane and marks that NOTE_ON with `reset_before_note_on`.
+- The producer then emits an ordinary lane-addressed NOTE_ON for the allocated lane. Because a Marbles strum is a one-shot excitation rather than a held MIDI key, it must also close that logical owner at the same sample (an ordered NOTE_OFF after the NOTE_ON); this frees ownership while the DSP tail remains unavailable until `VoiceTailDrained()` confirms it has drained.
+- The renderer continues to reject raw global STRUM commands. No lane is guessed from `active_voice_`, and no existing lane is retriggered by a global T1/T3 gesture.
+- Chat 2 owns the producer-side expansion because it owns the transaction cursor and `GroupAllocatorState`; Chat 1 owns the lane DSP rendering, reset and tail measurement. The audio consumer must call `GroupAllocatorMarkTailDrained()` only after the Part query confirms the lane is drained.
 - The no-command path must remain equivalent to the existing full-block processing path for legacy callers until the owner-aware adapter is explicitly enabled.
 
 ## Per-model rendering requirements
