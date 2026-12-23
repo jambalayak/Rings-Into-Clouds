@@ -94,6 +94,13 @@ typedef struct {
     uint32_t bypass;
 } ric_clouds_params_t;
 
+/* Explicit maximum-size interleaved Q15 buffer used at the post-mix effect
+ * boundary. Its wrapper type remains stable across Clouds frame-view changes. */
+#define RIC_CLOUDS_MAX_BLOCK_FRAMES 32u
+typedef struct {
+    int16_t samples[2u * RIC_CLOUDS_MAX_BLOCK_FRAMES];
+} ric_stereo_q15_buffer_t;
+
 typedef struct {
     uint32_t rings_part_bytes;
     uint32_t rings_strummer_bytes;
@@ -157,10 +164,11 @@ int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
 void ric_clouds_prepare(void);
-/* Each interleaved buffer must provide 32 stereo frames (64 int16_t samples),
- * regardless of frames. Exact in-place processing is supported; partial overlap
- * is rejected. The typed Clouds frame view is restored to int16_t[] on return. */
-void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
+/* Buffers are fixed-capacity 32-frame Q15 objects. Exact in-place processing
+ * is supported; partial overlap is rejected. The typed buffer object is restored
+ * before return, so its samples member remains a valid int16_t array. */
+void ric_clouds_process(ric_stereo_q15_buffer_t *input,
+                        ric_stereo_q15_buffer_t *output, uint32_t frames);
 /* Single UI/main-loop writer; audio-block reader applies a coherent parameter snapshot.
  * playback_mode changes take effect only when ric_clouds_prepare() is called from
  * the main loop; Prepare may clear/reconfigure large DSP buffers and must never run
