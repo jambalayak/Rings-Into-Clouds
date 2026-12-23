@@ -690,3 +690,25 @@ expand each T1/T3 trigger into lane-addressed one-shot NOTE_ON/OFF commands
 using the shared allocator. Until those call sites are present and tested,
 the owner-command stream adapter must reject raw STRUM transactions and live
 Rings audio delivery remains disabled.
+
+
+## Owner-renderer reset and tail-drain hand-off
+
+The production owner-command C ABI accepts lane-addressed commands with their
+original sample offsets. A `reset_before_note_on` marker is valid only on a
+NOTE_ON; the renderer applies it at that command's exact sample, not at the
+start of the 24-frame render chunk. Duplicate reset markers for one lane in a
+chunk are rejected before output, allocator, or DSP state is mutated.
+
+The renderer keeps String modulation LFO phase continuous through a steal and
+maintains an independent persistent random stream for each lane. A reset clears
+the selected lane's model-specific resonator/excitation history without
+restarting the String control LFO or perturbing another lane's random sequence.
+
+After a successful render, the consumer may call
+`GroupAllocatorMarkDspDrainedLanes()`. It queries
+`ric_rings_voice_tail_drained()` for each released lane with a live tail and
+calls `GroupAllocatorMarkTailDrained()` only for lanes the production DSP
+explicitly reports drained. A failed DSP query leaves allocator tail state
+unchanged. Global STRUM is never passed to the renderer: Chat 2 expands T1/T3
+into lane-addressed NOTE_ON and same-sample NOTE_OFF commands.

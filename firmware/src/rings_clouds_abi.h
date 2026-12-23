@@ -64,6 +64,17 @@ typedef struct {
     uint8_t reserved[2];
 } ric_rings_voice_command_t;
 
+/* Render one bounded Rings chunk (1..24 frames) with up to 64
+ * lane-addressed owner commands. Reset markers are applied at their exact
+ * NOTE_ON sample; global STRUM commands are rejected. */
+int32_t ric_rings_process_voice_commands(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_voice_command_t *commands, uint32_t command_count);
+int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy);
+int32_t ric_rings_voice_tail_drained(uint32_t voice, uint32_t *drained);
+
 /* Pure preflight used before advancing converter/DSP state. */
 int32_t ric_rings_validate_stream_inputs(const ric_rings_performance_t *performance_state,
                                          const ric_rings_patch_t *patch);

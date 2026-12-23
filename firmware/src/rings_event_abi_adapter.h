@@ -40,6 +40,7 @@ inline bool BuildAbiCommandsFromTransaction(
   ric_rings_event_cursor_t check_cursor = *cursor;
   GroupAllocatorState check_allocator = *allocator;
   size_t required = 0u;
+  bool reset_seen[kGroupAllocatorVoices] = {};
   for (;;) {
     VoiceCommand action_commands[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
     size_t action_count = 0u;
@@ -51,11 +52,18 @@ inline bool BuildAbiCommandsFromTransaction(
     if (action_count > kLaneDispatchMaxCommands - required)
       return false;
     for (size_t i = 0u; i < action_count; ++i) {
-      if (action_commands[i].kind == kVoiceCommandStrum ||
-          action_commands[i].kind < kVoiceCommandNoteOn ||
-          action_commands[i].kind > kVoiceCommandRetrigger ||
-          action_commands[i].reset_before_note_on != 0u)
+      const VoiceCommand& command = action_commands[i];
+      if (command.kind == kVoiceCommandStrum ||
+          command.kind < kVoiceCommandNoteOn ||
+          command.kind > kVoiceCommandRetrigger ||
+          command.reset_before_note_on > 1u ||
+          (command.reset_before_note_on &&
+           (command.kind != kVoiceCommandNoteOn ||
+            command.voice >= check_allocator.polyphony ||
+            reset_seen[command.voice])))
         return false;
+      if (command.reset_before_note_on)
+        reset_seen[command.voice] = true;
     }
     required += action_count;
   }
@@ -85,7 +93,7 @@ inline bool BuildAbiCommandsFromTransaction(
       command.batch_index = source.batch_index;
       command.batch_count = source.batch_count;
       command.batch_kind = source.batch_kind;
-      command.reset_before_note_on = 0u;
+      command.reset_before_note_on = source.reset_before_note_on;
       command.reserved[0] = command.reserved[1] = 0u;
     }
   }
@@ -93,6 +101,29 @@ inline bool BuildAbiCommandsFromTransaction(
   *output_count = next_count;
   *cursor = next_cursor;
   *allocator = next_allocator;
+  return true;
+}
+
+
+// Call once after a successful DSP render. Query every candidate first so an
+// unavailable/invalid DSP result cannot leave a partially updated allocator.
+// A lane is marked reusable only when the production DSP explicitly reports
+// drained=1; ownership and active tails are never inferred from elapsed time.
+inline bool GroupAllocatorMarkDspDrainedLanes(GroupAllocatorState* allocator) {
+  if (!allocator || !GroupAllocatorValid(*allocator)) return false;
+  uint8_t confirmed[kGroupAllocatorVoices] = {};
+  for (uint8_t voice = 0u; voice < allocator->polyphony; ++voice) {
+    const GroupVoice& state = allocator->voices[voice];
+    if (state.owned || !state.tail_active) continue;
+    uint32_t drained = 0u;
+    if (ric_rings_voice_tail_drained(voice, &drained) != 0 || drained > 1u)
+      return false;
+    confirmed[voice] = static_cast<uint8_t>(drained);
+  }
+  for (uint8_t voice = 0u; voice < allocator->polyphony; ++voice) {
+    if (confirmed[voice] &&
+        !GroupAllocatorMarkTailDrained(allocator, voice)) return false;
+  }
   return true;
 }
 

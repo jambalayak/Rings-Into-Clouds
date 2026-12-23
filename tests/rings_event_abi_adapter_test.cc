@@ -6,6 +6,15 @@
 #include "rings_note_group_source.h"
 
 static int failures;
+static uint32_t g_tail_drained[4] = {};
+static int32_t g_tail_status[4] = {};
+extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
+                                                  uint32_t* drained) {
+  if (voice >= 4u || !drained || g_tail_status[voice] != 0) return -1;
+  *drained = g_tail_drained[voice];
+  return 0;
+}
+
 #define CHECK(x) do { if (!(x)) { \
   printf("FAIL %d: %s\\n", __LINE__, #x); ++failures; \
 } } while (0)
@@ -129,11 +138,42 @@ static void test_allocator_failure_is_atomic(void) {
   CHECK(memcmp(&allocator, &allocator_before, sizeof(allocator)) == 0);
 }
 
+
+static void test_dsp_tail_confirmation_gates_allocator_reuse(void) {
+  ric::rings_event::GroupAllocatorState allocator = {};
+  ric::rings_event::GroupAllocation allocation = {};
+  const uint8_t notes[] = {60u, 64u};
+  ric_rings_note_group_t group = {};
+  CHECK(ric::rings_event::GroupAllocatorInit(&allocator, 2u));
+  CHECK(ric_rings_note_group_build(&group, 64u, 0u, RIC_RINGS_NOTE_ON,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER, 99u, 100u, notes, 2u));
+  CHECK(ric::rings_event::GroupAllocatorApplyGroup(
+      &allocator, group, 64u, &allocation));
+  CHECK(ric_rings_note_group_build(&group, 64u, 20u, RIC_RINGS_NOTE_OFF,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER, 99u, 0u, notes, 2u));
+  CHECK(ric::rings_event::GroupAllocatorApplyGroup(
+      &allocator, group, 64u, &allocation));
+  CHECK(allocator.voices[0].tail_active && allocator.voices[1].tail_active);
+
+  g_tail_drained[0] = 1u; g_tail_drained[1] = 0u;
+  g_tail_status[0] = g_tail_status[1] = 0;
+  CHECK(ric::rings_event::GroupAllocatorMarkDspDrainedLanes(&allocator));
+  CHECK(!allocator.voices[0].tail_active && allocator.voices[1].tail_active);
+
+  g_tail_status[1] = -1;
+  CHECK(!ric::rings_event::GroupAllocatorMarkDspDrainedLanes(&allocator));
+  CHECK(allocator.voices[1].tail_active);
+  g_tail_status[1] = 0; g_tail_drained[1] = 1u;
+  CHECK(ric::rings_event::GroupAllocatorMarkDspDrainedLanes(&allocator));
+  CHECK(!allocator.voices[1].tail_active);
+}
+
 int main(void) {
   test_note_group_to_public_abi();
   test_off_uses_saved_owner_voice_mapping();
   test_rejects_global_strum_without_committing();
   test_allocator_failure_is_atomic();
+  test_dsp_tail_confirmation_gates_allocator_reuse();
   if (failures) return 1;
   puts("Rings transaction-to-owner-ABI adapter tests: all passed");
   return 0;
