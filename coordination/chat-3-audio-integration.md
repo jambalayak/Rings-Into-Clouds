@@ -35,6 +35,16 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Refine measured-tail regression sequencing
+
+- **Chat 3 current feature HEAD:** `a60515751e947529e4abe7f0e38dbf7bcce40ab4`.
+- **Pinned run #1013:** real-DSP repeated-steal bridge step passed again. The remaining failure was the measured-tail unit test's expected allocation count: the test had only observed two of the required three quiet blocks before requesting the mixed allocation, so neither lane was actually drained yet and the allocator correctly stole both. The test now records the third quiet block first, making lane 0 genuinely free, then verifies lane 0 is preferred and only lane 1 is explicitly stolen.
+- **Correction commit:** `a60515751e947529e4abe7f0e38dbf7bcce40ab4` updates only `tests/rings_note_group_allocator_test.cc` to put the third quiet observation before the mixed allocation. This matches the intended drained-first contract.
+- **Latest pinned run #1014** is expected on this HEAD; no full workflow pass claimed.
+- **Producer handoff:** resolved; Chat 2 #381 passed external ARP crossing and gate-offset ownership tests on `fa64618`.
+- **Safety:** no production mixer/boot wiring, protected refs, merge, release, package, flash/install or live-audio activation.
+  
+
 ### 2026-12-23 — Real-DSP repeated-steal path passes; measured-tail regression aligned
 
 - **Chat 3 current feature HEAD:** `41941236d115b1024f850112757c661ae4ec3c52`.
