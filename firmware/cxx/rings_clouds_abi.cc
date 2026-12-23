@@ -61,6 +61,7 @@ unsigned char ric_clouds_small_buffer[32768];
 
 static uint8_t ric_dsp_constructed;
 static uint8_t ric_dsp_initialised;
+static uint32_t ric_rings_polyphony = rings::kMaxPolyphony;
 
 #if !RIC_RINGS_ONLY
 static clouds::GranularProcessor *clouds_processor();
@@ -171,6 +172,7 @@ extern "C" int32_t ric_rings_set_polyphony(uint32_t polyphony)
     if (!ric_dsp_initialised || !ric_rings_product_polyphony_supported(polyphony))
         return -1;
     rings_part()->set_polyphony(static_cast<int32_t>(polyphony));
+    ric_rings_polyphony = polyphony;
     return 0;
 }
 
@@ -292,7 +294,7 @@ extern "C" int32_t ric_rings_process_voice_commands(
     }
 
     if (!ric::rings_event::BuildLaneCommandSchedule(
-            static_cast<uint8_t>(rings_part()->polyphony()),
+            static_cast<uint8_t>(ric_rings_polyphony),
             command_count ? native_commands : NULL,
             command_count, &ric_owner_schedule) ||
         ric_owner_schedule.global_count != 0u)
@@ -309,7 +311,7 @@ extern "C" int32_t ric_rings_process_voice_commands(
 extern "C" int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy)
 {
     if (!ric_dsp_initialised || !energy ||
-        voice >= static_cast<uint32_t>(rings_part()->polyphony()))
+        voice >= ric_rings_polyphony)
         return -1;
     *energy = rings_part()->VoiceTailEnergy(static_cast<int32_t>(voice));
     return 0;
@@ -319,7 +321,7 @@ extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
                                                   uint32_t *drained)
 {
     if (!ric_dsp_initialised || !drained ||
-        voice >= static_cast<uint32_t>(rings_part()->polyphony()))
+        voice >= ric_rings_polyphony)
         return -1;
     *drained = rings_part()->VoiceTailDrained(static_cast<int32_t>(voice))
         ? 1u : 0u;
@@ -420,7 +422,7 @@ extern "C" int32_t ric_clouds_get_params(ric_clouds_params_t *params)
 
 extern "C" uint32_t ric_dsp_abi_version(void)
 {
-    return 0x00010000u;
+    return 0x00010001u;
 }
 
 extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
