@@ -8,6 +8,7 @@
 #include <new>
 #include <stdint.h>
 #include "rings_clouds_abi.h"
+#include "rings_event_transaction_storage.h"
 #include "rings_event_abi_adapter.h"
 #include "rings_rate_adapter.h"
 #include "rings_buffer_ranges.h"
