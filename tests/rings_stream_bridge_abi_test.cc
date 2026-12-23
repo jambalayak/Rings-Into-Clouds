@@ -140,55 +140,96 @@ static void test_owner_steal_reset_reaches_real_dsp()
     float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
-    // Nine distinct same-block sequencer owners exceed four-lane polyphony.
-    // The fifth and ninth NOTE_ONs both steal lane 0 in different DSP chunks.
-    // through the bridge into the real C ABI renderer at its original sample.
+    // Release a four-note chord, then repeatedly steal its ringing tails.
+    // Lane 0 is stolen again in a later 24-frame DSP chunk; held owners are
+    // never eligible for stealing.
     ric_rings_event_transaction_t transaction = {};
     ric_rings_event_transaction_init(&transaction, 64u);
-    const uint16_t event_offsets[9] = {0u, 3u, 6u, 9u, 12u, 18u, 24u, 30u, 36u};
-    for (uint32_t i = 0; i < 9u; ++i) {
-        const uint8_t note[1] = {static_cast<uint8_t>(48u + i * 3u)};
-        ric_rings_note_group_t group = {};
-        group.sample_offset = event_offsets[i];
-        group.owner_id = static_cast<uint16_t>(100u + i);
-        group.kind = RIC_RINGS_NOTE_ON;
-        group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
-        group.note_count = 1u;
-        group.velocity = 100u;
-        group.notes[0] = note[0];
-        assert(ric_rings_note_group_valid(&group, 64u));
-        assert(ric_rings_event_push_sequencer(&transaction, &group));
+    const uint8_t initial_notes[4] = {48u, 51u, 54u, 57u};
+    ric_rings_note_group_t initial_on = {};
+    initial_on.sample_offset = 0u;
+    initial_on.owner_id = 100u;
+    initial_on.kind = RIC_RINGS_NOTE_ON;
+    initial_on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    initial_on.note_count = 4u;
+    initial_on.velocity = 100u;
+    for (uint32_t i = 0; i < 4u; ++i) initial_on.notes[i] = initial_notes[i];
+    assert(ric_rings_note_group_valid(&initial_on, 64u));
+    assert(ric_rings_event_push_sequencer(&transaction, &initial_on));
+
+    ric_rings_note_group_t initial_off = initial_on;
+    initial_off.sample_offset = 4u;
+    initial_off.kind = RIC_RINGS_NOTE_OFF;
+    initial_off.velocity = 0u;
+    assert(ric_rings_note_group_valid(&initial_off, 64u));
+    assert(ric_rings_event_push_sequencer(&transaction, &initial_off));
+
+    const uint16_t steal_offsets[5] = {12u, 18u, 24u, 30u, 36u};
+    for (uint32_t i = 0; i < 4u; ++i) {
+        const uint8_t note = static_cast<uint8_t>(60u + i * 3u);
+        ric_rings_note_group_t on = {};
+        on.sample_offset = steal_offsets[i];
+        on.owner_id = static_cast<uint16_t>(104u + i);
+        on.kind = RIC_RINGS_NOTE_ON;
+        on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+        on.note_count = 1u;
+        on.velocity = 100u;
+        on.notes[0] = note;
+        assert(ric_rings_note_group_valid(&on, 64u));
+        assert(ric_rings_event_push_sequencer(&transaction, &on));
+
+        ric_rings_note_group_t off = on;
+        off.sample_offset = static_cast<uint16_t>(steal_offsets[i] + 1u);
+        off.kind = RIC_RINGS_NOTE_OFF;
+        off.velocity = 0u;
+        assert(ric_rings_note_group_valid(&off, 64u));
+        assert(ric_rings_event_push_sequencer(&transaction, &off));
     }
+
+    ric_rings_note_group_t final_on = {};
+    final_on.sample_offset = steal_offsets[4];
+    final_on.owner_id = 108u;
+    final_on.kind = RIC_RINGS_NOTE_ON;
+    final_on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    final_on.note_count = 1u;
+    final_on.velocity = 100u;
+    final_on.notes[0] = 72u;
+    assert(ric_rings_note_group_valid(&final_on, 64u));
+    assert(ric_rings_event_push_sequencer(&transaction, &final_on));
+
     assert(ric_rings_event_transaction_validate(&transaction));
     assert(ric::rings_event::OwnerStreamProcess(
         &stream, &ops, &performance, &patch, input, 64u, &transaction,
         out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 64);
 
-    assert(captured_command_count == 9u);
+    assert(captured_command_count == 17u);
     uint32_t reset_count = 0u;
+    uint64_t reset_frames[5] = {};
     for (uint32_t i = 0; i < captured_command_count; ++i) {
         const ric_rings_voice_command_t& command = captured_commands[i];
-        assert(command.kind == RIC_RINGS_ABI_NOTE_ON);
         if (command.reset_before_note_on) {
-            ++reset_count;
+            assert(reset_count < 5u);
+            assert(command.kind == RIC_RINGS_ABI_NOTE_ON);
             assert(command.owner_id >= 104u && command.owner_id <= 108u);
             const uint8_t expected_voice =
-                command.owner_id == 104u || command.owner_id == 108u ? 0u :
+                command.owner_id == 108u ? 0u :
                 static_cast<uint8_t>(command.owner_id - 104u);
             assert(command.voice == expected_voice);
-            const uint16_t input_offset = event_offsets[command.owner_id - 100u];
+            reset_frames[reset_count] = captured_command_frames[i];
             assert(captured_command_frames[i] ==
-                   ric_rate_event_frame(input_offset, 0u));
+                   ric_rate_event_frame(steal_offsets[command.owner_id - 104u],
+                                        0u));
+            ++reset_count;
         }
     }
     assert(reset_count == 5u);
     assert(stream.allocator.voices[0].owned);
     assert(stream.allocator.voices[0].owner_id == 108u);
-    assert(stream.allocator.voices[1].owner_id == 105u);
-    assert(stream.allocator.voices[2].owner_id == 106u);
-    assert(stream.allocator.voices[3].owner_id == 107u);
-    assert(captured_command_frames[4] / RIC_RATE_PART_MAX_FRAMES !=
-           captured_command_frames[8] / RIC_RATE_PART_MAX_FRAMES);
+    for (uint32_t voice = 1u; voice < 4u; ++voice)
+        assert(!stream.allocator.voices[voice].owned &&
+               stream.allocator.voices[voice].tail_active);
+    assert(reset_frames[0] / RIC_RATE_PART_MAX_FRAMES !=
+           reset_frames[4] / RIC_RATE_PART_MAX_FRAMES);
     assert(stream.pending_count == 0u);
 }
 
