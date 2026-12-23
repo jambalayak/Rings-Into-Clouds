@@ -73,7 +73,7 @@ static void test_trigger_routing(void) {
  marbles_routing_t r; marbles_routing_init(&r);
  CHECK(marbles_routing_set_trigger(&r,0,MARBLES_ROUTE_OFF));
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T1)==MARBLES_ROUTE_OFF);
- CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_CLOCK);
+ CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T2)==MARBLES_ROUTE_CLOCK);
  CHECK(marbles_routing_set_trigger(&r,1,MARBLES_ROUTE_STRUM));
  CHECK(marbles_routing_trigger_destination(&r,MARBLES_TRIGGER_T3)==MARBLES_ROUTE_STRUM);
 }
