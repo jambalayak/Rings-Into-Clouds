@@ -116,9 +116,13 @@ static void test_transaction_storage_workspace_lifetime(void) {
   workspace->exciter[0] = 0.25f;
   workspace->rings_out[0] = -0.5f;
   workspace->rings_aux[0] = 0.75f;
+  workspace->abi_command_scratch[0].owner_id = 0x1234u;
+  workspace->abi_command_scratch[0].kind = RIC_RINGS_ABI_NOTE_ON;
   assert(workspace->exciter[0] == 0.25f);
   assert(workspace->rings_out[0] == -0.5f);
   assert(workspace->rings_aux[0] == 0.75f);
+  assert(workspace->abi_command_scratch[0].owner_id == 0x1234u);
+  assert(workspace->abi_command_scratch[0].kind == RIC_RINGS_ABI_NOTE_ON);
 }
 
 static void test_split_pending_queue_crosses_pool_boundary(void) {
