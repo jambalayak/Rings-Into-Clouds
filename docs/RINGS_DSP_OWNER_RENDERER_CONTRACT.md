@@ -1,6 +1,6 @@
 # Rings owner-aware DSP renderer contract
 
-Status: an additive owner-addressed Part renderer is implemented; the complete host harness passed in run #904 and the PI32v2 compile-only audit passed in run #5. The five-model polyphony-two regression covers sample-exact NOTE_ON boundaries, independent output, release tails, retrigger, explicit lane reset and atomic malformed-schedule rejection. It is not enablement-ready: global T1/T3 strum actions are currently rejected, reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset, and production per-lane tail measurement is still missing. The legacy no-command path remains unchanged.
+Status: an additive owner-addressed Part renderer and production per-lane tail-energy query are implemented. Host run #915 passed the owner renderer and natural-tail-drain tests for all five models; the full host harness is still running. PI32v2 compile-only run #22 passed both the normal float-delay production path and the separate compact-delay diagnostic. It is not enablement-ready: global T1/T3 strum actions are currently rejected, and reset-before-note-on clears a stolen lane at the start of its containing block rather than at the event offset. The legacy no-command path remains unchanged.
 
 ## Command batches
 
@@ -30,6 +30,15 @@ bool Part::ProcessWithVoiceCommands(
     const ric::rings_event::LaneCommandSchedule& schedule);
 ```
 
+The Part also exposes production tail queries:
+
+```cpp
+double Part::VoiceTailEnergy(int32_t voice) const;
+bool Part::VoiceTailDrained(int32_t voice) const;
+```
+
+`VoiceTailEnergy` includes the lane's filter/resonator histories and stored delay-line samples. Delay-line energy is maintained incrementally. `VoiceTailDrained` is true only when the lane has no owner, no pending Plucker excitation, and the state-energy sum is at or below `1.0e-10`. The audio consumer should query this after rendering and pass a drained lane to `GroupAllocatorMarkTailDrained()`; the Part query does not mutate allocator state.
+
 The implementation accepts a prebuilt `LaneCommandSchedule`, revalidates its merged cursor and lane indexes, and keeps the old `Process()` path unchanged. The semantics below remain mandatory; the current implementation has the explicit limitations recorded above.
 
 - Every NOTE_ON, NOTE_OFF and RETRIGGER names its destination `voice` explicitly. The adapter must never infer the destination from `active_voice_`, `step_counter_`, or legacy strum rotation.
@@ -50,14 +59,15 @@ The implementation accepts a prebuilt `LaneCommandSchedule`, revalidates its mer
 
 ## Renderer consumption
 
-1. Build and validate the complete transaction and command schedule before changing DSP state.
-2. At each sample offset, call `ConsumeLaneCommandBatchAtSample()` repeatedly until it reports no command at that sample.
-3. Apply every member of each returned batch to the owner/lane state before rendering that sample.
-4. On insufficient batch capacity, malformed metadata, or skipped sample offset, fail closed without advancing the cursor or partially applying the batch.
-5. Render every voice continuously through the full block. Do not call the legacy full-block `Part::Process()` once per event or chord member.
-6. NOTE_OFF releases logical ownership without changing the selected damping value. The DSP continues rendering the existing resonator naturally; NOTE_OFF does not mark a lane drained. Reuse of an unowned lane remains gated by independent measured DSP tail state.
-7. If a complete new group cannot fit in genuinely free, drained lanes, the allocator explicitly steals the least-recently-triggered lane(s). The transaction consumer copies each stolen lane into `VoiceCommand.reset_before_note_on`; the lane dispatcher and Modal timeline preserve and validate that marker. The DSP adapter must call `Part::ResetVoice(voice)` before applying that NOTE_ON's excitation. Stealing may truncate that lane's old tail, but must never silently shorten damping or partially allocate a chord.
-8. Preserve the existing full-block output accumulation, limiter, and reverb boundaries. The product keeps the five Rings models and external reverb/effects path.
+1. Build and validate the complete transaction and command schedule before changing DSP state. The Part method dry-runs the merged cursor and verifies that the ordered stream matches its per-lane indexes.
+2. The Part method builds per-lane input gates and sample-positioned frequency/trigger events from the validated schedule. Chord members are routed to separate lane DSP instances at their shared sample offsets; no legacy active-voice rotation is used.
+3. Malformed metadata, invalid ownership transitions, invalid pitch, or unsupported global strum actions are rejected before DSP or output state is changed.
+4. Render every voice continuously through the full block. String instances are never split into event spans. Do not call the legacy full-block `Part::Process()` once per event or chord member.
+5. NOTE_OFF releases logical ownership and closes only that lane's input gate without changing damping or clearing resonator state. The DSP continues rendering its natural tail.
+6. `reset_before_note_on` currently resets the selected lane before rendering the containing block, then keeps its input gate closed until the exact NOTE_ON sample. This is lane-local but may truncate the previous tail early.
+7. Global T1/T3 STRUM commands are rejected until their lane-routing semantics are resolved.
+8. After each rendered block, the audio consumer can query `VoiceTailDrained(voice)` and report drained lanes to the allocator. This is based on pre-mix lane state, not the final mixed output.
+9. Preserve the existing full-block output accumulation, limiter, and reverb boundaries. The product keeps the five Rings models and external reverb/effects path.
 
 ## Required owner-routing regression
 
@@ -73,7 +83,7 @@ The host regression must deliberately target a destination lane that differs fro
 - For String-family models, verify each lane's feedback scratch and full-block delay processing remain independent.
 - For FM Voice, verify each lane's envelope trigger and release state independently.
 
-Tail-drain tests must observe lane-local pre-mix DSP state/output, not the final mixed output. A global output becoming quiet is not proof that a particular lane has drained. Until a production per-lane tail measurement is implemented and tested for all five models, the allocator must not claim that tail-drain gating is complete.
+Tail-drain tests observe lane-local pre-mix DSP state, including stored delay-line energy, not the final mixed output. Host run #915 passed natural drain tests for all five models and verified that an owner-active lane is never reported drained. The allocator must still consume the Part's drained result and call `GroupAllocatorMarkTailDrained()` in the audio integration.
 
 ## Bounded limits
 
@@ -85,4 +95,4 @@ Tail-drain tests must observe lane-local pre-mix DSP state/output, not the final
 
 ## Verification boundary
 
-The transaction consumer and lane dispatcher already preflight state and preserve stable same-sample order. The host-testable note-group allocator preserves tails after NOTE_OFF, prefers drained lanes, and reports deliberate oldest-lane steals explicitly. The new batch cursor exposes an entire action atomically and leaves its cursor/output untouched on insufficient capacity. These properties do not prove audible polyphony: each Rings model still needs an owner-aware renderer with independent excitation, NOTE_OFF release, and measured-tail tests before Chat 3 may enable live playback.
+The transaction consumer and lane dispatcher preflight state and preserve stable same-sample order. The Part owner renderer routes NOTE_ON/OFF/RETRIGGER to explicit lanes across all five models. Host run #915 passed the polyphony-two owner regression and natural tail-drain tests, including exact pre-event silence, independent output, release tails, retrigger, lane-local reset, malformed-schedule atomicity, and measured tail decay. PI32v2 compile-only run #22 passed the normal float-delay production path and compact memory diagnostic. The float-delay Part size probe reports 110,872 bytes versus 110,452 bytes for untouched upstream Part (+420 bytes); the compact 61,784-byte result is diagnostic only. Global T1/T3 strum routing and sample-exact stolen-tail reset remain open. Chat 3 should use the new Part API and tail query, but must not enable T1/T3 strums until routing is resolved.
