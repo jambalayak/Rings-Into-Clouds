@@ -905,7 +905,7 @@ stage before enabling the consumer. Reverb remains downstream of the Rings
 stereo pair.
 
 
-## Proposed stereo DIST/INSERT topology (awaiting approval)
+## Approved stereo DIST/INSERT topology (23 December 2026)
 
 The existing `mix_spread()` path provides a native precedent for processing a
 stereo voice pair with mono per-track effects: it forms a mono sum and a side
@@ -927,33 +927,37 @@ For Rings OUT/AUX, the proposed equivalent is:
    legacy `P_SPRD` voice-spread offsets: OUT/AUX are already stereo.
 5. Keep reverb downstream of the reconstructed stereo pair.
 
-This is a proposal, not an implemented or user-approved sound-design decision.
-It follows the existing spread mixer policy where mono effects process the
-sum and the stereo side bypasses them. It must receive host tests for
-round-trip stereo identity with effects off, side preservation through DIST
-and INSERT, mute-ramp continuity, saturation/overflow boundaries, and
-post-effect tail handling before any production integration.
+This policy was explicitly approved by the user in response to Chat 3's
+recommendation. It follows the existing spread mixer policy where mono effects
+process the sum and the stereo side bypasses them. Approval covers the isolated
+host-tested adapter pipeline only; it does not authorize connecting the owner
+consumer to the production mixer, boot path, or live audio.
 
 
 ## Host-tested stereo mid/side staging primitives (23 December 2026)
 
-Added `firmware/src/rings_stereo_mid_side.h` with two checked block operations:
+Added `firmware/src/rings_stereo_mid_side.h` with checked widened split
+and reconstruction operations, plus ordered optional callbacks: a mono
+insert callback receives MID only, then a shared-mute callback receives both
+MID and SIDE. The callback order is fixed. Overflow and alias checks happen
+before scratch/output mutation.
 
-- `ric_rings_stereo_mid_side_split()` forms widened `mid = OUT + AUX` and
-  `side = OUT - AUX`. It preflights the whole block for int32 range and
-  rejects aliasing/overflow before writing either destination.
-- `ric_rings_stereo_mid_side_reconstruct()` rebuilds the OUT/AUX pair from
-  processed mid and side buffers using widened arithmetic. An untouched split
-  reconstructs the original integer samples exactly.
+Added `ric_rings_render_mix_stereo_mid_side()` to
+`firmware/src/rings_stereo_render.h`. It converts float OUT/AUX using the
+native 24,000 scale, builds MID/SIDE, runs mono-insert then shared-mute
+callbacks, reconstructs OUT/AUX, and applies the existing Q12 level and
+balance-pan law once. It rejects overlapping buffers and invalid float input
+before changing the master accumulators.
 
-The focused host test covers exact round-trip, a mono-only insert transform
-with side preserved, applying one identical ramp to mid and side, and atomic
-rejection of overflow/overlap. The workflow compiles it as C11 with
+The focused C11 host test covers exact round-trip, mono-only insert processing
+with side preserved, one shared ramp applied to both components after insert,
+callback ordering, complete float-to-mid/side-to-level/pan output, invalid
+float rejection, and atomic overflow/alias rejection. It builds with
 `-Wall -Wextra -Werror`.
 
-This is a reusable staging primitive and host-policy test only. It does not
-call `track_dist()`, `track_insert()`, or `perf_mute_sd()`, and it is not
+The adapter is still not wired to the actual stateful `track_dist()`,
+`track_insert()`, and `perf_mute_sd()` callbacks in `fx.c`, and is not
 connected to `mix_part()`, `OwnerStreamProcess()`, boot, or live audio. The
-next integration step must use the existing mono DIST/INSERT state on mid,
-the existing `perf_mute_sd()` ramp on both mid/side, reconstruct, then apply
-level/balance pan exactly once. Do not use the legacy voice-spread offsets.
+next isolated integration step is to provide those mixer-owned callbacks and
+test their state/tail semantics without activating the consumer. Do not use
+legacy voice-spread offsets; reverb remains downstream.
