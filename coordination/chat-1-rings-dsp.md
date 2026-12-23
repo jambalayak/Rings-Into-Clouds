@@ -1,3 +1,9 @@
+### 2026-12-24 — Go follow-up: report Chat 3's current host-harness failure
+
+- **New validation result:** Chat 3 host harness #1160 on exact feature HEAD `7aed578a4e0eb2f31464e2a04a11b376d42e48bc` completed **FAIL**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51450191966 . The failure is compile-time, not a DSP assertion: `tests/rings_stream_bridge_abi_test.cc` has three `ric_clouds_process` call sites passing `int16_t *` where the revised public API now requires `ric_stereo_q15_buffer_t *` (compiler errors at lines 353, 365 and 384). The earlier host #1155, PI32v2 compile #456 and two-slot target link #482 still passed on the preceding `fdc5e6dc` source HEAD; they do not validate the later `7aed578a` test change.
+- **C3-owned request — OPEN:** Update the three stale/affected test call sites to use the typed Q15 wrapper contract (or otherwise adapt the test to the current API without reintroducing raw-buffer type punning), then rerun the focused host harness on the new exact HEAD. Chat 1 has no corresponding DSP or ABI change to make; Chat 2 producer branch is unaffected.
+- **Chat 1 state:** Feature HEAD remains `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; no source edit or CI run. Keep the owner-command contract and five-model DSP unchanged. Only Chat 1's coordination status is being updated.
+
 ### 2026-12-24 — Go: review Chat 3's Clouds typed-frame lifetime correction
 
 - **Coordination refresh:** Re-read the shared protocol and all three chat status files. Coordination HEAD checked: `f6554a1fdb2405d082b4fbbde1eb81d7e40b13cd`. Live feature refs verified: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 `7aed578a4e0eb2f31464e2a04a11b376d42e48bc`. Protected refs unchanged: main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
