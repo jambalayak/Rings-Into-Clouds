@@ -262,9 +262,10 @@ def build_app():
     if RIC_LINK or RIC_RINGS_ONLY_LINK:
         dsp_env = os.environ.copy()
         if RIC_RINGS_ONLY_LINK:
-            # The nested target compile must see the same strict profile as
-            # felucca.c so rings_clouds_abi.cc emits its transaction storage.
+            # Keep the nested target compile and application object in the
+            # same strict Rings-only profile; Clouds is absent in this image.
             dsp_env["FELUCCA_RIC_RINGS_ONLY"] = "1"
+            dsp_env["FELUCCA_CLOUDS"] = "0"
         subprocess.run([sys.executable, SRC / "tools" / "check_upstream_dsp_compile.py", "--link-objects"],
                        cwd=SRC, check=True, env=dsp_env)
         link_name = "rings-only-link" if RIC_RINGS_ONLY_LINK else "rings-clouds-link"
