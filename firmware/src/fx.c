@@ -140,6 +140,7 @@ static uint32_t div_samples(uint32_t div)
 }
 
 #include "rings_stereo_render.h"
+#include "rings_effect_tail.h"
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
@@ -422,13 +423,26 @@ static void rings_stereo_shared_mute(void *opaque, int32_t *mid, int32_t *side,
  * -> native level/pan into the existing stereo dry accumulator. It intentionally
  * does not call legacy spread or reverb. */
 static __attribute__((unused)) int32_t mix_rings_stereo_effects(
-    track_t *t, int32_t *left_accum, int32_t *right_accum,
+    track_t *t, int rings_active,
+    int32_t *left_accum, int32_t *right_accum,
     const float *rings_out, const float *rings_aux,
     int32_t *converted_out, int32_t *converted_aux,
     int32_t *mid, int32_t *side, uint32_t n)
 {
     rings_stereo_effect_context_t context;
     int32_t peak;
+    int insert_type;
+    mod_begin(t);
+    insert_type = track_insert_type(t);
+    if (!ric_rings_effect_tail_continue(
+            &t->tail, rings_active,
+            (t->p[P_DIST] | insert_type) != 0, insert_type != 0)) {
+        if (t->ins_run && !insert_type)
+            ins_rest(t);
+        if (MOD(t).on)
+            mod_end(t);
+        return 0;
+    }
     context.track = t;
     context.track_index = (uint32_t)(t - trk);
     peak = ric_rings_render_mix_stereo_mid_side(
@@ -438,6 +452,8 @@ static __attribute__((unused)) int32_t mix_rings_stereo_effects(
         rings_stereo_mid_insert, rings_stereo_shared_mute, &context);
     if (peak >= 0 && peak > t->peak)
         t->peak = peak;
+    if (MOD(t).on)
+        mod_end(t);
     return peak;
 }
 
