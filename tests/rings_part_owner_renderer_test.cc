@@ -239,7 +239,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
           "NOTE_OFF changed the other lane's owner or pitch");
   Require(part->HostVoiceTailStateSumSquares(0) > 0.0,
           "NOTE_OFF cleared the released lane's natural tail");
-  Require(part->HostVoiceTailEnergy(0) > 1.0e-12 &&
+  Require(part->VoiceTailEnergy(0) > 1.0e-12 &&
               !part->VoiceTailDrained(0),
           "released lane was marked drained while its tail still had energy");
   Require(part->HostVoiceTailStateSumSquares(1) > 0.0 &&
