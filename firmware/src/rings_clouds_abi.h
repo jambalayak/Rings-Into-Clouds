@@ -157,6 +157,9 @@ int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
                           const ric_rings_patch_t *patch,
                           const float *input, float *out, float *aux, uint32_t frames);
 void ric_clouds_prepare(void);
+/* Each interleaved buffer must provide 32 stereo frames (64 int16_t samples),
+ * regardless of frames. Exact in-place processing is supported; partial overlap
+ * is rejected. The typed Clouds frame view is restored to int16_t[] on return. */
 void ric_clouds_process(int16_t *input_interleaved, int16_t *output_interleaved, uint32_t frames);
 /* Single UI/main-loop writer; audio-block reader applies a coherent parameter snapshot.
  * playback_mode changes take effect only when ric_clouds_prepare() is called from
