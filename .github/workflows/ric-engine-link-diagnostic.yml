@@ -64,7 +64,7 @@ jobs:
 
       - name: Link two-slot Rings Into Clouds diagnostic and measure memory
         run: |
-          .venv/bin/python - <<'PY'
+          .venv/bin/python - <<'PY' > build/ric-stack-usage-warnings.log 2>&1
           import contextlib
           import io
           import os
@@ -121,13 +121,14 @@ jobs:
               raise SystemExit("Unexpected firmware/package output remains in build/")
           print(out.read_text())
           PY
+          cat build/ric-stack-usage-warnings.log
 
       - name: Link strict Rings-only production candidate and measure memory
         env:
           FELUCCA_RIC: "0"
           FELUCCA_RIC_RINGS_ONLY: "1"
         run: |
-          .venv/bin/python - <<'PY'
+          .venv/bin/python - <<'PY' >> build/ric-stack-usage-warnings.log 2>&1
           import contextlib
           import io
           import os
@@ -199,45 +200,39 @@ jobs:
               raise SystemExit("Unexpected firmware/package output remains in build/")
           print(out.read_text())
           PY
+          cat build/ric-stack-usage-warnings.log
 
       - name: Summarize target compiler stack frames (static only)
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          reports = sorted(Path("build").rglob("*.su"))
-          if not reports:
-              raise SystemExit("Target compiler produced no .su stack-usage reports")
-
-          rows = []
-          sections = []
-          for path in reports:
-              content = path.read_text(errors="replace")
-              sections.append(f"## {path}\n{content.rstrip()}")
-              for line in content.splitlines():
-                  fields = line.split("\t")
-                  if len(fields) >= 2:
-                      try:
-                          size = int(fields[1])
-                      except ValueError:
-                          continue
-                      rows.append((size, str(path), fields[0], fields[2] if len(fields) > 2 else "unknown"))
-
-          rows.sort(reverse=True)
+          source = Path("build/ric-stack-usage-warnings.log")
+          if not source.is_file():
+              raise SystemExit("Target compiler frame-warning log is missing")
+          raw = source.read_text(errors="replace")
+          warnings = [line for line in raw.splitlines()
+                      if "warning:" in line.lower() and "frame" in line.lower()]
+          sizes = []
+          for line in warnings:
+              match = re.search(r"(?:frame size|stack frame size)[^0-9]*([0-9]+)\\s+bytes", line, re.I)
+              if match:
+                  sizes.append((int(match.group(1)), line))
+          sizes.sort(reverse=True)
           report = [
-              "FM-1 TARGET STATIC STACK-FRAME REPORT",
-              "Compiler -fstack-usage output; per-function frame sizes only.",
-              "This is not a runtime stack watermark, call-chain total, recursion proof, or ISR timing result.",
-              f"Reports found: {len(reports)}",
-              f"Function records parsed: {len(rows)}",
+              "FM-1 TARGET STATIC STACK-FRAME DIAGNOSTIC",
+              "Source: JieLi PI32v2 clang -Wframe-larger-than=0 diagnostics.",
+              "Warnings identify estimated individual function frames; they are not a runtime watermark or call-chain total.",
+              "They do not establish recursion bounds or audio-ISR deadline margin.",
+              f"Frame warnings: {len(warnings)}",
               "",
-              "LARGEST FRAMES (top 100)",
+              "LARGEST PARSED FRAMES",
           ]
-          report.extend(f"{size:>6} B  {kind:<8} {source}: {function}"
-                        for size, source, function, kind in rows[:100])
-          report.extend(["", "RAW COMPILER REPORTS", *sections])
-          Path("build/ric-stack-usage-report.txt").write_text("\n".join(report) + "\n")
-          print("\n".join(report[:106]))
+          report.extend(f"{size:>6} B  {line}" for size, line in sizes[:100])
+          report.extend(["", "RAW FRAME WARNINGS", *warnings, "", "RAW COMPILER OUTPUT", raw])
+          Path("build/ric-stack-usage-report.txt").write_text("\\n".join(report) + "\\n")
+          print("\\n".join(report[:106]))
           PY
 
       - name: Upload memory diagnostic evidence only
