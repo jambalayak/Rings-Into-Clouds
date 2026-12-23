@@ -469,6 +469,62 @@ static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no M
     uint32_t i, ms0 = fm1_ms;
     for (i = 0; i < ms * 23u / 16u; i++) { fm1_ms = ms0 + i * 16u / 23u; events_block(CTL); }
 }
+static int seq_production_ratchet_sample_offset_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    const step_t *s;
+    ric_rings_note_group_t *first, *repeat;
+    uint32_t period, threshold;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SDIV] = 5;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 1u;
+    t->step[0].note[0] = 60u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    step_set_ratchet(&t->step[0], 2u);
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->rat_left = 0u;
+    song.playing = 1;
+    period = div_samples((uint32_t)t->p[P_SDIV]);
+    threshold = step_samples(t, period, 0u) / 2u;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 8u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    seq_step(t, &t->step[0], 0u, period, SEQ_ROLLED);
+    t->seq_pos = threshold - 1u;
+    seq_tick_phase(t, 1u, 0);
+    ric_rings_staging_active = 0u;
+    bad += check("production ratchet stages NOTE_ON and same-owner RETRIGGER",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u);
+    first = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    repeat = &ric_rings_event_transaction_storage.sequencer.groups[1];
+    bad += check("ratchet retrigger maps its threshold to the exact sample",
+        first->kind == RIC_RINGS_NOTE_ON && repeat->kind == RIC_RINGS_NOTE_RETRIGGER &&
+        first->owner_id == repeat->owner_id && first->sample_offset == 0u &&
+        repeat->sample_offset == 1u && repeat->note_count == 1u &&
+        repeat->notes[0] == 60u);
+    s = &t->step[0];
+    step_set_ratchet((step_t *)s, 1u);
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int seq_production_nudge_sample_offset_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1758,6 +1814,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
