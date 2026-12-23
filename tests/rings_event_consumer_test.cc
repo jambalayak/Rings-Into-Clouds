@@ -299,8 +299,66 @@ void TestWholeTransactionSemanticFailureIsAtomic() {
           "whole-transaction failure partially committed caller state/output");
 }
 
+
+void TestMarblesT1T3BecomeIndependentOneShotVoices() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx, 32u);
+  ric_rings_note_group_t t1_on = {};
+  ric_rings_note_group_t t1_off = {};
+  ric_rings_note_group_t t3_on = {};
+  ric_rings_note_group_t t3_off = {};
+  const ric_rings_note_group_t* groups[] = {&t1_on, &t1_off, &t3_on, &t3_off};
+  const uint8_t kinds[] = {RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_OFF,
+                           RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_OFF};
+  const uint16_t owners[] = {91u, 91u, 92u, 92u};
+  for (size_t i = 0; i < 4u; ++i) {
+    ric_rings_note_group_t& g = *const_cast<ric_rings_note_group_t*>(groups[i]);
+    g.sample_offset = 12u;
+    g.owner_id = owners[i];
+    g.kind = kinds[i];
+    g.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    g.note_count = 1u;
+    g.velocity = kinds[i] == RIC_RINGS_NOTE_ON ? 100u : 0u;
+    g.notes[0] = 60u;
+    Require(ric_rings_event_push_sequencer(&tx, &g),
+            "stage separate Marbles trigger owner operation");
+  }
+  Require(ric_rings_event_transaction_validate(&tx),
+          "validate simultaneous T1/T3 owner pairs");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator, 4u), "init Marbles allocator");
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx, &cursor);
+  VoiceCommand commands[8] = {};
+  size_t count = 0u;
+  Require(ConsumeTransaction(tx, &cursor, &allocator, commands, 8u, &count) == 1,
+          "consume simultaneous Marbles one-shot transaction");
+  Require(count == 4u, "T1/T3 did not produce four lane commands");
+  Require(commands[0].kind == kVoiceCommandNoteOn &&
+          commands[1].kind == kVoiceCommandNoteOff &&
+          commands[2].kind == kVoiceCommandNoteOn &&
+          commands[3].kind == kVoiceCommandNoteOff,
+          "Marbles NOTE_ON/NOTE_OFF ordering changed");
+  Require(commands[0].sample_offset == 12u && commands[1].sample_offset == 12u &&
+          commands[2].sample_offset == 12u && commands[3].sample_offset == 12u,
+          "Marbles sample offset was not preserved");
+  Require(commands[0].owner_id == 91u && commands[1].owner_id == 91u &&
+          commands[2].owner_id == 92u && commands[3].owner_id == 92u,
+          "T1/T3 owner identities were coalesced or mismatched");
+  Require(commands[0].voice != commands[2].voice &&
+          commands[0].voice == commands[1].voice &&
+          commands[2].voice == commands[3].voice,
+          "T1/T3 did not receive independent, matching voice lanes");
+  Require(commands[0].reset_before_note_on == 0u &&
+          commands[2].reset_before_note_on == 0u &&
+          commands[1].reset_before_note_on == 0u &&
+          commands[3].reset_before_note_on == 0u,
+          "ordinary one-shot commands unexpectedly requested DSP reset");
+}
+
 int main() {
   TestOrderedChordStrumAndRelease();
+  TestMarblesT1T3BecomeIndependentOneShotVoices();
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
   TestMidiBulkReleaseUsesOriginalInputIdentity();
