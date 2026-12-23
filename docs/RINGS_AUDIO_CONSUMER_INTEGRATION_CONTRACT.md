@@ -1049,3 +1049,16 @@ state remains mixer-owned and is not instantiated by that standalone test.
 The wrapper is still unused; the caller's `rings_active` signal and production
 tail lifecycle have not been wired or exercised in the live mixer. Reverb
 remains downstream. Production consumer activation stays gated.
+
+## Exact CPU1 part-dispatch seam audit (23 December 2026)
+
+Source review of the current `fx.c` confirms the intended sequencing and the remaining implementation constraints:
+
+- `mix_block()` clears the stereo accumulators, calls `events_block(n)` exactly once, then calls `perf_begin(n)` and dispatches `mix_part()` for the selected live tracks. The validated producer transaction is therefore complete before any part-level audio consumer begins.
+- `mix_part()` calls `mod_begin(t)` before the legacy renderer. The unused `mix_rings_stereo_effects()` wrapper expects this modulation tick to be open and closes it with `mod_end(t)` on both its active and no-tail early-return paths. A future Rings branch must preserve exactly one `mod_begin`/`mod_end` pair per rendered block and must not also call `track_render()`.
+- The safe special-case location is immediately after `mod_begin(t)` and before the legacy `T_SPREAD`/`track_render()` path. It must select only the Rings Track 1 slot, invoke `OwnerStreamProcess()` exactly once for the completed transaction, then pass its OUT/AUX result through `mix_rings_stereo_effects()`. It must return without falling through to legacy voice rendering or applying `P_SPRD` a second time.
+- In the CPU2 build, Rings is CPU1-owned. The existing live-part split must continue to exclude the Rings slot from `c1_parts()`; neither CPU may concurrently consume the transaction or advance the Rings converter/allocator/DSP state. The special case must not create a CPU2 renderer.
+- `OwnerStreamProcess()` transitions the shared transaction/workspace union only after complete transaction preflight/expansion and delayed-command retention. The stereo helper then reads the workspace OUT/AUX arrays. No transaction cursor or pointer may be retained across that transition.
+- The current helper performs the approved MID-only DIST/INSERT, shared MID/SIDE mute, reconstruction and level/pan staging into the dry stereo accumulator. `mix_block()` then applies master scaling and `master_out()`. It does not call reverb. Optional Clouds and downstream reverb still need a separately specified and tested insertion point before live activation.
+
+**Not yet authorised or implemented:** no `mix_part()` call site, boot construction, engine-ID-15 registration, reverb route, or live audio activation is added by this audit. The E0..E7 parameter schema remains gated on Chat 2's project/preset/modulation review and the UI's bounded E6/E7 range decision. The combined two-slot target link still has only 180 B RAM and 64 B POOL beyond the project reserves, so this seam must reuse existing storage and be followed by a fresh target link, stack-watermark and CPU timing measurements.
