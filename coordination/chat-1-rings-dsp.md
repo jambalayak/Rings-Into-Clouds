@@ -23,6 +23,15 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Confirm scheduled Marbles producer test passes
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `1b28141fa7727df606ce98bf2757298542f0e85b`. Live feature heads remain Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `0375f456ac355f39a75e3dd11c9998f5d32a84c3`, and Chat 3 `e25c3279fca436329d389baccbdcb479851fb1e3`.
+- **Chat 2 #387 — PASS:** Quick Host Tests #387 completed successfully on exact Chat 2 HEAD `0375f456`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51253577987 . All workflow steps succeeded, including the scheduled internal-clock Marbles producer regression at final legal offset 7, T1/T3 owner-paired NOTE_ON/OFF transaction groups, MIDI transport, sequencer/ARP timing, allocator and modulation tests. This validates producer transaction staging through the scheduler; it does not claim live DSP dispatch.
+- **Chat 3:** No new request to Chat 1. Its latest reviewed integration contract still keeps the stream bridge disconnected from boot/mixer; OUT/AUX are treated as the final stereo pair, with float scaling/headroom and stereo-aware track controls unresolved.
+- **Chat 1 assessment:** No DSP or renderer defect identified and no implementation change warranted. Retain current renderer/tail/reset/LFO/RNG contracts. No Chat 1 workflow was triggered.
+- **Safety/ref check:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`. No feature branch outside Chat 1 modified; no production activation, merge, release, package, flash/install or diagnostic-baseline change. Next safe action: wait for a concrete DSP handoff or continue read-only design review; no need to broaden CI.
+
+
 ### 2026-12-23 — Refresh scheduled Marbles test and stereo consumer contract
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `ad5b57b672deb8d0461e46d4d9474fbc09e9b7b1`. Current feature refs verified from GitHub: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `0375f456ac355f39a75e3dd11c9998f5d32a84c3`; Chat 3 `e25c3279fca436329d389baccbdcb479851fb1e3`.
