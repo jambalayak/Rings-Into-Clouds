@@ -569,6 +569,12 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_marbles_event_bound_test.c -o /tmp/rings_marbles_event_bound_test
           /tmp/rings_marbles_event_bound_test
+      - name: Compile and run corrected Marbles T1/T3 Rings trigger bridge tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src \
+            tests/marbles_rings_trigger_bridge_test.c \
+            -o /tmp/marbles_rings_trigger_bridge_test
+          /tmp/marbles_rings_trigger_bridge_test
       - name: Compile and run tail-aware Rings voice lifetime tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_tail_tracker_test.c -o /tmp/rings_tail_tracker_test
