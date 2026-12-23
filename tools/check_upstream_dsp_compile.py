@@ -285,6 +285,7 @@ def main():
         ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
         ROOT / "tools" / "apply_rings_string_init_phase_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
+        ROOT / "tools" / "apply_rings_sample_positioned_reset_primitives.py",
         ROOT / "tools" / "apply_rings_part_owner_renderer.py",
         ROOT / "tools" / "apply_rings_production_tail_energy.py",
     ]
