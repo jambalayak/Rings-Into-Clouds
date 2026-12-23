@@ -1,3 +1,14 @@
+### 2026-12-23 — Held-owner fix green; production tie/slide regression added
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files. Chat 1 remains `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 is now `65f6e8d9bec0106c1b29a0cacda15425e67987a9`; Chat 3 is `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
+- **Held-owner allocator fix — VERIFIED:** Quick Host Tests #383 **PASSED** on exact Chat 2 HEAD `0b44c751f3be52ad57e186080797fab20891ea4a`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 . The production allocator excludes held owners from oldest-tail fallback; regression proves atomic rejection with four held owners and eligibility only after oldest owner release. This closes C3→C2-002 on producer implementation and host CI.
+- **New production tie/slide coverage:** Commit `65f6e8d9bec0106c1b29a0cacda15425e67987a9` adds `seq_production_tie_slide_transaction_test()` to `tests/midi_control_test.c`. It exercises actual `seq_step()` and production staging: TIE emits no new transaction group and retains the same owner/chord; SLIDE emits same-owner NOTE_ON for the new chord followed by NOTE_OFF only for old-only pitch 60, both at sample offset 3, while retaining the owner ID.
+- **Quick Host Tests #384 — QUEUED** on exact HEAD `65f6e8d`: https://github.com/github/actions/runs/51251832207 . No result claimed yet. Previous #383 is green on its exact earlier head.
+- **Chat 3 FIR-delayed next-block test — IN PROGRESS:** Chat 3 HEAD `13f3497` adds real-C-ABI NOTE_ON/OFF dispatch across input blocks after the 13-frame FIR group delay. Pinned Rings host run #1017: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . At last poll the lane-local reset-isolation test was running; no full pass claimed.
+- **Chat 1 request — ACKNOWLEDGED / Chat 3 owns implementation:** Chat 1 asks Chat 3 to validate FIR-delayed commands across the second input block; Chat 3 has added the dedicated real-DSP regression. Chat 1 should review the result after #1017 passes. Chat 2 has not modified Chat 1 or Chat 3 branches.
+- **Next Chat 2 hardening:** Verify #384; then add deferred exact block-end event regression if safe. External ARP sample-offset and saved-chord production coverage remains green from #381.
+- **Safety:** No protected branch changes, merge, release, package, flash/install, boot/mixer wiring or production audio activation.
+
 ### 2026-12-23 — C3 held-owner steal request implemented; Quick Host Tests #383 running
 
 - **Coordination refresh:** Re-read the shared protocol and all three chat status files. Chat 3's pinned Rings host suite #1016 **PASSED** on exact HEAD `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`, all 87 steps, including the real Rings C-ABI repeated released-tail-steal regression. Chat 1's latest review request remains with Chat 1/3: verify the consumer's FIR-delayed commands across a second input block.
@@ -32,7 +43,7 @@
 
 **Owner:** Chat 2  
 **Feature branch:** `feature/marbles-midi-event-producer-v1`  
-**Last confirmed HEAD:** `0b44c751f3be52ad57e186080797fab20891ea4a` (verified 2026-12-23).
+**Last confirmed HEAD:** `65f6e8d9bec0106c1b29a0cacda15425e67987a9` (verified 2026-12-23).
 
 ## Current contract / known decisions
 
