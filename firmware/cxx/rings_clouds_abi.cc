@@ -66,9 +66,8 @@ unsigned char ric_clouds_small_buffer[53056];
 static uint8_t ric_dsp_constructed;
 static uint8_t ric_dsp_initialised;
 
-/* Single Rings consumer owns one bounded schedule; no render-time allocation. */
+/* Current configured lane count for the single Rings audio consumer. */
 static uint32_t ric_rings_polyphony = rings::kMaxPolyphony;
-static ric::rings_event::LaneCommandSchedule ric_owner_schedule;
 
 #if !RIC_RINGS_ONLY
 static clouds::GranularProcessor *clouds_processor();
