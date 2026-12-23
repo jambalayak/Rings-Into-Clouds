@@ -272,6 +272,40 @@ void TestExplicitStealResetMarkerReachesDspCommand() {
           "allocator did not assign the stolen lane to the new owner");
 }
 
+
+void TestCAbiExportPreservesOwnerBatchAndResetFields() {
+  VoiceCommand source[2] = {};
+  source[0].sample_offset = 9u;
+  source[0].owner_id = 123u;
+  source[0].kind = kVoiceCommandNoteOn;
+  source[0].source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
+  source[0].voice = 2u;
+  source[0].note = 67u;
+  source[0].velocity = 100u;
+  source[0].batch_index = 0u;
+  source[0].batch_count = 1u;
+  source[0].batch_kind = kVoiceBatchNoteGroup;
+  source[0].reset_before_note_on = 1u;
+  ric_rings_voice_command_t output[2];
+  std::memset(output, 0x5a, sizeof(output));
+  Require(ExportVoiceCommands(source, 1u, output, 2u),
+          "export stolen NOTE_ON through C ABI");
+  Require(output[0].sample_offset == 9u && output[0].owner_id == 123u &&
+          output[0].voice == 2u && output[0].note == 67u &&
+          output[0].reset_before_note_on == 1u &&
+          output[0].batch_index == 0u && output[0].batch_count == 1u &&
+          output[0].batch_kind == RIC_RINGS_ABI_BATCH_NOTE_GROUP &&
+          output[0].reserved[0] == 0u && output[0].reserved[1] == 0u,
+          "C ABI export lost command metadata or nonzero reserved bytes");
+  const ric_rings_voice_command_t before = output[0];
+  source[0].reset_before_note_on = 1u;
+  source[0].kind = kVoiceCommandNoteOff;
+  Require(!ExportVoiceCommands(source, 1u, output, 2u),
+          "C ABI export accepted reset marker on NOTE_OFF");
+  Require(std::memcmp(&before, &output[0], sizeof(before)) == 0,
+          "failed C ABI export partially modified destination");
+}
+
 void TestWholeTransactionSemanticFailureIsAtomic() {
   ric_rings_event_transaction_t tx = {};
   ric_rings_event_transaction_init(&tx, 32u);
@@ -359,6 +393,7 @@ void TestMarblesT1T3BecomeIndependentOneShotVoices() {
 int main() {
   TestOrderedChordStrumAndRelease();
   TestMarblesT1T3BecomeIndependentOneShotVoices();
+  TestCAbiExportPreservesOwnerBatchAndResetFields();
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
   TestMidiBulkReleaseUsesOriginalInputIdentity();
