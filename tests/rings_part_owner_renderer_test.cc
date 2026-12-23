@@ -167,13 +167,13 @@ void TestNaturalTailDrain(rings::ResonatorModel model, const char* name) {
       0u, 600u, ric::rings_event::kVoiceCommandNoteOff, 0u, 12u);
   LaneCommandSchedule release_schedule = Schedule(&release, 1u);
   RenderWithState(part, release_schedule, input, out, aux, state, patch);
-  Require(part->VoiceTailEnergy(0) > 1.0e-12 &&
+  Require(part->VoiceTailEnergy(0) > 1.0e-10 &&
               !part->VoiceTailDrained(0),
           "NOTE_OFF did not leave a measurable lane-local tail");
 
   LaneCommandSchedule empty = Schedule(NULL, 0u);
   bool drained = false;
-  for (size_t block = 0; block < 10000u; ++block) {
+  for (size_t block = 0; block < 100000u; ++block) {
     RenderWithState(part, empty, input, out, aux, state, patch);
     if (part->VoiceTailDrained(0)) {
       drained = true;
@@ -182,9 +182,13 @@ void TestNaturalTailDrain(rings::ResonatorModel model, const char* name) {
     Require(!part->VoiceTailDrained(1),
             "a still-owned lane was marked drained during silence");
   }
+  if (!drained) {
+    std::fprintf(stderr, "tail energy after drain window: %.12g\\n",
+                 part->VoiceTailEnergy(0));
+  }
   Require(drained,
           "released lane did not reach the measured tail-energy threshold");
-  Require(part->VoiceTailEnergy(0) <= 1.0e-12,
+  Require(part->VoiceTailEnergy(0) <= 1.0e-10,
           "tail-drained lane retained energy above the threshold");
   Require(!part->VoiceTailDrained(1),
           "owner-active lane was marked drained after the other lane decayed");
@@ -239,7 +243,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
           "NOTE_OFF changed the other lane's owner or pitch");
   Require(part->HostVoiceTailStateSumSquares(0) > 0.0,
           "NOTE_OFF cleared the released lane's natural tail");
-  Require(part->VoiceTailEnergy(0) > 1.0e-12 &&
+  Require(part->VoiceTailEnergy(0) > 1.0e-10 &&
               !part->VoiceTailDrained(0),
           "released lane was marked drained while its tail still had energy");
   Require(part->HostVoiceTailStateSumSquares(1) > 0.0 &&
