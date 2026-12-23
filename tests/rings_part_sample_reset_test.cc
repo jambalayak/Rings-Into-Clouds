@@ -168,9 +168,11 @@ void TestModel(rings::ResonatorModel model, const char* name) {
 
   // A reset marker on NOTE_OFF is malformed and must be rejected before
   // outputs, owner mirrors, or DSP histories are touched.
-  VoiceCommand malformed = Command(
-      0u, 602u, ric::rings_event::kVoiceCommandNoteOff, 0u, 24u, true);
-  LaneCommandSchedule malformed_schedule = Schedule(&malformed, 1u);
+  VoiceCommand malformed[] = {
+    Command(0u, 603u, ric::rings_event::kVoiceCommandNoteOn, 0u, 24u, true),
+    Command(10u, 604u, ric::rings_event::kVoiceCommandNoteOn, 0u, 26u, true)
+  };
+  LaneCommandSchedule malformed_schedule = Schedule(malformed, 2u);
   const double lane0_state = stolen->HostVoiceTailStateSumSquares(0);
   const double lane1_state = stolen->HostVoiceTailStateSumSquares(1);
   for (size_t i = 0; i < N; ++i) mix_out[i] = 17.0f, mix_aux[i] = -19.0f;
@@ -178,7 +180,7 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   rings::Patch patch = Patch();
   Require(!stolen->ProcessWithVoiceCommands(
               state, patch, input, mix_out, mix_aux, N, malformed_schedule),
-          "reset marker on NOTE_OFF was accepted");
+          "duplicate same-lane reset markers were accepted");
   for (size_t i = 0; i < N; ++i)
     Require(mix_out[i] == 17.0f && mix_aux[i] == -19.0f,
             "rejected reset marker modified output buffers");
