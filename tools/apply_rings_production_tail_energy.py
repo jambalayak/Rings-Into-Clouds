@@ -325,8 +325,8 @@ bool Part::VoiceTailDrained(int32_t voice) const {
 }
 
 """
-    return once(text, "/* static */\\nfloat Part::model_gains_[] = {",
-                method + "/* static */\\nfloat Part::model_gains_[] = {",
+    return once(text, "/* static */\nfloat Part::model_gains_[] = {",
+                method + "/* static */\nfloat Part::model_gains_[] = {",
                 "Part tail API implementation")
 edit(RINGS / "part.cc", part_source)
 
