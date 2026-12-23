@@ -108,7 +108,7 @@ static __attribute__((noinline)) void midi_clock_pulse(
              * consumed; the start sentinel must not discard their progress. */
             for (uint32_t i = 0; i < NTRK; i++) {
                 seq_tick(&trk[i], 0);
-                if (trk[i].arp_pos == 0xFFFFFFFu) arp_step(&trk[i], 0, 0);
+                if (trk[i].arp_pos == 0xFFFFFFFu) arp_step(&trk[i], 0, 0, 0);
             }
         }
         ric_midi_clock_sample_phase_pulse_filtered(
