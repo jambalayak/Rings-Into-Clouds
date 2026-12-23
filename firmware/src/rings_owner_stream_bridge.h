@@ -26,7 +26,7 @@ struct OwnerStreamOps {
 };
 
 struct OwnerStream {
-  ric_rate_converter_t to_rings;
+  ric_rate_mono_converter_t to_rings;
   ric_rate_converter_t to_fm;
   /* ABI expansion scratch is consumed into pending[] before the Strummer
    * input block is generated, so these two buffers never need to coexist. */
@@ -72,7 +72,7 @@ inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
 inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
   if (!s) return false;
   OwnerStream pending = {};
-  ric_rate_converter_init(&pending.to_rings, 0u);
+  ric_rate_mono_converter_init(&pending.to_rings, 0u);
   ric_rate_converter_init(&pending.to_fm, 1u);
   pending.to_fm.phase = RIC_RATE_DOWN_M - 1u;
   if (!GroupAllocatorInit(&pending.allocator, polyphony)) return false;
@@ -230,13 +230,13 @@ inline int32_t OwnerStreamProcess(
     if (!OwnerStreamInsert(s, s->abi_scratch.abi[i], mapped[i])) return -1;
 
   uint32_t converted = 0u, returned = 0u;
-  float left[2], right[2];
+  float mono[2], left[2], right[2];
   for (uint32_t i = 0; i < input_frames; ++i) {
-    const uint32_t count = ric_rate_converter_push(
-        &s->to_rings, input[i], input[i], left, right);
+    const uint32_t count =
+        ric_rate_mono_converter_push(&s->to_rings, input[i], mono);
     for (uint32_t j = 0; j < count; ++j) {
       if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
-      s->exciter[converted++] = left[j];
+      s->exciter[converted++] = mono[j];
     }
   }
   if (converted != expected_rings ||
