@@ -13,8 +13,11 @@
 #include "rings_event_transaction.h"
 
 #define RIC_RINGS_EVENT_WORKSPACE_FRAMES 141u
+#define RIC_RINGS_EVENT_WORKSPACE_COMMAND_BYTES 1024u
 
 typedef struct {
+    /* Reused first for compact pending records, then for public ABI commands. */
+    uint32_t command_scratch_words[RIC_RINGS_EVENT_WORKSPACE_COMMAND_BYTES / sizeof(uint32_t)];
     float exciter[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
     float rings_out[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
     float rings_aux[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
