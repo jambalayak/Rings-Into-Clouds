@@ -6,6 +6,11 @@
 #include <cstdio>
 #include "rings_owner_stream_bridge.h"
 
+// Keep the persistent consumer's RAM cost visible in host CI. This exact
+// layout is source-derived and is not yet included in target link diagnostics.
+static_assert(sizeof(ric::rings_event::OwnerStream) == 8480u,
+              "OwnerStream storage estimate changed; re-audit target RAM");
+
 static uint32_t tail_drained[4] = {};
 static int32_t tail_status[4] = {};
 extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
