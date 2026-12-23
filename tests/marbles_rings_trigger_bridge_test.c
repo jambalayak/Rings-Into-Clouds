@@ -88,6 +88,35 @@ static void test_owner_id_exhaustion_fails_atomically(void) {
     CHECK(ric_rings_event_transaction_validate(&tx));
 }
 
+static void test_capacity_preflight_fails_without_partial_append(void) {
+    marbles_routing_t routing;
+    marbles_rings_trigger_plan_t plan;
+    ric_rings_event_transaction_t tx;
+    ric_rings_owner_allocator_t allocator;
+    ric_rings_note_group_t group;
+    uint8_t note = 60u;
+    uint8_t i;
+    marbles_routing_init(&routing);
+    ric_rings_owner_allocator_init(&allocator);
+    ric_rings_event_transaction_init(&tx, 32u);
+    for (i = 0u; i < 42u; ++i) {
+        CHECK(ric_rings_note_group_build(&group, 32u, 1u,
+            RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+            (uint16_t)(100u + i), 90u, &note, 1u));
+        CHECK(ric_rings_event_push_sequencer(&tx, &group));
+    }
+    CHECK(tx.sequencer.count == 42u);
+    CHECK(ric_rings_event_transaction_validate(&tx));
+    CHECK(marbles_rings_trigger_plan_build(
+        &routing, 1u, 12u, 1u, 12u, 32u, &plan));
+    CHECK(!marbles_rings_trigger_plan_append(&plan, &routing, &allocator,
+        60u, 0, 0, 12u, 100u, &tx));
+    CHECK(tx.sequencer.count == 42u);
+    CHECK(tx.sequencer.groups[41].owner_id == 141u);
+    CHECK(allocator.last == 0u);
+    CHECK(ric_rings_event_transaction_validate(&tx));
+}
+
 static void test_invalid_offsets_and_disabled_routes(void) {
     marbles_routing_t routing;
     marbles_rings_trigger_plan_t plan;
@@ -137,6 +166,7 @@ int main(void) {
     test_two_events_are_sorted_and_keep_identity();
     test_simultaneous_sources_are_not_silently_collapsed();
     test_owner_id_exhaustion_fails_atomically();
+    test_capacity_preflight_fails_without_partial_append();
     test_invalid_offsets_and_disabled_routes();
     test_plan_appends_distinct_owner_pairs();
     if (failures) return 1;
