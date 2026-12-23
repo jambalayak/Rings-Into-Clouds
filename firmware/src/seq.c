@@ -1914,14 +1914,16 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
             uint32_t div = (uint32_t)t->p[P_ARATE];
             uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
             uint32_t arp_n;
-            if (ric_midi_grid_segment_capture(&midi_arp_segment[p],
-                    &midi_arp_grid[p].remainder, grid_n, beat_samples(),
-                    denominator, sample_before, sample_after, block_samples,
-                    include_segment_end))
+            uint8_t have_arp_segment = (uint8_t)ric_midi_grid_segment_capture(
+                &midi_arp_segment[p], &midi_arp_grid[p].remainder, grid_n,
+                beat_samples(), denominator, sample_before, sample_after,
+                block_samples, include_segment_end);
+            if (have_arp_segment)
                 arp_n = midi_arp_segment[p].phase_advance;
             else
                 arp_n = midi_grid_advance(&midi_arp_grid[p], grid_n, div);
-            arp_step(t, arp_n, song.playing ? arp_n : gate_samples);
+            arp_step(t, arp_n, song.playing ? arp_n : gate_samples,
+                have_arp_segment ? &midi_arp_segment[p] : 0);
         }
     }
 #else
@@ -1930,14 +1932,16 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
         uint32_t div = (uint32_t)t->p[P_ARATE];
         uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
         uint32_t arp_n;
-        if (ric_midi_grid_segment_capture(&midi_arp_segment[i],
-                &midi_arp_grid[i].remainder, grid_n, beat_samples(),
-                denominator, sample_before, sample_after, block_samples,
-                include_segment_end))
+        uint8_t have_arp_segment = (uint8_t)ric_midi_grid_segment_capture(
+            &midi_arp_segment[i], &midi_arp_grid[i].remainder, grid_n,
+            beat_samples(), denominator, sample_before, sample_after,
+            block_samples, include_segment_end);
+        if (have_arp_segment)
             arp_n = midi_arp_segment[i].phase_advance;
         else
             arp_n = midi_grid_advance(&midi_arp_grid[i], grid_n, div);
-        arp_step(t, arp_n, song.playing ? arp_n : gate_samples);
+        arp_step(t, arp_n, song.playing ? arp_n : gate_samples,
+            have_arp_segment ? &midi_arp_segment[i] : 0);
     }
 #endif
     beat_pos += midi_grid_advance(&midi_beat_grid, grid_n, 0u);
@@ -1955,6 +1959,7 @@ static void events_block(uint32_t n)
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
+    for (i = 0u; i < NPART; ++i) ric_arp_event_offset[i] = 0u;
 #endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
@@ -2262,7 +2267,7 @@ static void events_block(uint32_t n)
                 (void)ric_arp_timing_observe(&ric_arp_timing[p],
                     (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
                     &trk[p].arp_pos, &midi_arp_grid[p].remainder);
-                arp_step(&trk[p], n, n);
+                arp_step(&trk[p], n, n, 0);
             }
         }
 #else
@@ -2270,7 +2275,7 @@ static void events_block(uint32_t n)
             (void)ric_arp_timing_observe(&ric_arp_timing[i],
                 (uint32_t)trk[i].p[P_ARATE], (uint32_t)trk[i].p[P_ASWING],
                 &trk[i].arp_pos, &midi_arp_grid[i].remainder);
-            arp_step(&trk[i], n, n);
+            arp_step(&trk[i], n, n, 0);
         }
 #endif
         beat_pos += n; /* ARP LED beat */
