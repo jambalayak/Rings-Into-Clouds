@@ -446,6 +446,32 @@ void TestPhysicalOwnerIdDomainsFailClosed() {
           "invalid keyboard owner ID changed allocator state");
 }
 
+void TestUnownedTailMustRetainAgeToBeStealable() {
+  GroupAllocatorState state = {};
+  Require(GroupAllocatorInit(&state, 1), "init tail-age invariant allocator");
+  GroupAllocation result = {};
+  Require(GroupAllocatorApplyGroup(&state,
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 1u, 60u),
+      128u, &result), "allocate initial tail-age owner");
+  Require(GroupAllocatorApplyGroup(&state,
+      Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_MIDI, 1u, 60u),
+      128u, &result), "release initial tail-age owner");
+  Require(!state.voices[0].owned && state.voices[0].tail_active &&
+          state.voices[0].age != 0u, "released tail lost its allocation age");
+
+  GroupAllocatorState malformed = state;
+  malformed.voices[0].age = 0u;
+  Require(!GroupAllocatorValid(malformed),
+          "unowned ringing tail without preserved age was accepted");
+  const GroupAllocatorState before = malformed;
+  const ric_rings_note_group_t next =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 2u, 72u);
+  Require(!GroupAllocatorApplyGroup(&malformed, next, 128u, &result),
+          "allocator stole a tail without a valid age");
+  Require(std::memcmp(&malformed, &before, sizeof(malformed)) == 0,
+          "invalid tail age changed allocator state");
+}
+
 void TestFullPolyphonyExplicitlyStealsOldestLane() {
   GroupAllocatorState state = {};
   Require(GroupAllocatorInit(&state, 4), "init oldest-steal allocator");
@@ -547,6 +573,7 @@ int main() {
   TestReleaseAllPreservesTailState();
   TestMidiBulkReleaseUsesChannelAndSourceNoteOwner();
   TestMidiBulkReleaseSupportsMultipleSourceNotes();
+  TestUnownedTailMustRetainAgeToBeStealable();
   TestFullPolyphonyExplicitlyStealsOldestLane();
   TestThreeVoicePolyphonyMatchesUpstreamRange();
   TestInvalidStateAndPolyphony();
