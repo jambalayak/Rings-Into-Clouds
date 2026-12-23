@@ -1093,3 +1093,16 @@ The public C ABI and pinned implementation establish the following constraints f
 
 No production call site, boot lifecycle call, routing change, parameter mapping or buffer allocation is added by this section.
 
+## Reverb process boundary details (source audit, 2026-12-23)
+
+A closer read of \`rings_stereo_reverb.c\`, \`fx.c\` and \`audio.c\` refines the future insertion point:
+
+- \`mix_block()\` does more than sum parts: it applies the master gain, \`perf_block()\` effects when active, and \`master_out()\` (speaker/output processing) before writing the interleaved stereo output buffer.
+- \`audio_block()\` then calls \`mix_block(out, n)\`, optionally taps that same output to USB, applies the USB-fixed DAC adjustment if selected, samples the output scope, renders the metronome click, and finally expands samples to the DAC's 24-bit format.
+- Therefore, if the agreed product policy is to have reverb affect all musical tracks (including drums) while keeping the metronome click dry, the natural existing seam is in \`audio_block()\` immediately after \`mix_block()\` and before \`uac_tap_q15()\`. At that seam the master/output processing has already happened. Reverb is consequently post-master, and USB receives the reverberated musical mix; click remains DAC-only and dry. This is a routing consequence to confirm against the product's desired master/USB semantics, not a change made here.
+- The reverb processor accepts any frame count representable without stereo-byte-size overflow; unlike Clouds, it has no fixed DSP maximum-block constant. The caller should nevertheless pass only the actual audio block size and validate its output-buffer capacity.
+- Exact in-place processing (\`input == output\`) is supported: each stereo input frame is read before its corresponding output samples are written. Any partial overlap between distinct input/output ranges is rejected before processing. A future adapter may reuse one interleaved buffer in place and avoid a second block buffer, provided the input is no longer needed after the call.
+- \`ric_reverb_process()\` performs the complete four-line feedback network and tail accounting for every frame. It is O(frames) work in the audio interrupt; no target cycle measurement or worst-case timing proof is currently recorded. Do not infer real-time suitability from the host functional tests.
+
+This audit adds no audio-block call, buffer or lifecycle change. The post-master insertion semantics and CPU timing remain explicit integration gates.
+
