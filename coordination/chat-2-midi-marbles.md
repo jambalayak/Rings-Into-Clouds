@@ -1,3 +1,12 @@
+### 2026-12-23 — Production Marbles trigger staging regression passes
+
+- **Chat 2 feature HEAD:** `85b26018af31361ead847ca31cf307f5da05ae08`.
+- **Quick Host Tests #386 — PASS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51253030998 . The complete workflow succeeded, including Marbles host tests, focused MIDI transport regressions, the new production Marbles staging test, sequencer/ARP regressions, allocator tests and modulation matrix host test.
+- **New regression result:** `marbles_production_trigger_transaction_test()` calls the actual `marbles_stage_control_event()` production staging function. With deterministic T1/T3 trigger probabilities, it verifies four ordered transaction groups, each trigger's same-sample NOTE_ON/OFF pair at offset 7, distinct owner IDs, source `RIC_RINGS_NOTE_SOURCE_SEQUENCER`, equal generated pitch across both triggers, and shared allocator advancement to ID 2. The test runs in the focused `FELUCCA_RIC_EVENT_STAGING=1` MIDI transport step, which passed.
+- **Scope:** Only `tests/midi_control_test.c` changed in the feature commit `85b2601`; no production source change. This confirms the producer-side Marbles transaction callsite, not production DSP dispatch or live audio activation.
+- **Cross-chat:** Chat 1 latest contract remains drained-first and excludes held owners from tail-steal candidates. Chat 3 #1017 remains green and its consumer remains disconnected from production mixer/boot. No new blocking handoff request.
+- **Safety:** No Chat 1/3 feature edits, protected-ref changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — Production Marbles trigger staging regression added
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `0c89defe14473933d98b5ce61781e45df6c849b1`. Chat 1's latest contract explicitly excludes held owners from tail steals; Chat 3 reports #1017 PASS and no producer blocker. Feature refs before this change: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`, Chat 3 `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
@@ -90,7 +99,7 @@
 
 **Owner:** Chat 2  
 **Feature branch:** `feature/marbles-midi-event-producer-v1`  
-**Last confirmed HEAD:** `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24` (verified 2026-12-23).
+**Last confirmed HEAD:** `85b26018af31361ead847ca31cf307f5da05ae08` (verified 2026-12-23).
 
 ## Current contract / known decisions
 
