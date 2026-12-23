@@ -321,6 +321,8 @@ def main():
         "-Ithird_party", "-Ithird_party/eurorack",
         "-isystem", "/opt/jieli/pi32v2/include" if os.environ.get("JIELI_DOCKER", "0") == "1" else str(TOOLCHAIN / "pi32v2/include"),
     ]
+    if os.environ.get("FELUCCA_STACK_USAGE_DIAG") == "1":
+        common.append("-fstack-usage")
     for src in sources:
         rel = src.relative_to(ROOT)
         obj = BUILD / (str(rel).replace("/", "__") + ".o")
