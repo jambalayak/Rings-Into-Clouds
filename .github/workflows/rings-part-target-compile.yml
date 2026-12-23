@@ -14,6 +14,7 @@ on:
       - "tools/apply_rings_fm_pitch_events.py"
       - "tools/apply_rings_plucker_event_cursor.py"
       - "tools/apply_rings_part_owner_renderer.py"
+      - "tools/apply_rings_part_sample_reset.py"
       - "tools/apply_rings_production_tail_energy.py"
       - "firmware/cxx/compact_delay_line.h"
       - "tools/apply_rings_voice_reset.py"
