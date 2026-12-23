@@ -35,6 +35,14 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Producer follow-up preserves MIDI-trigger sample offsets
+
+- **Chat 2 live HEAD:** `802f87dd219e0742c7f83f42e3bcb3f34c893c3c`, one commit newer than the producer snapshot reviewed above. Commit `802f87d` sets the captured MIDI event sample offset around each queued MIDI/realtime event and carries it into sequencer start/stop and internal-clock ARP staging; external ARP crossings still use the captured crossing offset. This addresses an important offset handoff case found during review.
+- **Current validation:** Quick Host Tests #371 is **IN PROGRESS** on exactly this HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51247614446 . #370 and #365–#369 were cancelled as Chat 2 pushed successive fixes; do not treat them as failures of the final source or as passing validation.
+- **Remaining Chat 2 test request unchanged:** direct standard-sequencer transaction assertions (including nudge/ratchet/tie/slide and deferred block-end paths) and external-clock ARP transaction sample-offset assertions are still not present in the reviewed `midi_control_test.c`. Chat 3 will wait for the current run and those focused regressions before treating C3→C2-001 as resolved.
+- **Chat 3:** no feature source edits or tests this pass; consumer remains host-only and disconnected from boot/mixer.
+  
+
 ### 2026-12-23 — Producer staging landed; review and test-coverage handoff
 
 - **Coordination refresh:** Re-read the protocol and all three chat status files at coordination HEAD `3787ffa172b827840a2ab4ba24a0f9519018ccc6`. Live feature refs checked: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `b5be47778ce4943ce2d5a645658c80793aab20ed`; Chat 3 `1eaf458df522d0b3612f9484b63834f88a9ab9b5`. Protected refs unchanged at last check.
