@@ -13,6 +13,8 @@
 #include "rings_product_config.h"
 #include "rings_event_transaction.h"
 #include "rings_lane_command_dispatch.h"
+#include "rings_owner_stream_bridge.h"
+#include "rings_stereo_scratch.h"
 
 #ifndef RIC_RINGS_ONLY
 #define RIC_RINGS_ONLY 0
@@ -34,6 +36,14 @@ static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QU
 extern "C" {
 __attribute__((used, section(".pool"), aligned(16)))
 ric_stereo_reverb_t ric_stereo_reverb_storage;
+/* Storage-only reservation for the future CPU1 owner-stream consumer. It is
+ * deliberately not initialised or called by the live audio/boot path yet. */
+__attribute__((used, aligned(8)))
+ric::rings_event::OwnerStream ric_owner_stream_storage;
+__attribute__((used, section(".pool"), aligned(16)))
+int32_t ric_rings_stereo_mid_scratch[RIC_RINGS_STEREO_SCRATCH_FRAMES];
+__attribute__((used, section(".pool"), aligned(16)))
+int32_t ric_rings_stereo_side_scratch[RIC_RINGS_STEREO_SCRATCH_FRAMES];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_part_storage[sizeof(rings::Part)];
 __attribute__((used, section(".pool"), aligned(16)))
@@ -65,6 +75,7 @@ unsigned char ric_clouds_small_buffer[53056];
 
 static uint8_t ric_dsp_constructed;
 static uint8_t ric_dsp_initialised;
+static volatile uintptr_t ric_audio_consumer_storage_anchor;
 
 /* Current configured lane count for the single Rings audio consumer. */
 static uint32_t ric_rings_polyphony = rings::kMaxPolyphony;
@@ -482,6 +493,12 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
     sizes->rings_part_bytes = sizeof(rings::Part);
     sizes->rings_strummer_bytes = sizeof(rings::Strummer);
     sizes->reverb_state_bytes = sizeof ric_stereo_reverb_storage;
+    /* Keep the storage-only consumer reservation and CPU1 scratch in the
+     * diagnostic image without creating an audio or boot call site. */
+    ric_audio_consumer_storage_anchor =
+        reinterpret_cast<uintptr_t>(&ric_owner_stream_storage) ^
+        reinterpret_cast<uintptr_t>(&ric_rings_stereo_mid_scratch[0]) ^
+        reinterpret_cast<uintptr_t>(&ric_rings_stereo_side_scratch[0]);
 #if RIC_RINGS_ONLY
     sizes->clouds_processor_bytes = 0u;
     sizes->clouds_large_buffer_bytes = 0u;
