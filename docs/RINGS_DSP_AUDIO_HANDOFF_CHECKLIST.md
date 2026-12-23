@@ -200,3 +200,19 @@ gate passes for all five models. The existing reset primitive's block-start
 semantics are not acceptable for deliberate stealing. No mixer, CPU2, boot,
 or live-audio path is enabled. The requirements above for timing, batch
 atomicity, ownership, stereo output, and target budgets remain in force.
+
+## Target resource diagnostic (2026-12-23)
+
+The target link diagnostic now passes with the owner-command renderer and
+reworked two-pass lane dispatcher. The dispatcher no longer creates a
+multi-kilobyte local `LaneCommandSchedule` copy; the previous 5,476-byte
+stack-frame warning is absent.
+
+Reported diagnostic headroom:
+- Two-slot link: RAM free 10,228 B; POOL free 9,968 B.
+- Rings-only link: RAM free 6,532 B; POOL free 178,152 B.
+
+The Rings-only RAM margin is above the 4 KiB minimum, and the two-slot POOL
+margin is above the 8 KiB minimum. These are diagnostic link figures, not a
+claim that the production audio route is enabled or that runtime CPU has been
+measured.
