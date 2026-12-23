@@ -160,7 +160,7 @@ def main():
     for header_name in ("filter.h", "delay_line.h"):
         target_header = patch_root / "stmlib" / "dsp" / header_name
         target_header.write_text(
-            (ROOT / "third_party" / "stmlib" / "dsp" / header_name).read_text())
+            (eur / "stmlib" / "dsp" / header_name).read_text())
 
     # Product-approved scope: five Rings models only. Remove the sixth String-and-Reverb
     # model and its embedded Reverb member; do not pass NULL or reserve a dummy 64 KiB buffer.
