@@ -36,11 +36,10 @@ typedef struct {
  * voice is the allocated lane index.
  * Commands must be globally ordered by nondecreasing sample_offset and
  * complete transaction batches must retain batch_index/count/kind.
- * reset_before_note_on is valid only for an allocator-confirmed stolen NOTE_ON.
- * IMPORTANT LIMITATION: current Part implementation applies that reset at the
- * start of the containing render chunk, not at sample_offset. The new NOTE_ON
- * remains sample-positioned, but the old stolen tail may be cut early. Do not
- * describe this ABI revision as sample-exact voice stealing.
+ * reset_before_note_on is valid only on an allocator-confirmed stolen NOTE_ON.
+ * The Part renderer preserves pre-event audio, then resets only that lane's
+ * model-specific DSP histories at the exact sample_offset before the new note.
+ * Only one reset marker per lane is accepted per render chunk.
  * Reserved bytes must be zero. This entry point rejects global STRUM commands:
  * producers expand each T1/T3 gesture to lane NOTE_ON then same-sample NOTE_OFF.
  * Struct is 16 bytes with explicit tail padding; no C++ DSP types cross the ABI. */
