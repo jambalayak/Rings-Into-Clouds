@@ -634,3 +634,40 @@ legacy audible dispatch as part of this preparatory step.
 
 No live audio path, boot ordering, CPU2 routing, mixer, or exported C ABI was
 changed by this review.
+
+## Published owner-command renderer interface (2026-12-23)
+
+Chat 1 has now published the production owner-addressed renderer on
+`feature/rings-dsp-polyphony`. Chat 3 has ported its implementation and
+supporting DSP overlays into the audio-consumer branch without replacing the
+stereo reverb, Clouds, or existing stream-bridge work.
+
+The additive C ABI is now:
+
+- `ric_rings_process_voice_commands(..., const ric_rings_voice_command_t*, count)`
+  for bounded, owner-addressed NOTE_ON, NOTE_OFF, and RETRIGGER commands;
+- `ric_rings_voice_tail_energy(voice, &energy)` and
+  `ric_rings_voice_tail_drained(voice, &drained)` for per-lane lifetime queries;
+- fixed 16-byte `ric_rings_voice_command_t` records, including sample offset,
+  owner/source, voice/note/velocity, batch metadata, and reset marker;
+- ABI version `0x00010003`.
+
+The C bridge rejects any `reset_before_note_on` command for now. The DSP reset
+marker still operates at render-chunk start rather than the event sample, so
+deliberate stealing remains disabled until Chat 1 completes and tests
+sample-exact reset across all five models.
+
+The generated target DSP compile chain now includes the owner renderer, lane
+reset, sample-positioned String frequency events, FM Voice event handling,
+per-voice scratch, and production tail-energy overlays. The existing
+`ric_rings_stream_bridge.h` still binds only the legacy strum-event API; it
+does not yet consume the owner-command stream. No live mixer, CPU2, boot, or
+firmware activation path has been changed.
+
+The remaining consumer integration dependency is the producer contract from
+Chat 2: confirm that transaction `block_samples` and command `sample_offset`
+are in the FM-1 input-block sample domain, and that the transaction consumer
+emits the same batch metadata as the 16-byte C ABI. The stream bridge can then
+map those absolute input positions through `ric_rate_event_frame()` and feed
+the owner-command C ABI in bounded Rings chunks. Do not infer or remap this
+clock domain without producer confirmation.
