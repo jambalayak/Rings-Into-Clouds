@@ -115,6 +115,12 @@ jobs:
           build/host/marbles_rings_trigger_bridge_test
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_rings_pitch_config_test tests/marbles_rings_pitch_config_test.c
           build/host/marbles_rings_pitch_config_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_rings_adapter_test tests/marbles_rings_adapter_test.c
+          build/host/marbles_rings_adapter_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_routing_test tests/marbles_routing_test.c
+          build/host/marbles_routing_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_outputs_test tests/marbles_outputs_test.c
+          build/host/marbles_outputs_test
           for t in marbles_control marbles_engine marbles_transport marbles_gate; do
             cc -O1 -Wall -Wno-unused-function $HALI -o "build/host/${t}_test" "tests/${t}_test.c"
             "build/host/${t}_test"
