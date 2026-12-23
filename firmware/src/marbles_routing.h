@@ -23,9 +23,9 @@ enum { MARBLES_POLARITY_POSITIVE, MARBLES_POLARITY_NEGATIVE,
        MARBLES_POLARITY_BIPOLAR, MARBLES_POLARITY_COUNT };
 enum { MARBLES_LANE_X1, MARBLES_LANE_X2, MARBLES_LANE_X3,
        MARBLES_LANE_Y, MARBLES_LANE_COUNT };
-enum { MARBLES_TRIGGER_T1, MARBLES_TRIGGER_T2, MARBLES_TRIGGER_T3,
+enum { MARBLES_TRIGGER_T1, MARBLES_TRIGGER_T3, MARBLES_TRIGGER_T2,
        MARBLES_TRIGGER_COUNT };
-enum { MARBLES_TRIGGER_MASK_T1 = 1u, MARBLES_TRIGGER_MASK_T2 = 2u };
+enum { MARBLES_TRIGGER_MASK_T1 = 1u, MARBLES_TRIGGER_MASK_T3 = 4u };
 
 typedef struct {
     uint8_t destination;
@@ -71,14 +71,17 @@ static inline int marbles_routing_set_lane(marbles_routing_t *r, uint8_t lane,
     r->lane[lane].polarity = polarity;
     return 1;
 }
-/* Only T1/T2 may be redirected; T3 is reserved for master clock. */
+/* T1/T3 are gate outputs and may route to Rings strum. T2 is the
+ * dedicated master clock and cannot be reassigned as a trigger destination. */
 static inline int marbles_routing_set_trigger(marbles_routing_t *r,
     uint8_t trigger, uint8_t destination)
 {
-    if (!r || trigger >= 2u ||
+    uint8_t index;
+    if (!r || (trigger != MARBLES_TRIGGER_T1 && trigger != MARBLES_TRIGGER_T3) ||
         (destination != MARBLES_ROUTE_OFF && destination != MARBLES_ROUTE_STRUM))
         return 0;
-    r->trigger_destination[trigger] = destination;
+    index = trigger == MARBLES_TRIGGER_T1 ? 0u : 1u;
+    r->trigger_destination[index] = destination;
     return 1;
 }
 /* Returns signed Q15 modulation. Positive/negative polarity select one half
@@ -190,20 +193,20 @@ static inline int16_t marbles_routing_quantize_pitch_q8(
     if (best * 256 < -32768) return -32768;
     return (int16_t)(best * 256);
 }
-/* T3 always denotes the master clock; only T1/T2 can route to strum. */
+/* T2 always denotes the master clock; only T1/T3 can route to strum. */
 typedef struct {
     uint32_t sample_offset;
     uint8_t source_mask;
 } marbles_strum_event_t;
 
-/* Merge T1/T2 rising events without losing source identity. Events at the
+/* Merge T1/T3 rising events without losing source identity. Events at the
  * same sample offset share a mask. The consumer must preserve both source
  * identities and apply the documented coincident-trigger policy (one
  * physical strum by default); it must not blindly double-dispatch the mask.
  * Different offsets remain ordered. */
 static inline uint8_t marbles_routing_collect_strums(
     const marbles_routing_t *r, uint8_t t1, uint32_t t1_offset,
-    uint8_t t2, uint32_t t2_offset, uint32_t block_samples,
+    uint8_t t3, uint32_t t3_offset, uint32_t block_samples,
     marbles_strum_event_t *events, uint8_t capacity)
 {
     uint8_t count = 0u;
@@ -213,14 +216,14 @@ static inline uint8_t marbles_routing_collect_strums(
         events[count].sample_offset = t1_offset;
         events[count++].source_mask = MARBLES_TRIGGER_MASK_T1;
     }
-    if (t2 && r->trigger_destination[1] == MARBLES_ROUTE_STRUM) {
-        if (t2_offset >= block_samples) return 0u;
-        if (count && events[0].sample_offset == t2_offset) {
-            events[0].source_mask |= MARBLES_TRIGGER_MASK_T2;
+    if (t3 && r->trigger_destination[1] == MARBLES_ROUTE_STRUM) {
+        if (t3_offset >= block_samples) return 0u;
+        if (count && events[0].sample_offset == t3_offset) {
+            events[0].source_mask |= MARBLES_TRIGGER_MASK_T3;
         } else {
             if (count >= capacity) return 0u;
-            events[count].sample_offset = t2_offset;
-            events[count++].source_mask = MARBLES_TRIGGER_MASK_T2;
+            events[count].sample_offset = t3_offset;
+            events[count++].source_mask = MARBLES_TRIGGER_MASK_T3;
         }
     }
     if (count == 2u && events[1].sample_offset < events[0].sample_offset) {
@@ -233,8 +236,9 @@ static inline uint8_t marbles_routing_collect_strums(
 static inline uint8_t marbles_routing_trigger_destination(
     const marbles_routing_t *r, uint8_t trigger)
 {
-    if (trigger == MARBLES_TRIGGER_T3) return MARBLES_ROUTE_CLOCK;
-    if (!r || trigger >= 2u) return MARBLES_ROUTE_OFF;
-    return r->trigger_destination[trigger];
+    if (trigger == MARBLES_TRIGGER_T2) return MARBLES_ROUTE_CLOCK;
+    if (!r || (trigger != MARBLES_TRIGGER_T1 && trigger != MARBLES_TRIGGER_T3))
+        return MARBLES_ROUTE_OFF;
+    return r->trigger_destination[trigger == MARBLES_TRIGGER_T1 ? 0u : 1u];
 }
 #endif
