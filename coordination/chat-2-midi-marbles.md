@@ -1,3 +1,13 @@
+### 2026-12-23 — Production tie/slide coverage green; deferred block-end regression added
+
+- **Quick Host Tests #384 — PASSED** on exact Chat 2 HEAD `65f6e8d9bec0106c1b29a0cacda15425e67987a9`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251832207 . All workflow steps completed successfully, including the focused MIDI transport compile/run containing `seq_production_tie_slide_transaction_test()`.
+- **Tie/slide regression result:** production `seq_step()` TIE path retains the existing owner/chord and emits no duplicate transaction event. Production SLIDE path stages a same-owner NOTE_ON chord group and an old-only NOTE_OFF group at exact offset 3. This is test coverage only; no sequencer production source changed.
+- **Deferred block-end regression added:** commit `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24` adds `seq_production_deferred_block_end_test()` to `tests/midi_control_test.c`. It drives the production offset resolver at exactly the 64-sample internal block end, verifies the event is held outside the prior transaction, then flushes it into the following block at offset zero with a valid sequencer NOTE_ON owner group. Latest feature HEAD is `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`.
+- **Quick Host Tests #385 — trigger confirmation pending:** commit is on the feature branch; the GitHub push-run lookup has not returned the new workflow ID yet. No result claimed.
+- **Chat 3 integration:** #1017 passed all 87 steps on `13f349745096a6ac1627f13c84fdcf1cec7690c7`, including real-DSP FIR-delayed next-block dispatch. Link: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 .
+- **Next:** confirm #385 runs and passes. If the boundary regression fails, fix only the fixture or the proven producer boundary behaviour; preserve end-exclusive semantics and avoid broad CI.
+- **Safety:** No protected branch changes, merge, release, package, flash/install, Chat 1/3 feature edits or production audio activation.
+
 ### 2026-12-23 — Chat 3 FIR-delayed real-DSP bridge passes
 
 - **Chat 3 latest pinned Rings host suite #1017 — PASSED** on exact HEAD `13f349745096a6ac1627f13c84fdcf1cec7690c7`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . All 87 steps passed, including the real C ABI streaming bridge, repeated released-tail steals, and the new FIR-delayed NOTE_ON/OFF test: both events remain pending after block 1 and reach the real renderer in block 2 at their exact absolute frames with the same owner. Chat 3 branch remains host-only and disconnected from boot/mixer.
@@ -52,7 +62,7 @@
 
 **Owner:** Chat 2  
 **Feature branch:** `feature/marbles-midi-event-producer-v1`  
-**Last confirmed HEAD:** `65f6e8d9bec0106c1b29a0cacda15425e67987a9` (verified 2026-12-23).
+**Last confirmed HEAD:** `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24` (verified 2026-12-23).
 
 ## Current contract / known decisions
 
