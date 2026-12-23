@@ -133,12 +133,12 @@ inline bool BuildLaneCommandSchedule(
   for (uint8_t voice = 0u; voice < kGroupAllocatorVoices; ++voice)
     schedule->lane_counts[voice] = 0u;
 
+  uint8_t global_write = 0u;
   for (size_t i = 0; i < command_count; ++i) {
     const VoiceCommand& command = commands[i];
     schedule->ordered[i] = command;
     if (command.kind == kVoiceCommandStrum) {
-      schedule->global[schedule->global_count - global_count] = command;
-      ++global_count;
+      schedule->global[global_write++] = command;
     } else {
       const uint8_t voice = command.voice;
       schedule->lanes[voice][schedule->lane_counts[voice]++] = command;
