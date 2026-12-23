@@ -119,9 +119,11 @@ static void test_compact_pending_command_round_trip(void) {
   source.batch_count = 4u;
   source.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
   source.reset_before_note_on = 1u;
-  const PendingVoiceCommand packed = OwnerStreamPackPending(source, 0xe2u);
+  const ric::rings_event::PendingVoiceCommand packed =
+      ric::rings_event::OwnerStreamPackPending(source, 0xe2u);
   assert(sizeof(packed) == 12u);
-  const ric_rings_voice_command_t expanded = OwnerStreamExpandPending(packed);
+  const ric_rings_voice_command_t expanded =
+      ric::rings_event::OwnerStreamExpandPending(packed);
   assert(expanded.sample_offset == 0xe2u);
   assert(expanded.owner_id == source.owner_id);
   assert(expanded.kind == source.kind && expanded.source == source.source);
