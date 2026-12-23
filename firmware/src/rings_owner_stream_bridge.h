@@ -239,7 +239,12 @@ inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
 
 inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony,
                              PendingVoiceCommand* pending_overflow) {
-  if (!s || !pending_overflow) return false;
+  if (!s || !pending_overflow ||
+      ric_rings_buffer_ranges_overlap(
+          s, sizeof(*s), pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY)))
+    return false;
   GroupAllocatorState allocator = {};
   if (!GroupAllocatorInit(&allocator, polyphony)) return false;
   /* Never place the multi-kilobyte stream object on the audio stack. */
