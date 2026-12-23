@@ -55,6 +55,7 @@ on:
       - 'firmware/src/rings_seq_owner_transition.h'
       - 'tests/rings_seq_owner_transition_test.c'
       - 'firmware/src/rings_seq_owner_transaction.h'
+      - 'firmware/src/rings_seq_event_producer.h'
       - 'tests/rings_seq_owner_transaction_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
       - 'firmware/src/rings_arp_timing.h'
