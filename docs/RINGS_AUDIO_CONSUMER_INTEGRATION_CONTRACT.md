@@ -846,3 +846,10 @@ policy. The external pinned Rings submodule source is not present as ordinary
 repository files in the GitHub contents view, so this conclusion is grounded
 in the checked-in owner-renderer overlay, not a fresh independent read of the
 upstream submodule's internal implementation.
+
+
+## Host-only final stereo peak measurement (2026-12-23)
+
+A TEST-only overlay, `tools/apply_rings_owner_output_peak_diagnostics.py`, now records the peak absolute sample of the final OUT and AUX channels **after** the owner renderer's Part limiter. It exposes only host-test accessors; no production ABI, target storage, or audio path is changed. `tests/rings_owner_output_peak_test.cc` exercises the real owner renderer for all five retained models at polyphony 1, 2, and 4, across 64 consecutive render blocks and two valid patch profiles. The test checks that each reported peak exactly matches the final post-limiter channel buffers and prints the observed maxima for CI logs.
+
+The earlier `tools/apply_rings_voice_peak_diagnostics.py` runs before the owner-renderer overlay and measures individual resonator output buffers in the legacy Part processing path. Those per-voice values are **not** a measurement of the final owner-rendered OUT/AUX pair and must not be used as float-to-FM-1 calibration evidence. The new post-limiter measurement is the correct Rings-side observation point, but it still does not prove the conversion factor: the native FM-1 engine's integer part-buffer reference level and headroom need an equivalent controlled measurement. Keep `RIC_RINGS_FLOAT_TO_FM1_SCALE` provisional and the adapter disconnected until both sides are compared under matching signal conditions.
