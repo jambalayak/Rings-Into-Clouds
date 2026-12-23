@@ -456,9 +456,9 @@ inline int32_t OwnerStreamProcess(
       const PendingVoiceCommand& command =
           *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + new_i++));
       frame = command.sample_offset;
-      reset_before_note_on = command.reset_before_note_on;
-      kind = command.kind;
-      voice = command.voice;
+      reset_before_note_on = OwnerStreamPendingReset(command);
+      kind = OwnerStreamPendingKind(command);
+      voice = OwnerStreamPendingVoice(command);
     }
     if (frame >= block_end) break;
     const uint32_t chunk_index = frame / RIC_RATE_PART_MAX_FRAMES;
