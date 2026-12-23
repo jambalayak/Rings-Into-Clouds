@@ -377,7 +377,7 @@ The pinned Clouds revision exposes `PlaybackMode` values for Granular, Stretch, 
 
 The measured stereo memory profile uses a 106,432-byte large buffer (53,056-byte channel recording plus the pinned 53,376-byte workspace) and a 53,056-byte second channel buffer. The workspace preserves the full upstream diffuser, reverb, correlator, and pitch-shifter scratch requirements. Each channel provides two Spectral magnitude histories plus phase storage, one fewer magnitude history than the original 65,408-byte-per-channel profile. Recording capacity is approximately 0.829 seconds per channel at 32 kHz. This is an explicit memory/texture-depth compromise; no Clouds DSP algorithm or sample rate is changed.
 
-The latest target two-slot link diagnostic, including the independent reverb node state and code, measured an image of 413,280 B, 61,812 B of 73,728 B ordinary RAM (11,916 B free), and 189,992 B of 368,640 B POOL (178,648 B free). This is a link/memory diagnostic only; it does not connect the DSP to live audio or build a firmware package.
+The latest target two-slot link diagnostic (#51263563192), including the independent reverb node state and code, measured an image of 509,148 B, 63,500 B of 73,728 B ordinary RAM (10,228 B free), and 358,688 B of 368,640 B POOL (9,952 B free). The same run's strict Rings-only candidate measured 429,408 B image, 67,196 B RAM (6,532 B free), and 190,504 B POOL (178,136 B free). These are link/memory diagnostics only; neither route is connected to live audio and no firmware package was produced.
 
 ## Standalone reverb audit (2026-12-22)
 
