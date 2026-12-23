@@ -232,27 +232,15 @@ inline bool OwnerStreamMergePendingTail(OwnerStream* s,
   if (!s || old_count > RIC_RINGS_OWNER_PENDING_MAX ||
       new_count > RIC_RINGS_OWNER_PENDING_MAX - old_count ||
       s->pending_count != old_count) return false;
-  size_t old_remaining = old_count;
-  size_t new_end = static_cast<size_t>(old_count) + new_count;
-  size_t write_at = new_end;
-  while (old_remaining && new_end > old_count) {
-    const PendingVoiceCommand old_command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_remaining - 1u));
-    const PendingVoiceCommand new_command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(new_end - 1u));
-    if (old_command.sample_offset > new_command.sample_offset) {
-      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = old_command;
-      --old_remaining;
-    } else {
-      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = new_command;
-      --new_end;
-    }
+  /* Consume the appended tail in order. Each insertion can shift only the
+   * existing prefix and overwrite its own source slot; later tail records
+   * remain untouched. The insertion's strict '>' comparison preserves stable
+   * order for equal offsets (old records first, then new records). */
+  for (uint16_t i = 0u; i < new_count; ++i) {
+    const PendingVoiceCommand command =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_count + i));
+    if (!OwnerStreamInsertCompact(s, command)) return false;
   }
-  while (new_end > old_count) {
-    *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(--new_end));
-  }
-  s->pending_count = static_cast<uint16_t>(old_count + new_count);
   return true;
 }
 
