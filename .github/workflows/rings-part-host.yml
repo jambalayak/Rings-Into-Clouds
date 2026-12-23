@@ -86,6 +86,8 @@ on:
       - "tools/apply_rings_part_owner_renderer.py"
       - "tools/apply_rings_production_tail_energy.py"
       - "tests/rings_part_owner_renderer_test.cc"
+      - "firmware/src/rings_lane_command_dispatch.h"
+      - "tests/rings_lane_command_dispatch_test.cc"
       - "tests/rings_string_frequency_event_test.cc"
       - "tests/rings_part_voice_reset_test.cc"
       - "tests/rings_part_model_tail_state_test.cc"
@@ -518,6 +520,12 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_event_transaction_test.c -o /tmp/rings_event_transaction_test
           /tmp/rings_event_transaction_test
+      - name: Compile and run atomic bounded lane-command dispatcher tests
+        run: |
+          c++ -std=c++11 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_lane_command_dispatch_test.cc \
+            -o /tmp/rings_lane_command_dispatch_test
+          /tmp/rings_lane_command_dispatch_test
       - name: Compile and run bounded Rings note-event batch tests
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. tests/rings_note_event_batch_test.c -o /tmp/rings_note_event_batch_test
