@@ -378,7 +378,10 @@ def main():
         link_build.mkdir(parents=True, exist_ok=True)
         link_common = [x for x in common if x != "-DTEST"]
         if RINGS_ONLY:
-            link_common.append("-DRIC_RINGS_ONLY=1")
+            # Keep the product-config header and the C ABI storage branch in
+            # the same strict Rings-only profile as the application object.
+            link_common.extend(("-DFELUCCA_RIC_RINGS_ONLY=1",
+                                "-DRIC_RINGS_ONLY=1"))
         link_objects = []
         for src in sources:
             rel = src.relative_to(ROOT)
