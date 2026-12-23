@@ -78,6 +78,77 @@ inline ric_rings_voice_command_t OwnerStreamExpandPending(
   return command;
 }
 
+inline bool OwnerStreamBuildPendingCommands(
+    const ric_rings_event_transaction_t& transaction,
+    GroupAllocatorState* allocator,
+    PendingVoiceCommand* output, size_t output_capacity,
+    size_t* output_count) {
+  if (!allocator || !output || !output_count ||
+      !GroupAllocatorValid(*allocator)) return false;
+  ric_rings_event_cursor_t check_cursor = {};
+  GroupAllocatorState check_allocator = *allocator;
+  size_t required = 0u;
+  for (;;) {
+    VoiceCommand action_commands[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
+    size_t action_count = 0u;
+    const int result = ConsumeNextAction(
+        transaction, &check_cursor, &check_allocator,
+        action_commands, RIC_RINGS_NOTE_GROUP_MAX_NOTES, &action_count);
+    if (result < 0) return false;
+    if (result == 0) break;
+    if (action_count > kLaneDispatchMaxCommands - required) return false;
+    for (size_t i = 0u; i < action_count; ++i) {
+      const VoiceCommand& command = action_commands[i];
+      if (command.kind == kVoiceCommandStrum ||
+          command.kind < kVoiceCommandNoteOn ||
+          command.kind > kVoiceCommandRetrigger ||
+          command.reset_before_note_on > 1u ||
+          (command.reset_before_note_on &&
+           (command.kind != kVoiceCommandNoteOn ||
+            command.voice >= check_allocator.polyphony)))
+        return false;
+    }
+    required += action_count;
+  }
+  if (required > output_capacity || required > kLaneDispatchMaxCommands)
+    return false;
+
+  ric_rings_event_cursor_t next_cursor = {};
+  GroupAllocatorState next_allocator = *allocator;
+  size_t written = 0u;
+  for (;;) {
+    VoiceCommand action_commands[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
+    size_t action_count = 0u;
+    const int result = ConsumeNextAction(
+        transaction, &next_cursor, &next_allocator,
+        action_commands, RIC_RINGS_NOTE_GROUP_MAX_NOTES, &action_count);
+    if (result < 0) return false;
+    if (result == 0) break;
+    for (size_t i = 0u; i < action_count; ++i) {
+      const VoiceCommand& source = action_commands[i];
+      if (source.sample_offset > UINT8_MAX || written >= required) return false;
+      ric_rings_voice_command_t command = {};
+      command.sample_offset = source.sample_offset;
+      command.owner_id = source.owner_id;
+      command.kind = source.kind;
+      command.source = source.source;
+      command.voice = source.voice;
+      command.note = source.note;
+      command.velocity = source.velocity;
+      command.batch_index = source.batch_index;
+      command.batch_count = source.batch_count;
+      command.batch_kind = source.batch_kind;
+      command.reset_before_note_on = source.reset_before_note_on;
+      output[written++] = OwnerStreamPackPending(
+          command, static_cast<uint8_t>(source.sample_offset));
+    }
+  }
+  if (written != required) return false;
+  *allocator = next_allocator;
+  *output_count = written;
+  return true;
+}
+
 /* Begin the post-transaction workspace lifetime only after the consumer
  * has finished reading/expanding the complete transaction and no cursor or
  * transaction pointer will be used again in this block. */
@@ -103,10 +174,6 @@ inline ric_rings_event_transaction_t* OwnerStreamBeginTransaction(
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
   ric_rate_converter_t to_fm;
-  /* Command expansion scratch remains separate while the transaction is read.
-   * Audio buffers live in the shared transaction/workspace union after the
-   * complete transaction has been expanded and retired. */
-  TransactionAbiScratch abi_scratch;
   GroupAllocatorState allocator;
   PendingVoiceCommand pending[RIC_RINGS_OWNER_PENDING_MAX];
   uint64_t input_frames;
@@ -151,16 +218,15 @@ inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
   return true;
 }
 
-inline bool OwnerStreamInsert(OwnerStream* s,
-                              const ric_rings_voice_command_t& command,
-                              uint8_t offset) {
+inline bool OwnerStreamInsertCompact(OwnerStream* s,
+                                     const PendingVoiceCommand& command) {
   if (!s || s->pending_count >= RIC_RINGS_OWNER_PENDING_MAX) return false;
   size_t at = s->pending_count;
-  while (at && s->pending[at - 1u].sample_offset > offset) {
+  while (at && s->pending[at - 1u].sample_offset > command.sample_offset) {
     s->pending[at] = s->pending[at - 1u];
     --at;
   }
-  s->pending[at] = OwnerStreamPackPending(command, offset);
+  s->pending[at] = command;
   ++s->pending_count;
   return true;
 }
@@ -235,27 +301,28 @@ inline int32_t OwnerStreamProcess(
       ric_rings_buffer_ranges_overlap(aux, expected_fm * sizeof(float), s, sizeof(*s)))
     return -1;
 
-  ric_rings_event_cursor_t cursor = {};
+  const uint16_t old_pending_count = s->pending_count;
   GroupAllocatorState next_allocator = s->allocator;
   size_t new_count = 0u;
-  if (!BuildAbiCommandsFromTransaction(*transaction, &cursor, &next_allocator,
-                                       &s->abi_scratch, &new_count) ||
+  if (!OwnerStreamBuildPendingCommands(
+          *transaction, &next_allocator, s->pending + old_pending_count,
+          RIC_RINGS_OWNER_PENDING_MAX - old_pending_count, &new_count) ||
       new_count > kLaneDispatchMaxCommands ||
-      static_cast<size_t>(s->pending_count) + new_count >
+      static_cast<size_t>(old_pending_count) + new_count >
           RIC_RINGS_OWNER_PENDING_MAX)
     return -1;
 
   if (UINT64_MAX - s->rings_frames < expected_rings) return -1;
-  uint8_t mapped[kLaneDispatchMaxCommands] = {};
   for (size_t i = 0; i < new_count; ++i) {
-    const uint16_t offset = s->abi_scratch.abi[i].sample_offset;
+    const uint16_t offset = s->pending[old_pending_count + i].sample_offset;
     if (offset >= input_frames ||
         UINT64_MAX - s->input_frames < offset) return -1;
     const uint64_t absolute_frame =
         ric_rate_event_frame(s->input_frames + offset, 0u);
     if (absolute_frame < s->rings_frames ||
         absolute_frame - s->rings_frames > UINT8_MAX) return -1;
-    mapped[i] = static_cast<uint8_t>(absolute_frame - s->rings_frames);
+    s->pending[old_pending_count + i].sample_offset =
+        static_cast<uint8_t>(absolute_frame - s->rings_frames);
   }
   /* Preflight the merged queue by fixed 24-frame DSP chunk. This keeps
    * every event in one renderer call with its original local sample offset,
@@ -266,20 +333,22 @@ inline int32_t OwnerStreamProcess(
   uint64_t active_chunk = UINT64_MAX;
   uint16_t chunk_commands = 0u;
   bool reset_seen[kGroupAllocatorVoices] = {};
-  while (old_i < s->pending_count || new_i < new_count) {
+  while (old_i < old_pending_count || new_i < new_count) {
     uint16_t frame;
     uint8_t reset_before_note_on, kind, voice;
     if (new_i == new_count ||
-        (old_i < s->pending_count &&
-         s->pending[old_i].sample_offset <= mapped[new_i])) {
+        (old_i < old_pending_count &&
+         s->pending[old_i].sample_offset <=
+             s->pending[old_pending_count + new_i].sample_offset)) {
       const PendingVoiceCommand& command = s->pending[old_i++];
       frame = command.sample_offset;
       reset_before_note_on = command.reset_before_note_on;
       kind = command.kind;
       voice = command.voice;
     } else {
-      const ric_rings_voice_command_t& command = s->abi_scratch.abi[new_i++];
-      frame = mapped[new_i - 1u];
+      const PendingVoiceCommand& command =
+          s->pending[old_pending_count + new_i++];
+      frame = command.sample_offset;
       reset_before_note_on = command.reset_before_note_on;
       kind = command.kind;
       voice = command.voice;
@@ -311,6 +380,16 @@ inline int32_t OwnerStreamProcess(
    * Switch the shared backing to its typed transient audio workspace. */
   ric_rings_event_workspace_t* workspace = OwnerStreamBeginWorkspace(storage);
   transaction = 0;
+  PendingVoiceCommand* staged = reinterpret_cast<PendingVoiceCommand*>(
+      workspace->command_scratch_words);
+  for (size_t i = 0u; i < new_count; ++i)
+    staged[i] = s->pending[old_pending_count + i];
+  s->pending_count = old_pending_count;
+  for (size_t i = 0u; i < new_count; ++i)
+    if (!OwnerStreamInsertCompact(s, staged[i])) return -1;
+  ric_rings_voice_command_t* abi_scratch =
+      reinterpret_cast<ric_rings_voice_command_t*>(
+          workspace->command_scratch_words);
   uint32_t converted = 0u, returned = 0u;
   float mono[2], left[2], right[2];
   for (uint32_t i = 0; i < input_frames; ++i) {
@@ -340,12 +419,12 @@ inline int32_t OwnerStreamProcess(
     }
     if (command_count > kLaneDispatchMaxCommands) return -1;
     for (uint16_t i = 0u; i < command_count; ++i)
-      s->abi_scratch.abi[i] = OwnerStreamExpandPending(s->pending[i]);
+      abi_scratch[i] = OwnerStreamExpandPending(s->pending[i]);
     ric_rings_performance_t chunk_performance = *performance;
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
     if (ops->process(&chunk_performance, patch, workspace->exciter + offset,
                      workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
-                     command_count ? s->abi_scratch.abi : 0, command_count) != 0)
+                     command_count ? abi_scratch : 0, command_count) != 0)
       return -1;
     if (command_count) OwnerStreamRemove(s, command_count);
     offset += chunk;
