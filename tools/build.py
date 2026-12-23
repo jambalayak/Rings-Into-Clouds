@@ -254,7 +254,8 @@ def build_app():
     if size:
         subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "felucca.ll", OUT / "felucca_size.ll"],
                        check=True)
-        tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
+        frame_flags = ["-Wframe-larger-than=0"] if os.environ.get("FELUCCA_STACK_USAGE_DIAG") == "1" else []
+        tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *frame_flags, "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     dsp_objects = []
     if RIC_LINK and RIC_RINGS_ONLY_LINK:
