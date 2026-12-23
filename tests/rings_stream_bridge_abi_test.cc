@@ -51,7 +51,7 @@ static void render(uint32_t model, bool with_event,
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    float input[64] = {};
+    float input[32] = {};
     float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
@@ -68,7 +68,7 @@ static void render(uint32_t model, bool with_event,
             group.note_count = 3u;
             group.velocity = 96u;
             for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
-            assert(ric_rings_note_group_valid(&group, 64u));
+            assert(ric_rings_note_group_valid(&group, 32u));
             assert(ric_rings_event_push_sequencer(&transaction, &group));
 
             const uint8_t arp_note[1] = {72u};
@@ -136,12 +136,12 @@ static void test_owner_steal_reset_reaches_real_dsp()
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    float input[32] = {};
+    float input[64] = {};
     float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
-    // Five distinct same-block sequencer owners exceed four-lane polyphony.
-    // The fifth NOTE_ON must explicitly steal the oldest lane and carry reset
+    // Nine distinct same-block sequencer owners exceed four-lane polyphony.
+    // The fifth and ninth NOTE_ONs both steal lane 0 in different DSP chunks.
     // through the bridge into the real C ABI renderer at its original sample.
     ric_rings_event_transaction_t transaction = {};
     ric_rings_event_transaction_init(&transaction, 64u);
@@ -156,7 +156,7 @@ static void test_owner_steal_reset_reaches_real_dsp()
         group.note_count = 1u;
         group.velocity = 100u;
         group.notes[0] = note[0];
-        assert(ric_rings_note_group_valid(&group, 32u));
+        assert(ric_rings_note_group_valid(&group, 64u));
         assert(ric_rings_event_push_sequencer(&transaction, &group));
     }
     assert(ric_rings_event_transaction_validate(&transaction));
