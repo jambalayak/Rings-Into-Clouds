@@ -101,6 +101,8 @@ static ric_rings_seq_event_producer_t ric_seq_owner[NPART];
 static uint32_t ric_seq_event_offset[NPART];
 static uint32_t ric_arp_event_offset[NPART];
 static uint8_t ric_rings_staging_active, ric_seq_suppress_staging;
+static uint8_t ric_midi_event_sample_active;
+static uint32_t ric_midi_event_sample_offset;
 #define RIC_SEQ_EVENT_DEFERRED UINT32_MAX
 #define RIC_SEQ_PENDING_CAPACITY 8u
 typedef struct {
@@ -210,6 +212,9 @@ static int ric_seq_set_event_offset(track_t *t, uint32_t phase_threshold,
             ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
             return 1;
         }
+    } else if (ric_midi_event_sample_active && !phase_threshold) {
+        ric_seq_event_offset[p] = ric_midi_event_sample_offset;
+        return 1;
     }
     ric_rings_event_fail_closed();
     ric_seq_event_offset[p] = 0u;
@@ -844,7 +849,9 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n,
             return;
         }
         ric_arp_event_offset[p] = external_segment
-            ? external_segment->sample_before : crossing[0].sample_offset;
+            ? external_segment->sample_before
+            : (ric_midi_event_sample_active ? ric_midi_event_sample_offset
+                                             : crossing[0].sample_offset);
         t->arp_pos = 0u; /* preserve legacy internal-clock single-fire behaviour */
         arp_fire(t, period);
         (void)next_index;
@@ -2297,6 +2304,14 @@ static void events_block(uint32_t n)
         uint32_t event_offset = 0u;               /* host/legacy builds have no FM-1 tick capture */
 #endif
         mi_r++;
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_midi_event_sample_offset = event_offset;
+        ric_midi_event_sample_active = 1u;
+        for (p = 0u; p < NPART; ++p) {
+            ric_seq_event_offset[p] = event_offset;
+            ric_arp_event_offset[p] = event_offset;
+        }
+#endif
         if (status >= 0xF8u) {
             if (clock_mode == source) {
                 if (status == 0xF8u) {
@@ -2344,6 +2359,9 @@ static void events_block(uint32_t n)
             }
         } else
             midi_event(st, ch, d1, d2, event_offset);
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_midi_event_sample_active = 0u;
+#endif
     }
     if (clock_mode) {
         seq_n = 0;
