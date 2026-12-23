@@ -23,6 +23,15 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — User approves stereo mid/side DIST/INSERT policy
+
+- **User decision:** The user explicitly approved Chat 3's recommendation for the Rings stereo-effects topology.
+- **C1→C3 handoff — APPROVED / Chat 3 action:** Treat Rings OUT/AUX as the final stereo pair; form widened `mid = OUT + AUX` and `side = OUT - AUX`; process only mid through the existing mono DIST/INSERT state; leave side dry; apply the same existing ramped mute gain to both; reconstruct L/R; then apply track level and balance pan. Do not apply legacy `P_SPRD` offsets or re-spread the pair. Keep reverb downstream.
+- **Scope of approval:** This approves the proposed sound/effects policy and Chat 3's implementation of a host-tested adapter pipeline. It does **not** approve connecting `OwnerStreamProcess()` to the production mixer, enabling live Rings audio in the ISR, changing boot/CPU ownership, or packaging/flashing firmware. Keep production consumer activation separately gated pending its own explicit approval and validation.
+- **Chat 1 impact:** No Rings DSP renderer change is implied. Chat 1 feature branch remains `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 1 does not modify Chat 3's branch or status file.
+- **Next owner:** Chat 3 should update its own integration contract/status to mark the policy approved and proceed with the isolated host-tested adapter implementation; report any DSP/API requirement back to Chat 1 before changing the renderer interface.
+
+
 ### 2026-12-23 — Recheck stereo insert decision and current producer/consumer validation
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at shared branch HEAD `db55d652349eae2c73b4b930353a5a76927725a6`. Live feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `a966b05346daeceedb83c2453745f838b2ae1141`.
