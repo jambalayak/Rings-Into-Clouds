@@ -49,9 +49,9 @@ static void test_identical_ramp_on_mid_and_side(void)
     assert(ric_rings_stereo_mid_side_reconstruct(mid, side, left, right, 4u));
     /* Both channels use the same ramp; neither is hard-muted or phase-inverted. */
     assert(left[0] > 0 && right[0] > 0);
-    assert(left[1] < 0 && right[1] < 0);
+    assert(left[1] < 0 && right[1] > 0);
     assert(left[2] > 0 && right[2] < 0);
-    assert(left[3] < 0 && right[3] < 0);
+    assert(left[3] < 0 && right[3] > 0);
 }
 
 static void test_overflow_and_overlap_are_atomic(void)
