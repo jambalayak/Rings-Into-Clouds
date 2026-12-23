@@ -340,14 +340,14 @@ inline int32_t OwnerStreamProcess(
     const float* input, uint32_t input_frames,
     ric_rings_event_storage_t* storage, uint32_t output_capacity) {
   if (!s || !s->pending_overflow || s->faulted || !ops || !ops->validate || !ops->strummer ||
-      !ops->process || !performance || !patch || !input || !storage || !input_frames ||
+      !ops->process || !performance || !patch || !storage || !input_frames ||
       input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
       storage->transaction.midi.block_samples != input_frames ||
       storage->transaction.validated != 1u || storage->transaction.failed_closed ||
       output_capacity > RIC_RINGS_OWNER_STREAM_MAX_OUTPUT)
     return -1;
   const ric_rings_event_transaction_t* transaction = &storage->transaction;
-  if (ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), s, sizeof(*s)) ||
+  if ((input && ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), s, sizeof(*s))) ||
       ric_rings_buffer_ranges_overlap(storage, sizeof(*storage), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(
           s->pending_overflow,
@@ -359,11 +359,11 @@ inline int32_t OwnerStreamProcess(
           sizeof(PendingVoiceCommand) *
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
           storage, sizeof(*storage)) ||
-      ric_rings_buffer_ranges_overlap(
+      (input && ric_rings_buffer_ranges_overlap(
           s->pending_overflow,
           sizeof(PendingVoiceCommand) *
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
-          input, input_frames * sizeof(float)) ||
+          input, input_frames * sizeof(float))) ||
       ric_rings_buffer_ranges_overlap(
           s->pending_overflow,
           sizeof(PendingVoiceCommand) *
@@ -374,11 +374,11 @@ inline int32_t OwnerStreamProcess(
           sizeof(PendingVoiceCommand) *
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
           patch, sizeof(*patch)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float),
-                                      performance, sizeof(*performance)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float),
-                                      patch, sizeof(*patch)) ||
+      (input && ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage))) ||
+      (input && ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float),
+                                                performance, sizeof(*performance))) ||
+      (input && ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float),
+                                                patch, sizeof(*patch))) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), s, sizeof(*s)) ||
@@ -499,7 +499,7 @@ inline int32_t OwnerStreamProcess(
   float mono[2], left[2], right[2];
   for (uint32_t i = 0; i < input_frames; ++i) {
     const uint32_t count =
-        ric_rate_mono_up_converter_push(&s->to_rings, input[i], mono);
+        ric_rate_mono_up_converter_push(&s->to_rings, input ? input[i] : 0.0f, mono);
     for (uint32_t j = 0; j < count; ++j) {
       if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
       workspace->exciter[converted++] = mono[j];
