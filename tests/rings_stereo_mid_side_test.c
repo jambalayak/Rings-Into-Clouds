@@ -56,7 +56,7 @@ static void test_identical_ramp_on_mid_and_side(void)
 
 static void test_overflow_and_overlap_are_atomic(void)
 {
-    const int32_t out[2] = { INT32_MAX, 10 };
+    int32_t out[2] = { INT32_MAX, 10 };
     const int32_t aux[2] = { 1, 20 };
     int32_t mid[2] = { 111, 222 }, side[2] = { 333, 444 };
     assert(!ric_rings_stereo_mid_side_split(out, aux, mid, side, 2u));
