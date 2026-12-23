@@ -174,10 +174,10 @@ inline ric_rings_event_transaction_t* OwnerStreamBeginTransaction(
 static_assert(RIC_RINGS_EVENT_WORKSPACE_FRAMES == RIC_RATE_MAX_OUTPUT_BLOCK,
               "shared workspace must match the rate adapter block bound");
 static_assert(sizeof(PendingVoiceCommand) * kLaneDispatchMaxCommands <=
-                  sizeof(ric_rings_event_workspace_t::command_scratch_words),
+                  sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words),
               "workspace scratch must hold a full compact command batch");
 static_assert(sizeof(ric_rings_voice_command_t) * kLaneDispatchMaxCommands <=
-                  sizeof(ric_rings_event_workspace_t::command_scratch_words),
+                  sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words),
               "workspace scratch must hold a full public ABI command batch");
 
 struct OwnerStream {
