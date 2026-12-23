@@ -216,3 +216,17 @@ The Rings-only RAM margin is above the 4 KiB minimum, and the two-slot POOL
 margin is above the 8 KiB minimum. These are diagnostic link figures, not a
 claim that the production audio route is enabled or that runtime CPU has been
 measured.
+
+## Host integration evidence (2026-12-23)
+
+The pinned Rings Part host harness passed on Chat 3 after the owner ABI and
+dispatcher changes. It covered the five-model owner renderer, exact-sample
+String frequency events, lane-local reset isolation, per-voice tail state,
+C11 ABI layout, owner-command NOTE_ON/NOTE_OFF, tail queries, fail-closed
+deliberate-steal marker rejection, lane-dispatch atomicity, streaming bridge
+regression, and independent OUT/AUX stereo hand-off tests.
+
+The host pass does not close the stream-to-owner-command adapter gate: the
+existing streaming bridge regression still exercises the legacy strum callback.
+The owner-command C ABI is tested independently and is not yet wired into that
+bridge.
