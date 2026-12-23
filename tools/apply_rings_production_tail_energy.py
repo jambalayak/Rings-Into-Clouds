@@ -280,6 +280,13 @@ def part_header(text):
   double HostVoiceTailStateSumSquares(int32_t voice) const {
     return VoiceTailEnergy(voice);
   }
+  bool HostVoicePendingExcitation(int32_t voice) const {
+    return voice >= 0 && voice < polyphony_ &&
+        (model_ == RESONATOR_MODEL_STRING ||
+         model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+         model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) &&
+        plucker_[voice].HasPendingExcitation();
+  }
 #endif""", "Part production tail API")
     return text
 edit(RINGS / "part.h", part_header)
