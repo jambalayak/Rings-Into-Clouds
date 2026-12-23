@@ -111,3 +111,14 @@ Consequences for the proposal:
 - User: approve or revise the proposed eight-slot layout before UI/preset implementation.
 
 No production source, project format, engine registration or audio routing is changed by this proposal.
+
+
+## User-approved provisional baseline (2026-12-24)
+
+The product owner approved this provisional baseline for the Rings track:
+
+- STRUCT, BRITE, DAMP and POS each default to 0.5. Stored E2..E5 values remain 0..127 and map linearly to [0,1]; the default raw value is the documented midpoint (64), whose exact normalised result is 64/127.
+- Performance base state: `strum=0`, `internal_exciter=1`, `internal_strum=0`, `internal_note=0`, `tonic=0`, `fm=0`, `chord=0` (OCT).
+- Marbles X1/X2 pitch span defaults to ±12 semitones around the generated base note; keep the producer's existing configurability. This is a note-event pitch span, not an E6/E7 range.
+
+This approval does **not** define E6 TONIC/E7 FM non-neutral bounds or scaling, does not approve MODEL/POLY modulation, and does not decide legacy engine-15 project/preset/motion migration. Do not infer those decisions from the approved defaults. Keep the legacy migration gate closed until its policy and regression tests are approved. No production descriptors, UI, preset loader or audio dispatch are changed by this approval record alone.
