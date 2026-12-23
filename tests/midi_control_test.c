@@ -73,6 +73,8 @@ static int sustain_test(void)
     int bad = 0; midi_test_reset(); track_t *t = &trk[0];
     queued(0x90, 60, 100, 1);
 #if FELUCCA_RIC_RINGS_ONLY
+    bad += check("typed transaction accessor aliases producer storage view",
+                 ric_rings_event_transaction_get() == &ric_rings_event_transaction_storage);
     bad += check("MIDI note-on stages one channel/note-owned group",
                  ric_rings_event_transaction_storage.midi.count == 1u &&
                  ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_ON &&
