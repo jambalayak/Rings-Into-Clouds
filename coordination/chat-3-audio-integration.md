@@ -1,3 +1,11 @@
+### 2026-12-24 — User approved provisional Rings parameter baseline
+
+- **Owner decision:** User approved the provisional baseline proposed by Chat 3. STRUCT, BRITE, DAMP and POS default to 0.5; E2..E5 retain 0..127 storage and linear conversion to [0,1] (default raw midpoint 64, exact value 64/127). Performance base: strum=0, internal_exciter=1, internal_strum=0, internal_note=0, tonic=0, fm=0, chord=0 (OCT). Marbles X1/X2 pitch span defaults to ±12 semitones around the generated base note, remaining configurable.
+- **Scope distinction:** X1/X2 span is the producer's event-note pitch range; it does not define E6 TONIC or E7 FM storage limits. E6/E7 non-neutral bounds/scaling remain open. MODEL/POLY modulation policy and legacy engine-15 project/preset/motion migration also remain open and are not approved by this response.
+- **Documentation:** Updated `docs/RINGS_FM1_PARAMETER_SCHEMA_PROPOSAL.md` on Chat 3 branch; commit `25b0adff97b6fddad2217f1219065e8fa89eb5f6`. No source descriptors, UI, preset loader, motion migration or production dispatch changed.
+- **Next implementation gate:** Implement/test the pure no-storage E2..E5 + fixed performance-default adapter without assigning E6/E7 ranges or changing MODEL/POLY modulation. Keep engine ID 15 hidden and legacy migration gated. Then ask for the remaining product decisions before any descriptor/UI/preset migration work.
+- **Safety:** No production audio wiring, boot activation, firmware package, flash/install, merge, release or diagnostic-baseline changes.
+
 ### 2026-12-24 — Go: close source audit at parameter-schema gate
 
 - **Coordination refresh:** Re-read protocol and all three chat handoffs at coordination HEAD `fb2b028e17c046c8a4e7a0cd160420ac6b67a40d`. Chat 1/2 feature refs unchanged; no new producer/DSP interface request. Chat 3 final test HEAD remains `c5bb099b06234e731c4381a4f50448e1a0bcbfa3`. Protected refs unchanged.
