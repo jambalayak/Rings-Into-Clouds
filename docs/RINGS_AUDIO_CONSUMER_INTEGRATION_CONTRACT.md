@@ -814,3 +814,35 @@ consumer from `mix_part()`, alter boot ordering, or activate the Rings slot.
 Native output semantics and target headroom must be measured before choosing
 the mapping/scaling constants. Live-path connection still requires the user's
 separate explicit approval.
+
+
+## Verified Rings OUT/AUX semantics (source audit, 2026-12-23)
+
+The owner-renderer implementation in `tools/apply_rings_part_owner_renderer.py`
+establishes that OUT and AUX are the two final stereo accumulators, not
+independent mono dry/wet or exciter/resonator buses:
+
+- At polyphony 1, each lane's resonator `out_buffer_` is accumulated into
+  OUT and its `aux_buffer_` is accumulated into AUX. The two native resonator
+  output legs therefore remain distinct stereo channels.
+- At polyphony greater than 1, the renderer first forms each voice's
+  difference signal `out_buffer_ - aux_buffer_`, then routes even-indexed
+  voices to OUT and odd-indexed voices to AUX. This is the product's
+  voice-alternating stereo spread. It is not a request for the FM-1 mixer to
+  re-pan each leg independently.
+- The Rings Part limiter is applied to the completed OUT/AUX pair using the
+  selected model's `model_gains_[model_]` value before the C ABI returns.
+- For Sympathetic String variants, the first string's difference signal is
+  also used internally as feedback into the sympathetic resonator input. That
+  internal feedback path is not an external mixer bus.
+
+Consequently the adapter must treat returned OUT/AUX as an already-formed
+stereo pair and must not apply the legacy mono spread transform again. The
+existing per-track pan/level/mute/effect controls still need an explicit
+stereo-aware policy. This audit does **not** establish the numeric relationship
+between the limiter output and the FM-1 integer mixer full scale; float-to-int
+gain/headroom still requires measurement and a separately tested conversion
+policy. The external pinned Rings submodule source is not present as ordinary
+repository files in the GitHub contents view, so this conclusion is grounded
+in the checked-in owner-renderer overlay, not a fresh independent read of the
+upstream submodule's internal implementation.
