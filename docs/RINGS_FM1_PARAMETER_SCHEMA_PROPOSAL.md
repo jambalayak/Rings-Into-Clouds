@@ -29,9 +29,31 @@ The four patch controls use the same 0..127-to-0..1 conversion. No clamping shou
 
 - `performance.note`: derived from each owner-addressed NOTE_ON / RETRIGGER command, preserving its note and event sample offset. It is not a track-wide knob.
 - `performance.strum`: zero in the block-level base snapshot; owner event commands carry the note/strum transitions. Do not synthesize a global STRUM.
-- `performance.internal_exciter`, `internal_strum`, `internal_note`: fixed adapter policy pending a DSP-owner review; do not expose controls without a defined musical requirement.
-- `performance.chord`: default chord mode must be explicitly confirmed. Do not reuse FM-1 `P_CHRD` by assumption: its current semantics are the legacy FM-1 diatonic/fixed chord engine and may not match Rings' `kNumChords` enumeration.
+- `performance.internal_exciter=1` is recommended for the self-excited instrument. `internal_strum=0` and `internal_note=0` remain reserved; the pinned renderer does not read them.
+- `performance.chord=0` is recommended (OCT); values 0..10 select the pinned Quantized Sympathetic String chord table only. Keep it Rings-owned if exposed; do not reuse FM-1 `P_CHRD`.
 - `performance.tonic` and `performance.fm`: proposed E6/E7 source, but ranges, defaults and any relation to `P_ROOT` remain open. Do not double-apply `P_ROOT` or `P_TRANS`.
+
+## DSP-owner review received (2026-12-23)
+
+Chat 1 reviewed the proposal against pinned upstream Rings submodule commit `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d` and supplied these source-grounded clarifications:
+
+- **MODEL order confirmed:** 0 Modal; 1 Sympathetic String; 2 String (product label Inharmonic String); 3 FM Voice; 4 Quantized Sympathetic String. No FM6 relationship.
+- **TONIC and FM units confirmed:** both are additive semitone offsets in `note + tonic + fm`, not Hz or normalised values. The DSP defines no product UI min/max. Recommend neutral default 0 for each. Product range and stored-value conversion remain a UI/preset-owner decision; do not invent them. Adapter must reject values outside the eventual documented bounds.
+- **Performance flags:** block-level `strum=0`; owner-addressed NOTE_ON/strum transitions are authoritative. Recommend `internal_exciter=1` for this self-excited instrument. `internal_strum=0` and `internal_note=0` remain reserved because the pinned renderer does not read them.
+- **CHORD:** integer index 0..10 into the Quantized Sympathetic String chord table only; index 0 is OCT. Recommend default 0. Keep as a Rings-owned selector if exposed; do not alias legacy FM-1 `P_CHRD`.
+- **Review status:** Chat 1's DSP semantics review is ACKNOWLEDGED. The E0..E5 proposal is DSP-compatible. Chat 2's preset/project and modulation-matrix review remains OPEN; no descriptor or production adapter implementation is authorized by this review alone.
+
+### Revised performance-state defaults (proposal)
+
+| Field | Proposed base value | Notes |
+|---|---:|---|
+| `strum` | 0 | Triggers come from owner-addressed events. |
+| `internal_exciter` | 1 | Self-excited Rings instrument path. |
+| `internal_strum` | 0 | Reserved / unused by pinned renderer. |
+| `internal_note` | 0 | Reserved / unused by pinned renderer. |
+| `tonic` | 0 semitones | Neutral; product range still open. |
+| `fm` | 0 semitones | Neutral; product range still open. |
+| `chord` | 0 | OCT voicing; relevant only to Quantized Sympathetic String. |
 
 ## Separate controls / routing
 
@@ -57,7 +79,7 @@ Consequences for the proposal:
 3. Do not claim the existing P_E0..P_E7 layout is compatibility-safe merely because it does not move parameter IDs. The IDs are stable, but their meanings, ranges, defaults and modulation behaviour are engine-specific.
 ## Compatibility and implementation gates
 
-1. Confirm E6/E7 native ranges/defaults and the fixed performance flag/chord policy with Chat 1 (DSP) and the upstream pinned Rings source.
+1. Choose and document bounded product UI/storage ranges and conversions for E6/E7; DSP units and neutral defaults are now confirmed by Chat 1.
 2. Confirm project/preset loading, round-trip behaviour, and modulation-matrix semantics for every E1..E8 destination, including discrete MODEL/POLY behaviour and explicit migration/default handling.
 3. Add Rings-specific `param_desc_t` descriptors, including model/polyphony enum labels and model-aware edit labels, only after agreement.
 4. Implement a pure no-storage typed conversion helper. Test all five model IDs, all three polyphony choices, patch endpoint conversions, invalid values, and Track 2 DRUM isolation.
@@ -66,7 +88,7 @@ Consequences for the proposal:
 
 ## Review requests
 
-- Chat 1: confirm the five model enum order, E6/E7 interpretation and ranges, performance flag defaults, and the Rings chord policy.
+- Chat 1: DSP review received; model order, E6/E7 units, neutral defaults, performance flag recommendations and chord semantics are documented above.
 - Chat 2: confirm the existing `P_E0..P_E7` storage and modulation-matrix compatibility implications; no producer code change requested.
 - User: approve or revise the proposed eight-slot layout before UI/preset implementation.
 
