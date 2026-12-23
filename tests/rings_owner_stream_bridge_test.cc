@@ -105,8 +105,39 @@ static void test_mono_exciter_converter_matches_duplicate_stereo(void) {
   assert(stereo.write == mono.write);
 }
 
+static void test_compact_pending_command_round_trip(void) {
+  ric_rings_voice_command_t source = {};
+  source.sample_offset = 0x1234u;
+  source.owner_id = 0x4567u;
+  source.kind = RIC_RINGS_ABI_NOTE_ON;
+  source.source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
+  source.voice = 3u;
+  source.note = 91u;
+  source.velocity = 117u;
+  source.trigger_mask = 0u;
+  source.batch_index = 2u;
+  source.batch_count = 4u;
+  source.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
+  source.reset_before_note_on = 1u;
+  const PendingVoiceCommand packed = OwnerStreamPackPending(source, 0xe2u);
+  assert(sizeof(packed) == 12u);
+  const ric_rings_voice_command_t expanded = OwnerStreamExpandPending(packed);
+  assert(expanded.sample_offset == 0xe2u);
+  assert(expanded.owner_id == source.owner_id);
+  assert(expanded.kind == source.kind && expanded.source == source.source);
+  assert(expanded.voice == source.voice && expanded.note == source.note);
+  assert(expanded.velocity == source.velocity);
+  assert(expanded.batch_index == source.batch_index);
+  assert(expanded.batch_count == source.batch_count);
+  assert(expanded.batch_kind == source.batch_kind);
+  assert(expanded.reset_before_note_on == source.reset_before_note_on);
+  assert(expanded.trigger_mask == 0u);
+  assert(expanded.reserved[0] == 0u && expanded.reserved[1] == 0u);
+}
+
 int main() {
   test_mono_exciter_converter_matches_duplicate_stereo();
+  test_compact_pending_command_round_trip();
   std::printf("OWNERSTREAM_BYTES=%zu\\n", sizeof(ric::rings_event::OwnerStream));
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
