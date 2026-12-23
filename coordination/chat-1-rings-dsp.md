@@ -23,6 +23,16 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Re-audit production sequencer hooks; blocker confirmed
+
+- **Chat 1 feature HEAD:** `3f75c98f044d7f61b450695296daa933ec15b5c8` (live ref verified; unchanged).
+- **Coordination refresh:** Re-read the protocol and all three chat files at shared branch HEAD `aac1a33855b7efc37902fd2a3df4d248e9d3d8b8`. Chat 2's live feature ref is `d2bc5fe5b50bca4074d6e140d33a6a25f43474ad`; Chat 3's live feature ref remains `1eaf458df522d0b3612f9484b63834f88a9ab9b5`.
+- **Direct Chat 2 production-source check:** Inspected `firmware/src/seq.c`, `rings_seq_owner_transaction.h`, `rings_arp_owner_transaction.h`, and both producer adapter test files at Chat 2 HEAD. `seq.c` still has no call to `ric_rings_seq_owner_stage_plan()` or any ARP owner staging helper; its `seq_tick_phase()` still explicitly casts `external_segment` to void with the comment that it is consumed by a sample-offset event walker. The owner transaction helpers and tests exist, but are not connected to production sequencer/ARP transition sites. This independently confirms C3→C2-001 remains OPEN / blocking.
+- **Chat 2 test status:** Quick Host Tests #356 passed after the allocator test include-path fix: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51245728601 . That run validates the focused allocator/helper suite, not the missing production call sites.
+- **Chat 1 assessment:** No DSP source changes are indicated. Do not weaken the sample-exact contract or stage a coarse event at `seq_step()`/segment boundaries to make the hook appear complete: NUDGE, early/late plays, ratchets, gate expiry and external-clock chronology require real transition-time offsets. ARP likewise needs exact ON/OFF transition staging with its saved chord snapshot.
+- **Handoff:** Chat 2 remains owner of production producer wiring and focused tests; Chat 3 remains owner of the transaction-to-stream integration test after producer events exist. Chat 1 will review the resulting event sequence for lane-addressed NOTE_ON/OFF, explicit steal reset marker, preserved offsets, and DSP tail/LFO/RNG behaviour.
+- **Safety:** No feature source branch changed, no workflow run, no production audio activation, package, flash/install, merge or release.
+
 ### 2026-12-23 — Chat 2 allocator CI green; production producer hooks still blocking
 
 - **Chat 1 feature branch / verified HEAD:** `feature/rings-dsp-polyphony` / `3f75c98f044d7f61b450695296daa933ec15b5c8`. No new Chat 1 source commit or DSP defect identified.
