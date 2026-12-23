@@ -1,3 +1,18 @@
+### 2026-12-24 — Go: complete typed Q15 effect-boundary audit
+
+- **Coordination refresh:** Re-read the protocol and all three chat handoffs at coordination HEAD `f32cdd3a235c25e8a9fdaa0644be7c7104470b08`. Chat 1 and Chat 2 feature refs remain unchanged; no new interface request. Chat 3 source/test HEAD: `236f1df0abd103c3175eec56b2c754e35244eab1`. Protected refs unchanged.
+- **Clouds bypass safety:** `ric_clouds_process` now applies pending parameters, then checks `clouds_processor()->bypass()`. On bypass it skips the DSP call for exact in-place buffers (leaves dry samples untouched); for distinct non-overlapping buffers it copies frames explicitly. It never invokes Clouds' internal memcpy bypass path with identical source/destination.
+- **Workspace-chain regression:** Added a host test that activates the real transaction-to-workspace union, packs int32 stereo into `workspace->effects_q15.samples`, exercises Clouds bypass in-place, then non-bypass granular processing in-place, passes the same samples through reverb in-place, and unpacks to int32. This verifies the typed Q15 buffer object survives the Clouds view transition and remains usable by the downstream reverb and unpack stages.
+- **Files/commits:** `firmware/cxx/rings_clouds_abi.cc` — `44a63414`; `tests/rings_stream_bridge_abi_test.cc` — `236f1df0`.
+- **Final validation — all PASS:**
+  - Pinned Rings C++ host harness #1163 on final test HEAD `236f1df0`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51451030932
+  - PI32v2 target compile-only #460 on source HEAD `44a63414`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51451024395
+  - Two-slot plus strict Rings-only target link #486 on source HEAD `44a63414`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51451024394
+- **Target memory:** Combined image 509,292 B; RAM 69,452 / 73,728 B (4,276 B free); POOL 360,384 / 368,640 B (8,256 B free). Strict Rings-only image 429,488 B; RAM free 4,912 B; POOL free 176,440 B. Added bypass handling increases image by 32 B only; persistent RAM/POOL unchanged. `ric_clouds_process` static frame remains 16 B.
+- **Q15 chain contract:** The workspace field is a typed `ric_stereo_q15_buffer_t` with 32-frame capacity. Pack writes `.samples`; optional Clouds runs in-place and restores the same buffer object; reverb consumes the active `.samples` array in-place; unpack reads it back into the FM-1 int32 stereo buffer. Clouds bypass skips its DSP copy path. This chain remains a tested dormant seam, not a live callsite.
+- **Next safe action:** Continue review of the proposed CPU1 dispatch seam and boot initialization order. Do not activate the consumer or effects in live audio without explicit approval.
+- **Safety:** No live audio callsite, boot activation, package, flash/install, merge, release or diagnostic-baseline changes. Only Chat 3 branch and Chat 3 coordination status changed.
+
 ### 2026-12-24 — Go: make Clouds Q15 storage transparently replaceable
 
 - **Coordination refresh:** Re-read protocol and all three chat handoffs at coordination HEAD `56c90052a2ca39ebb01d7fcfac848bbdf1b3d91b`. Chat 1/2 feature refs remain unchanged; no new interface request for Chat 3. Chat 3 feature HEAD is `f2b22edf5d76988646e89c83cfbef1d19286a950`. Protected refs remain unchanged.
