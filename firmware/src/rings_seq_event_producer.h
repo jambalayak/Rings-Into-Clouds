@@ -65,31 +65,5 @@ static inline int ric_rings_seq_event_producer_stage(
         tx, producer, &producer->allocator, transition, notes, note_count,
         sample_offset, velocity);
 }
-    ric_rings_event_transaction_t *tx,
-    ric_rings_seq_event_producer_t *producer,
-    uint8_t transition, const uint8_t *notes, uint32_t note_count,
-    uint32_t sample_offset, uint8_t velocity)
-{
-    ric_rings_owner_allocator_t next_allocator;
-    uint16_t owner_id = 0u;
-    if (!tx || !producer) return 0;
-    next_allocator = producer->allocator;
-    if (transition == RIC_RINGS_SEQ_TRANSITION_NOTE) {
-        owner_id = ric_rings_owner_allocator_next(&next_allocator);
-        if (!owner_id) return 0;
-    } else if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE ||
-               transition == RIC_RINGS_SEQ_TRANSITION_RATCHET) {
-        owner_id = producer->owner.owner_id;
-        if (!owner_id) return 0;
-    } else if (transition != RIC_RINGS_SEQ_TRANSITION_TIE &&
-               transition != RIC_RINGS_SEQ_TRANSITION_RELEASE) {
-        return 0;
-    }
-    if (!ric_rings_seq_owner_transition_stage(tx, &producer->owner,
-            transition, owner_id, notes, note_count, sample_offset, velocity))
-        return 0;
-    producer->allocator = next_allocator;
-    return 1;
-}
 
 #endif
