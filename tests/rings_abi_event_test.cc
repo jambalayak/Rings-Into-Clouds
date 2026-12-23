@@ -113,6 +113,41 @@ void TestOwnerCommandResetABI(uint32_t model) {
             "rejected owner reset changed C ABI owner drain state");
 }
 
+void TestCloudsShortFrameStorageLifetime() {
+    InitModel(0u);
+    ric_clouds_prepare();
+
+    int16_t input[64] = {};
+    int16_t output[64] = {};
+    int16_t exact_alias[64] = {};
+    int16_t overlap[66] = {};
+    for (size_t i = 0; i < 64u; ++i) {
+        input[i] = static_cast<int16_t>((i * 193u) & 0x7fffu);
+        output[i] = static_cast<int16_t>(-static_cast<int32_t>(i * 97u));
+        exact_alias[i] = input[i];
+    }
+    for (size_t i = 0; i < 66u; ++i)
+        overlap[i] = static_cast<int16_t>(i * 71u);
+
+    ric_clouds_process(input, output, 32u);
+    /* Both buffers must be valid int16_t arrays again after the wrapper returns. */
+    for (size_t i = 0; i < 64u; ++i) {
+        (void)input[i];
+        (void)output[i];
+    }
+
+    ric_clouds_process(exact_alias, exact_alias, 32u);
+    for (size_t i = 0; i < 64u; ++i)
+        (void)exact_alias[i];
+
+    int16_t overlap_before[66] = {};
+    for (size_t i = 0; i < 66u; ++i) overlap_before[i] = overlap[i];
+    ric_clouds_process(overlap, overlap + 1, 32u);
+    for (size_t i = 0; i < 66u; ++i)
+        Require(overlap[i] == overlap_before[i],
+                "partial-overlap Clouds buffers were not rejected");
+}
+
 void TestInvalidEventsDoNotTouchOutput() {
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -163,6 +198,7 @@ int main() {
         TestOwnerCommandResetABI(model);
     }
     TestInvalidEventsDoNotTouchOutput();
+    TestCloudsShortFrameStorageLifetime();
     std::puts("PASS: C ABI owner-command resets for all five Rings models");
     return 0;
 }
