@@ -103,30 +103,40 @@ def add_accessor(path, class_name, accessor, required_anchor, label):
     source = source[:pos] + "\n#ifdef TEST\n" + accessor + "\n#endif\n" + source[pos:]
     path.write_text(source)
 
-# Instrument the generated DelayLine copy with an incremental energy
-# accumulator. This mirrors every real Write(), including Allpass writes,
-# while the independent HostSumSquares() remains the full-scan oracle.
+# Instrument the generated DelayLine copy. The production tail overlay
+# already maintains an exact rolling Energy() value; reuse it in TEST builds
+# rather than adding a second accumulator with duplicate Write()/Reset hooks.
 delay_path = DEST / "stmlib/dsp/delay_line.h"
 delay_source = delay_path.read_text()
-delay_source = delay_source.replace(
-    "  void Reset() {\n    std::fill(&line_[0], &line_[max_delay], T(0));",
-    "  void Reset() {\n    host_energy_ = 0.0;\n    std::fill(&line_[0], &line_[max_delay], T(0));")
-delay_source = delay_source.replace(
-    "  inline void Write(const T sample) {\n    line_[write_ptr_] = sample;",
-    "  inline void Write(const T sample) {\n"
-    "    const double old_sample = static_cast<double>(line_[write_ptr_]);\n"
-    "    const double new_sample = static_cast<double>(sample);\n"
-    "    host_energy_ += new_sample * new_sample - old_sample * old_sample;\n"
-    "    line_[write_ptr_] = sample;")
-delay_source = delay_source.replace(
-    " private:\n  size_t write_ptr_;",
-    "#ifdef TEST\n"
-    " public:\n"
-    "  double HostRollingEnergy() const { return host_energy_; }\n"
-    " private:\n"
-    "  double host_energy_;\n"
-    "#endif\n"
-    " private:\n  size_t write_ptr_;")
+if "double Energy() const" in delay_source:
+    if "HostRollingEnergy()" not in delay_source:
+        anchor = "  inline double Energy() const { return energy_; }"
+        if delay_source.count(anchor) != 1:
+            raise SystemExit("missing production DelayLine energy accessor")
+        delay_source = delay_source.replace(
+            anchor, anchor + "\n#ifdef TEST\n"
+            "  double HostRollingEnergy() const { return Energy(); }\n"
+            "#endif", 1)
+else:
+    delay_source = delay_source.replace(
+        "  void Reset() {\n    std::fill(&line_[0], &line_[max_delay], T(0));",
+        "  void Reset() {\n    host_energy_ = 0.0;\n    std::fill(&line_[0], &line_[max_delay], T(0));")
+    delay_source = delay_source.replace(
+        "  inline void Write(const T sample) {\n    line_[write_ptr_] = sample;",
+        "  inline void Write(const T sample) {\n"
+        "    const double old_sample = static_cast<double>(line_[write_ptr_]);\n"
+        "    const double new_sample = static_cast<double>(sample);\n"
+        "    host_energy_ += new_sample * new_sample - old_sample * old_sample;\n"
+        "    line_[write_ptr_] = sample;")
+    delay_source = delay_source.replace(
+        " private:\n  size_t write_ptr_;",
+        "#ifdef TEST\n"
+        " public:\n"
+        "  double HostRollingEnergy() const { return host_energy_; }\n"
+        " private:\n"
+        "  double host_energy_;\n"
+        "#endif\n"
+        " private:\n  size_t write_ptr_;")
 if "HostRollingEnergy()" not in delay_source:
     raise SystemExit("failed to instrument generated DelayLine")
 delay_path.write_text(delay_source)
