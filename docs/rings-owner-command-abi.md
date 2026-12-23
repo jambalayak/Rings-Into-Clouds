@@ -52,13 +52,26 @@ The ABI bridge uses one bounded static schedule workspace and therefore
 expects one serial Rings render caller; do not call it concurrently or
 re-entrantly for multiple streams.
 
-## Known limitation: stolen-lane reset timing
+## Sample-positioned stolen-lane reset
 
-The current renderer records the stolen lane and resets its DSP state at the
-**start of the containing render chunk**, while the replacement NOTE_ON is
-still applied at its exact `sample_offset`. Consequently the old resonator
-tail can be truncated before the requested steal sample. This revision does
-**not** provide sample-exact voice-steal reset. The exact-sample reset work is
-still outstanding across Modal, FM Voice, Inharmonic String, Sympathetic
-String, and Quantized Sympathetic Strings. Do not treat this limitation as
-resolved by the owner-command ABI.
+`reset_before_note_on` marks an allocator-confirmed steal and is legal only
+on a lane-addressed NOTE_ON. The Part renderer preserves the old lane's
+rendering and input gate up to the command's exact `sample_offset`. At that
+sample it resets the selected lane's audio history, closes the old logical
+gate, and applies the new NOTE_ON. The reset does not affect any other lane.
+
+The reset is handled inside each model's processing timeline:
+
+- Modal resets the lane excitation filter and resonator mode histories.
+- FM Voice resets oscillator, envelope, feedback and follower histories.
+- Inharmonic String and both Sympathetic String models reset their delay,
+  damping, DC-blocker and bridge histories inside the uninterrupted full-block
+  String render.
+- Plucker comb/filter history is cleared at the same event before the new
+  excitation.
+
+Only one reset marker per lane is accepted in a render chunk. Reset markers
+outside NOTE_ON commands and duplicate same-lane reset markers are rejected
+during preflight, before DSP state or output buffers change. A NOTE_OFF without
+a reset marker still releases only logical ownership; its resonator tail
+continues naturally.
