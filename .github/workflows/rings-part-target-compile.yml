@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/rings-part-target-compile.yml"
       - "tools/check_upstream_dsp_compile.py"
+      - "tools/cpp_smoke/size_probe_five_model.cc"
       - "tools/apply_rings_event_api.py"
       - "tools/apply_rings_string_frequency_events.py"
       - "tools/apply_rings_fm_event_cursor.py"
