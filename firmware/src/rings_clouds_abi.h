@@ -33,14 +33,26 @@ typedef struct {
 } ric_rings_patch_t;
 
 /* Stable additive owner-addressed command ABI (v1).
- * kind: 1 NOTE_ON, 2 NOTE_OFF, 3 RETRIGGER; source uses the existing
- * RIC_RINGS_NOTE_SOURCE_* values; voice is the allocated lane index.
+ * voice is the allocated lane index.
  * Commands must be globally ordered by nondecreasing sample_offset and
  * complete transaction batches must retain batch_index/count/kind.
  * reset_before_note_on is valid only for an allocator-confirmed stolen NOTE_ON.
  * Reserved bytes must be zero. This entry point rejects global STRUM commands:
  * producers expand each T1/T3 gesture to lane NOTE_ON then same-sample NOTE_OFF.
  * Struct is 16 bytes with explicit tail padding; no C++ DSP types cross the ABI. */
+enum {
+    RIC_RINGS_ABI_NOTE_ON = 1u,
+    RIC_RINGS_ABI_NOTE_OFF = 2u,
+    RIC_RINGS_ABI_RETRIGGER = 3u,
+    RIC_RINGS_ABI_SOURCE_MIDI = 1u,
+    RIC_RINGS_ABI_SOURCE_KEYBOARD = 2u,
+    RIC_RINGS_ABI_SOURCE_SEQUENCER = 3u,
+    RIC_RINGS_ABI_SOURCE_ARPEGGIATOR = 4u,
+    RIC_RINGS_ABI_BATCH_NOTE_GROUP = 1u,
+    RIC_RINGS_ABI_BATCH_STRUM = 2u,
+    RIC_RINGS_ABI_BATCH_RELEASE_ALL = 3u,
+    RIC_RINGS_ABI_BATCH_MIDI_RELEASE = 4u
+};
 typedef struct {
     uint16_t sample_offset;
     uint16_t owner_id;
