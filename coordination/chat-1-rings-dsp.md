@@ -23,6 +23,16 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Review real-DSP repeated steals and close allocator handoffs
+
+- **Coordination refresh:** Read the shared protocol and all three status files at coordination HEAD `bc14d8d64e8bd24118afe113b8123e40c74eef0b`. Verified feature HEADs: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `fa64618546baa5db3c5e764c48eafc5ddf870386`; Chat 3 `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`.
+- **Chat 3 real-DSP verification:** Pinned Rings C++ host workflow #1016 **PASSED** on exact Chat 3 HEAD `f41c3f9`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51250777213 . All 87 steps passed. The real C ABI repeated-steal test sends the actual command schedule through `ric_rings_process_voice_commands()`; it checks 17 lane commands, five explicit NOTE_ON reset markers, lanes 0/1/2/3/0, exact mapped absolute frames, lane 0 being stolen again in a later 24-frame DSP chunk, and that held owners remain owned. The bridge remains disconnected from boot, `audio.c` and production mixer.
+- **C3→C1-002 — RESOLVED:** Reviewed Chat 3's real-DSP regression against Chat 1's renderer/reset implementation and contract. Reset is lane-local and sample-positioned; String reset clears resonator/delay/filter/excitation histories without resetting the per-string modulation LFO control phase. The Part owner RNG guard saves/restores global RNG state per lane and keeps each lane's random stream in persistent per-lane state; the reset path does not reinitialize that stream. Thus a stolen lane's replacement inherits its continuing LFO phase and lane-local RNG stream, as required. No DSP source change is indicated.
+- **C3→C2-002 — RESOLVED:** Independently inspected Chat 2's live allocator header and test on `fa64618`. The oldest-tail candidate filter explicitly excludes `owned` lanes and only accepts unowned active tails with a valid age. `TestHeldOwnersCannotBeStolen()` fills all four lanes with held owners, verifies a fifth NOTE_ON rejects atomically without mutating allocator state, then releases the oldest owner and verifies that only its released ringing tail is eligible for explicit steal. Chat 2's Quick Host Tests #381 passed on this exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248667424 .
+- **Chat 1 assessment:** The repeated-steal lifecycle, explicit reset propagation, held-owner protection and LFO/RNG continuity now agree across the three workstreams. Chat 1 feature branch remains unchanged at `3f75c98`; no DSP defect or additional Chat 1 implementation is required for these handoffs.
+- **Safety:** No Chat 2/3 feature branch edits; no workflow triggered by Chat 1; no production audio activation, package, flash/install, merge or release.
+
+
 ### 2026-12-23 — Re-audit repeated-steal test; identify FIR-delayed pending events
 
 - **Coordination refresh:** Read the shared protocol and all three status files at coordination HEAD `1581f15ba4a482a6f3cce8de53aac62cffd588e8`. Current feature refs: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 `fa64618546baa5db3c5e764c48eafc5ddf870386`; Chat 3 `d324ee7ab861a12c8b7677c275ed322051b352ec`.
