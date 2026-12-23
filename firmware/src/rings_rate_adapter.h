@@ -51,6 +51,34 @@ typedef struct {
  uint32_t write,phase;
  uint8_t direction;
 } ric_rate_mono_converter_t;
+/* OwnerStream always converts FM-1 mono input upward to 48 kHz. Keep a
+ * direction-specific state sized to the 24-tap interpolation FIR. */
+typedef struct {
+ float history[RIC_RATE_UP_TAPS];
+ uint32_t write,phase;
+} ric_rate_mono_up_converter_t;
+static inline void ric_rate_mono_up_converter_init(ric_rate_mono_up_converter_t*s){
+ uint32_t i;if(!s)return;
+ for(i=0;i<RIC_RATE_UP_TAPS;++i)s->history[i]=0.0f;
+ s->write=0u;s->phase=0u;
+}
+static inline uint32_t ric_rate_mono_up_converter_push(ric_rate_mono_up_converter_t*s,float input,float out[2]){
+ uint32_t count=0u,tap,start;if(!s||!out)return 0u;
+ s->history[s->write]=input;
+ s->write=(s->write+1u)%RIC_RATE_UP_TAPS;
+ start=(s->write+RIC_RATE_UP_TAPS-RIC_RATE_UP_TAPS)%RIC_RATE_UP_TAPS;
+ while(s->phase<RIC_RATE_UP_L&&count<2u){
+  float accum=0.0f;
+  for(tap=0;tap<RIC_RATE_UP_TAPS;++tap){
+   uint32_t at=(start+tap)%RIC_RATE_UP_TAPS;
+   int32_t coeff=ric_rate_coefficient_direction(0u,s->phase,tap);
+   accum+=(float)coeff*(1.0f/1073741824.0f)*s->history[at];
+  }
+  out[count++]=accum;s->phase+=RIC_RATE_UP_M;
+ }
+ s->phase-=RIC_RATE_UP_L;
+ return count;
+}
 static inline void ric_rate_mono_converter_init(ric_rate_mono_converter_t*s,uint8_t direction){
  uint32_t i;if(!s)return;
  for(i=0;i<RIC_RATE_HISTORY_TAPS;++i)s->history[i]=0.0f;
