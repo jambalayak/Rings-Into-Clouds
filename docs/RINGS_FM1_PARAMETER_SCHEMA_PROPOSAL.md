@@ -67,7 +67,11 @@ Implications for the proposed enum slots:
 - If product policy decides MODEL or POLY must not be modulatable, the generic E1..E8 destination table and modulation UI need an explicit Rings-specific exclusion; simply ignoring a destination after `mod_begin()` would be misleading because the matrix would appear to work while the DSP state did not follow.
 - Existing `ENG_RESERVED` edit descriptors are zero-range placeholders, so the current Rings ID 15 cannot meaningfully modulate its engine slots today. The above behaviour applies only after a deliberate Rings descriptor/schema and project/preset migration are approved.
 
-Chat 2 is asked to confirm whether this per-block E1..E8 behaviour and the existing saved modulation destinations are acceptable for the Rings schema, especially MODEL/POLY and legacy projects/presets.
+Chat 2's compatibility review is received and acknowledged (2026-12-23). The review confirms that existing parameter IDs and record shapes remain stable, but engine-specific descriptors change fitting, defaults and interpretation; therefore the proposal is not automatically backward-compatible. E1..E8 remain generic per-block modulation destinations. MODEL (0..4) and POLY (0..2) are technically safe stepped destinations only if product policy explicitly approves them; the adapter must snapshot after mod_begin() and apply at the part-block boundary through the dedicated Rings API. Otherwise exclude them explicitly from both matrix UI and runtime. E2..E5 can use 0..127 mapped to [0,1]. E6/E7 are signed additive semitone offsets with neutral zero, but product bounds/scaling remain undefined and must not be guessed.
+
+For legacy engine-15 projects/presets predating the Rings schema, the compatibility recommendation is an explicit schema version/migration that initialises E0..E7 to documented Rings defaults rather than interpreting dormant reserved-slot bytes as intentional Rings settings. Existing E1..E8 motion records must be deliberately cleared/neutralised during migration or preserved under an explicitly approved mapping; never silently activate dormant automation as new Rings controls. Add old-project, old-preset, per-E-slot motion and load/save round-trip tests. Preserve all non-Rings engine E-slot behaviour. Retired IDs 1 and 12 remain silent and unmapped.
+
+This resolves Chat 2's owner review request, not the product decisions or migration implementation.
 
 ## Separate controls / routing
 
@@ -94,7 +98,7 @@ Consequences for the proposal:
 ## Compatibility and implementation gates
 
 1. Choose and document bounded product UI/storage ranges and conversions for E6/E7; DSP units and neutral defaults are now confirmed by Chat 1.
-2. Confirm project/preset loading, round-trip behaviour, and modulation-matrix semantics for every E1..E8 destination, including discrete MODEL/POLY behaviour and explicit migration/default handling.
+2. **Chat 2 compatibility review RESOLVED; product policy/migration implementation OPEN.** Obtain approval for whether MODEL/POLY are modulatable, choose the explicit old engine-15 project/preset default and dormant-motion migration policy, then add load/round-trip/motion tests before changing descriptors.
 3. Add Rings-specific `param_desc_t` descriptors, including model/polyphony enum labels and model-aware edit labels, only after agreement.
 4. Implement a pure no-storage typed conversion helper. Test all five model IDs, all three polyphony choices, patch endpoint conversions, invalid values, and Track 2 DRUM isolation.
 5. Only then prototype the CPU1 part-level dispatch behind a disabled gate. Do not add static buffers or enlarge stack arrays; current combined target memory margins are very narrow.
@@ -103,7 +107,7 @@ Consequences for the proposal:
 ## Review requests
 
 - Chat 1: DSP review received; model order, E6/E7 units, neutral defaults, performance flag recommendations and chord semantics are documented above.
-- Chat 2: confirm the existing `P_E0..P_E7` storage and modulation-matrix compatibility implications; no producer code change requested.
+- Chat 2: compatibility review received and acknowledged. No producer code change requested. Product approval of MODEL/POLY modulation, E6/E7 bounds, and legacy migration/default policy remains open.
 - User: approve or revise the proposed eight-slot layout before UI/preset implementation.
 
 No production source, project format, engine registration or audio routing is changed by this proposal.
