@@ -208,6 +208,10 @@ jobs:
         run: python3 tools/apply_rings_part_owner_renderer.py
       - name: Add production per-lane DSP tail energy queries
         run: python3 tools/apply_rings_production_tail_energy.py
+      - name: Add TEST-only filter-state probes for FM Voice reset oracle
+        env:
+          STMLIB_DSP_ROOT: third_party/eurorack/stmlib/dsp
+        run: python3 tools/apply_rings_filter_state_test_accessors.py
       - name: Compile the stable Rings ABI header as C11
         run: cc -std=c11 -Wall -Wextra -Werror -Ifirmware/src -fsyntax-only tests/rings_abi_c_header_test.c
       - name: Compile and run production owner-addressed five-model Part tests
