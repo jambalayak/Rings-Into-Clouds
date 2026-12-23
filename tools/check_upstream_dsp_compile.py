@@ -90,6 +90,10 @@ def main():
     # The normal product renderer uses upstream float delay lines. The Q3.13
     # CompactDelayLine is a separate memory-only compile/size diagnostic.
     compact_strings = os.environ.get("RINGS_COMPACT_STRING_DELAY", "1") == "1"
+    compact_delay_original = ROOT / "firmware" / "cxx" / "compact_delay_line.h"
+    compact_delay_patched = patch_root / "rings/dsp/compact_delay_line.h"
+    compact_delay_patched.parent.mkdir(parents=True, exist_ok=True)
+    compact_delay_patched.write_text(compact_delay_original.read_text())
     string_original = eur / "rings/dsp/string.cc"
     string_patched = patch_root / "rings/dsp/string.cc"
     string_header_original = eur / "rings/dsp/string.h"
@@ -97,10 +101,6 @@ def main():
     string_header_patched.parent.mkdir(parents=True, exist_ok=True)
     string_header = string_header_original.read_text()
     if compact_strings:
-        compact_delay_original = ROOT / "firmware" / "cxx" / "compact_delay_line.h"
-        compact_delay_patched = patch_root / "rings/dsp/compact_delay_line.h"
-        compact_delay_patched.parent.mkdir(parents=True, exist_ok=True)
-        compact_delay_patched.write_text(compact_delay_original.read_text())
         for line in (
             '#include "stmlib/dsp/delay_line.h"',
             "typedef stmlib::DelayLine<float, kDelayLineSize> StringDelayLine;",
@@ -269,6 +269,7 @@ def main():
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
     overlay_env["RINGS_LANE_COMMAND_HEADER"] = "rings_lane_command_cursor.h"
     overlay_env["STMLIB_DSP_ROOT"] = str(patch_root / "stmlib" / "dsp")
+    overlay_env["COMPACT_DELAY_LINE"] = str(compact_delay_patched)
     overlays = [
         # Persistent sympathetic feedback belongs to each independently
         # allocated String-family voice. Apply this to the target source copy,
