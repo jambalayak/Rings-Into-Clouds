@@ -275,7 +275,12 @@ def part_header(text):
   // Per-lane energy includes resonator/filter histories and stored delay-line
   // samples. A released lane is reusable only when this falls below threshold.
   double VoiceTailEnergy(int32_t voice) const;
-  bool VoiceTailDrained(int32_t voice) const;""", "Part production tail API")
+  bool VoiceTailDrained(int32_t voice) const;
+#ifdef TEST
+  double HostVoiceTailStateSumSquares(int32_t voice) const {
+    return VoiceTailEnergy(voice);
+  }
+#endif""", "Part production tail API")
     return text
 edit(RINGS / "part.h", part_header)
 
