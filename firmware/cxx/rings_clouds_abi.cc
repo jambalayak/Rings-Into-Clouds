@@ -18,7 +18,7 @@
 #include "rings_clouds_abi.h"
 #include "rings_stereo_reverb.h"
 #include "rings_product_config.h"
-#include "rings_event_transaction.h"
+#include "rings_event_transaction_storage.h"
 #include "rings_lane_command_dispatch.h"
 #include "rings_owner_stream_bridge.h"
 #include "rings_stereo_scratch.h"
@@ -57,7 +57,7 @@ static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QU
 #endif
 
 extern "C" {
-extern ric_rings_event_transaction_t ric_rings_event_transaction_storage;
+
 __attribute__((used, section(".pool"), aligned(16)))
 ric_stereo_reverb_t ric_stereo_reverb_storage;
 /* Storage-only reservation for the future CPU1 owner-stream consumer. It is
