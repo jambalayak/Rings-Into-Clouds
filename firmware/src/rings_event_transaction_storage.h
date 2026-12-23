@@ -58,5 +58,7 @@ typedef char ric_rings_event_storage_size_check[
     sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t) ? 1 : -1];
 typedef char ric_rings_event_workspace_size_check[
     sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t) ? 1 : -1];
+typedef char ric_rings_event_workspace_fits_transaction_check[
+    sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_transaction_t) ? 1 : -1];
 
 #endif
