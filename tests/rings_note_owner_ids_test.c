@@ -31,9 +31,11 @@ int main(void)
 
     allocator.last = 65534u;
     assert(ric_rings_owner_allocator_next(&allocator) == 65535u);
-    assert(ric_rings_owner_allocator_next(&allocator) == 1u);
+    assert(ric_rings_owner_allocator_next(&allocator) == 0u);
+    assert(allocator.last == 65535u);
+    assert(ric_rings_owner_allocator_next(&allocator) == 0u);
     assert(ric_rings_owner_allocator_next(0) == 0u);
 
-    puts("note owner IDs: MIDI, keyboard and generated source identities ok");
+    puts("note owner IDs: MIDI, keyboard, monotonic generated IDs and exhaustion ok");
     return 0;
 }
