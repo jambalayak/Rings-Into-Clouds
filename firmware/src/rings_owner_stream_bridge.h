@@ -13,6 +13,7 @@
 #include "rings_buffer_ranges.h"
 
 #define RIC_RINGS_OWNER_PENDING_MAX 128u
+#define RIC_RINGS_OWNER_PENDING_RAM_CAPACITY 64u
 #define RIC_RINGS_OWNER_STREAM_MAX_OUTPUT 130u
 
 namespace ric {
@@ -184,12 +185,26 @@ struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
   ric_rate_converter_t to_fm;
   GroupAllocatorState allocator;
-  PendingVoiceCommand pending[RIC_RINGS_OWNER_PENDING_MAX];
+  PendingVoiceCommand pending[RIC_RINGS_OWNER_PENDING_RAM_CAPACITY];
+  PendingVoiceCommand* pending_overflow;
   uint64_t input_frames;
   uint64_t rings_frames;
   uint16_t pending_count;
   uint8_t faulted;
 };
+
+inline PendingVoiceCommand* OwnerStreamPendingAt(OwnerStream* s,
+                                                  uint16_t index) {
+  return index < RIC_RINGS_OWNER_PENDING_RAM_CAPACITY
+      ? &s->pending[index]
+      : &s->pending_overflow[index - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY];
+}
+inline const PendingVoiceCommand* OwnerStreamPendingAt(
+    const OwnerStream* s, uint16_t index) {
+  return index < RIC_RINGS_OWNER_PENDING_RAM_CAPACITY
+      ? &s->pending[index]
+      : &s->pending_overflow[index - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY];
+}
 
 inline int32_t OwnerStreamAbiValidate(
     const ric_rings_performance_t* p, const ric_rings_patch_t* patch) {
@@ -213,13 +228,20 @@ inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
   ops->process = OwnerStreamAbiProcess;
 }
 
-inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
-  if (!s) return false;
+inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony,
+                             PendingVoiceCommand* pending_overflow) {
+  if (!s || !pending_overflow) return false;
   GroupAllocatorState allocator = {};
   if (!GroupAllocatorInit(&allocator, polyphony)) return false;
   /* Never place the multi-kilobyte stream object on the audio stack. */
   uint8_t* storage = reinterpret_cast<uint8_t*>(s);
   for (size_t i = 0u; i < sizeof(*s); ++i) storage[i] = 0u;
+  uint8_t* overflow = reinterpret_cast<uint8_t*>(pending_overflow);
+  for (size_t i = 0u;
+       i < sizeof(PendingVoiceCommand) *
+               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY);
+       ++i) overflow[i] = 0u;
+  s->pending_overflow = pending_overflow;
   ric_rate_mono_up_converter_init(&s->to_rings);
   ric_rate_converter_init(&s->to_fm, 1u);
   s->to_fm.phase = RIC_RATE_DOWN_M - 1u;
@@ -229,13 +251,16 @@ inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
 
 inline bool OwnerStreamInsertCompact(OwnerStream* s,
                                      const PendingVoiceCommand& command) {
-  if (!s || s->pending_count >= RIC_RINGS_OWNER_PENDING_MAX) return false;
+  if (!s || !s->pending_overflow ||
+      s->pending_count >= RIC_RINGS_OWNER_PENDING_MAX) return false;
   size_t at = s->pending_count;
-  while (at && s->pending[at - 1u].sample_offset > command.sample_offset) {
-    s->pending[at] = s->pending[at - 1u];
+  while (at && OwnerStreamPendingAt(s, static_cast<uint16_t>(at - 1u))->sample_offset >
+                   command.sample_offset) {
+    *OwnerStreamPendingAt(s, static_cast<uint16_t>(at)) =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(at - 1u));
     --at;
   }
-  s->pending[at] = command;
+  *OwnerStreamPendingAt(s, static_cast<uint16_t>(at)) = command;
   ++s->pending_count;
   return true;
 }
@@ -243,7 +268,8 @@ inline bool OwnerStreamInsertCompact(OwnerStream* s,
 inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
   if (!count) return;
   for (uint16_t i = count; i < s->pending_count; ++i) {
-    s->pending[i - count] = s->pending[i];
+    *OwnerStreamPendingAt(s, static_cast<uint16_t>(i - count)) =
+        *OwnerStreamPendingAt(s, i);
   }
   s->pending_count = static_cast<uint16_t>(s->pending_count - count);
 }
