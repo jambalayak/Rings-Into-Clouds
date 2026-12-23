@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <limits.h>
+#include <math.h>
 #include "firmware/src/rings_stereo_mid_side.h"
 #include "firmware/src/rings_stereo_render.h"
 
