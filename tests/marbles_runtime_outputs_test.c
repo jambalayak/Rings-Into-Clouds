@@ -37,6 +37,7 @@ int main(void)
         for (i = 0u; i < 3u; ++i) {
             input.sample_offset = i * 17u;
             input.sample_ticks = 100000u + i * 17u * 544u;
+            input.note = (uint8_t)(48u + i);
             input.x1 = (int16_t)(-100 - (int32_t)i);
             input.x2 = (int16_t)(200 + (int32_t)i);
             input.x3 = (int16_t)(-300 - (int32_t)i);
@@ -50,6 +51,7 @@ int main(void)
             assert(marbles_runtime_event_queue_pop(&queue, &output) == 1u);
             assert(output.sample_offset == i * 17u);
             assert(output.sample_ticks == 100000u + i * 17u * 544u);
+            assert(output.note == (uint8_t)(48u + i));
             assert(output.x1 == (int16_t)(-100 - (int32_t)i));
             assert(output.x2 == (int16_t)(200 + (int32_t)i));
             assert(output.x3 == (int16_t)(-300 - (int32_t)i));

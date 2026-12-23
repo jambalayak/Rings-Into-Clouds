@@ -1594,6 +1594,7 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
 #else
     event.sample_ticks = fm1_ms * 24000u + sample_offset * 544u;
 #endif
+    event.note = marbles_pending_event.note;
     event.x1 = marbles_outputs.x[0];
     event.x2 = marbles_outputs.x[1];
     event.x3 = marbles_outputs.x[2];
