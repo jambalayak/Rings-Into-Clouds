@@ -55,9 +55,11 @@ static void render(uint32_t model, bool with_event,
     float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
+    ric_rings_event_storage_t storage = {};
     for (uint32_t block = 0; block < 8u; ++block) {
-        ric_rings_event_transaction_t transaction = {};
-        ric_rings_event_transaction_init(&transaction, 32u);
+        ric_rings_event_transaction_t* transaction =
+            ric::rings_event::OwnerStreamBeginTransaction(&storage);
+        ric_rings_event_transaction_init(transaction, 32u);
         if (with_event && block == 0u) {
             const uint8_t notes[3] = {60u, 64u, 67u};
             ric_rings_note_group_t group = {};
@@ -69,7 +71,7 @@ static void render(uint32_t model, bool with_event,
             group.velocity = 96u;
             for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
             assert(ric_rings_note_group_valid(&group, 32u));
-            assert(ric_rings_event_push_sequencer(&transaction, &group));
+            assert(ric_rings_event_push_sequencer(transaction, &group));
 
             const uint8_t arp_note[1] = {72u};
             ric_rings_note_group_t arp = {};
@@ -81,7 +83,7 @@ static void render(uint32_t model, bool with_event,
             arp.velocity = 88u;
             arp.notes[0] = arp_note[0];
             assert(ric_rings_note_group_valid(&arp, 32u));
-            assert(ric_rings_event_push_arp(&transaction, &arp));
+            assert(ric_rings_event_push_arp(transaction, &arp));
         } else if (with_event && block == 2u) {
             const uint8_t notes[3] = {60u, 64u, 67u};
             ric_rings_note_group_t group = {};
@@ -93,7 +95,7 @@ static void render(uint32_t model, bool with_event,
             group.velocity = 0u;
             for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
             assert(ric_rings_note_group_valid(&group, 32u));
-            assert(ric_rings_event_push_sequencer(&transaction, &group));
+            assert(ric_rings_event_push_sequencer(transaction, &group));
 
             const uint8_t arp_note[1] = {72u};
             ric_rings_note_group_t arp = {};
@@ -105,12 +107,12 @@ static void render(uint32_t model, bool with_event,
             arp.velocity = 0u;
             arp.notes[0] = arp_note[0];
             assert(ric_rings_note_group_valid(&arp, 32u));
-            assert(ric_rings_event_push_arp(&transaction, &arp));
+            assert(ric_rings_event_push_arp(transaction, &arp));
         }
-        assert(ric_rings_event_transaction_validate(&transaction));
+        assert(ric_rings_event_transaction_validate(transaction));
         const int32_t frames = ric::rings_event::OwnerStreamProcess(
             &stream, &ops, &performance, &patch, input, 32u,
-            &transaction, out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
+            &storage, out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
         assert(frames == 32);
         for (int32_t i = 0; i < frames; ++i) {
             assert(std::isfinite(out[i]));
@@ -143,8 +145,10 @@ static void test_owner_steal_reset_reaches_real_dsp()
     // Release a four-note chord, then repeatedly steal its ringing tails.
     // Lane 0 is stolen again in a later 24-frame DSP chunk; held owners are
     // never eligible for stealing.
-    ric_rings_event_transaction_t transaction = {};
-    ric_rings_event_transaction_init(&transaction, 64u);
+    ric_rings_event_storage_t storage = {};
+    ric_rings_event_transaction_t* transaction =
+        ric::rings_event::OwnerStreamBeginTransaction(&storage);
+    ric_rings_event_transaction_init(transaction, 64u);
     const uint8_t initial_notes[4] = {48u, 51u, 54u, 57u};
     ric_rings_note_group_t initial_on = {};
     initial_on.sample_offset = 0u;
@@ -155,14 +159,14 @@ static void test_owner_steal_reset_reaches_real_dsp()
     initial_on.velocity = 100u;
     for (uint32_t i = 0; i < 4u; ++i) initial_on.notes[i] = initial_notes[i];
     assert(ric_rings_note_group_valid(&initial_on, 64u));
-    assert(ric_rings_event_push_sequencer(&transaction, &initial_on));
+    assert(ric_rings_event_push_sequencer(transaction, &initial_on));
 
     ric_rings_note_group_t initial_off = initial_on;
     initial_off.sample_offset = 4u;
     initial_off.kind = RIC_RINGS_NOTE_OFF;
     initial_off.velocity = 0u;
     assert(ric_rings_note_group_valid(&initial_off, 64u));
-    assert(ric_rings_event_push_sequencer(&transaction, &initial_off));
+    assert(ric_rings_event_push_sequencer(transaction, &initial_off));
 
     const uint16_t steal_offsets[5] = {12u, 18u, 24u, 30u, 36u};
     for (uint32_t i = 0; i < 4u; ++i) {
@@ -176,14 +180,14 @@ static void test_owner_steal_reset_reaches_real_dsp()
         on.velocity = 100u;
         on.notes[0] = note;
         assert(ric_rings_note_group_valid(&on, 64u));
-        assert(ric_rings_event_push_sequencer(&transaction, &on));
+        assert(ric_rings_event_push_sequencer(transaction, &on));
 
         ric_rings_note_group_t off = on;
         off.sample_offset = static_cast<uint16_t>(steal_offsets[i] + 1u);
         off.kind = RIC_RINGS_NOTE_OFF;
         off.velocity = 0u;
         assert(ric_rings_note_group_valid(&off, 64u));
-        assert(ric_rings_event_push_sequencer(&transaction, &off));
+        assert(ric_rings_event_push_sequencer(transaction, &off));
     }
 
     ric_rings_note_group_t final_on = {};
@@ -195,11 +199,11 @@ static void test_owner_steal_reset_reaches_real_dsp()
     final_on.velocity = 100u;
     final_on.notes[0] = 72u;
     assert(ric_rings_note_group_valid(&final_on, 64u));
-    assert(ric_rings_event_push_sequencer(&transaction, &final_on));
+    assert(ric_rings_event_push_sequencer(transaction, &final_on));
 
-    assert(ric_rings_event_transaction_validate(&transaction));
+    assert(ric_rings_event_transaction_validate(transaction));
     assert(ric::rings_event::OwnerStreamProcess(
-        &stream, &ops, &performance, &patch, input, 64u, &transaction,
+        &stream, &ops, &performance, &patch, input, 64u, &storage,
         out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 64);
 
     assert(captured_command_count == 17u);
@@ -252,8 +256,10 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
     float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
-    ric_rings_event_transaction_t first = {};
-    ric_rings_event_transaction_init(&first, 32u);
+    ric_rings_event_storage_t storage = {};
+    ric_rings_event_transaction_t* first =
+        ric::rings_event::OwnerStreamBeginTransaction(&storage);
+    ric_rings_event_transaction_init(first, 32u);
     ric_rings_note_group_t on = {};
     on.sample_offset = 28u;
     on.owner_id = 501u;
@@ -263,31 +269,32 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     on.velocity = 96u;
     on.notes[0] = 69u;
     assert(ric_rings_note_group_valid(&on, 32u));
-    assert(ric_rings_event_push_sequencer(&first, &on));
+    assert(ric_rings_event_push_sequencer(first, &on));
 
     ric_rings_note_group_t off = on;
     off.sample_offset = 30u;
     off.kind = RIC_RINGS_NOTE_OFF;
     off.velocity = 0u;
     assert(ric_rings_note_group_valid(&off, 32u));
-    assert(ric_rings_event_push_sequencer(&first, &off));
-    assert(ric_rings_event_transaction_validate(&first));
+    assert(ric_rings_event_push_sequencer(first, &off));
+    assert(ric_rings_event_transaction_validate(first));
 
     const uint64_t expected_on = ric_rate_event_frame(28u, 0u);
     const uint64_t expected_off = ric_rate_event_frame(30u, 0u);
     assert(expected_on >= 35u && expected_off >= 35u);
     assert(ric::rings_event::OwnerStreamProcess(
-        &stream, &ops, &performance, &patch, input, 32u, &first,
+        &stream, &ops, &performance, &patch, input, 32u, &storage,
         out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
     assert(stream.pending_count == 2u);
     assert(captured_command_count == 0u);
     assert(captured_render_frames == 35u);
 
-    ric_rings_event_transaction_t second = {};
-    ric_rings_event_transaction_init(&second, 32u);
-    assert(ric_rings_event_transaction_validate(&second));
+    ric_rings_event_transaction_t* second =
+        ric::rings_event::OwnerStreamBeginTransaction(&storage);
+    ric_rings_event_transaction_init(second, 32u);
+    assert(ric_rings_event_transaction_validate(second));
     assert(ric::rings_event::OwnerStreamProcess(
-        &stream, &ops, &performance, &patch, input, 32u, &second,
+        &stream, &ops, &performance, &patch, input, 32u, &storage,
         out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
 
     assert(captured_command_count == 2u);
