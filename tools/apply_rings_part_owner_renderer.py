@@ -392,6 +392,7 @@ bool Part::ProcessWithVoiceCommands(
         } else {
           scratch.modal[event_count].sample_offset = command.sample_offset;
           scratch.modal[event_count].frequency = event_frequency;
+          scratch.modal[event_count].reset = 0u;
           ++event_count;
         }
         if (performance_state.internal_exciter) {
@@ -439,6 +440,7 @@ bool Part::ProcessWithVoiceCommands(
           scratch.fm[event_count].sample_offset = command.sample_offset;
           scratch.fm[event_count].normalized_frequency = event_frequency;
           scratch.fm[event_count].trigger = trigger;
+          scratch.fm[event_count].reset = 0u;
           ++event_count;
         }
       }
@@ -506,6 +508,7 @@ bool Part::ProcessWithVoiceCommands(
             scratch.plucker[trigger_count].cutoff =
                 event_filter_cutoff * 8.0f;
             scratch.plucker[trigger_count].position = patch.position;
+            scratch.plucker[trigger_count].reset = 0u;
             ++trigger_count;
           }
         }
@@ -579,6 +582,7 @@ bool Part::ProcessWithVoiceCommands(
             scratch.string[event_count].sample_offset =
                 command.sample_offset;
             scratch.string[event_count].frequency = event_frequency;
+            scratch.string[event_count].reset = 0u;
             ++event_count;
           }
         }
