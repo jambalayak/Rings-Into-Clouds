@@ -25,6 +25,58 @@ struct OwnerStreamOps {
                      const ric_rings_voice_command_t*, uint32_t);
 };
 
+/* Internal delayed commands need no 16-bit sample offset, trigger mask,
+ * or reserved bytes. Keep the public ABI unchanged and expand on dispatch. */
+struct PendingVoiceCommand {
+  uint16_t owner_id;
+  uint8_t sample_offset;
+  uint8_t kind;
+  uint8_t source;
+  uint8_t voice;
+  uint8_t note;
+  uint8_t velocity;
+  uint8_t batch_index;
+  uint8_t batch_count;
+  uint8_t batch_kind;
+  uint8_t reset_before_note_on;
+};
+static_assert(sizeof(PendingVoiceCommand) == 12u,
+              "pending command storage must remain 12 bytes");
+
+inline PendingVoiceCommand OwnerStreamPackPending(
+    const ric_rings_voice_command_t& command, uint8_t offset) {
+  PendingVoiceCommand pending = {};
+  pending.owner_id = command.owner_id;
+  pending.sample_offset = offset;
+  pending.kind = command.kind;
+  pending.source = command.source;
+  pending.voice = command.voice;
+  pending.note = command.note;
+  pending.velocity = command.velocity;
+  pending.batch_index = command.batch_index;
+  pending.batch_count = command.batch_count;
+  pending.batch_kind = command.batch_kind;
+  pending.reset_before_note_on = command.reset_before_note_on;
+  return pending;
+}
+inline ric_rings_voice_command_t OwnerStreamExpandPending(
+    const PendingVoiceCommand& pending) {
+  ric_rings_voice_command_t command = {};
+  command.sample_offset = pending.sample_offset;
+  command.owner_id = pending.owner_id;
+  command.kind = pending.kind;
+  command.source = pending.source;
+  command.voice = pending.voice;
+  command.note = pending.note;
+  command.velocity = pending.velocity;
+  command.trigger_mask = 0u;
+  command.batch_index = pending.batch_index;
+  command.batch_count = pending.batch_count;
+  command.batch_kind = pending.batch_kind;
+  command.reset_before_note_on = pending.reset_before_note_on;
+  return command;
+}
+
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
   ric_rate_converter_t to_fm;
@@ -35,7 +87,7 @@ struct OwnerStream {
     float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
   };
   GroupAllocatorState allocator;
-  ric_rings_voice_command_t pending[RIC_RINGS_OWNER_PENDING_MAX];
+  PendingVoiceCommand pending[RIC_RINGS_OWNER_PENDING_MAX];
   float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
   uint64_t input_frames;
@@ -86,10 +138,7 @@ inline bool OwnerStreamInsert(OwnerStream* s,
     s->pending[at] = s->pending[at - 1u];
     --at;
   }
-  s->pending[at] = command;
-  /* The producer's FM-block offset has been mapped; reuse the ABI field for
-   * this bounded block-relative Rings offset while the command is pending. */
-  s->pending[at].sample_offset = offset;
+  s->pending[at] = OwnerStreamPackPending(command, offset);
   ++s->pending_count;
   return true;
 }
@@ -193,15 +242,21 @@ inline int32_t OwnerStreamProcess(
   bool reset_seen[kGroupAllocatorVoices] = {};
   while (old_i < s->pending_count || new_i < new_count) {
     uint16_t frame;
-    const ric_rings_voice_command_t* command;
+    uint8_t reset_before_note_on, kind, voice;
     if (new_i == new_count ||
         (old_i < s->pending_count &&
          s->pending[old_i].sample_offset <= mapped[new_i])) {
-      frame = s->pending[old_i].sample_offset;
-      command = &s->pending[old_i++];
+      const PendingVoiceCommand& command = s->pending[old_i++];
+      frame = command.sample_offset;
+      reset_before_note_on = command.reset_before_note_on;
+      kind = command.kind;
+      voice = command.voice;
     } else {
-      frame = mapped[new_i];
-      command = &s->abi_scratch.abi[new_i++];
+      const ric_rings_voice_command_t& command = s->abi_scratch.abi[new_i++];
+      frame = mapped[new_i - 1u];
+      reset_before_note_on = command.reset_before_note_on;
+      kind = command.kind;
+      voice = command.voice;
     }
     if (frame >= block_end) break;
     const uint32_t chunk_index = frame / RIC_RATE_PART_MAX_FRAMES;
@@ -212,13 +267,13 @@ inline int32_t OwnerStreamProcess(
         reset_seen[voice] = false;
     }
     if (++chunk_commands > kLaneDispatchMaxCommands ||
-        command->reset_before_note_on > 1u)
+        reset_before_note_on > 1u)
       return -1;
-    if (command->reset_before_note_on) {
-      if (command->kind != RIC_RINGS_ABI_NOTE_ON ||
-          command->voice >= next_allocator.polyphony ||
-          reset_seen[command->voice]) return -1;
-      reset_seen[command->voice] = true;
+    if (reset_before_note_on) {
+      if (kind != RIC_RINGS_ABI_NOTE_ON ||
+          voice >= next_allocator.polyphony ||
+          reset_seen[voice]) return -1;
+      reset_seen[voice] = true;
     }
   }
 
@@ -254,11 +309,13 @@ inline int32_t OwnerStreamProcess(
       ++command_count;
     }
     if (command_count > kLaneDispatchMaxCommands) return -1;
+    for (uint16_t i = 0u; i < command_count; ++i)
+      s->abi_scratch.abi[i] = OwnerStreamExpandPending(s->pending[i]);
     ric_rings_performance_t chunk_performance = *performance;
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
     if (ops->process(&chunk_performance, patch, s->exciter + offset,
                      s->rings_out + offset, s->rings_aux + offset, chunk,
-                     command_count ? s->pending : 0, command_count) != 0)
+                     command_count ? s->abi_scratch.abi : 0, command_count) != 0)
       return -1;
     if (command_count) OwnerStreamRemove(s, command_count);
     offset += chunk;
