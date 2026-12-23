@@ -16,6 +16,21 @@ static void init(uint32_t model)
     assert(ric_rings_set_polyphony(4u) == 0);
 }
 
+static ric_rings_voice_command_t captured_commands[32] = {};
+static uint32_t captured_command_count = 0u;
+
+static int32_t capture_process(
+    const ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
+    const float* input, float* out, float* aux, uint32_t frames,
+    const ric_rings_voice_command_t* commands, uint32_t count)
+{
+    assert(captured_command_count + count <= 32u);
+    for (uint32_t i = 0; i < count; ++i)
+        captured_commands[captured_command_count++] = commands[i];
+    return ric_rings_process_voice_commands(performance, patch, input, out,
+                                            aux, frames, commands, count);
+}
+
 static void render(uint32_t model, bool with_event,
                    float *all_out, float *all_aux)
 {
@@ -47,6 +62,18 @@ static void render(uint32_t model, bool with_event,
             for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
             assert(ric_rings_note_group_valid(&group, 32u));
             assert(ric_rings_event_push_sequencer(&transaction, &group));
+
+            const uint8_t arp_note[1] = {72u};
+            ric_rings_note_group_t arp = {};
+            arp.sample_offset = 18u;
+            arp.owner_id = 200u;
+            arp.kind = RIC_RINGS_NOTE_ON;
+            arp.source = RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR;
+            arp.note_count = 1u;
+            arp.velocity = 88u;
+            arp.notes[0] = arp_note[0];
+            assert(ric_rings_note_group_valid(&arp, 32u));
+            assert(ric_rings_event_push_arp(&transaction, &arp));
         } else if (with_event && block == 2u) {
             const uint8_t notes[3] = {60u, 64u, 67u};
             ric_rings_note_group_t group = {};
@@ -59,6 +86,18 @@ static void render(uint32_t model, bool with_event,
             for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
             assert(ric_rings_note_group_valid(&group, 32u));
             assert(ric_rings_event_push_sequencer(&transaction, &group));
+
+            const uint8_t arp_note[1] = {72u};
+            ric_rings_note_group_t arp = {};
+            arp.sample_offset = 5u;
+            arp.owner_id = 200u;
+            arp.kind = RIC_RINGS_NOTE_OFF;
+            arp.source = RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR;
+            arp.note_count = 1u;
+            arp.velocity = 0u;
+            arp.notes[0] = arp_note[0];
+            assert(ric_rings_note_group_valid(&arp, 32u));
+            assert(ric_rings_event_push_arp(&transaction, &arp));
         }
         assert(ric_rings_event_transaction_validate(&transaction));
         const int32_t frames = ric::rings_event::OwnerStreamProcess(
@@ -72,6 +111,65 @@ static void render(uint32_t model, bool with_event,
             all_aux[block * 32u + (uint32_t)i] = aux[i];
         }
     }
+}
+
+static void test_owner_steal_reset_reaches_real_dsp()
+{
+    init(0u);
+    ric::rings_event::OwnerStream stream = {};
+    ric::rings_event::OwnerStreamOps ops = {};
+    assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+    ric::rings_event::OwnerStreamBindAbi(&ops);
+    ops.process = capture_process;
+    captured_command_count = 0u;
+
+    ric_rings_performance_t performance = {
+        0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
+    };
+    const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    float input[32] = {};
+    float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+    float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+
+    // Five distinct same-block sequencer owners exceed four-lane polyphony.
+    // The fifth NOTE_ON must explicitly steal the oldest lane and carry reset
+    // through the bridge into the real C ABI renderer at its original sample.
+    ric_rings_event_transaction_t transaction = {};
+    ric_rings_event_transaction_init(&transaction, 32u);
+    for (uint32_t i = 0; i < 5u; ++i) {
+        const uint8_t note[1] = {static_cast<uint8_t>(48u + i * 3u)};
+        ric_rings_note_group_t group = {};
+        group.sample_offset = static_cast<uint16_t>(i * 3u);
+        group.owner_id = static_cast<uint16_t>(100u + i);
+        group.kind = RIC_RINGS_NOTE_ON;
+        group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+        group.note_count = 1u;
+        group.velocity = 100u;
+        group.notes[0] = note[0];
+        assert(ric_rings_note_group_valid(&group, 32u));
+        assert(ric_rings_event_push_sequencer(&transaction, &group));
+    }
+    assert(ric_rings_event_transaction_validate(&transaction));
+    assert(ric::rings_event::OwnerStreamProcess(
+        &stream, &ops, &performance, &patch, input, 32u, &transaction,
+        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+
+    assert(captured_command_count == 5u);
+    uint32_t reset_count = 0u;
+    for (uint32_t i = 0; i < captured_command_count; ++i) {
+        const ric_rings_voice_command_t& command = captured_commands[i];
+        assert(command.kind == RIC_RINGS_ABI_NOTE_ON);
+        if (command.reset_before_note_on) {
+            ++reset_count;
+            assert(command.owner_id == 104u);
+            assert(command.voice == 0u);
+            assert(command.sample_offset ==
+                   ric_rate_event_frame(12u, 0u));
+        }
+    }
+    assert(reset_count == 1u);
+    assert(stream.allocator.voices[0].owned);
+    assert(stream.allocator.voices[0].owner_id == 104u);
 }
 
 static void test_clouds_modes_and_bypass()
@@ -166,7 +264,8 @@ int main()
         }
         assert(response);
     }
+    test_owner_steal_reset_reaches_real_dsp();
     test_clouds_modes_and_bypass();
-    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned lane-addressed owner commands");
+    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned sequencer/ARP owner commands and explicit steal resets");
     return 0;
 }
