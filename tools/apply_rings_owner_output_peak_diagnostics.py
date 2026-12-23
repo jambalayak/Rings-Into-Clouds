@@ -16,7 +16,10 @@ def once(text, old, new, label):
         raise SystemExit("unexpected " + label + " anchor count: " + str(text.count(old)))
     return text.replace(old, new, 1)
 
-if "HostOutputPeakOut()" not in header:
+accessors = """  float HostOutputPeakOut() const { return host_output_peak_out_; }
+  float HostOutputPeakAux() const { return host_output_peak_aux_; }"""
+guarded_accessors = "#ifdef TEST\\n" + accessors + "\\n#endif"
+if accessors not in header:
     header = once(
         header,
         "  float HostOwnerNote(int32_t voice) const { return note_[voice]; }",
@@ -26,7 +29,13 @@ if "HostOutputPeakOut()" not in header:
   float HostOutputPeakAux() const { return host_output_peak_aux_; }
 #endif""",
         "host output peak accessors")
-if "  float host_output_peak_out_;" not in header:
+elif guarded_accessors not in header:
+    header = header.replace(accessors, guarded_accessors, 1)
+
+members = """  float host_output_peak_out_;
+  float host_output_peak_aux_;"""
+guarded_members = "#ifdef TEST\\n" + members + "\\n#endif"
+if members not in header:
     header = once(
         header,
         "  uint8_t host_owner_renderer_error_;",
@@ -36,6 +45,12 @@ if "  float host_output_peak_out_;" not in header:
   float host_output_peak_aux_;
 #endif""",
         "host output peak storage")
+elif guarded_members not in header:
+    header = header.replace(members, guarded_members, 1)
+
+if guarded_accessors not in header or guarded_members not in header:
+    raise SystemExit("host output peak declarations must be TEST-only")
+
 
 if "host_output_peak_out_ = 0.0f;" not in source:
     source = once(
