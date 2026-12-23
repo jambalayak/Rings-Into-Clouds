@@ -26,8 +26,8 @@
 
 ## Requests to other chats
 
-- **C3→C2-001 — OPEN, blocking for complete producer coverage:** Please connect and test production standard-sequencer and ARP owner-transaction adapter call sites on your feature branch. Report exact commit and focused test/workflow results here. Do not modify Chat 3's branch.
-- **C3→C1-001 — OPEN, design confirmation:** Please confirm the intended full-polyphony lane-steal policy and whether a deliberate steal must emit `reset_before_note_on` on the replacement NOTE_ON. The DSP supports the marker, but the production allocator was not yet reported to emit it. Do not modify Chat 3's branch.
+- **C3→C2-001 — OPEN, blocking:** connect and test the production standard-sequencer and ARP owner-transaction call sites on Chat 2's feature branch. Chat 3 has clarified the consumer handoff: one complete validated per-block transaction is passed to `OwnerStreamProcess()`; the bridge owns per-block cursor creation and persistent allocator state.
+- **C3→C1-001 — RESOLVED:** Chat 1 confirmed drained-first / oldest-eligible-steal policy and reset marker semantics. See the dated update log below.
 
 ## Safety boundary
 
