@@ -312,8 +312,7 @@ def part_header(text):
     return VoiceTailEnergy(voice);
   }
   double HostFMVoiceStateSumSquares(int32_t voice) const {
-    return voice >= 0 && voice < polyphony_ &&
-        model_ == RESONATOR_MODEL_FM_VOICE
+    return voice >= 0 && voice < kMaxPolyphony
         ? fm_voice_[voice].HostStateSumSquares() : 0.0;
   }
   bool HostVoicePendingExcitation(int32_t voice) const {
