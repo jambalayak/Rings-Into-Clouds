@@ -9,7 +9,7 @@ Status: design/audit only. This document does not connect the DSP to the FM-1 au
 - Invalid or overflowed producer blocks are converted to a release-only transaction before the consumer can see them.
 - `ric_rings_event_transaction_next()` provides a merged, sample-ordered cursor over keyboard, MIDI note groups, MIDI bulk releases, timed release-all, sequencer, ARP, and T1/T3 strum actions; T2 is reserved for the Marbles master clock.
 - `mix_part()` is the CPU1 part-render integration seam. The existing RIC CPU2 gates deliberately exclude the Rings live part; preserve both guards.
-- The C ABI currently exposes a DSP-level strum-event call, not a note-group transaction consumer. `ric_rings_process_events()` accepts at most two T1/T3 events and cannot represent a chord group, owner identity, note-off, or a large merged action stream.
+- The C ABI retains the legacy DSP-level strum-event call and now also exposes an additive owner-command boundary: `ric_rings_process_voice_commands()` plus per-lane tail queries. The legacy `ric_rings_process_events()` still accepts at most two T1/T3 events; the stream bridge has not yet switched to the owner-command boundary.
 - The transaction stores T1 and T3 as separate strum actions; T2 is reserved for the Marbles master clock. Before adapting those actions to the current Rings Part API, coalesce disjoint T1/T3 masks at the same sample offset into one physical excitation. The consumer-side `ric_rings_strum_events_coalesce()` helper performs this conversion without mutating the validated transaction; repeated same-source bits at one offset fail closed because the Part source-mask API cannot represent duplicate triggers. Distinct offsets remain distinct events.
 - The streaming bridge maps T1/T3 events through the sample-rate converter, but does not consume note-group actions.
 - The Rings/Clouds ABI is constructed and initialised only through explicit entry points; the normal boot path currently retains a link anchor and does not start DSP.
@@ -24,7 +24,7 @@ The consumer must read only a validated transaction. It must not infer missing l
 
 ## Required consumer shape
 
-The consumer needs a new note-group-aware DSP boundary. Reusing the current T1/T3-only C ABI is insufficient.
+The owner-command DSP boundary is now available through the additive C ABI. The remaining consumer work is to adapt the existing rate-converting stream bridge to validated owner-command batches; reusing only the legacy T1/T3 strum callback remains insufficient.
 
 1. Validate and retain the complete transaction before advancing any converter or DSP state.
 2. Iterate actions with `ric_rings_event_transaction_next()`; do not copy the potentially large action stream into another stack array.
