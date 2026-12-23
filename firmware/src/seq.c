@@ -22,6 +22,7 @@
 #include "marbles_outputs.h"
 #include "marbles_routing.h"
 #include "marbles_runtime_outputs.h"
+#include "marbles_rings_pitch_config.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
 #include "rings_note_owner_ids.h"
@@ -1558,6 +1559,7 @@ static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
 static ric_rings_owner_allocator_t rings_sequencer_owner_allocator;
+volatile marbles_rings_pitch_config_t marbles_rings_pitch_config = { MARBLES_RINGS_PITCH_SPAN_DEFAULT };
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
 static ric_midi_transport_timeline_t marbles_midi_timeline;
@@ -1626,7 +1628,7 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
         !marbles_rings_trigger_plan_append(
             &plan, &marbles_rings_routing, &rings_sequencer_owner_allocator,
             marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
-            12u, 100u, &ric_rings_event_transaction_storage)) {
+            marbles_rings_pitch_span_get(), 100u, &ric_rings_event_transaction_storage)) {
         ric_rings_event_transaction_fail_closed(
             &ric_rings_event_transaction_storage);
     }
