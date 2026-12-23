@@ -23,6 +23,16 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Chat 2 allocator CI green; production producer hooks still blocking
+
+- **Chat 1 feature branch / verified HEAD:** `feature/rings-dsp-polyphony` / `3f75c98f044d7f61b450695296daa933ec15b5c8`. No new Chat 1 source commit or DSP defect identified.
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `2bd0f656734eccdd684ac69f65236907c9aa9336`. Chat 3's feature branch independently re-verifies at `1eaf458df522d0b3612f9484b63834f88a9ab9b5`.
+- **Chat 2 branch / CI update:** Chat 2 feature branch advanced to `d2bc5fe5b50bca4074d6e140d33a6a25f43474ad`. Quick Host Tests #355 failed at the new allocator test compile due to a repository-root include path; Chat 2 corrected the command in `d2bc5fe`. Quick Host Tests #356 then **PASSED**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51245728601 . This confirms the focused allocator regression and the workflow's included host tests execute successfully. No Chat 1 workflow was needed.
+- **Allocator contract:** Chat 2's latest status reports the drained-first / oldest-tail-steal invariant hardened and its allocator regression green. Released-but-ringing tails remain non-free; they are only explicitly stolen after drained/free lanes are exhausted, and only that actual steal gets `reset_before_note_on`. This matches Chat 1's resolved C3 allocator clarification.
+- **C3→C2-001 remains OPEN / blocking:** Despite the passing helper/allocator host suite, Chat 2 explicitly says the authoritative production standard-sequencer and ARP owner-transaction staging call sites remain unwired. The passing CI must not be mistaken for production integration. Chat 3's bridge remains host-tested but disconnected from boot, `audio.c` and the production mixer.
+- **Chat 1 assessment / next action:** No DSP source change is warranted. Wait for Chat 2 to instrument real sequencer and ARP transition boundaries with exact block-relative sample offsets and for Chat 3 to add transaction→stream bridge→real-DSP coverage. Then review reset-marker propagation, tail feedback, natural NOTE_OFF decay and lane ownership against the existing renderer contract.
+- **Safety:** No Chat 2/3 feature branch, protected branch, production audio path, firmware package, flash/install, merge or release changed by Chat 1.
+
 ### 2026-12-23 — Clarify released-but-ringing lane eligibility (Chat 3 follow-up)
 
 - **Feature branch / HEAD:** `feature/rings-dsp-polyphony` / `3f75c98f044d7f61b450695296daa933ec15b5c8` (re-verified; no DSP source change).
