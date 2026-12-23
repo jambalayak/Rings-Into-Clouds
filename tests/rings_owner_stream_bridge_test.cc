@@ -154,6 +154,9 @@ static void test_compact_pending_command_round_trip(void) {
 }
 
 int main() {
+  ric::rings_event::PendingVoiceCommand stream_overflow[64] = {};
+  ric::rings_event::PendingVoiceCommand duplicate_overflow[64] = {};
+  ric::rings_event::PendingVoiceCommand edge_overflow[64] = {};
   test_mono_exciter_converter_matches_duplicate_stereo();
   test_compact_pending_command_round_trip();
   test_transaction_storage_workspace_lifetime();
@@ -165,7 +168,7 @@ int main() {
   float input[32], out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
   float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
   for (uint32_t i = 0; i < 32u; ++i) input[i] = 0.1f + i * 0.001f;
-  assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+  assert(ric::rings_event::OwnerStreamInit(&stream, 4u, stream_overflow));
 
   ric_rings_event_storage_t storage = {};
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 10u, RIC_RINGS_NOTE_ON, true);
@@ -235,7 +238,7 @@ int main() {
   // Two reset markers for one lane in the same fixed 24-frame chunk are
   // rejected before converter, pending queue, or DSP state is mutated.
   ric::rings_event::OwnerStream duplicate = {};
-  assert(ric::rings_event::OwnerStreamInit(&duplicate, 4u));
+  assert(ric::rings_event::OwnerStreamInit(&duplicate, 4u, duplicate_overflow));
   duplicate.pending_count = 2u;
   for (uint32_t i = 0; i < 2u; ++i) {
     duplicate.pending[i].kind = RIC_RINGS_ABI_NOTE_ON;
@@ -257,7 +260,7 @@ int main() {
   // retain that event and dispatch it at the exact absolute frame next block.
   probe = {};
   ric::rings_event::OwnerStream edge = {};
-  assert(ric::rings_event::OwnerStreamInit(&edge, 4u));
+  assert(ric::rings_event::OwnerStreamInit(&edge, 4u, edge_overflow));
   float max_input[RIC_RATE_MAX_INPUT_BLOCK] = {};
   for (uint32_t i = 0; i < RIC_RATE_MAX_INPUT_BLOCK; ++i)
     max_input[i] = 0.05f + i * 0.0005f;
