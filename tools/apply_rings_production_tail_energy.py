@@ -202,24 +202,6 @@ def follower_header(text):
 
   void Process(
       float sample,""", "Follower tail energy")
-    if "HostStateSumSquares() const" not in text:
-        text = once(text, """  void Process(
-      float sample,""", """#ifdef TEST
-  double HostStateSumSquares() const {
-    const double values[] = {
-      low_mid_filter_.HostLowPassState(), low_mid_filter_.HostBandPassState(),
-      mid_high_filter_.HostLowPassState(), mid_high_filter_.HostBandPassState(),
-      detector_[0], detector_[1], detector_[2], centroid_
-    };
-    double sum = 0.0;
-    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
-      sum += values[i] * values[i];
-    return sum;
-  }
-#endif
-
-  void Process(
-      float sample,""", "Follower host state accessor")
     return text
 edit(RINGS / "follower.h", follower_header)
 
@@ -237,21 +219,6 @@ def fm_header(text):
   }
 
   inline void TriggerInternalEnvelope() {""", "FMVoice tail energy")
-    if "HostStateSumSquares() const" not in text:
-        text = once(text, """  inline void TriggerInternalEnvelope() {""", """#ifdef TEST
-  double HostStateSumSquares() const {
-    const double values[] = {
-      amplitude_envelope_, brightness_envelope_, gain_, fm_amount_,
-      previous_sample_
-    };
-    double sum = follower_.HostStateSumSquares();
-    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
-      sum += values[i] * values[i];
-    return sum;
-  }
-#endif
-
-  inline void TriggerInternalEnvelope() {""", "FMVoice host state accessor")
     return text
 edit(RINGS / "fm_voice.h", fm_header)
 
@@ -313,7 +280,7 @@ def part_header(text):
   }
   double HostFMVoiceStateSumSquares(int32_t voice) const {
     return voice >= 0 && voice < kMaxPolyphony
-        ? fm_voice_[voice].HostStateSumSquares() : 0.0;
+        ? fm_voice_[voice].TailEnergy() : 0.0;
   }
   bool HostVoicePendingExcitation(int32_t voice) const {
     return voice >= 0 && voice < polyphony_ &&
