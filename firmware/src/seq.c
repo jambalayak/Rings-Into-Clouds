@@ -1642,14 +1642,29 @@ static __attribute__((noinline)) void seq_play_on(track_t *t, uint32_t period)
  * start. QUANTIZE ON (the default), or every nudge 0 (every older pattern): each step plays on its start, as before.
  * seq_nd_due: before step seq_idx's end is checked, the latched plays due by now (seq_pos): this step's late one, then
  * the next step's early one (not inlined: off the audio ISR's loop, and only called with one latched) */
-static __attribute__((noinline)) void seq_nd_due(track_t *t, uint32_t period, uint32_t len, uint32_t cur_len, uint32_t n)
+static __attribute__((noinline)) void seq_nd_due(track_t *t,
+    uint32_t period, uint32_t len, uint32_t cur_len, uint32_t n,
+    uint32_t phase_elapsed, uint32_t phase_at_step_start,
+    const ric_midi_grid_segment_t *external_segment)
 {
     if (t->nd_late != ND_NONE && (t->seq_pos >= t->nd_late - 1u || t->seq_pos >= cur_len)) {
+        uint32_t threshold = t->nd_late - 1u, relative;
+        if (t->seq_pos >= cur_len && threshold > cur_len)
+            threshold = cur_len;
+        relative = threshold > phase_at_step_start
+            ? threshold - phase_at_step_start : 0u;
+        (void)ric_seq_set_event_offset(t, phase_elapsed + relative,
+            external_segment);
         t->nd_late = ND_NONE;                       /* (also when a shorter DIV / LEN left it past the end) */
         seq_play(t, t->seq_idx, period);
     }
     if (t->nd_early != ND_NONE && t->seq_pos >= t->nd_early - 1u && t->seq_pos != 0x7FFFFFFFu + n) {
         uint32_t nx = (t->seq_idx + 1u) % len;
+        uint32_t threshold = t->nd_early - 1u;
+        uint32_t relative = threshold > phase_at_step_start
+            ? threshold - phase_at_step_start : 0u;
+        (void)ric_seq_set_event_offset(t, phase_elapsed + relative,
+            external_segment);
         t->nd_early = ND_NONE;
         t->nd_fired = (uint8_t)(nx + 1u);
         seq_play(t, nx, period);
@@ -1693,13 +1708,16 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
 static void seq_tick_phase(track_t *t, uint32_t n,
     const ric_midi_grid_segment_t *external_segment)
 {
-    (void)external_segment; /* consumed by the sample-offset event walker */
     uint32_t period, len, top;
+    uint32_t phase_at_step_start = t->seq_pos < 0x7FFFFFFFu ? t->seq_pos : 0u;
+    uint32_t phase_elapsed = 0u;
     if (t->seq_n && !t->seq_hold) {
-        if (t->seq_off <= n)
+        if (t->seq_off <= n) {
+            (void)ric_seq_set_event_offset(t, t->seq_off, external_segment);
             seq_release(t);
-        else
+        } else {
             t->seq_off -= n;
+        }
     }
     if (!song.playing)
         return;
@@ -1710,10 +1728,21 @@ static void seq_tick_phase(track_t *t, uint32_t n,
     for (;;) {
         uint32_t cur_len = step_samples(t, period, t->seq_idx);
         if (t->nd_late | t->nd_early)
-            seq_nd_due(t, period, len, cur_len, n);
+            seq_nd_due(t, period, len, cur_len, n, phase_elapsed,
+                phase_at_step_start, external_segment);
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
             break;
         top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
+        if (top) {
+            phase_elapsed = 0u;
+            phase_at_step_start = 0u;
+        } else {
+            uint32_t distance = cur_len > phase_at_step_start
+                ? cur_len - phase_at_step_start : 0u;
+            phase_elapsed += distance;
+            phase_at_step_start = 0u;
+        }
+        (void)ric_seq_set_event_offset(t, phase_elapsed, external_segment);
         t->seq_pos = top ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, top, len);
@@ -1722,8 +1751,19 @@ static void seq_tick_phase(track_t *t, uint32_t n,
         else
             seq_nd_start(t, period, len);
     }
-    if (t->rat_left)
+    if (t->rat_left) {
+        const step_t *s = &seq_steps(t)[t->seq_idx];
+        uint32_t hits = step_ratchet(s);
+        if (hits > t->rat_left && hits > 1u) {
+            uint32_t threshold = (hits - t->rat_left) *
+                (step_samples(t, period, t->seq_idx) / hits);
+            uint32_t relative = threshold > phase_at_step_start
+                ? threshold - phase_at_step_start : 0u;
+            (void)ric_seq_set_event_offset(t, phase_elapsed + relative,
+                external_segment);
+        }
         seq_ratchet(t, period);
+    }
 }
 
 /* Internal-clock/legacy entry. External-clock segments supply the already
