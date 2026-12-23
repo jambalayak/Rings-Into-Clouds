@@ -1,3 +1,10 @@
+### 2026-12-24 — Go follow-up: correct tail-drain regression fixture
+
+- **Tail-feedback source validation — PASS:** Host harness #1178 / run `51457808516` passed on source fix commit `7749a2cbfca98594c7d510da28f07f0a48077cd8`; PI32v2 compile-only #468 / run `51457808603` passed; two-slot target link #494 / run `51457808517` passed. Links: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457808516 ; https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457808603 ; https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457808517 .
+- **Regression test first attempt — FAIL, fixture-only:** Host #1179 / run `51457814760` reached the owner-stream bridge test and failed because the manually constructed released-tail allocator state omitted its required nonzero `age`. `GroupAllocatorValid()` correctly rejected that invalid fixture before render; this was not a failure of the production drain-feedback change.
+- **Fixture correction:** Added `age = 1` to the synthetic released-tail lane so it represents valid allocator state. Test-only commit `8d0d0b35e41fed7ba9ccc07e91a48e763296e4eb`. Host #1180 / run `51458099495` is queued: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51458099495 .
+- **Current Chat 3 feature HEAD:** `8d0d0b35e41fed7ba9ccc07e91a48e763296e4eb`. Next: confirm #1180; no production-source adjustment indicated by the fixture failure.
+
 ### 2026-12-24 — Go follow-up: target compile confirms tail-feedback fix
 
 - **Chat 3 feature HEAD:** `fb226032199ec0d624d026490dbcc70b41c934aa`; protected refs remain unchanged.
