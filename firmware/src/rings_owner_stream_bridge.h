@@ -541,8 +541,9 @@ inline int32_t OwnerStreamProcess(
         OwnerStreamPendingAt(s, i)->sample_offset - converted);
   }
   s->rings_frames += converted;
-  if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
-    return -1;
+  /* Pending future commands do not suppress drain feedback for unrelated
+   * released lanes. The allocator helper skips logically owned lanes. */
+  if (!GroupAllocatorMarkDspDrainedLanes(&next_allocator)) return -1;
   for (uint32_t i = 0; i < converted; ++i) {
     const float rings_left = workspace->rings_out[i];
     const float rings_right = workspace->rings_aux[i];
