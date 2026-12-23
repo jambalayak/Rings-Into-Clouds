@@ -18,7 +18,7 @@ def once(text, old, new, label):
 
 accessors = """  float HostOutputPeakOut() const { return host_output_peak_out_; }
   float HostOutputPeakAux() const { return host_output_peak_aux_; }"""
-guarded_accessors = "#ifdef TEST\\n" + accessors + "\\n#endif"
+guarded_accessors = "#ifdef TEST" + chr(10) + accessors + chr(10) + "#endif"
 if accessors not in header:
     header = once(
         header,
@@ -34,7 +34,7 @@ elif guarded_accessors not in header:
 
 members = """  float host_output_peak_out_;
   float host_output_peak_aux_;"""
-guarded_members = "#ifdef TEST\\n" + members + "\\n#endif"
+guarded_members = "#ifdef TEST" + chr(10) + members + chr(10) + "#endif"
 if members not in header:
     header = once(
         header,
