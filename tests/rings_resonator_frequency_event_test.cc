@@ -126,8 +126,8 @@ void CheckMultipleEvents() {
 
   const size_t second_offset = kBlock - 5;
   const rings::Resonator::FrequencyEvent events[2] = {
-      {3, 523.25f / rings::kSampleRate},
-      {second_offset, 783.99f / rings::kSampleRate}};
+      {3, 523.25f / rings::kSampleRate, 0u},
+      {second_offset, 783.99f / rings::kSampleRate, 0u}};
   const rings::Resonator::FrequencyEvent first = events[0];
   Require(two_event_resonator.ProcessWithFrequencyEvents(
               input, two_out, two_aux, kBlock, events, 2),
@@ -160,8 +160,8 @@ void CheckInvalidTimelineIsAtomic() {
   for (size_t i = 0; i < kBlock; ++i) input[i] = 0.1f;
 
   const rings::Resonator::FrequencyEvent invalid[2] = {
-      {7, 600.0f / rings::kSampleRate},
-      {7, 700.0f / rings::kSampleRate}};
+      {7, 600.0f / rings::kSampleRate, 0u},
+      {7, 700.0f / rings::kSampleRate, 0u}};
   Require(!rejected.ProcessWithFrequencyEvents(
               input, rejected_out, rejected_aux, kBlock, invalid, 2),
           "duplicate sample offsets were accepted");
