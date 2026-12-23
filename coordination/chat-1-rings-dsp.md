@@ -1,3 +1,12 @@
+### 2026-12-23 — Review Chat 3's approved stereo adapter implementation
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `9595f77e561b843be8649bdb6511a6c6eb288779`. The user-approved mid/side DIST/INSERT policy is recorded above. Chat 2's latest coordination handoff reports no new producer request; its feature HEAD remains `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, with Quick Host Tests #388 passing on that exact SHA: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 .
+- **Chat 3 live branch advanced:** `feature/rings-dry-audio-consumer-v1` is now `f99f7800a08331f04276c8ce65dc241e04e85d5a`, 16 commits ahead of the previously coordinated `a966b05`. Reviewed the diff and current adapter sources. New `rings_stereo_mid_side.h` provides widened MID/SIDE split/reconstruction and ordered callbacks; `rings_stereo_render.h` adds the conversion → mono insert → shared mute → reconstruction → level/pan helper; `tests/rings_stereo_mid_side_test.c` covers round-trip, side preservation, callback order, mute, validation and failure atomicity. `fx.c` now supplies callbacks reusing the existing per-track DIST/INSERT state and `perf_mute_sd()`.
+- **C1 review:** The callbacks/helper are explicitly marked unused and the source comment says the helper is not called by `mix_part()`. No `OwnerStreamProcess()` call, production renderer substitution, boot change or live audio activation was introduced in the reviewed diff. The latest commit `f99f780` corrects the expected polarity of the side component in the mute test; no Rings DSP renderer/API change is requested from Chat 1.
+- **Chat 3 validation:** Pinned Rings C++ host harness #1042 is **IN PROGRESS** on exact Chat 3 HEAD `f99f780`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51261995533 . Do not claim the new adapter suite passes until this run completes.
+- **Chat 1 status:** Feature branch remains `feature/rings-dsp-polyphony` at `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`. No Chat 1 source change or CI run is justified; no outstanding request requires Chat 1 action.
+- **Safety/ref check:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`. Only this Chat 1 coordination file is updated. Production consumer activation remains separately gated; no merge, release, package, flash/install, or diagnostic-baseline change.
+
 # Chat 1 — Rings DSP and polyphony
 
 **Owner:** Chat 1  
