@@ -27,7 +27,7 @@ void run() {
   same(aout,bout,0,n,"no-event output changed");
 
   rings::Plucker delayed, control; delayed.Init(); control.Init();
-  rings::PluckerTriggerEvent e={17,0.01f,0.28f,0.62f};
+  rings::PluckerTriggerEvent e={17,0.01f,0.28f,0.62f,0u};
   stmlib::Random::Seed(0x87654321u); delayed.Trigger(0.02f,0.12f,0.35f);
   stmlib::Random::Seed(0x87654321u); control.Trigger(0.02f,0.12f,0.35f);
   stmlib::Random::Seed(0x87654321u);
@@ -51,7 +51,7 @@ void run() {
     stmlib::Random::Seed(0x31415926u);
     split_reference.Trigger(0.02f,0.12f,0.35f);
     rings::PluckerTriggerEvent cursor = {
-      static_cast<uint16_t>(offsets[oi]), 0.014f, 0.27f, 0.58f
+      static_cast<uint16_t>(offsets[oi]), 0.014f, 0.27f, 0.58f, 0u
     };
     stmlib::Random::Seed(0x27182818u);
     require(event_path.ProcessWithTriggerEvents(
@@ -71,7 +71,7 @@ void run() {
 
   // An event at offset zero must behave exactly like a trigger before the block.
   rings::Plucker at_zero, pretriggered; at_zero.Init(); pretriggered.Init();
-  rings::PluckerTriggerEvent zero={0,0.015f,0.22f,0.48f};
+  rings::PluckerTriggerEvent zero={0,0.015f,0.22f,0.48f,0u};
   stmlib::Random::Seed(0x10203040u);
   require(at_zero.ProcessWithTriggerEvents(aout,n,&zero,1),
           "offset-zero event rejected");
@@ -84,9 +84,9 @@ void run() {
   rings::Plucker same_offset, last_only;
   same_offset.Init(); last_only.Init();
   rings::PluckerTriggerEvent simultaneous[] = {
-    {0,0.025f,0.10f,0.20f}, {0,0.0125f,0.31f,0.70f}
+    {0,0.025f,0.10f,0.20f,0u}, {0,0.0125f,0.31f,0.70f,0u}
   };
-  rings::PluckerTriggerEvent last={0,0.0125f,0.31f,0.70f};
+  rings::PluckerTriggerEvent last={0,0.0125f,0.31f,0.70f,0u};
   stmlib::Random::Seed(0x55667788u);
   require(same_offset.ProcessWithTriggerEvents(aout,n,simultaneous,2),
           "same-offset events rejected");
@@ -96,7 +96,7 @@ void run() {
   same(aout,bout,0,n,"same-offset event order is not deterministic");
 
   rings::Plucker invalid; invalid.Init();
-  rings::PluckerTriggerEvent bad={64,0.02f,0.1f,0.5f};
+  rings::PluckerTriggerEvent bad={64,0.02f,0.1f,0.5f,0u};
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"bad offset accepted");
   bad.sample_offset=2; bad.frequency=-1.0f;
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1),"bad frequency accepted");
@@ -109,7 +109,7 @@ void run() {
   require(!invalid.ProcessWithTriggerEvents(bout,n,NULL,1),
           "null event array accepted");
   rings::PluckerTriggerEvent unordered[] = {
-    {20,0.02f,0.1f,0.5f}, {19,0.03f,0.2f,0.6f}
+    {20,0.02f,0.1f,0.5f,0u}, {19,0.03f,0.2f,0.6f,0u}
   };
   require(!invalid.ProcessWithTriggerEvents(bout,n,unordered,2),
           "unordered events accepted");
