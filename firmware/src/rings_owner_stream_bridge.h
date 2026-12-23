@@ -326,11 +326,9 @@ inline int32_t OwnerStreamProcess(
     OwnerStream* s, const OwnerStreamOps* ops,
     ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
     const float* input, uint32_t input_frames,
-    ric_rings_event_storage_t* storage,
-    float* out, float* aux, uint32_t output_capacity) {
+    ric_rings_event_storage_t* storage, uint32_t output_capacity) {
   if (!s || !s->pending_overflow || s->faulted || !ops || !ops->validate || !ops->strummer ||
-      !ops->process || !performance || !patch || !input || !storage ||
-      !out || !aux || out == aux || !input_frames ||
+      !ops->process || !performance || !patch || !input || !storage || !input_frames ||
       input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
       storage->transaction.midi.block_samples != input_frames ||
       storage->transaction.validated != 1u || storage->transaction.failed_closed ||
@@ -358,16 +356,6 @@ inline int32_t OwnerStreamProcess(
           s->pending_overflow,
           sizeof(PendingVoiceCommand) *
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
-          out, output_capacity * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(
-          s->pending_overflow,
-          sizeof(PendingVoiceCommand) *
-              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
-          aux, output_capacity * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(
-          s->pending_overflow,
-          sizeof(PendingVoiceCommand) *
-              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
           performance, sizeof(*performance)) ||
       ric_rings_buffer_ranges_overlap(
           s->pending_overflow,
@@ -375,26 +363,8 @@ inline int32_t OwnerStreamProcess(
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
           patch, sizeof(*patch)) ||
       ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), out,
-                                      output_capacity * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), aux,
-                                      output_capacity * sizeof(float)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float),
-                                      performance, sizeof(*performance)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float),
-                                      performance, sizeof(*performance)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float),
-                                      patch, sizeof(*patch)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float),
-                                      patch, sizeof(*patch)) ||
-      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float),
-                                      transaction, sizeof(*transaction)) ||
-      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float),
-                                      transaction, sizeof(*transaction)) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), patch, sizeof(*patch)))
     return -1;
   if (ops->validate(performance, patch) != 0 ||
@@ -578,10 +548,8 @@ inline int32_t OwnerStreamProcess(
     }
   }
   if (returned != expected_fm) return -1;
-  for (uint32_t i = 0; i < returned; ++i) {
-    out[i] = workspace->rings_out[i];
-    aux[i] = workspace->rings_aux[i];
-  }
+  /* Final FM-rate stereo output remains in workspace->rings_out/aux. The
+   * caller consumes it before beginning the next producer transaction. */
   s->allocator = next_allocator;
   s->input_frames += input_frames;
   s->faulted = 0u;
