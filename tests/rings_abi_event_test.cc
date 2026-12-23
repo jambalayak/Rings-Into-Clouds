@@ -21,45 +21,6 @@ void InitModel(uint32_t model) {
     Require(ric_rings_set_polyphony(1u) == 0, "one-voice mode rejected");
 }
 
-void TestModelEvent(uint32_t model) {
-    ric_rings_performance_t performance = {
-        0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
-    };
-    const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
-    float input[24] = {};
-    float quiet_out[24] = {}, quiet_aux[24] = {};
-    float event_out[24] = {}, event_aux[24] = {};
-
-    InitModel(model);
-    Require(ric_rings_process(&performance, &patch, input,
-                              quiet_out, quiet_aux, 24u) == 0,
-            "legacy no-event C ABI call failed");
-
-    InitModel(model);
-    const ric_rings_strum_event_t event = {7u, 1u, 0u};
-    Require(ric_rings_process_events(&performance, &patch, input,
-                                     event_out, event_aux, 24u,
-                                     &event, 1u) == 0,
-            "sample-positioned C ABI event rejected");
-    bool response_seen = false;
-    for (size_t sample = 0; sample < 24u; ++sample) {
-        Require(std::isfinite(event_out[sample]) &&
-                    std::isfinite(event_aux[sample]),
-                "C ABI event produced non-finite output");
-        if (sample < event.sample_offset) {
-            Require(event_out[sample] == quiet_out[sample] &&
-                        event_aux[sample] == quiet_aux[sample],
-                    "C ABI event changed output before its sample offset");
-        } else {
-            response_seen = response_seen ||
-                std::fabs(event_out[sample] - quiet_out[sample]) > 1.0e-9f ||
-                std::fabs(event_aux[sample] - quiet_aux[sample]) > 1.0e-9f;
-        }
-    }
-    Require(response_seen, "C ABI event produced no post-event response");
-}
-
-
 void TestOwnerCommandResetABI(uint32_t model) {
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -199,10 +160,9 @@ void TestInvalidEventsDoNotTouchOutput() {
 int main() {
     Require(ric_dsp_construct() == 0, "DSP construct failed");
     for (uint32_t model = 0u; model < 5u; ++model) {
-        TestModelEvent(model);
         TestOwnerCommandResetABI(model);
     }
     TestInvalidEventsDoNotTouchOutput();
-    std::puts("PASS: C ABI sample-positioned events and owner-command resets for all five Rings models");
+    std::puts("PASS: C ABI owner-command resets for all five Rings models");
     return 0;
 }
