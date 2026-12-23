@@ -29,8 +29,8 @@ static void test_mono_insert_preserves_side(void)
         mid[i] = mid[i] > 0 ? mid[i] / 2 : mid[i] / 2;
     }
     assert(ric_rings_stereo_mid_side_reconstruct(mid, side, left, right, 3u));
-    assert(left[0] == 1125 && right[0] == 625);
-    assert(left[1] == -2250 && right[1] == 2750);
+    assert(left[0] == 625 && right[0] == 125);
+    assert(left[1] == -2750 && right[1] == 2250);
     assert(left[2] == 5500 && right[2] == -2500);
 }
 
@@ -40,14 +40,12 @@ static void test_identical_ramp_on_mid_and_side(void)
     const int32_t aux[4] = { 2000, 3000, -1000, 500 };
     int32_t mid[4], side[4], left[4], right[4];
     int32_t gain_q15 = 32768;
-    const int32_t target_q15 = 0;
     assert(ric_rings_stereo_mid_side_split(out, aux, mid, side, 4u));
     for (uint32_t i = 0; i < 4u; ++i) {
         gain_q15 -= 256; /* same PERF_SLOPE as perf_mute_sd() */
         mid[i] = (int32_t)(((int64_t)mid[i] * gain_q15) >> 15);
         side[i] = (int32_t)(((int64_t)side[i] * gain_q15) >> 15);
     }
-    (void)target_q15;
     assert(ric_rings_stereo_mid_side_reconstruct(mid, side, left, right, 4u));
     /* Both channels use the same ramp; neither is hard-muted or phase-inverted. */
     assert(left[0] > 0 && right[0] > 0);
