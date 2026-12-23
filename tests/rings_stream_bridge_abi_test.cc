@@ -45,7 +45,8 @@ static void render(uint32_t model, bool with_event,
     init(model);
     ric::rings_event::OwnerStream stream = {};
     ric::rings_event::OwnerStreamOps ops = {};
-    assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+    ric::rings_event::PendingVoiceCommand pending_overflow[64] = {};
+    assert(ric::rings_event::OwnerStreamInit(&stream, 4u, pending_overflow));
     ric::rings_event::OwnerStreamBindAbi(&ops);
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -128,7 +129,8 @@ static void test_owner_steal_reset_reaches_real_dsp()
     init(0u);
     ric::rings_event::OwnerStream stream = {};
     ric::rings_event::OwnerStreamOps ops = {};
-    assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+    ric::rings_event::PendingVoiceCommand pending_overflow[64] = {};
+    assert(ric::rings_event::OwnerStreamInit(&stream, 4u, pending_overflow));
     ric::rings_event::OwnerStreamBindAbi(&ops);
     ops.process = capture_process;
     captured_command_count = 0u;
@@ -242,7 +244,8 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     init(0u);
     ric::rings_event::OwnerStream stream = {};
     ric::rings_event::OwnerStreamOps ops = {};
-    assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+    ric::rings_event::PendingVoiceCommand pending_overflow[64] = {};
+    assert(ric::rings_event::OwnerStreamInit(&stream, 4u, pending_overflow));
     ric::rings_event::OwnerStreamBindAbi(&ops);
     ops.process = capture_process;
     captured_command_count = 0u;
