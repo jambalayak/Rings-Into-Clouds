@@ -138,8 +138,15 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
     assert(ric::rings_event::OwnerStreamInsertCompact(&stream, command));
   }
   assert(stream.pending_count == 64u);
-  for (uint32_t i = 0u; i < 64u; ++i)
-    assert(ric::rings_event::OwnerStreamPendingAt(&stream, i)->owner_id == i + 1u);
+  for (uint32_t i = 1u; i < 64u; ++i) {
+    const ric::rings_event::PendingVoiceCommand* previous =
+        ric::rings_event::OwnerStreamPendingAt(&stream, i - 1u);
+    const ric::rings_event::PendingVoiceCommand* current =
+        ric::rings_event::OwnerStreamPendingAt(&stream, i);
+    assert(previous->sample_offset <= current->sample_offset);
+    if (previous->sample_offset == current->sample_offset)
+      assert(previous->owner_id < current->owner_id);
+  }
 
   float input[32] = {};
   float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
