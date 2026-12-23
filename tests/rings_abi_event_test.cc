@@ -117,37 +117,39 @@ void TestCloudsShortFrameStorageLifetime() {
     InitModel(0u);
     ric_clouds_prepare();
 
-    int16_t input[64] = {};
-    int16_t output[64] = {};
-    int16_t exact_alias[64] = {};
-    int16_t overlap[66] = {};
+    ric_stereo_q15_buffer_t input = {};
+    ric_stereo_q15_buffer_t output = {};
+    ric_stereo_q15_buffer_t exact_alias = {};
+    ric_stereo_q15_buffer_t overlap[2] = {};
     for (size_t i = 0; i < 64u; ++i) {
-        input[i] = static_cast<int16_t>((i * 193u) & 0x7fffu);
-        output[i] = static_cast<int16_t>(-static_cast<int32_t>(i * 97u));
-        exact_alias[i] = input[i];
+        input.samples[i] = static_cast<int16_t>((i * 193u) & 0x7fffu);
+        output.samples[i] = static_cast<int16_t>(-static_cast<int32_t>(i * 97u));
+        exact_alias.samples[i] = input.samples[i];
     }
-    for (size_t i = 0; i < 66u; ++i)
-        overlap[i] = static_cast<int16_t>(i * 71u);
+    for (size_t i = 0; i < 128u; ++i)
+        reinterpret_cast<int16_t *>(overlap)[i] = static_cast<int16_t>(i * 71u);
 
-    ric_clouds_process(input, output, 32u);
-    /* Both buffers must be valid int16_t arrays again after the wrapper returns. */
+    ric_clouds_process(&input, &output, 32u);
+    /* Both original typed buffer objects and their sample arrays remain valid. */
     for (size_t i = 0; i < 64u; ++i) {
-        (void)input[i];
-        (void)output[i];
+        (void)input.samples[i];
+        (void)output.samples[i];
     }
 
-    ric_clouds_process(exact_alias, exact_alias, 32u);
+    ric_clouds_process(&exact_alias, &exact_alias, 32u);
     for (size_t i = 0; i < 64u; ++i)
-        (void)exact_alias[i];
+        (void)exact_alias.samples[i];
 
-    int16_t overlap_before[66] = {};
-    for (size_t i = 0; i < 66u; ++i) overlap_before[i] = overlap[i];
-    ric_clouds_process(overlap, overlap + 1, 32u);
-    for (size_t i = 0; i < 66u; ++i)
-        Require(overlap[i] == overlap_before[i],
+    int16_t overlap_before[128] = {};
+    for (size_t i = 0; i < 128u; ++i)
+        overlap_before[i] = reinterpret_cast<int16_t *>(overlap)[i];
+    ric_clouds_process(&overlap[0],
+        reinterpret_cast<ric_stereo_q15_buffer_t *>(
+            reinterpret_cast<uint8_t *>(&overlap[0]) + sizeof(int16_t)), 32u);
+    for (size_t i = 0; i < 128u; ++i)
+        Require(reinterpret_cast<int16_t *>(overlap)[i] == overlap_before[i],
                 "partial-overlap Clouds buffers were not rejected");
 }
-
 void TestInvalidEventsDoNotTouchOutput() {
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
