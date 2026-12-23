@@ -10,9 +10,11 @@
 
 static uint32_t tail_drained[4] = {};
 static int32_t tail_status[4] = {};
+static uint32_t tail_query_count[4] = {};
 extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
                                                   uint32_t* drained) {
   if (voice >= 4u || !drained || tail_status[voice]) return -1;
+  ++tail_query_count[voice];
   *drained = tail_drained[voice];
   return 0;
 }
@@ -203,6 +205,11 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::PendingVoiceCommand overflow[64] = {};
   assert(ric::rings_event::OwnerStreamInit(&stream, 4u, overflow));
+  /* Voice 3 is an unrelated released tail. The delayed chord below owns
+   * voices 0..2 and remains pending beyond this block. */
+  stream.allocator.voices[3].tail_active = 1u;
+  tail_drained[3] = 1u;
+  for (uint32_t i = 0u; i < 4u; ++i) tail_query_count[i] = 0u;
   for (uint32_t i = 0u; i < 64u; ++i) {
     ric_rings_voice_command_t raw = {};
     raw.owner_id = static_cast<uint16_t>(i + 1u);
@@ -242,6 +249,13 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
    * The 64 pre-existing commands drain now; the chord must remain queued. */
   assert(probe.command_count == 64u);
   assert(stream.pending_count == 3u);
+  /* Drain feedback still runs with future commands queued, but it queries
+   * only the unrelated released lane, never the three logically owned lanes. */
+  assert(tail_query_count[0] == 0u);
+  assert(tail_query_count[1] == 0u);
+  assert(tail_query_count[2] == 0u);
+  assert(tail_query_count[3] == 1u);
+  assert(stream.allocator.voices[3].tail_active == 0u);
   for (uint32_t i = 0u; i < 3u; ++i) {
     const auto* pending = ric::rings_event::OwnerStreamPendingAt(
         &stream, static_cast<uint16_t>(i));
