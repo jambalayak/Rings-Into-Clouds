@@ -305,9 +305,12 @@ double Part::VoiceTailEnergy(int32_t voice) const {
     const int32_t index = voice + string * polyphony_;
     sum += string_[index].TailEnergy();
   }
-  for (size_t sample = 0; sample < kMaxBlockSize; ++sample) {
-    const double feedback = sympathetic_resonator_input_[voice][sample];
-    sum += feedback * feedback;
+  if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
+    for (size_t sample = 0; sample < kMaxBlockSize; ++sample) {
+      const double feedback = sympathetic_resonator_input_[voice][sample];
+      sum += feedback * feedback;
+    }
   }
   return sum;
 }
