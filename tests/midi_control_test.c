@@ -628,6 +628,83 @@ static int seq_production_owner_transaction_test(void)
 #endif
 }
 
+static int arp_production_external_crossing_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_midi_grid_segment_t segment;
+    ric_arp_timeline_crossing_t expected[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+    uint32_t remainder = 0u, period, phase_advance, block_samples;
+    uint32_t expected_count = 0u, phase_after = 0u, next_index = 0u, i, group_index = 0u;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_arp_event_producer_forget(&ric_arp_owner[0]);
+    t->p[P_AMODE] = AM_UP;
+    t->p[P_ARATE] = 2;
+    t->p[P_ASWING] = 0;
+    t->p[P_AGATE] = 128;
+    t->p[P_APROB] = 127;
+    t->nheld = 1u;
+    t->held[0] = 60u;
+    t->arp_pos = 0u;
+    t->arp_idx = 0u;
+    t->arp_note = 0u;
+    t->arp_ch[0] = t->arp_ch[1] = t->arp_ch[2] = 0u;
+    period = div_samples((uint32_t)t->p[P_ARATE]);
+    phase_advance = period * 2u + period / 2u;
+    if (phase_advance > 12000u)
+        phase_advance = period + period / 2u;
+    if (!period || !phase_advance || phase_advance > 12000u)
+        return check("external production ARP test has a bounded clock period", 0);
+    block_samples = phase_advance + 20u;
+    bad += check("external ARP test segment captures a bounded multi-crossing phase",
+        ric_midi_grid_segment_capture(&segment, &remainder, phase_advance,
+            24000u, 0u, 10u, 10u + phase_advance, block_samples, 1u) &&
+        segment.phase_advance == phase_advance);
+    bad += check("external ARP crossing oracle produces at least one crossing",
+        ric_arp_timeline_collect_with_index_advance(0u, phase_advance,
+            period, 0u, 0u, 1u, block_samples, &segment, expected,
+            RIC_ARP_TIMELINE_MAX_CROSSINGS, &expected_count, &phase_after,
+            &next_index) && expected_count > 0u);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, block_samples);
+    ric_rings_staging_active = 1u;
+    ric_arp_event_offset[0] = 0u;
+    song.g[G_CLOCK] = 1;
+    song.playing = 1;
+    arp_step(t, segment.phase_advance, segment.phase_advance, &segment);
+    ric_rings_staging_active = 0u;
+    song.g[G_CLOCK] = 0;
+    bad += check("production external ARP stages each crossing and intervening owner release",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.arp.count == expected_count * 2u - 1u);
+    if (expected_count && ric_rings_event_transaction_storage.arp.count == expected_count * 2u - 1u) {
+        for (i = 0u; i < expected_count; ++i) {
+            ric_rings_note_group_t *on;
+            if (i) {
+                ric_rings_note_group_t *off =
+                    &ric_rings_event_transaction_storage.arp.groups[group_index++];
+                ric_rings_note_group_t *previous_on =
+                    &ric_rings_event_transaction_storage.arp.groups[group_index - 1u];
+                bad += check("external ARP releases the prior owner at the next crossing",
+                    off->kind == RIC_RINGS_NOTE_OFF &&
+                    off->owner_id == previous_on->owner_id &&
+                    off->sample_offset == expected[i].sample_offset);
+            }
+            on = &ric_rings_event_transaction_storage.arp.groups[group_index++];
+            bad += check("external ARP NOTE_ON uses the exact crossing sample",
+                on->kind == RIC_RINGS_NOTE_ON &&
+                on->sample_offset == expected[i].sample_offset &&
+                on->note_count == 1u && on->notes[0] == 60u);
+        }
+    }
+    ric_rings_arp_event_producer_forget(&ric_arp_owner[0]);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_production_owner_transaction_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1814,6 +1891,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
