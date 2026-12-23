@@ -54,6 +54,24 @@ static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QU
 #if !RIC_RINGS_ONLY
 #include "clouds/dsp/granular_processor.h"
 #include "clouds/dsp/frame.h"
+
+/* Typed views for the existing maximum-size interleaved Clouds Q15 buffers.
+ * Placement-constructing these scalar wrappers begins the member-array
+ * lifetimes without relying on target placement operator new[]. */
+struct ric_clouds_frame_storage_t {
+    clouds::ShortFrame frames[clouds::kMaxBlockSize];
+};
+struct ric_clouds_sample_storage_t {
+    int16_t samples[2u * clouds::kMaxBlockSize];
+};
+static_assert(sizeof(ric_clouds_frame_storage_t) ==
+              2u * clouds::kMaxBlockSize * sizeof(int16_t),
+              "Clouds frame storage must fit the existing Q15 block buffer");
+static_assert(sizeof(ric_clouds_sample_storage_t) ==
+              sizeof(ric_clouds_frame_storage_t),
+              "Clouds Q15 storage views must be the same size");
+static_assert(alignof(ric_clouds_frame_storage_t) <= alignof(int16_t),
+              "Clouds frame storage must fit the Q15 buffer alignment");
 #endif
 
 extern "C" {
@@ -424,7 +442,7 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
     if (!ric_dsp_initialised || !input_interleaved || !output_interleaved ||
         !frames || frames > clouds::kMaxBlockSize)
         return;
-    const size_t bytes = static_cast<size_t>(frames) * 2u * sizeof(int16_t);
+    const size_t bytes = 2u * clouds::kMaxBlockSize * sizeof(int16_t);
     const uintptr_t input_address = reinterpret_cast<uintptr_t>(input_interleaved);
     const uintptr_t output_address = reinterpret_cast<uintptr_t>(output_interleaved);
     if (input_interleaved != output_interleaved &&
@@ -432,31 +450,25 @@ extern "C" void ric_clouds_process(int16_t *input_interleaved,
          (output_address < input_address && input_address - output_address < bytes)))
         return;  // exact alias is supported; partial overlap is not.
 
-    /* ShortFrame is a real struct type, not an alias for two adjacent int16_t
-     * objects. Begin its array lifetime in the caller's existing interleaved
-     * storage before passing it to Clouds. Non-allocating placement new[] has
-     * no array cookie/overhead (CWG 2382, applied retroactively to C++11). */
-    static_assert(sizeof(clouds::ShortFrame) == 2u * sizeof(int16_t),
-                  "Clouds ShortFrame must remain two interleaved int16 samples");
-    static_assert(alignof(clouds::ShortFrame) <= alignof(int16_t),
-                  "Clouds ShortFrame must fit the Q15 buffer alignment");
+    /* Begin actual ShortFrame[] member-array lifetimes in the caller's existing
+     * maximum-size Q15 buffers. The public API requires capacity for 32 stereo
+     * frames even when this invocation processes fewer frames. */
     void *input_storage = static_cast<void *>(input_interleaved);
     void *output_storage = static_cast<void *>(output_interleaved);
-    clouds::ShortFrame *input_frames =
-        ::new (input_storage) clouds::ShortFrame[frames];
-    clouds::ShortFrame *output_frames = input_frames;
+    ric_clouds_frame_storage_t *input_view =
+        ::new (input_storage) ric_clouds_frame_storage_t;
+    ric_clouds_frame_storage_t *output_view = input_view;
     if (input_interleaved != output_interleaved)
-        output_frames = ::new (output_storage) clouds::ShortFrame[frames];
+        output_view = ::new (output_storage) ric_clouds_frame_storage_t;
 
     ric_clouds_apply_pending(0u);
-    clouds_processor()->Process(input_frames, output_frames, frames);
+    clouds_processor()->Process(input_view->frames, output_view->frames, frames);
 
-    /* Restore the public C ABI's int16_t array view before returning. */
+    /* Restore actual int16_t[] member-array lifetimes before returning to C. */
     if (input_interleaved != output_interleaved)
-        (void)::new (output_storage) int16_t[2u * frames];
-    (void)::new (input_storage) int16_t[2u * frames];
+        (void)::new (output_storage) ric_clouds_sample_storage_t;
+    (void)::new (input_storage) ric_clouds_sample_storage_t;
 }
-
 extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
 {
     if (!params)
