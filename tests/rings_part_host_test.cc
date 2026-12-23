@@ -1543,7 +1543,7 @@ void TestActualStrummerPartBlockOrchestration() {
   ric_rings_event_scheduler_init(&events, 0u);
   Require(ric_rings_event_schedule(&events, 7u, MARBLES_TRIGGER_MASK_T1),
           "actual Part orchestration rejected T1 event");
-  Require(ric_rings_event_schedule(&events, 31u, MARBLES_TRIGGER_MASK_T2),
+  Require(ric_rings_event_schedule(&events, 31u, RIC_RINGS_STRUM_T3),
           "actual Part orchestration rejected T2 event");
   Require(ric_rings_block_begin(&block, &events, (uint32_t)rings_frames,
                                 state.strum ? 1u : 0u),
@@ -1582,7 +1582,7 @@ void TestActualStrummerPartBlockOrchestration() {
               strum_sources[1] == MARBLES_TRIGGER_MASK_T1,
           "T1 was not applied at its exact converted sample");
   Require(strum_offsets[2] == 31u &&
-              strum_sources[2] == MARBLES_TRIGGER_MASK_T2,
+              strum_sources[2] == RIC_RINGS_STRUM_T3,
           "T2 was not applied at its exact converted sample");
   Require(events.count == 0u && events.cursor == 136u,
           "actual Part orchestration left an event or wrong frame cursor");
@@ -1636,8 +1636,8 @@ void TestContinuousMultiBlockStreaming() {
   ric_rings_block_scheduler_t block = {};
   const uint64_t event_frames[] = {7u, 167u, 277u, 543u};
   const uint8_t event_masks[] = {
-      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T2,
-      MARBLES_TRIGGER_MASK_T1, MARBLES_TRIGGER_MASK_T2};
+      MARBLES_TRIGGER_MASK_T1, RIC_RINGS_STRUM_T3,
+      MARBLES_TRIGGER_MASK_T1, RIC_RINGS_STRUM_T3};
   uint64_t observed_event_frames[4] = {};
   uint8_t observed_event_masks[4] = {};
   uint32_t observed_events = 0u;
