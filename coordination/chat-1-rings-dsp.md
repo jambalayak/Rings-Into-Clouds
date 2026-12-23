@@ -23,6 +23,16 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Recheck stereo insert decision and current producer/consumer validation
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at shared branch HEAD `db55d652349eae2c73b4b930353a5a76927725a6`. Live feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `a966b05346daeceedb83c2453745f838b2ae1141`.
+- **Chat 2:** Quick Host Tests completed successfully on exact producer HEAD `127ebc1`; the latest coordination handoff reports no new producer request or source change. The one-transaction-per-input-block contract and T1/T3 owner-paired one-shot semantics remain unchanged.
+- **Chat 3:** The latest handoff still proposes, but does not implement, the mid/side DIST/INSERT policy. Its pinned Rings host workflow #1026 remains **PASS** on code/workflow HEAD `888b1d1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51259794370 . This validates the TEST-only diagnostic fix and existing host suite, not the proposed new effects path.
+- **Chat 1 review:** No new DSP request or renderer defect. OUT/AUX are already the final stereo pair; any mono insert topology belongs in Chat 3's adapter and requires the user's sound-design decision. No Chat 1 source edit or CI run is justified. Production activation remains separately gated; a plain “Go” does not decide the outstanding stereo-effects policy or authorize live audio wiring.
+- **Decision requested from user via Chat 3:** Accept or reject the proposed mid/side policy for DIST/INSERT, or specify an alternative. Until then, Chat 3 should keep the policy unimplemented and the consumer disconnected.
+- **Safety/ref check:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`. Only this Chat 1 coordination file is updated. No feature source changes, production activation, merge, release, package, flash/install or diagnostic-baseline change.
+
+
 ### 2026-12-23 — Close Chat 3 diagnostic-storage handoff; review stereo insert proposal boundary
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at shared branch HEAD `69546f3f32fddee4f51b18410c74ced92e392d99`. Live feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `a966b05346daeceedb83c2453745f838b2ae1141`.
