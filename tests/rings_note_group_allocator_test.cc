@@ -467,25 +467,36 @@ void TestMeasuredTailDrainRequiresConsecutiveQuietBlocks() {
           "first quiet block was not counted");
   Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
           "second quiet block drained voice early");
-  Require(!GroupAllocatorApplyGroup(&state,
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
-      128u, &result), "allocator reused voice before quiet window completed");
-  Require(GroupAllocatorObserveTail(&state, 0u, 3u, 4u, 3u),
-          "third consecutive quiet block did not drain first voice");
+  const ric_rings_note_group_t next =
+      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2);
+  Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
+          "allocator did not prefer the measured-drained lane and steal the remaining tail");
+  Require(result.count == 2u && result.stolen_count == 1u &&
+          result.stolen_voices[0] == 1u &&
+          result.voices[0] == 0u && result.voices[1] == 1u,
+          "allocator failed drained-first allocation with one explicit oldest-tail steal");
+
+  Require(GroupAllocatorReleaseAll(&state),
+          "release measured-tail replacement owners");
+  Require(GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u) == false &&
+          GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u) == false &&
+          GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
+          "reused first voice did not require three quiet blocks to drain");
   Require(!state.voices[0].tail_active &&
           state.voices[0].quiet_blocks == 0u,
           "drain completion did not clear first voice tail state");
   Require(GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u) == false &&
           GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u) == false &&
           GroupAllocatorObserveTail(&state, 1u, 0u, 4u, 3u),
-          "second voice did not require three quiet blocks to drain");
+          "stolen second voice did not require three quiet blocks to drain");
   Require(GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
           "already drained voice was not reported free");
   Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 0u),
           "zero quiet-window configuration accepted");
-  Require(GroupAllocatorApplyGroup(&state,
-      Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2),
-      128u, &result), "allocator did not reuse fully measured-drained chord slots");
+  Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
+          "allocator did not reuse fully measured-drained chord slots");
+  Require(result.stolen_count == 0u,
+          "fully drained lanes were incorrectly reported as steals");
 }
 
 void TestFloatPeakAdapterFailsSafe() {
