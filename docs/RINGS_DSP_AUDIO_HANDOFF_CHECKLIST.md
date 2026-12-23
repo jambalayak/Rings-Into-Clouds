@@ -250,8 +250,9 @@ remain rejected.
 
 The Marbles routing/trigger bridge now uses T1 and T3 for Rings triggers;
 T2 remains master clock. The corrected routing, parameter adapter, trigger
-bridge, and streaming scheduler tests are being run in the Chat 3 host
-workflows.
+bridge, and streaming scheduler tests all passed in Chat 3 host validation:
+pinned Rings host run #51219750464 and Quick host run #51219688379. The
+transaction-to-owner-ABI adapter tests also passed in the pinned run.
 
 Producer integration is still incomplete: current production call-site audit
 finds keyboard/MIDI group staging and raw Marbles STRUM staging, but no
