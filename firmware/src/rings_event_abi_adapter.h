@@ -13,9 +13,17 @@
 namespace ric {
 namespace rings_event {
 
+/* Caller-owned persistent scratch. Keep this in the audio consumer state,
+ * not as an automatic variable on the audio stack. */
+struct TransactionAbiScratch {
+  VoiceCommand native[kLaneDispatchMaxCommands];
+  ric_rings_voice_command_t abi[kLaneDispatchMaxCommands];
+};
+
 /* Expand one complete transaction using the shared owner allocator, then
  * translate its bounded commands into the fixed 16-byte public ABI records.
- * The caller's cursor, allocator, output and count are committed together.
+ * The caller's cursor and allocator are committed only on success. Scratch
+ * contents are unspecified on failure and must not be submitted to the DSP.
  *
  * Global T1/T3 STRUM actions are deliberately rejected: the Part owner-command
  * ABI requires lane-addressed one-shot NOTE_ON/OFF commands instead.
@@ -24,32 +32,28 @@ inline bool BuildAbiCommandsFromTransaction(
     const ric_rings_event_transaction_t& transaction,
     ric_rings_event_cursor_t* cursor,
     GroupAllocatorState* allocator,
-    ric_rings_voice_command_t* output,
-    size_t output_capacity,
+    TransactionAbiScratch* scratch,
     size_t* output_count) {
-  if (!cursor || !allocator || !output_count ||
-      *output_count > output_capacity ||
-      (output_capacity && !output)) return false;
+  if (!cursor || !allocator || !scratch || !output_count)
+    return false;
 
   ric_rings_event_cursor_t next_cursor = *cursor;
   GroupAllocatorState next_allocator = *allocator;
-  VoiceCommand native_commands[kLaneDispatchMaxCommands] = {};
   size_t native_count = 0u;
   if (ConsumeTransaction(transaction, &next_cursor, &next_allocator,
-          native_commands, kLaneDispatchMaxCommands, &native_count) < 0)
+          scratch->native, kLaneDispatchMaxCommands, &native_count) < 0)
     return false;
-  if (native_count > output_capacity - *output_count)
+  if (native_count > kLaneDispatchMaxCommands)
     return false;
 
-  ric_rings_voice_command_t pending[kLaneDispatchMaxCommands] = {};
   for (size_t i = 0u; i < native_count; ++i) {
-    const VoiceCommand& source = native_commands[i];
+    const VoiceCommand& source = scratch->native[i];
     if (source.kind == kVoiceCommandStrum ||
         source.kind < kVoiceCommandNoteOn ||
         source.kind > kVoiceCommandRetrigger ||
         source.reset_before_note_on != 0u)
       return false;
-    ric_rings_voice_command_t& command = pending[i];
+    ric_rings_voice_command_t& command = scratch->abi[i];
     command.sample_offset = source.sample_offset;
     command.owner_id = source.owner_id;
     command.kind = source.kind;
@@ -65,9 +69,7 @@ inline bool BuildAbiCommandsFromTransaction(
     command.reserved[0] = command.reserved[1] = 0u;
   }
 
-  for (size_t i = 0u; i < native_count; ++i)
-    output[*output_count + i] = pending[i];
-  *output_count += native_count;
+  *output_count = native_count;
   *cursor = next_cursor;
   *allocator = next_allocator;
   return true;
