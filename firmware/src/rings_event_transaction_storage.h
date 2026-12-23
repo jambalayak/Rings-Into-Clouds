@@ -12,12 +12,17 @@
 #include <stdint.h>
 #include "rings_event_transaction.h"
 
-#define RIC_RINGS_EVENT_STORAGE_WORDS \
-    ((sizeof(ric_rings_event_transaction_t) + sizeof(uint32_t) - 1u) / sizeof(uint32_t))
+#define RIC_RINGS_EVENT_WORKSPACE_FRAMES 141u
+
+typedef struct {
+    float exciter[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
+    float rings_out[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
+    float rings_aux[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
+} ric_rings_event_workspace_t;
 
 typedef union {
     ric_rings_event_transaction_t transaction;
-    uint32_t workspace_words[RIC_RINGS_EVENT_STORAGE_WORDS];
+    ric_rings_event_workspace_t workspace;
 } ric_rings_event_storage_t;
 
 #ifdef __cplusplus
@@ -33,9 +38,9 @@ static inline ric_rings_event_transaction_t *ric_rings_event_transaction_get(voi
     return &ric_rings_event_storage.transaction;
 }
 
-static inline uint32_t *ric_rings_event_workspace_words_get(void)
+static inline ric_rings_event_workspace_t *ric_rings_event_workspace_get(void)
 {
-    return ric_rings_event_storage.workspace_words;
+    return &ric_rings_event_storage.workspace;
 }
 
 /* Keep existing producer call sites source-compatible while replacing the
@@ -45,11 +50,15 @@ static inline uint32_t *ric_rings_event_workspace_words_get(void)
 #if defined(__cplusplus)
 static_assert(sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t),
               "shared transaction storage must fit the transaction");
-static_assert(alignof(ric_rings_event_storage_t) >= alignof(uint32_t),
-              "shared workspace must be word aligned");
+static_assert(sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t),
+              "shared workspace must fit transaction backing");
+static_assert(alignof(ric_rings_event_storage_t) >= alignof(float),
+              "shared workspace must be float aligned");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t),
                "shared transaction storage must fit the transaction");
+_Static_assert(sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t),
+               "shared workspace must fit transaction backing");
 #endif
 
 #endif
