@@ -71,7 +71,7 @@ void FillInput(float* input) {
 
 rings::PerformanceState Performance() {
   rings::PerformanceState state = {};
-  state.internal_exciter = false;
+  state.internal_exciter = true;
   state.tonic = 48.0f;
   state.chord = 4;
   return state;
@@ -117,12 +117,19 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   Render(stolen, initial_schedule, input, mix_out, mix_aux);
   Render(control, initial_schedule, input, mix_out, mix_aux);
 
+  // Let both old Plucker bursts drain completely before the steal. The new
+  // lane-zero burst must not consume or shift lane one's random stream.
+  LaneCommandSchedule empty_schedule = Schedule(NULL, 0u);
+  for (int block = 0; block < 3; ++block) {
+    Render(stolen, empty_schedule, input, mix_out, mix_aux);
+    Render(control, empty_schedule, input, mix_out, mix_aux);
+  }
+
   const size_t reset_sample = 19u;
   VoiceCommand steal = Command(
       static_cast<uint16_t>(reset_sample), 602u,
       ric::rings_event::kVoiceCommandNoteOn, 0u, 24u, true);
   LaneCommandSchedule steal_schedule = Schedule(&steal, 1u);
-  LaneCommandSchedule empty_schedule = Schedule(NULL, 0u);
   Render(stolen, steal_schedule, input, mix_out, mix_aux);
   Render(control, empty_schedule, input, mix_out, mix_aux);
 
