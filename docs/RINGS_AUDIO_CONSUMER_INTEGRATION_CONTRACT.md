@@ -573,3 +573,64 @@ These are now compiled by the focused audio host workflow alongside the
 transaction adapter tests. They establish a validated adapter/schedule/cursor
 handoff only; they do not invoke any Rings DSP model and are not a live audio
 consumer.
+
+
+## DSP owner-renderer handoff review (2026-12-23)
+
+The DSP workstream has now published an additive production-side C++ entry point on
+`feature/rings-dsp-polyphony`:
+
+```cpp
+bool Part::ProcessWithVoiceCommands(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size,
+    const ric::rings_event::LaneCommandSchedule& schedule);
+double Part::VoiceTailEnergy(int32_t voice) const;
+bool Part::VoiceTailDrained(int32_t voice) const;
+```
+
+The pinned-DSP host regression reports owner-addressed NOTE_ON/OFF/RETRIGGER,
+polyphony-two overlapping lane output, independent release/retrigger, malformed
+schedule atomicity, lane-local reset, and natural tail drain for all five retained
+models. The DSP workstream reports host harness run #915 passed and PI32v2
+compile-only run #22 passed for both normal float-delay and separate compact-delay
+diagnostic configurations. The float-delay Part grows by 420 bytes versus the
+untouched upstream Part (110,872 B versus 110,452 B); compact-delay size is
+diagnostic only.
+
+This closes the previous *DSP algorithm/API* blocker for owner-addressed note
+groups, but it does not yet create a usable FM-1 audio-side call boundary. The
+current exported Rings C ABI and `ric_rings_stream_ops_t.process` still accept
+only the legacy sample-positioned T1/T3 strum-event array. They do not accept a
+`LaneCommandSchedule`, nor expose the new Part tail queries. Chat 3 must not
+cast or reinterpret the owner-command schedule as strum events, add a guessed
+function pointer, or route it through the old ABI.
+
+Two DSP limitations remain explicit in the owner-renderer contract:
+
+- Global T1/T3 STRUM commands are rejected. Chat 2 must expand each trigger at
+  its sample into a lane-addressed one-shot NOTE_ON followed by NOTE_OFF, using
+  the shared allocator and its deliberate-steal marker. Until that producer
+  behaviour is verified in production call sites, keep T1/T3 audio delivery
+  disabled.
+- `reset_before_note_on` currently resets the selected lane at the start of its
+  containing DSP block, not at the event sample. This can truncate the stolen
+  tail early. Do not describe this as sample-exact reset; require a later DSP
+  correction or an explicit accepted policy before enabling deliberate steals.
+
+The next audio integration step is therefore an additive, bounded C/C++ bridge
+from the validated FM-1 transaction/command schedule to the real Part method,
+with explicit object lifetime, input/output buffer ownership, block-size/rate
+mapping, and tail-query handoff. It must be implemented only after the bridge's
+linkage and generated-source ownership are agreed with Chat 1. The bridge must
+keep the current CPU1-only policy, preserve independent OUT/AUX, call the Part
+once per DSP block, and report drained lanes to the allocator only after
+`VoiceTailDrained()` confirms them. It must not activate normal boot or replace
+legacy audible dispatch as part of this preparatory step.
+
+No live audio path, boot ordering, CPU2 routing, mixer, or exported C ABI was
+changed by this review.
