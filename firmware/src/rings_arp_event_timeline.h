@@ -40,6 +40,21 @@ static inline int ric_arp_timeline_collect_with_index_advance(
          (external_segment->block_samples != block_samples ||
           external_segment->phase_advance != phase_advance)))
         return 0;
+    /* arp_step() uses 0x0FFFFFFF as its first-fire sentinel. The first
+     * call fires once at block offset zero, discards the accumulated phase,
+     * and bypasses external-clock crossing logic. Model that legacy edge
+     * explicitly rather than rejecting it as an unnormalized phase. */
+    if (phase_before == 0x0FFFFFFFu) {
+        if (!capacity) return 0;
+        pending[0].phase_threshold = 0u;
+        pending[0].sample_offset = 0u;
+        pending[0].step_index = step_index;
+        *crossing_count = 1u;
+        *phase_after = 0u;
+        *next_step_index = advances_index ? step_index + 1u : step_index;
+        crossings[0] = pending[0];
+        return 1;
+    }
     if (phase_advance > 0x7FFFFFFFu || phase_before > 0x7FFFFFFFu - phase_advance)
         return 0;
     phase = phase_before;
