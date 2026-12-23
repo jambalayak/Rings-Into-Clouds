@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include "rings_owner_stream_bridge.h"
+#include "rings_effect_tail.h"
 
 
 static uint32_t tail_drained[4] = {};
@@ -138,13 +139,32 @@ static void test_owner_stream_active_output_predicate(void) {
   assert(!OwnerStreamHasActiveOutput(&stream));
   stream.pending_count = 0u;
 
+  uint8_t effect_tail = 0u;
+  assert(!ric_rings_effect_tail_continue(
+      &effect_tail, OwnerStreamHasActiveOutput(&stream), 1, 0));
+
   stream.allocator.voices[0].owned = 1u;
   assert(OwnerStreamHasActiveOutput(&stream));
+  assert(ric_rings_effect_tail_continue(
+      &effect_tail, OwnerStreamHasActiveOutput(&stream), 1, 0));
+  assert(effect_tail == 16u);
+
   stream.allocator.voices[0].owned = 0u;
   stream.allocator.voices[0].tail_active = 1u;
   assert(OwnerStreamHasActiveOutput(&stream));
+  assert(ric_rings_effect_tail_continue(
+      &effect_tail, OwnerStreamHasActiveOutput(&stream), 1, 0));
+  assert(effect_tail == 16u);
+
   stream.allocator.voices[0].tail_active = 0u;
   assert(!OwnerStreamHasActiveOutput(&stream));
+  for (uint32_t i = 0u; i < 14u; ++i)
+    assert(ric_rings_effect_tail_continue(
+        &effect_tail, OwnerStreamHasActiveOutput(&stream), 1, 0));
+  assert(effect_tail == 1u);
+  assert(!ric_rings_effect_tail_continue(
+      &effect_tail, OwnerStreamHasActiveOutput(&stream), 1, 0));
+  assert(effect_tail == 0u);
 
   stream.allocator.voices[0].owned = 1u;
   stream.faulted = 1u;
