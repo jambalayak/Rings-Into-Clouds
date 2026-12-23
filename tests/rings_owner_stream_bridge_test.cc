@@ -126,6 +126,7 @@ static void test_transaction_storage_workspace_lifetime(void) {
 }
 
 static void test_owner_stream_active_output_predicate(void) {
+  using namespace ric::rings_event;
   OwnerStream stream = {};
   PendingVoiceCommand overflow[
       RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
