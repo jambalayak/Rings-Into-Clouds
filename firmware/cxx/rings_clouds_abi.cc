@@ -61,12 +61,6 @@ __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_part_storage[sizeof(rings::Part)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
-#if RIC_RINGS_ONLY
-/* Reserved, zero-initialised RAM for the bounded event transaction. This is a
- * link/memory checkpoint only; producers and the audio consumer are not wired. */
-__attribute__((used, aligned(4)))
-ric_rings_event_transaction_t ric_rings_event_transaction_storage;
-#endif
 #if !RIC_RINGS_ONLY
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
