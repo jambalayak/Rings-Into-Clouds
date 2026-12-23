@@ -467,6 +467,11 @@ void TestMeasuredTailDrainRequiresConsecutiveQuietBlocks() {
           "first quiet block was not counted");
   Require(!GroupAllocatorObserveTail(&state, 0u, 0u, 4u, 3u),
           "second quiet block drained voice early");
+  Require(GroupAllocatorObserveTail(&state, 0u, 3u, 4u, 3u),
+          "third consecutive quiet block did not drain first voice");
+  Require(!state.voices[0].tail_active &&
+          state.voices[0].quiet_blocks == 0u,
+          "drain completion did not clear first voice tail state");
   const ric_rings_note_group_t next =
       Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 402, 60, 64, 2);
   Require(GroupAllocatorApplyGroup(&state, next, 128u, &result),
