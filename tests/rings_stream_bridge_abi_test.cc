@@ -54,8 +54,6 @@ static void render(uint32_t model, bool with_event,
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
     float input[32] = {};
-    float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
-    float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
     ric_rings_event_storage_t storage = {};
     for (uint32_t block = 0; block < 8u; ++block) {
@@ -114,13 +112,13 @@ static void render(uint32_t model, bool with_event,
         assert(ric_rings_event_transaction_validate(transaction));
         const int32_t frames = ric::rings_event::OwnerStreamProcess(
             &stream, &ops, &performance, &patch, input, 32u,
-            &storage, out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
+            &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
         assert(frames == 32);
         for (int32_t i = 0; i < frames; ++i) {
-            assert(std::isfinite(out[i]));
-            assert(std::isfinite(aux[i]));
-            all_out[block * 32u + (uint32_t)i] = out[i];
-            all_aux[block * 32u + (uint32_t)i] = aux[i];
+            assert(std::isfinite(storage.workspace.rings_out[i]));
+            assert(std::isfinite(storage.workspace.rings_aux[i]));
+            all_out[block * 32u + (uint32_t)i] = storage.workspace.rings_out[i];
+            all_aux[block * 32u + (uint32_t)i] = storage.workspace.rings_aux[i];
         }
     }
 }
@@ -142,8 +140,6 @@ static void test_owner_steal_reset_reaches_real_dsp()
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
     float input[64] = {};
-    float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
-    float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
     // Release a four-note chord, then repeatedly steal its ringing tails.
     // Lane 0 is stolen again in a later 24-frame DSP chunk; held owners are
@@ -207,7 +203,7 @@ static void test_owner_steal_reset_reaches_real_dsp()
     assert(ric_rings_event_transaction_validate(transaction));
     assert(ric::rings_event::OwnerStreamProcess(
         &stream, &ops, &performance, &patch, input, 64u, &storage,
-        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 64);
+        RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 64);
 
     assert(captured_command_count == 17u);
     uint32_t reset_count = 0u;
@@ -257,8 +253,6 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
     float input[32] = {};
-    float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
-    float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
     ric_rings_event_storage_t storage = {};
     ric_rings_event_transaction_t* first =
@@ -288,7 +282,7 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     assert(expected_on >= 35u && expected_off >= 35u);
     assert(ric::rings_event::OwnerStreamProcess(
         &stream, &ops, &performance, &patch, input, 32u, &storage,
-        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+        RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
     assert(stream.pending_count == 2u);
     assert(captured_command_count == 0u);
     assert(captured_render_frames == 35u);
@@ -299,7 +293,7 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
     assert(ric_rings_event_transaction_validate(second));
     assert(ric::rings_event::OwnerStreamProcess(
         &stream, &ops, &performance, &patch, input, 32u, &storage,
-        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+        RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
 
     assert(captured_command_count == 2u);
     assert(captured_commands[0].kind == RIC_RINGS_ABI_NOTE_ON);
