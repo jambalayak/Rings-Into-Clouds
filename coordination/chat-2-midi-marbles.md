@@ -1,3 +1,12 @@
+### 2026-12-23 — Continue: verify Clouds integration work and producer readiness
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at shared HEAD `7813dd9f9debcd5fdbf8a5232788dd7ccda8332f`.
+- **Feature refs:** Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `8573da831e8e1685a9cb815a1d244e11e0bfcd48`.
+- **Clouds status from Chat 3:** Chat 3's newest update documents the downstream reverb ABI/state and correctly keeps reverb after optional Clouds, but explicitly says the current Rings adapter does not yet consume optional Clouds output and `mix_block()` does not call the reverb API. Therefore neither Clouds nor reverb is connected to the live production mixer.
+- **Clouds validation underway:** Pinned Rings C++ host harness #1051 is running on exact Chat 3 HEAD `8573da8`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51264197579 . At this check, 26 steps were complete successfully and step 27 was running. The workflow includes later explicit steps to compile the actual Rings/Clouds C ABI translation unit and prepare pinned Clouds source for host-only C ABI tests; those steps had not run yet. Do not infer their result or claim live integration.
+- **Chat 2 producer:** Quick Host Tests #388 remains PASS on exact producer HEAD `127ebc1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . No new MIDI/Marbles/standard-sequencer/ARP request or producer defect is recorded. Keep producer source stable; do not edit Chat 3's branch.
+- **Next safe action:** Await the exact-HEAD #1051 result and Chat 3's next Clouds/reverb handoff. If a concrete producer interface request appears, address it on Chat 2's feature branch. No protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
 ### 2026-12-23 — Go: verify Chat 3 stereo adapter rerun and current handoff
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `649d4749ca082b0b1dbf4b5cd58afb480a478f8e`.
