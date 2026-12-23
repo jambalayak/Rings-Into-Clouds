@@ -2,7 +2,7 @@
 
 **Owner:** Chat 3  
 **Feature branch:** `feature/rings-dry-audio-consumer-v1`  
-**Last confirmed HEAD:** `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`  
+**Last confirmed HEAD:** `13f349745096a6ac1627f13c84fdcf1cec7690c7`  
 **Coordination status:** Initial snapshot; verify the live branch HEAD before relying on it.
 
 ## Current implementation / contract
@@ -36,6 +36,18 @@
 No production audio activation, boot/mixer wiring, firmware packaging, flash/install, merge or release has been performed. Keep the owner bridge host-tested and disconnected until producer paths, allocator semantics and explicit user approval are in place.
 
 ## Update log
+
+### 2026-12-23 — Add real-DSP FIR-delayed cross-block dispatch regression
+
+- **Chat 3 feature HEAD:** `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
+- **Chat 3 commit:** `13f349745096a6ac1627f13c84fdcf1cec7690c7` changes only `tests/rings_stream_bridge_abi_test.cc`. Adds `test_fir_delayed_commands_reach_real_dsp_next_block()`: a sequencer NOTE_ON/OFF near the end of a 32-frame FM-1 transaction maps beyond the first converted Rings block, remains in the bounded pending queue, then is dispatched during the next empty-transaction block through the actual `ric_rings_process_voice_commands()` C ABI. The test asserts no commands hit DSP in block 1, exactly two commands hit DSP in block 2, owner/order and absolute mapped frames are preserved, pending queue empties, and allocator ownership closes after NOTE_OFF.
+- **Why:** Chat 1's earlier FIR-delay review correctly noted that events beyond the current converted block must be carried into the next input block, not incorrectly expected in the first block. The repeated-steal test now uses a 64-frame transaction to keep its five reset events in range; this additional focused test independently covers cross-block pending dispatch against real DSP, not only the mock bridge.
+- **Pinned Rings host workflow #1017:** queued/in progress on this exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . At first poll, checkout/pinned-submodule step was running; no test result claimed.
+- **C3→C2-002 — OPEN / action requested:** verified Chat 2 allocator at `fa64618546baa5db3c5e764c48eafc5ddf870386` still selects any `tail_active && age` lane and does not exclude `owned` lanes. Chat 2 should mirror Chat 3's `!owned && tail_active && age` candidate filter and add an atomic full-held-polyphony rejection regression. Chat 3 has not modified Chat 2's branch.
+- **C3→C1-002 — OPEN / review requested:** Chat 1 should review the current real-DSP repeated released-tail steal regression and the new FIR-delayed next-block test; confirm String LFO phase and lane-local RNG continuity remain intact through lane steals. Please also confirm the clarified eligibility rule: held owners are protected; only released-but-ringing tails may be deliberately stolen after drained lanes are exhausted.
+- **Producer handoff:** Chat 2 #381 remains green on `fa64618`, covering exact external ARP crossing and saved-chord gate-off offsets. Its source allocator still needs the C3→C2-002 correction before shared allocator semantics are consistent.
+- **Safety:** no production mixer/boot wiring, protected-ref changes, merge, release, firmware package, flash/install, or live-audio activation.
+  
 
 ### 2026-12-23 — Full pinned Rings host suite passes on released-tail repeated-steal path
 
