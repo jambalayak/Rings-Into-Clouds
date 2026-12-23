@@ -105,6 +105,22 @@ static void test_mono_exciter_converter_matches_duplicate_stereo(void) {
   assert(stereo.write == mono.write);
 }
 
+static void test_transaction_storage_workspace_lifetime(void) {
+  ric_rings_event_storage_t storage = {};
+  ric_rings_event_transaction_init(&storage.transaction, 32u);
+  assert(storage.transaction.midi.block_samples == 32u);
+  assert(sizeof(storage) == sizeof(ric_rings_event_transaction_t));
+  ric_rings_event_workspace_t* workspace =
+      ric::rings_event::OwnerStreamBeginWorkspace(&storage);
+  assert(workspace == &storage.workspace);
+  workspace->exciter[0] = 0.25f;
+  workspace->rings_out[0] = -0.5f;
+  workspace->rings_aux[0] = 0.75f;
+  assert(workspace->exciter[0] == 0.25f);
+  assert(workspace->rings_out[0] == -0.5f);
+  assert(workspace->rings_aux[0] == 0.75f);
+}
+
 static void test_compact_pending_command_round_trip(void) {
   ric_rings_voice_command_t source = {};
   source.sample_offset = 0x1234u;
@@ -140,6 +156,7 @@ static void test_compact_pending_command_round_trip(void) {
 int main() {
   test_mono_exciter_converter_matches_duplicate_stereo();
   test_compact_pending_command_round_trip();
+  test_transaction_storage_workspace_lifetime();
   std::printf("OWNERSTREAM_BYTES=%zu\\n", sizeof(ric::rings_event::OwnerStream));
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
