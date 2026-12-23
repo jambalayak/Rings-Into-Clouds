@@ -810,6 +810,60 @@ static int seq_production_deferred_block_end_test(void)
 #endif
 }
 
+static int marbles_production_trigger_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    ric_rings_note_group_t *groups;
+    uint16_t owner_t1, owner_t3;
+    midi_test_reset();
+    marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
+    marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
+    marbles_outputs_init(&marbles_outputs, 0x4D415242u);
+    marbles_outputs.t_probability[0] = 65535u;
+    marbles_outputs.t_probability[1] = 65535u;
+    marbles_routing_init(&marbles_rings_routing);
+    marbles_pending_event.note = 60u;
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    marbles_stage_control_event(7u, 64u);
+    bad += check("production Marbles control event stages both configured T1/T3 triggers",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 4u);
+    groups = ric_rings_event_transaction_storage.sequencer.groups;
+    if (ric_rings_event_transaction_storage.sequencer.count == 4u) {
+        owner_t1 = groups[0].owner_id;
+        owner_t3 = groups[2].owner_id;
+        bad += check("production Marbles T1/T3 each stage same-sample ON/OFF at the scheduled offset",
+            groups[0].kind == RIC_RINGS_NOTE_ON &&
+            groups[1].kind == RIC_RINGS_NOTE_OFF &&
+            groups[2].kind == RIC_RINGS_NOTE_ON &&
+            groups[3].kind == RIC_RINGS_NOTE_OFF &&
+            groups[0].sample_offset == 7u && groups[1].sample_offset == 7u &&
+            groups[2].sample_offset == 7u && groups[3].sample_offset == 7u);
+        bad += check("production Marbles triggers retain independent sequencer owner IDs",
+            owner_t1 != 0u && owner_t3 != 0u && owner_t1 != owner_t3 &&
+            groups[0].owner_id == groups[1].owner_id &&
+            groups[2].owner_id == groups[3].owner_id &&
+            groups[0].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+            groups[2].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER);
+        bad += check("production Marbles trigger pitch is resolved from the generated base note and shared X lanes",
+            groups[0].note_count == 1u && groups[1].note_count == 1u &&
+            groups[2].note_count == 1u && groups[3].note_count == 1u &&
+            groups[0].notes[0] == groups[1].notes[0] &&
+            groups[2].notes[0] == groups[3].notes[0] &&
+            groups[0].notes[0] == groups[2].notes[0] &&
+            rings_sequencer_owner_allocator.last == 2u);
+    } else {
+        bad += check("production Marbles trigger owner pairs are complete", 0);
+    }
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_production_external_crossing_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2078,6 +2132,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
