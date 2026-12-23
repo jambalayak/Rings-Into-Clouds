@@ -31,7 +31,9 @@ struct OwnerStream {
   TransactionAbiScratch abi_scratch;
   GroupAllocatorState allocator;
   ric_rings_voice_command_t pending[RIC_RINGS_OWNER_PENDING_MAX];
-  uint64_t pending_frame[RIC_RINGS_OWNER_PENDING_MAX];
+  /* Relative Rings-frame offsets from rings_frames; FIR-delayed events stay
+   * within one input block plus the bounded 24-tap upsampler group delay. */
+  uint8_t pending_offset[RIC_RINGS_OWNER_PENDING_MAX];
   float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
@@ -76,16 +78,16 @@ inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony) {
 
 inline bool OwnerStreamInsert(OwnerStream* s,
                               const ric_rings_voice_command_t& command,
-                              uint64_t frame) {
+                              uint8_t offset) {
   if (!s || s->pending_count >= RIC_RINGS_OWNER_PENDING_MAX) return false;
   size_t at = s->pending_count;
-  while (at && s->pending_frame[at - 1u] > frame) {
+  while (at && s->pending_offset[at - 1u] > offset) {
     s->pending[at] = s->pending[at - 1u];
-    s->pending_frame[at] = s->pending_frame[at - 1u];
+    s->pending_offset[at] = s->pending_offset[at - 1u];
     --at;
   }
   s->pending[at] = command;
-  s->pending_frame[at] = frame;
+  s->pending_offset[at] = offset;
   ++s->pending_count;
   return true;
 }
@@ -94,7 +96,7 @@ inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
   if (!count) return;
   for (uint16_t i = count; i < s->pending_count; ++i) {
     s->pending[i - count] = s->pending[i];
-    s->pending_frame[i - count] = s->pending_frame[i];
+    s->pending_offset[i - count] = s->pending_offset[i];
   }
   s->pending_count = static_cast<uint16_t>(s->pending_count - count);
 }
@@ -167,43 +169,41 @@ inline int32_t OwnerStreamProcess(
           RIC_RINGS_OWNER_PENDING_MAX)
     return -1;
 
-  for (uint16_t i = 0; i < s->pending_count; ++i)
-    if (s->pending_frame[i] < s->rings_frames) return -1;
   if (UINT64_MAX - s->rings_frames < expected_rings) return -1;
-  uint64_t mapped[kLaneDispatchMaxCommands] = {};
+  uint8_t mapped[kLaneDispatchMaxCommands] = {};
   for (size_t i = 0; i < new_count; ++i) {
     const uint16_t offset = s->abi_scratch.abi[i].sample_offset;
     if (offset >= input_frames ||
         UINT64_MAX - s->input_frames < offset) return -1;
-    mapped[i] = ric_rate_event_frame(s->input_frames + offset, 0u);
-    if (mapped[i] < s->rings_frames) return -1;
+    const uint64_t absolute_frame =
+        ric_rate_event_frame(s->input_frames + offset, 0u);
+    if (absolute_frame < s->rings_frames ||
+        absolute_frame - s->rings_frames > UINT8_MAX) return -1;
+    mapped[i] = static_cast<uint8_t>(absolute_frame - s->rings_frames);
   }
   /* Preflight the merged queue by fixed 24-frame DSP chunk. This keeps
    * every event in one renderer call with its original local sample offset,
    * so duplicate same-lane reset markers are rejected atomically by the Part
    * renderer even when their offsets differ within the chunk. */
-  const uint64_t block_start = s->rings_frames;
-  const uint64_t block_end = block_start + expected_rings;
+  const uint32_t block_end = expected_rings;
   size_t old_i = 0u, new_i = 0u;
   uint64_t active_chunk = UINT64_MAX;
   uint16_t chunk_commands = 0u;
   bool reset_seen[kGroupAllocatorVoices] = {};
   while (old_i < s->pending_count || new_i < new_count) {
-    uint64_t frame;
+    uint16_t frame;
     const ric_rings_voice_command_t* command;
     if (new_i == new_count ||
         (old_i < s->pending_count &&
-         s->pending_frame[old_i] <= mapped[new_i])) {
-      frame = s->pending_frame[old_i];
+         s->pending_offset[old_i] <= mapped[new_i])) {
+      frame = s->pending_offset[old_i];
       command = &s->pending[old_i++];
     } else {
       frame = mapped[new_i];
       command = &s->abi_scratch.abi[new_i++];
     }
-    if (frame < block_start) return -1;
     if (frame >= block_end) break;
-    const uint64_t chunk_index =
-        (frame - block_start) / RIC_RATE_PART_MAX_FRAMES;
+    const uint32_t chunk_index = frame / RIC_RATE_PART_MAX_FRAMES;
     if (chunk_index != active_chunk) {
       active_chunk = chunk_index;
       chunk_commands = 0u;
@@ -241,15 +241,15 @@ inline int32_t OwnerStreamProcess(
 
   uint32_t offset = 0u;
   while (offset < converted) {
-    const uint64_t chunk_start = block_start + offset;
+    const uint32_t chunk_start = offset;
     const uint32_t chunk = ric_rate_part_chunk(converted - offset);
-    const uint64_t chunk_end = chunk_start + chunk;
+    const uint32_t chunk_end = chunk_start + chunk;
     uint16_t command_count = 0u;
     while (command_count < s->pending_count &&
-           s->pending_frame[command_count] < chunk_end) {
-      if (s->pending_frame[command_count] < chunk_start) return -1;
+           s->pending_offset[command_count] < chunk_end) {
+      if (s->pending_offset[command_count] < chunk_start) return -1;
       s->pending[command_count].sample_offset =
-          static_cast<uint16_t>(s->pending_frame[command_count] - chunk_start);
+          static_cast<uint16_t>(s->pending_offset[command_count] - chunk_start);
       ++command_count;
     }
     if (command_count > kLaneDispatchMaxCommands) return -1;
@@ -263,6 +263,10 @@ inline int32_t OwnerStreamProcess(
     offset += chunk;
   }
 
+  for (uint16_t i = 0; i < s->pending_count; ++i) {
+    if (s->pending_offset[i] < converted) return -1;
+    s->pending_offset[i] = static_cast<uint8_t>(s->pending_offset[i] - converted);
+  }
   s->rings_frames += converted;
   if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
     return -1;
