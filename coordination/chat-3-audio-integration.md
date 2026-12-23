@@ -1,3 +1,11 @@
+### 2026-12-24 — Go follow-up: target compile confirms tail-feedback fix
+
+- **Chat 3 feature HEAD:** `fb226032199ec0d624d026490dbcc70b41c934aa`; protected refs remain unchanged.
+- **Target compile — PASS:** PI32v2 compile-only #468, run `51457808603`, completed successfully on source-fix commit `7749a2cbfca98594c7d510da28f07f0a48077cd8`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457808603 .
+- **Target link — IN PROGRESS:** two-slot diagnostic #494, run `51457808517`, on the same source-fix commit: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457808517 .
+- **Host — IN PROGRESS:** host harness #1178 on source-fix commit `7749a2cb` and #1179 on regression-test HEAD `fb226032`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457808516 ; https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51457814760 .
+- **Next:** wait for host and target-link conclusions; inspect logs and make only a narrow correction if required. No live activation or packaging.
+
 ### 2026-12-24 — Go: fix delayed-command tail-drain suppression; adapter validation passes
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat handoffs at coordination HEAD `a87216954a0f105a42060a988a57e8566d60d9c9`. Verified feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 now `fb226032199ec0d624d026490dbcc70b41c934aa`. Protected refs unchanged: main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
