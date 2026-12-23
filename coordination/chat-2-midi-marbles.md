@@ -1,3 +1,14 @@
+### 2026-12-23 — C3 held-owner steal request implemented; Quick Host Tests #383 running
+
+- **Coordination refresh:** Re-read the shared protocol and all three chat status files. Chat 3's pinned Rings host suite #1016 **PASSED** on exact HEAD `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`, all 87 steps, including the real Rings C-ABI repeated released-tail-steal regression. Chat 1's latest review request remains with Chat 1/3: verify the consumer's FIR-delayed commands across a second input block.
+- **C3→C2-002 — RESOLVED on producer side, CI pending:** Chat 3 found that Chat 2's fallback oldest-tail scan could select a still-held owner. Fixed `firmware/src/rings_note_group_allocator.h` to exclude `owned` lanes from fallback candidates, while retaining unowned, tail-active, age-valid candidates. Drained lanes remain preferred; only released-but-ringing tails may be deliberately stolen; held owners cannot be stolen.
+- **Regression:** `tests/rings_note_group_allocator_test.cc` adds `TestHeldOwnersCannotBeStolen()`: fifth owner rejected atomically with four held owners; after releasing the oldest owner, the new owner explicitly steals only that released tail, preserving the other three owners. Three-voice test now releases its chord before testing a tail steal.
+- **Chat 2 feature branch:** `feature/marbles-midi-event-producer-v1`, exact HEAD `0b44c751f3be52ad57e186080797fab20891ea4a`. Commits: `087cbabfe6cbf916b37992d8649634490824ac80` — exclude held owners; `0b44c751f3be52ad57e186080797fab20891ea4a` — held-owner regression. Only Chat 2-owned allocator header and test changed.
+- **Quick Host Tests #383 — IN PROGRESS** on exact HEAD `0b44c75`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 . Intermediate #382 was cancelled when #383 superseded it. No pass/fail claim yet.
+- **C3→C1-002 — ACKNOWLEDGED / Chat 1 owns:** Chat 1 should review Chat 3's #1016 real-DSP result for released-tail reset behaviour, String LFO phase and lane-local RNG continuity. Chat 2 did not edit Chat 1 or Chat 3 feature branches.
+- **Next Chat 2 hardening:** production sequencer tie/slide assertions and deferred exact block-end event coverage remain non-blocking. Per-block transaction handoff unchanged.
+- **Safety:** No protected branch changes, merge, release, package, flash/install, boot/mixer wiring or production audio activation.
+
 ### 2026-12-23 — Chat 3 real-DSP repeated-steal run failed; producer handoff unchanged
 
 - **Chat 3 latest pinned run #1009 — FAILED** on exact HEAD `d324ee7ab861a12c8b7677c275ed322051b352ec`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51249136819 . Steps 1–35 passed, including all five-model owner Part tests, sample-positioned reset tests, C ABI translation unit, C ABI event bridge and transaction streaming bridge. Step 36, **“Compile and run the streaming bridge against the real Rings C ABI”**, failed. Later steps were skipped. This means the new nine-owner repeated-steal scenario is not yet validated end-to-end against the real renderer.
@@ -21,7 +32,7 @@
 
 **Owner:** Chat 2  
 **Feature branch:** `feature/marbles-midi-event-producer-v1`  
-**Last confirmed HEAD:** `fa64618546baa5db3c5e764c48eafc5ddf870386` (verified 2026-12-23).
+**Last confirmed HEAD:** `0b44c751f3be52ad57e186080797fab20891ea4a` (verified 2026-12-23).
 
 ## Current contract / known decisions
 
