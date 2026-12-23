@@ -363,6 +363,12 @@ inline int32_t OwnerStreamProcess(
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
           patch, sizeof(*patch)) ||
       ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage)) ||
+      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float),
+                                      performance, sizeof(*performance)) ||
+      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float),
+                                      patch, sizeof(*patch)) ||
+      ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), storage, sizeof(*storage)) ||
+      ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), patch, sizeof(*patch)))
