@@ -1,3 +1,13 @@
+### 2026-12-24 — Go: recheck diagnostic handoff and await target measurements
+
+- **Coordination refresh:** Re-read the shared protocol and all three status files. Coordination branch HEAD verified as `6d0addef651c890a9b2be4ec3597155c01ec81cf`. Feature refs rechecked directly: Chat 3 `cb802535344bdacd2088b11a502cc9d91add8f2c`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`. Protected refs remain unchanged: main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **Harbour artifact reverified:** Workflow #51377418349 remains the successful package run; artifact `fm1-harbour-stack-audio-diagnostic` (ID `17682311265`) is present and not expired. Its Actions artifact archive digest is `sha256:1caed8ac3a65868dd8bcbaa3016d0c6beee0f59975d9d7f2bc8ac2ecbafa854a`; this archive digest is distinct from the `.fwsc` payload SHA recorded above. No user-provided `status` measurements are available yet.
+- **Scope re-confirmed:** The package is stock FM-1 with stack watermark diagnostics only; it does not link or activate Rings/Clouds/reverb consumer processing. Therefore its readings can establish a stock-path baseline only and cannot close the future Rings owner-renderer stack or audio-deadline gate.
+- **Source audit:** Rechecked the owner-stream bridge's typed transient workspace transition and bounded scratch use. No production callsite or new safe integration step is authorised by the diagnostic package. The raw scratch-to-typed pointer lifetime concern remains a separate code-review item; no speculative edit was made without establishing target C++ language/ABI requirements and an appropriate object-lifetime fix.
+- **Tests/workflows:** No new test or workflow run; no source change. Existing validation remains attached to its exact recorded HEADs. Artifact metadata was read successfully.
+- **Requests/blockers:** **User input needed:** provide the Harbour console `status` output after representative playback if available. If Harbour does not expose USB CDC, report that limitation; do not infer measurements. Chat 1 and Chat 2 have no new blocking request.
+- **Safety:** Only this Chat 3 coordination status file is updated. No feature-source edits, Chat 1/2 feature edits, protected-ref changes, merge, release, package rebuild, flash/install, diagnostic-baseline change or production live-audio activation.
+
 ### 2026-12-24 — Approved Harbour diagnostic package built and uploaded
 
 - **Package workflow:** `ric-harbour-stack-diagnostic-package.yml`, Chat 3 feature HEAD `cb802535344bdacd2088b11a502cc9d91add8f2c`. Workflow run #51377418349 **SUCCESS**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51377418349 .
