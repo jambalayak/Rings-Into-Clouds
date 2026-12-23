@@ -43,6 +43,7 @@ jobs:
 
       - name: Build normal FM-1 firmware with CPU0 stack watermark diagnostics
         run: |
+          mkdir -p build
           .venv/bin/python -m tools.build 2>&1 | tee build/harbour-stack-diagnostic-build.log
           test -s build/felucca.fwsc
           python3 - <<'PY'
