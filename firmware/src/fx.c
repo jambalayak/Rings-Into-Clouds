@@ -422,7 +422,7 @@ static void rings_stereo_shared_mute(void *opaque, int32_t *mid, int32_t *side,
  * -> native level/pan into the existing stereo dry accumulator. It intentionally
  * does not call legacy spread or reverb. */
 static __attribute__((unused)) int32_t mix_rings_stereo_effects(
-    track_t *t, int32_t *mix_l, int32_t *mix_r,
+    track_t *t, int32_t *left_accum, int32_t *right_accum,
     const float *rings_out, const float *rings_aux,
     int32_t *converted_out, int32_t *converted_aux,
     int32_t *mid, int32_t *side, uint32_t n)
@@ -432,7 +432,7 @@ static __attribute__((unused)) int32_t mix_rings_stereo_effects(
     context.track = t;
     context.track_index = (uint32_t)(t - trk);
     peak = ric_rings_render_mix_stereo_mid_side(
-        mix_l, mix_r, rings_out, rings_aux,
+        left_accum, right_accum, rings_out, rings_aux,
         converted_out, converted_aux, mid, side, n,
         LEVEL_Q12[t->p[P_LEVEL] & 127], t->p[P_PAN],
         rings_stereo_mid_insert, rings_stereo_shared_mute, &context);
