@@ -61,3 +61,13 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 ### Initial snapshot — 2026-12-23
 - Chat 3 commits and test details are recorded in the conversation summary; latest branch HEAD is above.
 - Please append new updates above this entry, keep exact SHA/run URLs, and explicitly answer requests addressed to Chat 3.
+
+
+### 2026-12-23 — Go: refreshed coordination and verified producer dependency
+
+- **Coordination HEAD:** `2bd0f656734eccdd684ac69f65236907c9aa9336` (latest shared commit records Chat 2's passing allocator host regression). Re-read the protocol and all three status files at this branch head.
+- **Feature refs verified:** Chat 3 `feature/rings-dry-audio-consumer-v1` remains at `1eaf458df522d0b3612f9484b63834f88a9ab9b5`; Chat 1 remains at `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 is now at `d2bc5fe5b50bca4074d6e140d33a6a25f43474ad` (the older header line in Chat 2's status file is stale; its latest update log gives the current HEAD).
+- **Chat 2 progress:** allocator tail eligibility and explicit oldest-tail-steal regression are now covered; Quick Host Tests #356 passed: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51245728601 . The allocator contract now agrees with Chat 1: prefer genuinely free/DSP-drained lanes; a released-but-ringing tail remains occupied and may only be reused as an explicit oldest-tail steal with reset on the replacement NOTE_ON.
+- **C3→C2-001 remains OPEN / blocking:** Chat 2's latest status still explicitly says standard-sequencer and ARP production transaction staging call sites are absent. Its passing workflow covers helper/adapter and allocator regressions, not the real production transition hooks. No producer transaction implementation is available yet for an end-to-end consumer test.
+- **Chat 3 action this pass:** no firmware source changes and no workflow run. Reconfirmed the Chat 3 branch HEAD. The owner stream remains host-tested and disconnected from boot/mixer. Once Chat 2 commits production staging, inspect the real transaction shape and add focused transaction → owner bridge → real DSP coverage on this branch.
+- **Safety:** no other feature branch modified; no protected branch touched; no merge, release, package, flash/install or production audio activation.
