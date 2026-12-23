@@ -40,10 +40,25 @@ The four patch controls use the same 0..127-to-0..1 conversion. No clamping shou
 - Reverb remains downstream of the optional Clouds stage and outside this Rings engine-slot schema.
 - Track 2 remains the existing DRUM engine path; no Rings parameter or dispatch logic is applied to it.
 
+## Source-audited compatibility findings (2026-12-23)
+
+The current FM-1 implementation makes the compatibility gate concrete:
+
+- params.c defines modulation destinations E1..E8 as P_E0..P_E7. These are not unused IDs: the modulation matrix can target all eight engine-edit parameters, and their labels/ranges are supplied by the selected engine descriptors.
+- Project motion records persist a parameter ID and signed value (the documented range is -64..127). Project migration explicitly moves historical engine-slot motion IDs when the project parameter count changes. A Rings descriptor therefore defines not only the editor display but also the range/fit behaviour of project loads and motion values.
+- Project loading clamps every parameter through param_desc_of(engine, id). User-preset loading likewise obtains per-engine defaults and fits values through those descriptors (with explicit exceptions for retired DIGITAL/FM4 compatibility). Assigning Rings descriptors without a deliberate legacy/default policy can reinterpret or clamp values that were previously held under the reserved engine descriptor.
+- track_t also keeps pe_old[8] while an engine switch fades. A future Rings part-level switch must define when the new Rings parameter snapshot becomes authoritative; it must not let legacy per-voice fade logic render Rings through engine_t.
+- Engine ID 15 currently resolves to ENG_RESERVED. Keep it hidden until a dedicated part-level dispatch and explicit preset/project compatibility policy are ready.
+
+Consequences for the proposal:
+
+1. Treat modulation-matrix destinations E1..E8 as part of the public Rings control schema. Decide whether MODEL and POLY are modulatable; if yes, define safe discrete enum stepping and block-boundary application. If no, the modulation UI/runtime needs an explicit exclusion rather than silently accepting a destination that cannot affect the DSP safely.
+2. Define load defaults and migration for Rings projects/presets before changing the engine descriptor. Test round trips and old-project loads, including motion records targeting each E slot.
+3. Do not claim the existing P_E0..P_E7 layout is compatibility-safe merely because it does not move parameter IDs. The IDs are stable, but their meanings, ranges, defaults and modulation behaviour are engine-specific.
 ## Compatibility and implementation gates
 
 1. Confirm E6/E7 native ranges/defaults and the fixed performance flag/chord policy with Chat 1 (DSP) and the upstream pinned Rings source.
-2. Confirm that assigning meanings to `P_E0..P_E7` is compatible with preset/project loading and the parameter/modulation-matrix display. Existing stored values may have been treated as reserved/default values; add explicit migration/default handling if needed.
+2. Confirm project/preset loading, round-trip behaviour, and modulation-matrix semantics for every E1..E8 destination, including discrete MODEL/POLY behaviour and explicit migration/default handling.
 3. Add Rings-specific `param_desc_t` descriptors, including model/polyphony enum labels and model-aware edit labels, only after agreement.
 4. Implement a pure no-storage typed conversion helper. Test all five model IDs, all three polyphony choices, patch endpoint conversions, invalid values, and Track 2 DRUM isolation.
 5. Only then prototype the CPU1 part-level dispatch behind a disabled gate. Do not add static buffers or enlarge stack arrays; current combined target memory margins are very narrow.
