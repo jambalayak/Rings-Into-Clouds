@@ -9,6 +9,9 @@
 #define DAC_TICKS 544u            /* TIMER4 ticks per I2S frame (24 MHz / 44,117.6 Hz) */
 #define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~93 ms whatever the half */
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
+#include "rings_stereo_render.h"
+_Static_assert(CTL == RIC_AUDIO_Q15_MAX_FRAMES,
+               "FM-1 audio block must match the bounded Q15 effect scratch");
 #ifndef RIC_AUDIO_BLOCK_START_TICKS
 #define RIC_AUDIO_BLOCK_START_TICKS() fm1_ticks()
 #endif
