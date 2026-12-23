@@ -397,16 +397,14 @@ def main():
         invoke([*link_common, "-Ifirmware/src", "-c",
                 str(bridge_src.relative_to(ROOT)), "-o", str(bridge_obj.relative_to(ROOT))])
         link_objects.append(bridge_obj)
-        if RINGS_ONLY:
-            # The sequencer transaction store is a separate producer-owned
-            # object in the strict Rings-only image; keep it out of two-slot
-            # mode where the producer staging profile is not enabled.
-            transaction_src = ROOT / "firmware" / "cxx" / "rings_event_transaction_storage.cc"
-            transaction_obj = link_build / "rings_event_transaction_storage.o"
-            invoke([*link_common, "-Ifirmware/src", "-c",
-                    str(transaction_src.relative_to(ROOT)),
-                    "-o", str(transaction_obj.relative_to(ROOT))])
-            link_objects.append(transaction_obj)
+        # Both RIC profiles stage producer events through this bounded
+        # transaction object; include its storage in every target link.
+        transaction_src = ROOT / "firmware" / "cxx" / "rings_event_transaction_storage.cc"
+        transaction_obj = link_build / "rings_event_transaction_storage.o"
+        invoke([*link_common, "-Ifirmware/src", "-c",
+                str(transaction_src.relative_to(ROOT)),
+                "-o", str(transaction_obj.relative_to(ROOT))])
+        link_objects.append(transaction_obj)
         # The standalone stereo reverb is a separately budgeted node, but its
         # static state and callable ABI are retained in the target link audit.
         reverb_src = ROOT / "firmware" / "src" / "rings_stereo_reverb.c"
