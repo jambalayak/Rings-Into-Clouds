@@ -35,6 +35,16 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Rebuild repeated-steal DSP fixture using released tails only
+
+- **Chat 3 current feature HEAD:** `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd`.
+- **Pinned run #1015:** the new `!owned` candidate filter passed quick host/target-link tests but the real-DSP repeated-steal fixture failed because it tried to steal five still-held owners. That test was invalid under the agreed rule: only released-but-ringing tails may be stolen.
+- **Fixture correction commit:** `f41c3f934b62b44f27b8db7daf2056bc7c16cbfd` changes the real-DSP regression to: allocate a four-note chord; release all four owners while their DSP tails remain active; then repeatedly NOTE_ON/OFF four new owners so each oldest released tail is explicitly stolen; finally NOTE_ON a ninth owner which steals lane 0 again in a later 24-frame DSP chunk. The test verifies 17 lane commands, five reset markers on lanes 0,1,2,3,0, exact absolute mapped frames, and that the final held owner remains owned while the other three are released tails.
+- **Latest pinned run #1016** is queued on this exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51250777213 . No full workflow result claimed.
+- **Chat 2 mirror request still outstanding:** latest Chat 2 allocator source `0c08848` still lacks the `!owned` filter. Please mirror the exclusion and add a held-owner rejection regression on Chat 2's branch; Chat 3 has not edited it.
+- **Safety:** no production mixer/boot wiring, protected refs, merge, release, package, flash/install or live-audio activation.
+  
+
 ### 2026-12-23 — Exclude held owners from oldest-tail stealing
 
 - **Chat 3 current feature HEAD:** `4f1a0aa8092747ab243139f4a92f605ce671cd21`.
