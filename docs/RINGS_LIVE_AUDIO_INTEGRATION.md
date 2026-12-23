@@ -1,7 +1,7 @@
 # Rings live audio integration gate
 
 Status: design audit only. The pinned Rings DSP, C ABI, sample-rate bridge and
-sample-positioned T1/T2 event path have host coverage, but none is connected to
+sample-positioned T1/T3 event path have host coverage, but none is connected to
 the production FM-1 audio renderer yet. Do not expose engine ID 15 or claim
 Harbour/hardware playback until the gates below are implemented and tested.
 
@@ -1208,3 +1208,21 @@ The transaction's static storage is bounded by the lane capacities and the host 
 
 
 The transaction prototype's measured host `sizeof` is **2,170 bytes** (214 note-group slots, two strum slots, lane headers and transaction flags). Relative to the Rings-only map's earlier 16,300 bytes of free RAM, a future `.bss` allocation of this exact object would leave approximately 14,130 bytes before any other changes. That is only an arithmetic headroom estimate: the object is not yet allocated in the firmware image, so a strict target link with the actual storage symbol is still required to verify linker placement, alignment and final reserves. Host workflow #306 passed the transaction test and all other pinned Rings host checks: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/49392451930.
+
+## Owner-command ABI publication update (2026-12-23)
+
+Chat 1's owner-addressed Part renderer is now ported into the Chat 3 branch.
+The additive C ABI exposes bounded owner commands and per-lane tail-energy /
+drained-state queries (ABI `0x00010003`). The target DSP compile/link
+diagnostic has passed with the owner-renderer overlay chain.
+
+This does not yet make the live route ready: `rings_stream_bridge.h` still
+uses the legacy strum-event callback and has not consumed the owner-command
+transaction stream. Chat 2 must confirm the transaction sample-offset clock
+domain before the audio bridge maps events through the rate converter. The
+C bridge currently rejects deliberate-steal reset markers because the DSP
+reset is not yet sample-exact across all five models.
+
+The original live-audio gates remain unchanged: no `mix_part()` activation,
+no CPU2 routing changes, no boot/init changes, no engine registration, and no
+firmware package or flash.
