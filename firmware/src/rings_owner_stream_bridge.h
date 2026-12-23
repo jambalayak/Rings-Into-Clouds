@@ -242,7 +242,7 @@ inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
 /* Consume one validated transaction. Command offsets are in FM-1 input-block
  * frames; each is mapped once to the absolute Rings-rate frame, retained if
  * FIR group delay places it in a later block, then dispatched at chunk offset
- * zero. Global STRUM actions fail in BuildAbiCommandsFromTransaction. */
+ * zero. Global STRUM actions are rejected during compact expansion. */
 inline int32_t OwnerStreamProcess(
     OwnerStream* s, const OwnerStreamOps* ops,
     ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
@@ -373,8 +373,6 @@ inline int32_t OwnerStreamProcess(
   }
 
   s->faulted = 1u;
-  for (size_t i = 0; i < new_count; ++i)
-    if (!OwnerStreamInsert(s, s->abi_scratch.abi[i], mapped[i])) return -1;
 
   /* The producer transaction is now fully expanded and no longer read.
    * Switch the shared backing to its typed transient audio workspace. */
