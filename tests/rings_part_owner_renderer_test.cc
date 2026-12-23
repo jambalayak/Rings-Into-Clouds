@@ -208,9 +208,12 @@ void TestOneShotStrumVoice(rings::ResonatorModel model, const char* name) {
   // A producer-expanded global T1/T3 gesture is one lane NOTE_ON followed by
   // NOTE_OFF at the same sample: excite one new voice, release its logical
   // owner immediately, and leave the resonator tail to decay naturally.
+  const uint16_t trigger_sample = static_cast<uint16_t>(kSamples / 2u);
   VoiceCommand one_shot[] = {
-    Command(11u, 640u, ric::rings_event::kVoiceCommandNoteOn, 0u, 24u),
-    Command(11u, 640u, ric::rings_event::kVoiceCommandNoteOff, 0u, 24u)
+    Command(trigger_sample, 640u, ric::rings_event::kVoiceCommandNoteOn,
+            0u, 24u),
+    Command(trigger_sample, 640u, ric::rings_event::kVoiceCommandNoteOff,
+            0u, 24u)
   };
   LaneCommandSchedule schedule = Schedule(one_shot, 2u);
   RenderWithState(part, schedule, input, out, aux, state, patch);
@@ -222,7 +225,7 @@ void TestOneShotStrumVoice(rings::ResonatorModel model, const char* name) {
           "one-shot strum failed to retain a natural resonator tail");
   float lane_out[kSamples], lane_aux[kSamples];
   part->HostCopyOwnerVoiceOutput(0, lane_out, lane_aux, kSamples);
-  for (size_t sample = 0; sample < 11u; ++sample) {
+  for (size_t sample = 0; sample < trigger_sample; ++sample) {
     Require(lane_out[sample] == 0.0f && lane_aux[sample] == 0.0f,
             "one-shot strum excited its lane before the trigger sample");
   }
