@@ -158,7 +158,7 @@ static void test_owner_stream_active_output_predicate(void) {
 
   stream.allocator.voices[0].tail_active = 0u;
   assert(!OwnerStreamHasActiveOutput(&stream));
-  for (uint32_t i = 0u; i < 14u; ++i)
+  for (uint32_t i = 0u; i < 15u; ++i)
     assert(ric_rings_effect_tail_continue(
         &effect_tail, OwnerStreamHasActiveOutput(&stream), 1, 0));
   assert(effect_tail == 1u);
