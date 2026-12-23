@@ -222,6 +222,7 @@ int main() {
   assert(last_event_frame > edge.rings_frames);
   assert(edge.pending[0].sample_offset ==
          last_event_frame - edge.rings_frames);
+  assert(edge.pending[0].sample_offset <= UINT8_MAX);
 
   make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
   assert(ric::rings_event::OwnerStreamProcess(
