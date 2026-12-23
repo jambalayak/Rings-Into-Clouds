@@ -215,7 +215,7 @@ jobs:
               content = path.read_text(errors="replace")
               sections.append(f"## {path}\n{content.rstrip()}")
               for line in content.splitlines():
-                  fields = line.split("\\t")
+                  fields = line.split("\t")
                   if len(fields) >= 2:
                       try:
                           size = int(fields[1])
@@ -236,8 +236,8 @@ jobs:
           report.extend(f"{size:>6} B  {kind:<8} {source}: {function}"
                         for size, source, function, kind in rows[:100])
           report.extend(["", "RAW COMPILER REPORTS", *sections])
-          Path("build/ric-stack-usage-report.txt").write_text("\\n".join(report) + "\\n")
-          print("\\n".join(report[:106]))
+          Path("build/ric-stack-usage-report.txt").write_text("\n".join(report) + "\n")
+          print("\n".join(report[:106]))
           PY
 
       - name: Upload memory diagnostic evidence only
