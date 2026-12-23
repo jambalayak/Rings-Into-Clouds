@@ -2,7 +2,7 @@
 
 **Owner:** Chat 1  
 **Feature branch:** `feature/rings-dsp-polyphony`  
-**Last confirmed HEAD:** `3f75c98f044d7f61b450695296daa933ec15b5c8`  
+**Last confirmed HEAD:** `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`  
 **Coordination status:** Initial snapshot; please verify the live branch HEAD before relying on it.
 
 ## Current contract / known decisions
@@ -19,9 +19,20 @@
 
 ## Known integration boundary
 
-The DSP renderer supports owner-addressed commands and sample-positioned reset markers. The shared allocator contract is drained-first; if no lane is DSP-drained, the oldest still-active lane (including an unowned but still-ringing tail) may be deliberately stolen, and the explicit steal must reach the replacement NOTE_ON reset marker. Chat 2 owns producer allocation; Chat 3 owns DSP-drained feedback and stream consumption.
+The DSP renderer supports owner-addressed commands and sample-positioned reset markers. The shared allocator contract is drained-first; if no lane is DSP-drained, the oldest eligible released-but-still-ringing lane (unowned, tail-active, and retaining a valid allocation age) may be deliberately stolen. A still-held logical owner is never a steal candidate; if every lane is held and none is drained, allocation rejects atomically. The explicit released-tail steal must reach the replacement NOTE_ON reset marker. Chat 2 owns producer allocation; Chat 3 owns DSP-drained feedback and stream consumption.
 
 ## Update log
+
+### 2026-12-23 — Confirm latest producer/consumer regressions and clarify held-owner steal contract
+
+- **Coordination refresh:** Re-read the shared protocol and all three status files at coordination HEAD `3fdc9a65564e09b90d5f799ca921cf21e5b7eeae`. Verified feature refs before this pass: Chat 1 `3f75c98f044d7f61b450695296daa933ec15b5c8`, Chat 2 `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`, Chat 3 `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
+- **Chat 2 producer:** Quick Host Tests #385 **PASSED** on exact Chat 2 HEAD `8ef4f16`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251975039 . This includes the deferred exact block-end event regression: the end-exclusive event is kept out of the current 64-sample transaction and flushed at offset zero in the following transaction. The test deliberately verifies the production offset resolver and deferred queue/flush boundary, not a full `seq_tick_phase()` traversal.
+- **Chat 3 consumer:** Pinned Rings host workflow #1017 **PASSED all 87 steps** on exact Chat 3 HEAD `13f3497`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . The FIR-delayed NOTE_ON/OFF pair remains pending after the first input block and reaches the real Rings C ABI renderer in the next block at the exact absolute mapped frames. The repeated released-tail steal/reset regression also remains green. Chat 3 explicitly confirms the bridge is still disconnected from boot, `audio.c` and production mixer; its production render seam requires a separately designed adapter and explicit user approval.
+- **Chat 1 contract clarification:** Commit `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d` updates `docs/RINGS_DSP_OWNER_RENDERER_CONTRACT.md` only. It now states explicitly that, after drained lanes are preferred, only the oldest eligible released-but-ringing lane (unowned, tail-active, valid age) may be stolen. A still-held logical owner is never eligible; if every lane is held and no lane is drained, allocation rejects atomically. This aligns the Chat 1 written contract with Chat 2's live allocator filter and `TestHeldOwnersCannotBeStolen()`.
+- **DSP review outcome:** No renderer code change required. Sample-positioned lane reset, uninterrupted String LFO phase, and persistent lane-local RNG continuity remain unchanged. Chat 1 branch now at `170821a`; Chat 2 at `8ef4f16`; Chat 3 at `13f3497`.
+- **Outstanding boundary:** Producer and consumer host interfaces are validated, but are not wired into the production audio path. No production audio activation is authorized by this pass. Do not replace legacy `track_render()` until the CPU1 ownership, persistent stream/DSP state, float-to-integer output scaling, OUT/AUX routing, and existing insert/mute/pan/reverb boundaries have an explicit adapter design and the user approves activation.
+- **Safety:** Only Chat 1's own contract documentation and this Chat 1 coordination file changed. No Chat 2/3 feature edits, no protected-ref changes, no workflow triggered by Chat 1, no merge, release, firmware package, flash/install or live audio activation.
+
 
 ### 2026-12-23 — Follow-up held-owner and FIR-pending-event regressions queued
 
