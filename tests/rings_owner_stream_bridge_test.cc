@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Host tests for the validated transaction -> rate conversion -> owner DSP path.
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include "rings_owner_stream_bridge.h"
+
+static uint32_t tail_drained[4] = {};
+static int32_t tail_status[4] = {};
+extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
+                                                  uint32_t* drained) {
+  if (voice >= 4u || !drained || tail_status[voice]) return -1;
+  *drained = tail_drained[voice];
+  return 0;
+}
+
+struct Probe {
+  uint64_t frames;
+  uint32_t strummer_calls;
+  uint32_t process_calls;
+  uint32_t command_count;
+  uint64_t command_frame[16];
+  uint8_t command_kind[16];
+  uint8_t command_batch_index[16];
+  uint8_t command_batch_count[16];
+};
+static Probe probe = {};
+
+static int32_t validate(const ric_rings_performance_t*,
+                        const ric_rings_patch_t*) { return 0; }
+static int32_t strummer(const float*, uint32_t,
+                        ric_rings_performance_t* performance) {
+  ++probe.strummer_calls;
+  performance->strum = 1u;  // owner consumer must clear this before DSP dispatch.
+  return 0;
+}
+static int32_t process_owner(
+    const ric_rings_performance_t* performance, const ric_rings_patch_t*,
+    const float* input, float* out, float* aux, uint32_t frames,
+    const ric_rings_voice_command_t* commands, uint32_t command_count) {
+  assert(performance && performance->strum == 0u);
+  assert(input && out && aux && frames && frames <= 24u);
+  ++probe.process_calls;
+  for (uint32_t i = 0; i < command_count; ++i) {
+    assert(commands && commands[i].sample_offset == 0u);
+    assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
+           commands[i].kind == RIC_RINGS_ABI_NOTE_OFF);
+    assert(probe.command_count < 16u);
+    const uint32_t at = probe.command_count++;
+    probe.command_frame[at] = probe.frames;
+    probe.command_kind[at] = commands[i].kind;
+    probe.command_batch_index[at] = commands[i].batch_index;
+    probe.command_batch_count[at] = commands[i].batch_count;
+  }
+  for (uint32_t i = 0; i < frames; ++i) {
+    out[i] = input[i] * 2.0f;
+    aux[i] = input[i] * 3.0f;
+  }
+  probe.frames += frames;
+  return 0;
+}
+
+static void make_transaction(ric_rings_event_transaction_t* tx,
+                             uint32_t block_samples,
+                             uint16_t offset, uint8_t kind,
+                             bool add_group) {
+  ric_rings_event_transaction_init(tx, block_samples);
+  if (add_group) {
+    const uint8_t notes[3] = {60u, 64u, 67u};
+    ric_rings_note_group_t group = {};
+    assert(ric_rings_note_group_build(
+        &group, block_samples, offset, kind,
+        RIC_RINGS_NOTE_SOURCE_SEQUENCER, 100u,
+        kind == RIC_RINGS_NOTE_ON ? 96u : 0u, notes, 3u));
+    assert(ric_rings_event_push_sequencer(tx, &group));
+  }
+  assert(ric_rings_event_transaction_validate(tx));
+}
+
+int main() {
+  ric::rings_event::OwnerStream stream = {};
+  ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};
+  const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+  float input[32], out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+  for (uint32_t i = 0; i < 32u; ++i) input[i] = 0.1f + i * 0.001f;
+  assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+
+  ric_rings_event_transaction_t tx = {};
+  make_transaction(&tx, 32u, 10u, RIC_RINGS_NOTE_ON, true);
+  const uint64_t expected_on = ric_rate_event_frame(10u, 0u);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(probe.strummer_calls == 1u);
+  assert(stream.pending_count <= 3u);
+
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(probe.command_count == 3u);
+  for (uint32_t i = 0; i < 3u; ++i) {
+    assert(probe.command_frame[i] == expected_on);
+    assert(probe.command_kind[i] == RIC_RINGS_ABI_NOTE_ON);
+    assert(probe.command_batch_index[i] == i);
+    assert(probe.command_batch_count[i] == 3u);
+  }
+
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_OFF, true);
+  const uint64_t expected_off = ric_rate_event_frame(64u, 0u);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(probe.command_count == 6u);
+  for (uint32_t i = 3u; i < 6u; ++i) {
+    assert(probe.command_frame[i] == expected_off);
+    assert(probe.command_kind[i] == RIC_RINGS_ABI_NOTE_OFF);
+    assert(probe.command_batch_index[i - 3u] == i - 3u);
+    assert(probe.command_batch_count[i] == 3u);
+  }
+  for (uint32_t voice = 0; voice < 3u; ++voice)
+    assert(stream.allocator.voices[voice].tail_active);
+
+  for (uint32_t voice = 0; voice < 3u; ++voice) tail_drained[voice] = 1u;
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  for (uint32_t voice = 0; voice < 3u; ++voice)
+    assert(!stream.allocator.voices[voice].tail_active);
+
+  assert(stream.input_frames == 128u);
+  assert(stream.rings_frames == probe.frames);
+  assert(probe.strummer_calls == 4u);
+  assert(probe.process_calls > 4u);
+  for (uint32_t i = 0; i < 32u; ++i) {
+    assert(std::isfinite(out[i]) && std::isfinite(aux[i]));
+    assert(std::fabs(aux[i] - out[i] * 1.5f) < 1.0e-5f);
+  }
+
+  // Global STRUM is intentionally rejected before converter or DSP mutation.
+  ric_rings_event_transaction_init(&tx, 32u);
+  assert(ric_rings_event_push_strum(&tx, 7u, RIC_RINGS_STRUM_T1));
+  assert(ric_rings_event_transaction_validate(&tx));
+  const uint64_t before = stream.input_frames;
+  assert(ric::rings_event::OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+  assert(stream.input_frames == before && !stream.faulted);
+
+  std::puts("Owner stream bridge: transaction order, sample mapping, chord batches, delayed events and DSP-confirmed tails passed.");
+  return 0;
+}

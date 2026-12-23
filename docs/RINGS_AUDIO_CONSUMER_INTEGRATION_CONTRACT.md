@@ -712,3 +712,20 @@ calls `GroupAllocatorMarkTailDrained()` only for lanes the production DSP
 explicitly reports drained. A failed DSP query leaves allocator tail state
 unchanged. Global STRUM is never passed to the renderer: Chat 2 expands T1/T3
 into lane-addressed NOTE_ON and same-sample NOTE_OFF commands.
+
+
+## Transaction-to-owner streaming bridge
+
+`OwnerStreamProcess()` consumes one already-validated transaction per FM-1
+input block. It converts each command's original input-block sample offset to
+an absolute Rings-rate frame exactly once, retains events that fall beyond the
+current converted block because of FIR group delay, and dispatches commands at
+offset zero in bounded 24-frame-or-smaller chunks. Same-sample chord batches
+remain contiguous and ordered. The Strummer still runs once per complete input
+block, but its block-level global strum flag is cleared before owner rendering;
+global STRUM transaction actions fail preflight.
+
+Released-lane reuse is gated by `ric_rings_voice_tail_drained()` through
+`GroupAllocatorMarkDspDrainedLanes()`. Tail queries are deferred while
+sample-mapped commands remain pending, so allocator ownership and DSP command
+delivery cannot be mistaken for being at the same sample-time frontier.

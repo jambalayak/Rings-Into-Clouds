@@ -6,42 +6,54 @@
 #include <cstdio>
 #include "rings_clouds_abi.h"
 #include "rings_stereo_reverb.h"
-#include "firmware/src/rings_stream_bridge.h"
+#include "firmware/src/rings_owner_stream_bridge.h"
 
 static void init(uint32_t model)
 {
     assert(ric_dsp_construct() == 0);
     assert(ric_dsp_init(48000u, 20000u) == 0);
     assert(ric_rings_set_model(model) == 0);
-    assert(ric_rings_set_polyphony(1u) == 0);
+    assert(ric_rings_set_polyphony(4u) == 0);
 }
 
 static void render(uint32_t model, bool with_event,
                    float *all_out, float *all_aux)
 {
     init(model);
-    ric_rings_stream_t stream;
-    ric_rings_stream_ops_t ops = {};
-    ric_rings_stream_bind_abi(&ops);
-    ric_rings_stream_init(&stream);
+    ric::rings_event::OwnerStream stream = {};
+    ric::rings_event::OwnerStreamOps ops = {};
+    assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+    ric::rings_event::OwnerStreamBindAbi(&ops);
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
     };
     const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
     float input[32] = {};
-    float out[RIC_RINGS_STREAM_MAX_OUTPUT] = {};
-    float aux[RIC_RINGS_STREAM_MAX_OUTPUT] = {};
-    const ric_rings_stream_event_t event_t1 = {10u, RIC_RINGS_STRUM_T1};
-    const ric_rings_stream_event_t event_t3 = {10u, RIC_RINGS_STRUM_T3};
+    float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+    float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
 
     for (uint32_t block = 0; block < 8u; ++block) {
-        const ric_rings_stream_event_t *events =
-            with_event && block == 0u ? &event_t1 :
-            (with_event && block == 1u ? &event_t3 : nullptr);
-        const uint32_t event_count = events ? 1u : 0u;
-        const int32_t frames = ric_rings_stream_process(
+        ric_rings_event_transaction_t transaction = {};
+        ric_rings_event_transaction_init(&transaction, 32u);
+        if (with_event && block == 0u) {
+            const uint8_t notes[3] = {60u, 64u, 67u};
+            ric_rings_note_group_t group = {};
+            assert(ric_rings_note_group_build(
+                &group, 32u, 10u, RIC_RINGS_NOTE_ON,
+                RIC_RINGS_NOTE_SOURCE_SEQUENCER, 100u, 96u, notes, 3u));
+            assert(ric_rings_event_push_sequencer(&transaction, &group));
+        } else if (with_event && block == 2u) {
+            const uint8_t notes[3] = {60u, 64u, 67u};
+            ric_rings_note_group_t group = {};
+            assert(ric_rings_note_group_build(
+                &group, 32u, 0u, RIC_RINGS_NOTE_OFF,
+                RIC_RINGS_NOTE_SOURCE_SEQUENCER, 100u, 0u, notes, 3u));
+            assert(ric_rings_event_push_sequencer(&transaction, &group));
+        }
+        assert(ric_rings_event_transaction_validate(&transaction));
+        const int32_t frames = ric::rings_event::OwnerStreamProcess(
             &stream, &ops, &performance, &patch, input, 32u,
-            events, event_count, out, aux, RIC_RINGS_STREAM_MAX_OUTPUT);
+            &transaction, out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
         assert(frames == 32);
         for (int32_t i = 0; i < frames; ++i) {
             assert(std::isfinite(out[i]));
@@ -145,6 +157,6 @@ int main()
         assert(response);
     }
     test_clouds_modes_and_bypass();
-    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned T1/T3 events");
+    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned lane-addressed owner commands");
     return 0;
 }

@@ -99,6 +99,8 @@ on:
       - "firmware/src/rings_lane_command_dispatch.h"
       - "tests/rings_lane_command_dispatch_test.cc"
       - "firmware/src/rings_event_abi_adapter.h"
+      - "firmware/src/rings_owner_stream_bridge.h"
+      - "tests/rings_owner_stream_bridge_test.cc"
       - "tests/rings_event_abi_adapter_test.cc"
       - "firmware/src/rings_clouds_abi.h"
       - "tests/rings_string_frequency_event_test.cc"
@@ -336,6 +338,12 @@ jobs:
             third_party/eurorack/clouds/resources.cc \
             -o /tmp/rings_abi_event_test
           /tmp/rings_abi_event_test
+      - name: Compile and run owner-command transaction streaming bridge tests
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_owner_stream_bridge_test.cc \
+            -o /tmp/rings_owner_stream_bridge_test
+          /tmp/rings_owner_stream_bridge_test
       - name: Compile and run the streaming bridge against the real Rings C ABI
         run: |
           mapfile -t sources < <(
