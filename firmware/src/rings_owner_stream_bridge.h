@@ -5,6 +5,7 @@
 #ifndef RIC_RINGS_OWNER_STREAM_BRIDGE_H
 #define RIC_RINGS_OWNER_STREAM_BRIDGE_H
 #include <stddef.h>
+#include <new>
 #include <stdint.h>
 #include "rings_clouds_abi.h"
 #include "rings_event_abi_adapter.h"
@@ -75,6 +76,15 @@ inline ric_rings_voice_command_t OwnerStreamExpandPending(
   command.batch_kind = pending.batch_kind;
   command.reset_before_note_on = pending.reset_before_note_on;
   return command;
+}
+
+/* Begin the post-transaction workspace lifetime only after the consumer
+ * has finished reading/expanding the complete transaction and no cursor or
+ * transaction pointer will be used again in this block. */
+inline ric_rings_event_workspace_t* OwnerStreamBeginWorkspace(
+    ric_rings_event_storage_t* storage) {
+  if (!storage) return 0;
+  return new (&storage->workspace) ric_rings_event_workspace_t();
 }
 
 struct OwnerStream {
