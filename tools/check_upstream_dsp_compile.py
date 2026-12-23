@@ -271,8 +271,6 @@ def main():
         target_header.parent.mkdir(parents=True, exist_ok=True)
         target_header.write_text((eur / "stmlib" / "dsp" / header_name).read_text())
     overlays = [
-        ROOT / "tools" / "apply_rings_per_voice_scratch.py",
-        ROOT / "tools" / "apply_rings_voice_reset.py",
         ROOT / "tools" / "apply_rings_event_api.py",
         ROOT / "tools" / "apply_rings_string_frequency_events.py",
         ROOT / "tools" / "apply_rings_modal_voice_timeline.py",
@@ -281,6 +279,10 @@ def main():
         ROOT / "tools" / "apply_rings_fm_voice_init_reset.py",
         ROOT / "tools" / "apply_rings_string_init_phase_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
+        # This branch's scratch overlay also preserves the audio workstream's
+        # per-lane peak diagnostics. Run it after event API anchor transforms.
+        ROOT / "tools" / "apply_rings_per_voice_scratch.py",
+        ROOT / "tools" / "apply_rings_voice_reset.py",
         ROOT / "tools" / "apply_rings_part_owner_renderer.py",
         ROOT / "tools" / "apply_rings_production_tail_energy.py",
     ]
