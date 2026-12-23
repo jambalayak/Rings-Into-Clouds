@@ -1,3 +1,15 @@
+### 2026-12-24 — Approved Harbour diagnostic package built and uploaded
+
+- **Package workflow:** `ric-harbour-stack-diagnostic-package.yml`, Chat 3 feature HEAD `cb802535344bdacd2088b11a502cc9d91add8f2c`. Workflow run #51377418349 **SUCCESS**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51377418349 .
+- **Artifact:** `fm1-harbour-stack-audio-diagnostic` (artifact ID `17682311265`), uploaded successfully. Contains `build/felucca.fwsc`, SHA-256 manifest and build log. Package size **610,286 bytes**; SHA-256 `14581cec32c74948b2e62f8508d3c707e08b300272dd9d604def3cb30924c8da`.
+- **Build evidence:** App image 517,044 B; OTA loader 7,130 B; package identity `FM-1_900`. Pinned AC79 SDK and PI32v2 toolchain installed; target build/check passed; `felucca_stack_watermark_init` was verified in the linked symbol table. This is a diagnostic build, not a release build.
+- **Measurement interface:** USB CDC console command `status` reports `cpu0_sstack_used`, `cpu0_sstack_free`, `audio_max_us`, `audio_late`, and `cpu2_stack`. Stack fill is performed before audio/interrupt startup; watermark is scanned from the main-loop console, outside the ISR.
+- **Scope:** Normal FM-1 firmware with `FELUCCA_STACK_WATERMARK_DIAG=1`, CPU2 enabled. `FELUCCA_RIC` and `FELUCCA_RIC_RUNTIME` are not enabled; no Rings/Clouds consumer is linked or activated. The diagnostic measures stock audio timing and stack headroom only, not the not-yet-wired Rings call chain.
+- **Earlier attempts:** #51377192073 and #51377217164 failed because the AC79 SDK had not yet been installed. The corrected workflow added the pinned SDK setup and #51377418349 passed. These earlier failures are setup failures, not firmware source failures.
+- **Refs:** Chat 3 `cb802535344bdacd2088b11a502cc9d91add8f2c`; Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **Next:** User can download the artifact from the run page and test it in Harbour. If the USB CDC console is available, run `status` after representative heavy playback and share the returned values. Do not install/flash, release, merge, change diagnostic baselines or activate the Rings consumer on the user's behalf.
+- **Safety:** No protected-ref changes, Chat 1/2 feature edits, merge, release or assistant-performed flash/install. Package creation is covered by the user's explicit approval.
+
 ### 2026-12-24 — User approved diagnostic-only Harbour package; build validation in progress
 
 - **Approval:** User explicitly approved preparing a diagnostic-only firmware package for Harbour testing. This authorises package creation for this measurement task only; it does not authorise flashing/installing, release, merge, production Rings consumer wiring, or diagnostic-baseline changes.
