@@ -21,10 +21,50 @@ static inline void ric_rings_seq_event_producer_init(
     ric_rings_owner_allocator_init(&producer->allocator);
 }
 
-/* Allocate a fresh identity only for a new NOTE transition. SLIDE and
- * RETRIGGER retain the current owner; TIE and RELEASE never allocate.
- * The allocator and owner snapshot are both unchanged if staging fails. */
+/* Shared-allocator form lets the standard sequencer and Marbles consume
+ * one monotonic sequencer-source identity namespace while retaining separate
+ * per-producer owner snapshots. The shared allocator is committed only after
+ * the complete owner transition has been staged successfully. */
+static inline int ric_rings_seq_event_producer_stage_shared(
+    ric_rings_event_transaction_t *tx,
+    ric_rings_seq_event_producer_t *producer,
+    ric_rings_owner_allocator_t *shared_allocator,
+    uint8_t transition, const uint8_t *notes, uint32_t note_count,
+    uint32_t sample_offset, uint8_t velocity)
+{
+    ric_rings_owner_allocator_t next_allocator;
+    uint16_t owner_id = 0u;
+    if (!tx || !producer || !shared_allocator) return 0;
+    next_allocator = *shared_allocator;
+    if (transition == RIC_RINGS_SEQ_TRANSITION_NOTE) {
+        owner_id = ric_rings_owner_allocator_next(&next_allocator);
+        if (!owner_id) return 0;
+    } else if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE ||
+               transition == RIC_RINGS_SEQ_TRANSITION_RATCHET) {
+        owner_id = producer->owner.owner_id;
+        if (!owner_id) return 0;
+    } else if (transition != RIC_RINGS_SEQ_TRANSITION_TIE &&
+               transition != RIC_RINGS_SEQ_TRANSITION_RELEASE) {
+        return 0;
+    }
+    if (!ric_rings_seq_owner_transition_stage(tx, &producer->owner,
+            transition, owner_id, notes, note_count, sample_offset, velocity))
+        return 0;
+    *shared_allocator = next_allocator;
+    return 1;
+}
+
+/* Standalone compatibility wrapper for isolated producers and host tests. */
 static inline int ric_rings_seq_event_producer_stage(
+    ric_rings_event_transaction_t *tx,
+    ric_rings_seq_event_producer_t *producer,
+    uint8_t transition, const uint8_t *notes, uint32_t note_count,
+    uint32_t sample_offset, uint8_t velocity)
+{
+    return producer && ric_rings_seq_event_producer_stage_shared(
+        tx, producer, &producer->allocator, transition, notes, note_count,
+        sample_offset, velocity);
+}
     ric_rings_event_transaction_t *tx,
     ric_rings_seq_event_producer_t *producer,
     uint8_t transition, const uint8_t *notes, uint32_t note_count,
