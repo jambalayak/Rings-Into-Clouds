@@ -825,9 +825,16 @@ static int marbles_production_trigger_transaction_test(void)
     marbles_routing_init(&marbles_rings_routing);
     marbles_pending_event.note = 60u;
     ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
-    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
-    marbles_stage_control_event(7u, 64u);
-    bad += check("production Marbles control event stages both configured T1/T3 triggers",
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 8u);
+    marbles_transport_init(&marbles_transport);
+    marbles_transport.running = 1u;
+    marbles_transport.interval_samples = 8u;
+    marbles_transport.remaining_samples = 8u;
+    marbles_interval_samples = 8u;
+    /* Exercise the real internal-clock scheduler and emission wrapper: the
+     * first due event is at the final sample of this eight-sample block. */
+    marbles_advance_internal_block(8u);
+    bad += check("scheduled Marbles internal-clock event stages both configured T1/T3 triggers",
         ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
         ric_rings_event_transaction_storage.sequencer.count == 4u);
     groups = ric_rings_event_transaction_storage.sequencer.groups;
@@ -854,6 +861,12 @@ static int marbles_production_trigger_transaction_test(void)
             groups[2].notes[0] == groups[3].notes[0] &&
             groups[0].notes[0] == groups[2].notes[0] &&
             rings_sequencer_owner_allocator.last == 2u);
+        {
+            marbles_runtime_event_t scheduled;
+            bad += check("scheduled Marbles control snapshot retains the same block sample",
+                marbles_runtime_event_queue_pop(&marbles_runtime_event_queue, &scheduled) == 1u &&
+                scheduled.sample_offset == 7u && scheduled.note == 60u);
+        }
     } else {
         bad += check("production Marbles trigger owner pairs are complete", 0);
     }
