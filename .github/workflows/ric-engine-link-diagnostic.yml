@@ -8,6 +8,11 @@ on:
     paths:
       - '.github/workflows/ric-engine-link-diagnostic.yml'
       - 'firmware/src/**'
+      - 'firmware/src/rings_owner_stream_bridge.h'
+      - 'firmware/src/rings_event_transaction_storage.h'
+      - 'firmware/cxx/rings_clouds_abi.cc'
+      - 'firmware/cxx/rings_event_transaction_storage.cc'
+      - 'tests/owner_stream_target_size_probe.cc'
       - 'firmware/engines/**'
       - 'firmware/app.ld'
       - 'firmware/cxx/**'
