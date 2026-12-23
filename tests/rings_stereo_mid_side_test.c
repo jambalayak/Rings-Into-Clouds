@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <limits.h>
 #include "firmware/src/rings_stereo_mid_side.h"
+#include "firmware/src/rings_stereo_render.h"
 
 typedef struct {
     int32_t gain_q15;
@@ -76,6 +77,36 @@ static void test_mute_ramp_runs_after_insert_on_both_components(void)
     assert(out[3] < 0 && aux[3] > 0);
 }
 
+
+static void test_full_float_to_mid_side_to_level_pan_pipeline(void)
+{
+    const float rings_out[2] = { 0.5f, -0.25f };
+    const float rings_aux[2] = { 0.25f, 0.5f };
+    int32_t mix_l[2] = { 0, 0 }, mix_r[2] = { 0, 0 };
+    int32_t converted_out[2], converted_aux[2], mid[2], side[2];
+    stage_context_t ctx = { 32768, 0u, 0u };
+    assert(ric_rings_render_mix_stereo_mid_side(
+        mix_l, mix_r, rings_out, rings_aux,
+        converted_out, converted_aux, mid, side,
+        2u, 4096, 0, mono_insert_half, 0, &ctx) == 2625);
+    assert(ctx.order == 1u);
+    assert(mix_l[0] == 1875 && mix_r[0] == 375);
+    assert(mix_l[1] == -1875 && mix_r[1] == 2625);
+
+    /* A bad late float rejects before either master accumulator is touched. */
+    {
+        const float bad_aux[2] = { 0.0f, NAN };
+        mix_l[0] = mix_l[1] = 123;
+        mix_r[0] = mix_r[1] = -456;
+        assert(ric_rings_render_mix_stereo_mid_side(
+            mix_l, mix_r, rings_out, bad_aux,
+            converted_out, converted_aux, mid, side,
+            2u, 4096, 0, 0, 0, 0) == -1);
+        assert(mix_l[0] == 123 && mix_l[1] == 123);
+        assert(mix_r[0] == -456 && mix_r[1] == -456);
+    }
+}
+
 static void test_overflow_and_overlap_are_atomic(void)
 {
     int32_t out[2] = { INT32_MAX, 10 };
@@ -94,6 +125,7 @@ int main(void)
     test_round_trip();
     test_mono_insert_preserves_side();
     test_mute_ramp_runs_after_insert_on_both_components();
+    test_full_float_to_mid_side_to_level_pan_pipeline();
     test_overflow_and_overlap_are_atomic();
     return 0;
 }
