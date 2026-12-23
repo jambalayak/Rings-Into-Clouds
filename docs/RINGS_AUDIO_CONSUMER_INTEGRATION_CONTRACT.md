@@ -735,3 +735,82 @@ delivery cannot be mistaken for being at the same sample-time frontier. The
 owner streaming bridge is host-tested but is not wired into boot or the
 production mixer; live audio activation remains gated on the separate producer
 and audio-routing hand-offs.
+
+
+## CPU1 mixer-adapter audit (2026-12-23)
+
+This section supersedes older statements above that the owner-command consumer
+or producer transaction interface was not yet available. The current
+feature-branch source has a host-tested `OwnerStreamProcess()` consumer, and
+Chat 2's current producer branch stages standard sequencer/ARP note groups plus
+Marbles T1/T3 trigger plans into the validated per-block transaction. The
+Marbles helper deliberately does not call Strummer or Rings itself; its output
+is represented as owner-addressed note-group actions for the downstream
+consumer. T2 remains master-clock-only.
+
+### Verified call order and core ownership
+
+- `audio.c::audio_block()` calls `mix_block()`.
+- `fx.c::mix_block()` clears the stereo accumulators, calls
+  `events_block(n)`, then dispatches part rendering.
+- `fx.c::mix_part()` is the existing part-level processing seam and currently
+  calls legacy `track_render()`.
+- In the CPU2 configuration, the RIC live-part mask excludes the Rings live
+  slot from `c1_parts()`; the Rings consumer, converter, DSP state and tail
+  feedback must therefore stay on CPU1. Do not add a second CPU2 renderer or
+  allow both cores to consume the same transaction.
+- The producer transaction is complete before `mix_part()` starts, so there
+  is no need to move transaction construction into the audio consumer.
+
+### Why a direct track_render replacement is not a valid adapter
+
+`OwnerStreamProcess()` returns a full FM-1 block of floating-point OUT and AUX
+samples in separate buffers. The legacy mixer path expects one integer mono
+part buffer, then applies its established part lifecycle and processing:
+DIST/insert, mute, pan, optional spread, peak accounting and stereo accumulation.
+The spread path also depends on the legacy renderer's separate spread scratch.
+Calling the owner consumer and then calling `track_render()` would render the
+Rings part twice and mutate two independent state machines; replacing the call
+without a complete adapter would skip existing part lifecycle work.
+
+The following are consequently hard adapter requirements, not implementation
+choices that may be guessed:
+
+1. **Single renderer:** select the owner consumer for the Rings slot and do not
+   also invoke legacy `track_render()` for that slot. Other tracks retain their
+   current renderer and CPU scheduling.
+2. **Output semantics:** establish from the pinned Rings Part implementation
+   what OUT and AUX represent in each supported model/polyphony mode. Keep
+   both legs independent until their product routing is specified; do not
+   assume AUX is a stereo right channel, a side signal, or disposable.
+3. **Numeric conversion:** measure native OUT/AUX peaks for all five models
+   and define one explicit float-to-integer headroom/scaling policy before
+   feeding the firmware mixer. Finite-output tests alone do not establish the
+   correct full-scale mapping or clipping margin.
+4. **Stereo/effects policy:** define how OUT/AUX pass through the product's
+   track level, pan, mute, DIST/insert and final stereo accumulation without
+   folding away a native output leg or applying the mono spread transform twice.
+   Reverb remains downstream of Rings/optional Clouds as a stereo effect.
+5. **Part lifecycle:** preserve modulation snapshot/update boundaries, track
+   LFO advancement, peak reporting and post-note effect-tail processing without
+   advancing a legacy voice renderer. Tail lifetime for Rings voices remains
+   DSP-query-driven; insert/reverb tails must not be confused with resonator
+   voice ownership.
+6. **Persistent state and bounded storage:** keep `OwnerStream`, rate
+   converters, pending FIR events, performance/patch snapshots and output
+   scratch in persistent bounded storage. No heap allocation or large automatic
+   transaction copy is acceptable in the audio ISR.
+7. **Failure policy:** on invalid transaction, adapter capacity failure or DSP
+   error, do not partially mix stale/uninitialised output. Define a deterministic
+   release/silence fail-closed path and preserve transaction/allocator atomicity.
+
+### Current decision
+
+No production mixer or boot changes are made by this audit. The next safe
+implementation is a host-only mixer-adapter contract/test fixture that proves
+the chosen OUT/AUX mapping, numeric conversion, existing track controls and
+failure behaviour against synthetic buffers. It must not call the production
+consumer from `mix_part()`, alter boot ordering, or activate the Rings slot.
+Native output semantics and target headroom must be measured before choosing
+the mapping/scaling constants. Live-path connection still requires the user's
+separate explicit approval.
