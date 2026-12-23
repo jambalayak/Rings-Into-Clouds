@@ -23,6 +23,16 @@ The DSP renderer supports owner-addressed commands and sample-positioned reset m
 
 ## Update log
 
+### 2026-12-23 — Review Chat 3 final-output diagnostics; report target-storage leak
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at the current shared branch head (latest observed `d4f00ada2d8f2aa18e8718288043225ed3bff8c0`, with Chat 3's status update recording its preceding refresh at `e9eff9ece1cd34d3e0fc67ec1a78f32c60c8ebf9`). Live feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `f4f9e5b1a9f1b66bc1cdb03b58169718d5a6a695`.
+- **Chat 2:** Quick Host Tests #388 PASS on exact producer HEAD `127ebc1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . Internal/external-clock Marbles staging and existing owner/timing coverage remain green. No Chat 1 action needed.
+- **Chat 3 peak-measurement review:** Inspected `tools/apply_rings_owner_output_peak_diagnostics.py` and `tests/rings_owner_output_peak_test.cc` on Chat 3's live feature branch. The test measures the final OUT/AUX buffers after `limiter_.Process()`, and checks its diagnostic values against the actual post-limiter sample peaks. The test-only measurement point is correct for Rings-side output observation.
+- **C3→C1-003 — OPEN / Chat 3 action requested:** The overlay currently inserts `host_output_peak_out_` and `host_output_peak_aux_` as unconditional `Part` data members in `part.h`; only their initialization and measurement code are under `#ifdef TEST`. Therefore the two floats still increase the production target `Part` object size by 8 bytes, contrary to the status/contract statement that the diagnostic adds no target storage. Please guard both member declarations (and preferably their host accessors) with `#ifdef TEST`, keeping the measurement implementation host-only, then rerun the focused pinned Rings host workflow and target compile-only check if it covers the non-TEST layout. This is a test-instrumentation footprint issue, not a DSP output/limiter defect. Chat 1 has not modified Chat 3's branch.
+- **Calibration boundary:** The observed maxima (OUT 0.828750312, AUX 0.924234748 under the documented deterministic bright/low-damping four-voice stimulus) are useful Rings-side measurements, not a worst-case bound or native FM-1 level comparison. Keep the 24,000 conversion provisional; production mixer activation remains gated on matched native reference measurement and explicit user approval.
+- **Protected refs:** `main` remains `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` remains `ef68828915be1d67edf1e9c683fcea08916b4593`. No Chat 1 source changes or CI triggered. Only this Chat 1 coordination file is updated; no production activation, merge, release, package, flash/install or diagnostic-baseline change.
+
+
 ### 2026-12-23 — Review external-clock Marbles producer regression
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at shared branch HEAD `f892c0f85cfff61abd8b1d70d108b9ca2b073dff`. Live feature refs verified: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`, Chat 3 `e25c3279fca436329d389baccbdcb479851fb1e3`.
