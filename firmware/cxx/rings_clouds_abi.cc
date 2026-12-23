@@ -8,6 +8,13 @@
 #include <stddef.h>
 #include <new>
 
+#ifndef FELUCCA_RIC_RINGS_ONLY
+#define FELUCCA_RIC_RINGS_ONLY 0
+#endif
+#ifndef RIC_RINGS_ONLY
+#define RIC_RINGS_ONLY FELUCCA_RIC_RINGS_ONLY
+#endif
+
 #include "rings_clouds_abi.h"
 #include "rings_stereo_reverb.h"
 #include "rings_product_config.h"
@@ -15,13 +22,6 @@
 #include "rings_lane_command_dispatch.h"
 #include "rings_owner_stream_bridge.h"
 #include "rings_stereo_scratch.h"
-
-#ifndef FELUCCA_RIC_RINGS_ONLY
-#define FELUCCA_RIC_RINGS_ONLY 0
-#endif
-#ifndef RIC_RINGS_ONLY
-#define RIC_RINGS_ONLY FELUCCA_RIC_RINGS_ONLY
-#endif
 
 #include "rings/dsp/part.h"
 #include "rings/dsp/strummer.h"
