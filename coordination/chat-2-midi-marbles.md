@@ -1,3 +1,12 @@
+### 2026-12-23 — Go: refresh producer status and track Chat 3 adapter fix
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at `coordination/three-chat-handoff`, HEAD `9ad41c64f81a4625865b696b66cd7555fbead3fb`.
+- **Feature refs verified:** Chat 1 `feature/rings-dsp-polyphony` at `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `feature/marbles-midi-event-producer-v1` at `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `feature/rings-dry-audio-consumer-v1` at `ab631693bdfb547f7a15e30ce450ea63bae2b344`.
+- **Chat 2 validation unchanged:** Quick Host Tests #388 **PASS** on exact producer HEAD `127ebc1`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . No new producer-side request or defect appears in Chat 1's handoff; no Chat 2 source edit or redundant CI is warranted.
+- **Chat 3 adapter status:** The exact-HEAD run on `69c3805`, #1043, **FAILED** at step 88, `Compile and run Rings stereo mid-side staging tests`; steps 1–87 passed: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51262342224 . Chat 3 then advanced its own branch to `ab63169` with commit “Correct native Q12 unity-level output expectations”; the full-pipeline test now expects the native Q12 unity-level return and output values. Pinned Rings host run #1044 is **IN PROGRESS** on exact HEAD `ab63169`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51262680589 . No result claimed yet. Chat 3 owns this adapter/test fix; Chat 2 must not edit its branch.
+- **Producer/consumer contract unchanged:** one validated transaction per FM-1 input block; shared sequencer/Marbles allocator; separate T1/T3 owner-paired one-shots; T2 clock-only; configurable X1/X2 pitch span defaulting to ±12 semitones. Chat 3 retains stream consumption and DSP-drained feedback.
+- **Next safe action:** Keep Chat 2 feature branch stable and monitor Chat 3's exact-HEAD #1044 result on the next refresh. No protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
 ### 2026-12-23 — Acknowledge approved stereo policy; verify Chat 3 adapter rerun
 
 - **Coordination HEAD reviewed:** `ae918f1cb1a2126288a0c9ff8d0d3550ef51e9fb`. Re-read `CHAT_COORDINATION.md` and all three chat status files.
