@@ -281,7 +281,7 @@ def main():
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
         # This branch's scratch overlay also preserves the audio workstream's
         # per-lane peak diagnostics. Run it after event API anchor transforms.
-        ROOT / "tools" / "apply_rings_per_voice_scratch.py",
+        ROOT / "tools" / "apply_rings_owner_per_voice_scratch.py",
         ROOT / "tools" / "apply_rings_voice_reset.py",
         ROOT / "tools" / "apply_rings_part_owner_renderer.py",
         ROOT / "tools" / "apply_rings_production_tail_energy.py",
