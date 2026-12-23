@@ -81,6 +81,7 @@ on:
       - "tools/apply_rings_string_frequency_events.py"
       - "tools/apply_rings_part_owner_renderer.py"
       - "tools/apply_rings_part_sample_reset.py"
+      - "tests/rings_part_sample_reset_test.cc"
       - "tools/apply_rings_production_tail_energy.py"
       - "firmware/cxx/compact_delay_line.h"
       - "tools/apply_rings_per_voice_scratch.py"
@@ -393,6 +394,21 @@ jobs:
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             -o /tmp/rings_part_owner_renderer_test
           /tmp/rings_part_owner_renderer_test
+
+      - name: Compile and run production sample-positioned lane reset tests
+        run: |
+          mapfile -t sources < <(
+            find "$RINGS_DRAIN_HOST_ROOT/rings/dsp" \
+                 "$RINGS_DRAIN_HOST_ROOT/stmlib/dsp" \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -I"$RINGS_DRAIN_HOST_ROOT" -Ithird_party/eurorack -Ifirmware/src \
+            tests/rings_part_sample_reset_test.cc \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            -o /tmp/rings_part_sample_reset_test
+          /tmp/rings_part_sample_reset_test
 
       - name: Compile and run Plucker comb-state-after-counter-expiry test
         run: |
