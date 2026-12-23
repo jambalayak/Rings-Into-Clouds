@@ -759,6 +759,57 @@ static int seq_production_tie_slide_transaction_test(void)
 #endif
 }
 
+static int seq_production_deferred_block_end_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    const uint8_t note = 72u;
+    ric_rings_note_group_t *group;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_event_producer_init(&ric_seq_owner[0]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_seq_pending_count[0] = 0u;
+    song.g[G_CLOCK] = 0;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_rings_staging_active = 1u;
+    bad += check("production sequencer accepts an event exactly at internal block end",
+        ric_seq_set_event_offset(t, 64u, 0) &&
+        ric_seq_event_offset[0] == RIC_SEQ_EVENT_DEFERRED);
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE,
+        &note, 1u, 96u);
+    bad += check("block-end sequencer event is deferred without entering prior transaction",
+        ric_seq_pending_count[0] == 1u &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u &&
+        !ric_rings_event_transaction_storage.failed_closed);
+
+    /* The next input block flushes the deferred event at sample zero. */
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_seq_event_offset[0] = 0u;
+    ric_seq_pending_flush();
+    bad += check("deferred block-end sequencer event validates in following block",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u &&
+        ric_seq_pending_count[0] == 0u);
+    if (ric_rings_event_transaction_storage.sequencer.count == 1u) {
+        group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+        bad += check("deferred block-end event is emitted at next-block offset zero",
+            group->kind == RIC_RINGS_NOTE_ON &&
+            group->source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+            group->owner_id != 0u && group->sample_offset == 0u &&
+            group->note_count == 1u && group->notes[0] == note);
+    } else {
+        bad += check("deferred block-end event emits one owner NOTE_ON", 0);
+    }
+    ric_rings_staging_active = 0u;
+    song.playing = 0;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_production_external_crossing_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2027,6 +2078,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
