@@ -28,13 +28,17 @@ struct OwnerStreamOps {
 struct OwnerStream {
   ric_rate_converter_t to_rings;
   ric_rate_converter_t to_fm;
-  TransactionAbiScratch abi_scratch;
+  /* ABI expansion scratch is consumed into pending[] before the Strummer
+   * input block is generated, so these two buffers never need to coexist. */
+  union {
+    TransactionAbiScratch abi_scratch;
+    float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
+  };
   GroupAllocatorState allocator;
   ric_rings_voice_command_t pending[RIC_RINGS_OWNER_PENDING_MAX];
   /* Relative Rings-frame offsets from rings_frames; FIR-delayed events stay
    * within one input block plus the bounded 24-tap upsampler group delay. */
   uint8_t pending_offset[RIC_RINGS_OWNER_PENDING_MAX];
-  float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
   float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
   uint64_t input_frames;
