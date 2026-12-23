@@ -35,6 +35,17 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Real-DSP repeated-steal path passes; measured-tail regression aligned
+
+- **Chat 3 current feature HEAD:** `41941236d115b1024f850112757c661ae4ec3c52`.
+- **Pinned run #1012:** the expanded `Compile and run the streaming bridge against the real Rings C ABI` step **PASSED** on the run's source snapshot. This executes the nine-owner test and proves five explicit resets reach the real DSP, with lane 0 stolen again in a later 24-frame chunk and both resets at their absolute mapped sample positions.
+- **Remaining #1012 failure:** the standalone measured-tail allocator test still expected allocation to fail when one lane had drained but another remained ringing. That contradicts drained-first / oldest-tail-steal: it should allocate the drained lane first and explicitly steal only the remaining ringing lane.
+- **Test correction commit:** `41941236d115b1024f850112757c661ae4ec3c52` updates `TestMeasuredTailDrainRequiresConsecutiveQuietBlocks` to assert exactly that sequence, then release/drain both replacement tails and verify fully drained reuse has no steal marker.
+- **Latest pinned run:** #1013 is expected on this new HEAD; no complete workflow pass claimed yet.
+- **Producer handoff remains RESOLVED:** Chat 2 #381 passed exact external ARP gate/sample ownership coverage on HEAD `fa64618`.
+- **Safety:** no production mixer/boot wiring, merge, release, package, flash/install, or protected-ref changes.
+  
+
 ### 2026-12-23 — Align allocator unit regression with explicit tail-steal contract
 
 - **Chat 3 current feature HEAD:** `9c9a4acc77110120a79085780c195a8fdeafc213`.
