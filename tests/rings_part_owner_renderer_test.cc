@@ -196,6 +196,42 @@ void TestNaturalTailDrain(rings::ResonatorModel model, const char* name) {
               name);
 }
 
+void TestOneShotStrumVoice(rings::ResonatorModel model, const char* name) {
+  Fixture fixture;
+  rings::Part* part = fixture.get();
+  part->set_model(model);
+  float input[kSamples] = {};
+  float out[kSamples], aux[kSamples];
+  rings::PerformanceState state = Performance();
+  rings::Patch patch = TailPatch();
+
+  // A producer-expanded global T1/T3 gesture is one lane NOTE_ON followed by
+  // NOTE_OFF at the same sample: excite one new voice, release its logical
+  // owner immediately, and leave the resonator tail to decay naturally.
+  VoiceCommand one_shot[] = {
+    Command(11u, 640u, ric::rings_event::kVoiceCommandNoteOn, 0u, 24u),
+    Command(11u, 640u, ric::rings_event::kVoiceCommandNoteOff, 0u, 24u)
+  };
+  LaneCommandSchedule schedule = Schedule(one_shot, 2u);
+  RenderWithState(part, schedule, input, out, aux, state, patch);
+
+  Require(!part->HostOwnerActive(0) && part->HostOwnerId(0) == 0u,
+          "one-shot strum did not release its logical owner at the trigger sample");
+  Require(part->VoiceTailEnergy(0) > 1.0e-10 &&
+              !part->VoiceTailDrained(0),
+          "one-shot strum failed to retain a natural resonator tail");
+  float lane_out[kSamples], lane_aux[kSamples];
+  part->HostCopyOwnerVoiceOutput(0, lane_out, lane_aux, kSamples);
+  for (size_t sample = 0; sample < 11u; ++sample) {
+    Require(lane_out[sample] == 0.0f && lane_aux[sample] == 0.0f,
+            "one-shot strum excited its lane before the trigger sample");
+  }
+  Require(LaneOutputEnergy(part, 0) > 1.0e-10,
+          "one-shot strum did not produce lane-local audio");
+  std::printf("PASS: %s one-shot strum excitation with immediate owner release\\n",
+              name);
+}
+
 void TestModel(rings::ResonatorModel model, const char* name) {
   std::fprintf(stderr, "Testing owner renderer: %s\\n", name);
   Fixture fixture;
@@ -318,6 +354,13 @@ int main() {
   TestModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING, "Sympathetic String");
   TestModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
             "Quantized Sympathetic Strings");
+  TestOneShotStrumVoice(rings::RESONATOR_MODEL_MODAL, "Modal");
+  TestOneShotStrumVoice(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
+  TestOneShotStrumVoice(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
+  TestOneShotStrumVoice(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+                       "Sympathetic String");
+  TestOneShotStrumVoice(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+                       "Quantized Sympathetic Strings");
   TestNaturalTailDrain(rings::RESONATOR_MODEL_MODAL, "Modal");
   TestNaturalTailDrain(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
   TestNaturalTailDrain(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
