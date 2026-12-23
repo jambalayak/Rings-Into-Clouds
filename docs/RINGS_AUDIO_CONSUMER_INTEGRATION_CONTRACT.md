@@ -967,8 +967,10 @@ The wrapper is marked unused and has no call site in `mix_part()`,
 `OwnerStreamProcess()`, boot, or the live audio path. It now accepts a
 `rings_active` indication from the future DSP caller and uses
 `ric_rings_effect_tail_continue()` to mirror the legacy `mix_part()` tail
-policy: 64 silent continuation blocks after active audio when an INSERT is
-enabled, 16 when only DIST is active, and immediate stop when no effect is
+policy: a 64-block countdown after active audio when an INSERT is enabled
+(63 silent blocks are processed before the zero-count stop), a 16-block
+countdown when only DIST is active (15 silent blocks are processed), and
+immediate stop when no effect is
 configured. On the stop path, a faded INSERT whose type is now OFF is reset
 with the same `ins_rest()` operation as the legacy mixer. The caller must
 run `mod_begin()` before the Rings DSP block; this wrapper closes the
