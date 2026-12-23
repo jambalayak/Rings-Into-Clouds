@@ -583,7 +583,7 @@ handoff only; they do not invoke any Rings DSP model and are not a live audio
 consumer.
 
 
-## DSP owner-renderer handoff review (2026-12-23)
+## Historical DSP owner-renderer handoff review (2026-12-23; superseded by the published owner-command interface below)
 
 The DSP workstream has now published an additive production-side C++ entry point on
 `feature/rings-dsp-polyphony`:
@@ -665,12 +665,13 @@ only on NOTE_ON and applies the reset at that command's exact sample. The
 pinned owner-renderer tests cover all five retained models; String LFO phase
 and lane-local random state continue across a lane steal.
 
-The generated target DSP compile chain now includes the owner renderer, lane
+The generated target DSP compile chain includes the owner renderer, lane
 reset, sample-positioned String frequency events, FM Voice event handling,
-per-voice scratch, and production tail-energy overlays. The existing
-`ric_rings_stream_bridge.h` still binds only the legacy strum-event API; it
-does not yet consume the owner-command stream. No live mixer, CPU2, boot, or
-firmware activation path has been changed.
+per-voice scratch, and production tail-energy overlays. The
+`rings_owner_stream_bridge.h` `OwnerStreamProcess()` consumer now binds the
+validated transaction to this owner-command C ABI and is covered by the
+pinned host harness, including the real Rings C ABI. It remains disconnected
+from `mix_part()`, CPU2, boot, and the live audio path.
 
 The FM-1 sample domain is established by source inspection: Chat 2's
 `events_block(n)` initialises the transaction with `block_samples = n`;
@@ -685,9 +686,10 @@ uses the shared owner allocator, preserves indivisible batch metadata, and
 translates complete note-group, RELEASE_ALL, and MIDI bulk-release actions
 into the public 16-byte ABI. Its caller-owned scratch is one 64-command ABI
 buffer (not a large automatic schedule); both passes must succeed before
-cursor/allocator state is committed. It deliberately rejects global STRUM and
-non-sample-exact reset markers. Focused host tests passed on the owner-ABI
-adapter, including chord ON/OFF voice identity and failure atomicity.
+cursor/allocator state is committed. It deliberately rejects raw global STRUM actions; reset markers are
+validated as NOTE_ON-only and applied at their exact sample by the production
+renderer. Focused host tests passed on the owner-ABI adapter, including chord
+ON/OFF voice identity and failure atomicity.
 
 The producer integration gate is resolved on Chat 2 HEAD
 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`: standard sequencer and ARP
