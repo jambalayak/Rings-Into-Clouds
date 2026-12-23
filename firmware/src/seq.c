@@ -32,13 +32,11 @@
 #endif
 #include "rings_note_owner_ids.h"
 #if FELUCCA_RIC_EVENT_STAGING
-#include "rings_event_transaction.h"
+#include "rings_event_transaction_storage.h"
 #include "marbles_rings_trigger_bridge.h"
 #include "rings_note_group_source.h"
 #if defined(UI_TEST_NO_MAIN)
-ric_rings_event_transaction_t ric_rings_event_transaction_storage;
-#else
-extern ric_rings_event_transaction_t ric_rings_event_transaction_storage;
+ric_rings_event_storage_t ric_rings_event_storage;
 #endif
 static uint8_t ric_rings_keyboard_staged[27];
 #endif
