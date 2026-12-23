@@ -46,5 +46,35 @@ int main(void)
     assert(ric_rings_render_mix_stereo(
         l, r, out, aux, co, ca, 4u, 4096, 0, 1u) == 0);
     for (uint32_t i = 0; i < 4u; ++i) assert(l[i] == 321 && r[i] == 321);
+
+    /* Typed Q15 staging: saturate the int32 mix into a separate int16 object,
+     * preserve interleaved stereo order, then sign-extend on expansion. */
+    {
+        const int32_t source[8] = {
+            INT32_MIN, -32769, -32768, -1, 0, 1, 32767, INT32_MAX
+        };
+        const int16_t expected[8] = {
+            INT16_MIN, INT16_MIN, INT16_MIN, -1, 0, 1, INT16_MAX, INT16_MAX
+        };
+        int16_t packed[8] = {0};
+        int32_t expanded[8] = {0};
+        assert(ric_audio_pack_q15_stereo(source, packed, 4u));
+        for (uint32_t i = 0; i < 8u; ++i) assert(packed[i] == expected[i]);
+        assert(ric_audio_unpack_q15_stereo(packed, expanded, 4u));
+        for (uint32_t i = 0; i < 8u; ++i)
+            assert(expanded[i] == (int32_t)expected[i]);
+    }
+
+    /* The current FM-1 audio boundary is 32 frames; larger blocks fail closed
+     * without changing the caller's typed scratch. */
+    {
+        int32_t source[66] = {0};
+        int16_t packed[66];
+        for (uint32_t i = 0; i < 66u; ++i) packed[i] = 1234;
+        assert(!ric_audio_pack_q15_stereo(source, packed, 33u));
+        for (uint32_t i = 0; i < 66u; ++i) assert(packed[i] == 1234);
+        assert(!ric_audio_unpack_q15_stereo(packed, source, 33u));
+    }
+
     return 0;
 }
