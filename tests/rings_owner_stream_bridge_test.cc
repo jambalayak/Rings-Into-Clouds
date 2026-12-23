@@ -69,10 +69,14 @@ static void make_transaction(ric_rings_event_transaction_t* tx,
   if (add_group) {
     const uint8_t notes[3] = {60u, 64u, 67u};
     ric_rings_note_group_t group = {};
-    assert(ric_rings_note_group_build(
-        &group, block_samples, offset, kind,
-        RIC_RINGS_NOTE_SOURCE_SEQUENCER, 100u,
-        kind == RIC_RINGS_NOTE_ON ? 96u : 0u, notes, 3u));
+    group.sample_offset = offset;
+    group.owner_id = 100u;
+    group.kind = kind;
+    group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    group.note_count = 3u;
+    group.velocity = kind == RIC_RINGS_NOTE_ON ? 96u : 0u;
+    for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
+    assert(ric_rings_note_group_valid(&group, block_samples));
     assert(ric_rings_event_push_sequencer(tx, &group));
   }
   assert(ric_rings_event_transaction_validate(tx));

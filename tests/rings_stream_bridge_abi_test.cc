@@ -38,16 +38,26 @@ static void render(uint32_t model, bool with_event,
         if (with_event && block == 0u) {
             const uint8_t notes[3] = {60u, 64u, 67u};
             ric_rings_note_group_t group = {};
-            assert(ric_rings_note_group_build(
-                &group, 32u, 10u, RIC_RINGS_NOTE_ON,
-                RIC_RINGS_NOTE_SOURCE_SEQUENCER, 100u, 96u, notes, 3u));
+            group.sample_offset = 10u;
+            group.owner_id = 100u;
+            group.kind = RIC_RINGS_NOTE_ON;
+            group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+            group.note_count = 3u;
+            group.velocity = 96u;
+            for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
+            assert(ric_rings_note_group_valid(&group, 32u));
             assert(ric_rings_event_push_sequencer(&transaction, &group));
         } else if (with_event && block == 2u) {
             const uint8_t notes[3] = {60u, 64u, 67u};
             ric_rings_note_group_t group = {};
-            assert(ric_rings_note_group_build(
-                &group, 32u, 0u, RIC_RINGS_NOTE_OFF,
-                RIC_RINGS_NOTE_SOURCE_SEQUENCER, 100u, 0u, notes, 3u));
+            group.sample_offset = 0u;
+            group.owner_id = 100u;
+            group.kind = RIC_RINGS_NOTE_OFF;
+            group.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+            group.note_count = 3u;
+            group.velocity = 0u;
+            for (uint32_t i = 0; i < 3u; ++i) group.notes[i] = notes[i];
+            assert(ric_rings_note_group_valid(&group, 32u));
             assert(ric_rings_event_push_sequencer(&transaction, &group));
         }
         assert(ric_rings_event_transaction_validate(&transaction));
