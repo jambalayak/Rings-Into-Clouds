@@ -655,9 +655,11 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n,
             if (song.g[G_CLOCK] && song.playing && external_segment)
                 due = ric_midi_grid_segment_threshold_offset(
                     external_segment, t->arp_off, &at);
-            else if (!song.g[G_CLOCK] || !song.playing)
-                due = ric_arp_timeline_gate_expiry(0u, t->arp_off,
+            else if (!song.g[G_CLOCK] || !song.playing) {
+                if (!t->arp_off) { at = 0u; due = 1; }
+                else due = ric_arp_timeline_gate_expiry(0u, t->arp_off,
                     block_samples, &at);
+            }
             if (due) {
                 ric_arp_event_offset[p] = at;
                 arp_off(t);
