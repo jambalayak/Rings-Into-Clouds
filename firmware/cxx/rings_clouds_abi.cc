@@ -23,9 +23,12 @@
 #include "rings_owner_stream_bridge.h"
 #include "rings_stereo_scratch.h"
 
-/* The generated product config may supply its default after command-line
- * flags. The explicit strict-link profile must win for this translation unit. */
-#if defined(FELUCCA_RIC_RINGS_ONLY) && FELUCCA_RIC_RINGS_ONLY
+/* Generated product configuration must not override the explicit strict
+ * target-link profile used by the diagnostic build. */
+#if defined(RIC_RINGS_ONLY_LINK_PROFILE) && RIC_RINGS_ONLY_LINK_PROFILE
+#undef RIC_RINGS_ONLY
+#define RIC_RINGS_ONLY 1
+#elif defined(FELUCCA_RIC_RINGS_ONLY) && FELUCCA_RIC_RINGS_ONLY
 #undef RIC_RINGS_ONLY
 #define RIC_RINGS_ONLY 1
 #endif
