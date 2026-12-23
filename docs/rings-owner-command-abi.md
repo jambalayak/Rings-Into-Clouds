@@ -70,6 +70,9 @@ The reset is handled inside each model's processing timeline:
 - Plucker comb/filter history is cleared at the same event before the new
   excitation. The per-string modulation LFO phase is intentionally preserved as a
 continuous control oscillator; it is not part of the resonator tail history.
+The owner renderer also keeps independent Plucker/dispersion random streams per
+lane, preserving each stream across steals so one lane's new noise burst cannot
+shift another lane's output.
 
 Only one reset marker per lane is accepted in a render chunk. Reset markers
 outside NOTE_ON commands and duplicate same-lane reset markers are rejected
