@@ -257,6 +257,12 @@ def build_app():
         frame_flags = ["-Wframe-larger-than=0"] if os.environ.get("FELUCCA_STACK_USAGE_DIAG") == "1" else []
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], *frame_flags, "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
+        if os.environ.get("FELUCCA_STACK_USAGE_DIAG") == "1":
+            # The linked size-optimized LLVM IR does not retain all frontend
+            # frame diagnostics. Compile the amalgamated C TU directly as a
+            # separate, unlinked diagnostic object to measure ISR/mixer frames.
+            tc("cc", *flags, "-c", FW / "src" / "felucca.c",
+               "-o", OUT / "felucca_stack_diag.o")
     dsp_objects = []
     if RIC_LINK and RIC_RINGS_ONLY_LINK:
         raise SystemExit("FELUCCA_RIC and FELUCCA_RIC_RINGS_ONLY are mutually exclusive")
