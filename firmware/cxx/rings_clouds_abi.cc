@@ -61,15 +61,16 @@ static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QU
 struct ric_clouds_frame_storage_t {
     clouds::ShortFrame frames[clouds::kMaxBlockSize];
 };
-struct ric_clouds_sample_storage_t {
-    int16_t samples[2u * clouds::kMaxBlockSize];
-};
+typedef ric_stereo_q15_buffer_t ric_clouds_sample_storage_t;
 static_assert(sizeof(ric_clouds_frame_storage_t) ==
               2u * clouds::kMaxBlockSize * sizeof(int16_t),
               "Clouds frame storage must fit the existing Q15 block buffer");
 static_assert(sizeof(ric_clouds_sample_storage_t) ==
               sizeof(ric_clouds_frame_storage_t),
               "Clouds Q15 storage views must be the same size");
+static_assert(alignof(ric_clouds_sample_storage_t) ==
+              alignof(ric_clouds_frame_storage_t),
+              "Clouds Q15 storage views must have matching alignment");
 static_assert(alignof(ric_clouds_frame_storage_t) <= alignof(int16_t),
               "Clouds frame storage must fit the Q15 buffer alignment");
 #endif
@@ -436,36 +437,36 @@ extern "C" void ric_clouds_prepare(void)
     }
 }
 
-extern "C" void ric_clouds_process(int16_t *input_interleaved,
-                                    int16_t *output_interleaved, uint32_t frames)
+extern "C" void ric_clouds_process(ric_stereo_q15_buffer_t *input,
+                                    ric_stereo_q15_buffer_t *output, uint32_t frames)
 {
-    if (!ric_dsp_initialised || !input_interleaved || !output_interleaved ||
+    if (!ric_dsp_initialised || !input || !output ||
         !frames || frames > clouds::kMaxBlockSize)
         return;
-    const size_t bytes = 2u * clouds::kMaxBlockSize * sizeof(int16_t);
-    const uintptr_t input_address = reinterpret_cast<uintptr_t>(input_interleaved);
-    const uintptr_t output_address = reinterpret_cast<uintptr_t>(output_interleaved);
-    if (input_interleaved != output_interleaved &&
+    const uintptr_t input_address = reinterpret_cast<uintptr_t>(input);
+    const uintptr_t output_address = reinterpret_cast<uintptr_t>(output);
+    const uintptr_t bytes = sizeof(ric_stereo_q15_buffer_t);
+    if (input != output &&
         ((input_address <= output_address && output_address - input_address < bytes) ||
          (output_address < input_address && input_address - output_address < bytes)))
         return;  // exact alias is supported; partial overlap is not.
 
-    /* Begin actual ShortFrame[] member-array lifetimes in the caller's existing
-     * maximum-size Q15 buffers. The public API requires capacity for 32 stereo
-     * frames even when this invocation processes fewer frames. */
-    void *input_storage = static_cast<void *>(input_interleaved);
-    void *output_storage = static_cast<void *>(output_interleaved);
+    /* Replace the existing fixed-capacity Q15 buffer object with a typed
+     * ShortFrame wrapper, then restore the exact original buffer type. This
+     * preserves the caller's pointer to the workspace member across the view
+     * change; no placement array-new or additional storage is required. */
+    void *input_storage = static_cast<void *>(input);
+    void *output_storage = static_cast<void *>(output);
     ric_clouds_frame_storage_t *input_view =
         ::new (input_storage) ric_clouds_frame_storage_t;
     ric_clouds_frame_storage_t *output_view = input_view;
-    if (input_interleaved != output_interleaved)
+    if (input != output)
         output_view = ::new (output_storage) ric_clouds_frame_storage_t;
 
     ric_clouds_apply_pending(0u);
     clouds_processor()->Process(input_view->frames, output_view->frames, frames);
 
-    /* Restore actual int16_t[] member-array lifetimes before returning to C. */
-    if (input_interleaved != output_interleaved)
+    if (input != output)
         (void)::new (output_storage) ric_clouds_sample_storage_t;
     (void)::new (input_storage) ric_clouds_sample_storage_t;
 }
