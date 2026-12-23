@@ -25,5 +25,19 @@ RIC_OWNER_FIELD_SIZE_PROBE(rings_aux, rings_aux);
 RIC_OWNER_FIELD_SIZE_PROBE(abi_scratch, abi_scratch);
 RIC_OWNER_FIELD_SIZE_PROBE(exciter, exciter);
 #undef RIC_OWNER_FIELD_SIZE_PROBE
+#define RIC_TX_FIELD_SIZE_PROBE(name, field) \
+  __attribute__((used)) extern const unsigned char \
+      ric_event_tx_##name##_size_probe[ \
+          sizeof(((ric_rings_event_transaction_t*)0)->field)] = {0u}
+RIC_TX_FIELD_SIZE_PROBE(midi, midi);
+RIC_TX_FIELD_SIZE_PROBE(midi_bulk, midi_bulk);
+RIC_TX_FIELD_SIZE_PROBE(midi_group_order, midi_group_order);
+RIC_TX_FIELD_SIZE_PROBE(midi_bulk_order, midi_bulk_order);
+RIC_TX_FIELD_SIZE_PROBE(keyboard, keyboard);
+RIC_TX_FIELD_SIZE_PROBE(sequencer, sequencer);
+RIC_TX_FIELD_SIZE_PROBE(arp, arp);
+RIC_TX_FIELD_SIZE_PROBE(strum, strum);
+RIC_TX_FIELD_SIZE_PROBE(release_all_events, release_all_events);
+#undef RIC_TX_FIELD_SIZE_PROBE
 }
 
