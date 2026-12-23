@@ -337,6 +337,8 @@ def main():
     # Match the real firmware link: TEST changes the target class layout, so
     # the diagnostic storage size must be measured without the host-test define.
     five_size_common = [x for x in common if x != "-DTEST"]
+    if not compact_strings:
+        five_size_common.append("-DRINGS_FLOAT_STRING_DELAY=1")
     invoke([*five_size_common, "-c", str(five_size_src.relative_to(ROOT)),
             "-o", str(five_size_obj.relative_to(ROOT))])
 
