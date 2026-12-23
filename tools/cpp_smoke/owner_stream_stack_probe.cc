@@ -12,10 +12,8 @@ extern "C" __attribute__((noinline)) int32_t ric_owner_stream_stack_probe(
     const float* input,
     uint32_t input_frames,
     ric_rings_event_storage_t* storage,
-    float* out,
-    float* aux,
     uint32_t output_capacity) {
   return ric::rings_event::OwnerStreamProcess(
       stream, ops, performance, patch, input, input_frames,
-      storage, out, aux, output_capacity);
+      storage, output_capacity);
 }
