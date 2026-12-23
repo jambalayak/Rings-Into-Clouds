@@ -469,6 +469,51 @@ static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no M
     uint32_t i, ms0 = fm1_ms;
     for (i = 0; i < ms * 23u / 16u; i++) { fm1_ms = ms0 + i * 16u / 23u; events_block(CTL); }
 }
+static int arp_production_owner_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_rings_note_group_t *group;
+    uint16_t owner;
+    midi_test_reset();
+    t = &trk[0];
+    arp_forget(t);
+    t->p[P_AMODE] = AM_CHORD;
+    t->p[P_ARATE] = 2;
+    t->p[P_AOCT] = 1;
+    t->p[P_APROB] = 127;
+    t->p[P_AGATE] = 128;
+    t->nheld = 3u;
+    t->held[0] = 60u; t->held[1] = 64u; t->held[2] = 67u;
+    t->arp_pos = 0x0FFFFFFFu;
+    events_block(CTL);
+    bad += check("production ARP chord stages one owner NOTE_ON",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.arp.count == 1u);
+    group = &ric_rings_event_transaction_storage.arp.groups[0];
+    owner = group->owner_id;
+    bad += check("production ARP chord preserves post-chord pitch snapshot",
+        group->kind == RIC_RINGS_NOTE_ON && group->source == RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR &&
+        group->sample_offset == 0u && group->note_count == 3u &&
+        group->notes[0] == 60u && group->notes[1] == 64u && group->notes[2] == 67u);
+    t->arp_off = 1u;
+    events_block(CTL);
+    bad += check("production ARP gate expiry stages owner NOTE_OFF at its sample",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.arp.count == 1u);
+    group = &ric_rings_event_transaction_storage.arp.groups[0];
+    bad += check("production ARP NOTE_OFF uses saved owner and exact chord",
+        group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
+        group->sample_offset == 1u && group->note_count == 3u &&
+        group->notes[0] == 60u && group->notes[1] == 64u && group->notes[2] == 67u);
+    arp_forget(t);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_ext_stop_test(void)
 {
     int bad = 0; uint32_t ms, i, off;
@@ -1610,6 +1655,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
