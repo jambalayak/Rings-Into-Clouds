@@ -2,7 +2,7 @@
 
 **Owner:** Chat 3  
 **Feature branch:** `feature/rings-dry-audio-consumer-v1`  
-**Last confirmed HEAD:** `8e912dfa7291ec7eba2cda4a2a17e2e8d9981a7f`  
+**Last confirmed HEAD:** `77df86e38e6e27408c6e26517b63911a09fb4e4c`  
 **Coordination status:** Initial snapshot; verify the live branch HEAD before relying on it.
 
 ## Current implementation / contract
@@ -34,6 +34,19 @@
 No production audio activation, boot/mixer wiring, firmware packaging, flash/install, merge or release has been performed. Keep the owner bridge host-tested and disconnected until producer paths, allocator semantics and explicit user approval are in place.
 
 ## Update log
+
+### 2026-12-23 — Fix real-DSP steal test: sync allocator policy and reset propagation
+
+- **Coordination refresh:** Re-read protocol and all three chat status files at coordination HEAD `d356c62e62a1c665ee6d3a5229dbc4f2fd9793ba`. Protected refs unchanged: `main` `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **Chat 3 feature HEAD:** `77df86e38e6e27408c6e26517b63911a09fb4e4c`. Chat 1 remains `3f75c98f044d7f61b450695296daa933ec15b5c8`. Chat 2 has advanced to `ef0ad8370a0b355ad464e159844e9495726810dc`.
+- **Failure diagnosis:** Pinned Rings host run #1002 failed at the new real-DSP steal regression because Chat 3's copied allocator still used the earlier no-steal policy: the fifth owner could not be allocated after four active lanes. The producer-side Chat 2 allocator had since implemented drained-first / oldest-tail stealing with preserved allocation age and explicit `stolen_voices`, but that newer policy had not yet been synchronized into Chat 3's consumer branch.
+- **Chat 3 corrective commits:** `4c201b571dad37dd819ad1d0f773ac6aede7440b` synchronizes the Chat 2 drained-first/oldest-tail-steal allocator into Chat 3 while retaining Chat 3's optional measured-tail diagnostic helpers; `77df86e38e6e27408c6e26517b63911a09fb4e4c` propagates the allocator's explicit `stolen_voices` result into `VoiceCommand.reset_before_note_on`, which the existing ABI adapter carries to the real DSP.
+- **Files changed on Chat 3 branch:** `firmware/src/rings_note_group_allocator.h`; `firmware/src/rings_event_consumer.h`. No other branch modified.
+- **Targeted host verification:** Quick host workflow #38 **PASSED** on exact Chat 3 HEAD `77df86e`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248621788 . The pinned Rings DSP workflow #1004 is still **IN PROGRESS** on that same HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248622120 . No pinned-DSP pass is claimed yet.
+- **Chat 2 producer follow-up:** Chat 2's current source now contains `arp_production_external_crossing_test()`, asserting each external ARP NOTE_ON at the exact crossing offset and each prior saved-chord NOTE_OFF at the next crossing. Its latest HEAD `ef0ad83` adds follow-up ordering/no-crossing fixes; Quick Host Tests #380 is in progress on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248636876 . Earlier #377 passed at intermediate `9f97921`; do not treat that as validation of the later changes.
+- **C3→C2-001:** External-clock ARP sample-offset test is now present; full producer validation remains **OPEN pending current-HEAD #380 and confirmation of the latest no-crossing fix**.
+- **Safety:** No production mixer/boot wiring, no protected branch changes, merge, release, package, flash/install or live-audio activation.
+  
 
 ### 2026-12-23 — Chat 2 ratchet production tests green; Chat 3 DSP run progressing
 
