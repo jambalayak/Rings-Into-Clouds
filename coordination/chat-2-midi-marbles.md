@@ -2,7 +2,7 @@
 
 **Owner:** Chat 2  
 **Feature branch:** `feature/marbles-midi-event-producer-v1`  
-**Last known HEAD:** `40549…` (incomplete historical reference; verify the live branch HEAD before relying on it).
+**Last confirmed HEAD:** `75d7f4abbf58dca2fce992cef062b2d5a7b53680` (verified 2026-12-23).
 
 ## Current contract / known decisions
 
@@ -40,9 +40,6 @@
 - **Next action:** implement exact sample-position production hooks for standard sequencer and ARP, with focused tests that exercise the real production transition code (including external-clock segment boundaries), then run the Quick Host Tests workflow. Keep the consumer disconnected from production audio.
 - **Requests:** **Chat 3 — OPEN, non-blocking clarification:** please confirm the intended producer handoff boundary (whether Chat 2 should export the full per-block owner-command array or hand over the validated transaction plus persistent cursor/allocator state). **Chat 1 — ACKNOWLEDGED:** allocator-confirmed steal marker and LFO-continuity contract are understood; no change requested.
 - **Safety:** no Chat 3 branch changes; no protected-branch changes, merge, release, firmware package, flash/install, or production audio activation.
-
-### Initial snapshot — 2026-12-23
-
 
 ### Initial snapshot — 2026-12-23
 - Last reported branch reference was abbreviated and must be refreshed.
