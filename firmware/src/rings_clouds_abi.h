@@ -32,6 +32,49 @@ typedef struct {
     float position;
 } ric_rings_patch_t;
 
+/* Stable additive owner-addressed command ABI (v1).
+ * kind: 1 NOTE_ON, 2 NOTE_OFF, 3 RETRIGGER; source uses the existing
+ * RIC_RINGS_NOTE_SOURCE_* values; voice is the allocated lane index.
+ * Commands must be globally ordered by nondecreasing sample_offset and
+ * complete transaction batches must retain batch_index/count/kind.
+ * reset_before_note_on is valid only for an allocator-confirmed stolen NOTE_ON.
+ * Reserved bytes must be zero. This entry point rejects global STRUM commands:
+ * producers expand each T1/T3 gesture to lane NOTE_ON then same-sample NOTE_OFF.
+ * Struct is 16 bytes with explicit tail padding; no C++ DSP types cross the ABI. */
+typedef struct {
+    uint16_t sample_offset;
+    uint16_t owner_id;
+    uint8_t kind;
+    uint8_t source;
+    uint8_t voice;
+    uint8_t note;
+    uint8_t velocity;
+    uint8_t trigger_mask;
+    uint8_t batch_index;
+    uint8_t batch_count;
+    uint8_t batch_kind;
+    uint8_t reset_before_note_on;
+    uint8_t reserved[2];
+} ric_rings_voice_command_t;
+
+/* Render one bounded Rings chunk (1..24 frames) with up to 64
+ * owner-addressed commands. Returns 0 on success, -1 on invalid input,
+ * malformed/semantically invalid schedule, or uninitialised DSP. Rejection
+ * is preflighted before Part DSP state or output buffers are changed. */
+int32_t ric_rings_process_voice_commands(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_voice_command_t *commands, uint32_t command_count);
+
+/* Per-lane tail status, queried by the audio consumer after rendering.
+ * Energy is DSP-state sum-of-squares; drained is true only for an unowned
+ * lane with no pending Plucker excitation and energy <= 1.0e-10.
+ * Invalid lane/output or uninitialised DSP returns -1. These queries do not
+ * mutate the allocator: caller marks a lane reusable only after drained=1. */
+int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy);
+int32_t ric_rings_voice_tail_drained(uint32_t voice, uint32_t *drained);
+
 /* Pure preflight used before advancing converter/DSP state. */
 int32_t ric_rings_validate_stream_inputs(const ric_rings_performance_t *performance_state,
                                          const ric_rings_patch_t *patch);
