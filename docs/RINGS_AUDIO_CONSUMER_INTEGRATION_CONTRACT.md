@@ -664,10 +664,29 @@ per-voice scratch, and production tail-energy overlays. The existing
 does not yet consume the owner-command stream. No live mixer, CPU2, boot, or
 firmware activation path has been changed.
 
-The remaining consumer integration dependency is the producer contract from
-Chat 2: confirm that transaction `block_samples` and command `sample_offset`
-are in the FM-1 input-block sample domain, and that the transaction consumer
-emits the same batch metadata as the 16-byte C ABI. The stream bridge can then
-map those absolute input positions through `ric_rate_event_frame()` and feed
-the owner-command C ABI in bounded Rings chunks. Do not infer or remap this
-clock domain without producer confirmation.
+The FM-1 sample domain is established by source inspection: Chat 2's
+`events_block(n)` initialises the transaction with `block_samples = n`;
+Marbles control events retain `sample_offset` and compute their FM-1 timestamp
+as `sample_offset * 544` cycles, matching the rate adapter's
+`24,000,000 / 544` FM-1 sample-rate definition. Transaction offsets are
+therefore FM-1 input-block frame offsets; the stream bridge must map them
+through `ric_rate_event_frame()` exactly once.
+
+Chat 3 now has an additive `rings_event_abi_adapter.h` preflight adapter. It
+uses the shared owner allocator, preserves indivisible batch metadata, and
+translates complete note-group, RELEASE_ALL, and MIDI bulk-release actions
+into the public 16-byte ABI. Its caller-owned scratch is one 64-command ABI
+buffer (not a large automatic schedule); both passes must succeed before
+cursor/allocator state is committed. It deliberately rejects global STRUM and
+non-sample-exact reset markers. Focused host tests passed on the owner-ABI
+adapter, including chord ON/OFF voice identity and failure atomicity.
+
+The producer integration gate remains open. Current Chat 2 production call
+sites found by source audit stage keyboard and MIDI groups, and Marbles T1/T3
+still append raw STRUM actions. No production `seq.c` call site was found for
+the sequencer owner-transition adapter, ARP owner producer, or transaction
+consumer. Chat 2 must connect standard-sequencer and ARP owner groups and
+expand each T1/T3 trigger into lane-addressed one-shot NOTE_ON/OFF commands
+using the shared allocator. Until those call sites are present and tested,
+the owner-command stream adapter must reject raw STRUM transactions and live
+Rings audio delivery remains disabled.
