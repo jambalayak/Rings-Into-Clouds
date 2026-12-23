@@ -1422,8 +1422,11 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t next_tie = seq_steps(t)[(idx + 1u) % len].time == ST_TIE;
     uint32_t hits = step_ratchet(s);
     uint8_t nn[4 + NLANE], vv[4 + NLANE];           /* the notes it plays: its notes, then its hits */
+    uint32_t m = 0, sk = 0;
+#if FELUCCA_RIC_EVENT_STAGING
     uint8_t owner_notes[RIC_RINGS_SEQ_OWNER_MAX_NOTES];
-    uint32_t m = 0, sk = 0, note_m = 0u, owner_note_count = 0u;
+    uint32_t note_m = 0u, owner_note_count = 0u;
+#endif
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
      * or another engine that maps the keys itself. SEQ+T (#218): moved by TRN first, as the keys are. seq_notes keeps
      * the notes that sound: their note-offs match */
@@ -1467,7 +1470,9 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         sk |= ((skip >> i) & 1u) << m;
         m++;
     }
+#if FELUCCA_RIC_EVENT_STAGING
     note_m = m;
+#endif
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u) {
             nn[m] = DRUM_LANE_NOTE[i];
