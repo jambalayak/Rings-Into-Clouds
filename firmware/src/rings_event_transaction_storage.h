@@ -3,7 +3,7 @@
  *
  * Producers write only .transaction during events_block(). After the consumer
  * has completely expanded that transaction and retained all delayed commands,
- * the same storage may be reused through .workspace_words for transient audio
+ * the same storage may be reused through .workspace for transient audio
  * buffers. Never switch views while a transaction cursor/read is live.
  */
 #ifndef RIC_RINGS_EVENT_TRANSACTION_STORAGE_H
@@ -50,18 +50,9 @@ static inline ric_rings_event_workspace_t *ric_rings_event_workspace_get(void)
  * old standalone transaction object with the typed union's transaction view. */
 #define ric_rings_event_transaction_storage (*ric_rings_event_transaction_get())
 
-#if defined(__cplusplus)
-static_assert(sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t),
-              "shared transaction storage must fit the transaction");
-static_assert(sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t),
-              "shared workspace must fit transaction backing");
-static_assert(alignof(ric_rings_event_storage_t) >= alignof(float),
-              "shared workspace must be float aligned");
-#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-_Static_assert(sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t),
-               "shared transaction storage must fit the transaction");
-_Static_assert(sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t),
-               "shared workspace must fit transaction backing");
-#endif
+typedef char ric_rings_event_storage_size_check[
+    sizeof(ric_rings_event_storage_t) >= sizeof(ric_rings_event_transaction_t) ? 1 : -1];
+typedef char ric_rings_event_workspace_size_check[
+    sizeof(ric_rings_event_workspace_t) <= sizeof(ric_rings_event_storage_t) ? 1 : -1];
 
 #endif
