@@ -106,10 +106,10 @@ rings::Patch Patch() {
   return rings::Patch{0.43f, 0.61f, 0.72f, 0.28f};
 }
 
-void Render(rings::Part* part, const LaneCommandSchedule& schedule,
-            const float* input, float* out, float* aux) {
-  rings::PerformanceState state = Performance();
-  rings::Patch patch = Patch();
+void RenderWithState(rings::Part* part, const LaneCommandSchedule& schedule,
+                      const float* input, float* out, float* aux,
+                      const rings::PerformanceState& state,
+                      const rings::Patch& patch) {
   std::memset(out, 0, sizeof(float) * kSamples);
   std::memset(aux, 0, sizeof(float) * kSamples);
   if (!part->ProcessWithVoiceCommands(
@@ -124,6 +124,17 @@ void Render(rings::Part* part, const LaneCommandSchedule& schedule,
   }
 }
 
+void Render(rings::Part* part, const LaneCommandSchedule& schedule,
+            const float* input, float* out, float* aux) {
+  rings::PerformanceState state = Performance();
+  rings::Patch patch = Patch();
+  RenderWithState(part, schedule, input, out, aux, state, patch);
+}
+
+rings::Patch TailPatch() {
+  return rings::Patch{0.43f, 0.61f, 0.05f, 0.28f};
+}
+
 double LaneOutputEnergy(rings::Part* part, int voice) {
   float out[kSamples], aux[kSamples];
   part->HostCopyOwnerVoiceOutput(voice, out, aux, kSamples);
@@ -132,6 +143,53 @@ double LaneOutputEnergy(rings::Part* part, int voice) {
     energy += static_cast<double>(out[i]) * out[i] +
               static_cast<double>(aux[i]) * aux[i];
   return energy;
+}
+
+void TestNaturalTailDrain(rings::ResonatorModel model, const char* name) {
+  Fixture fixture;
+  rings::Part* part = fixture.get();
+  part->set_model(model);
+  float input[kSamples] = {};
+  float out[kSamples], aux[kSamples];
+
+  VoiceCommand notes[] = {
+    Command(0u, 600u, ric::rings_event::kVoiceCommandNoteOn, 0u, 12u),
+    Command(0u, 601u, ric::rings_event::kVoiceCommandNoteOn, 1u, 19u)
+  };
+  LaneCommandSchedule note_schedule = Schedule(notes, 2u);
+  rings::PerformanceState state = Performance();
+  rings::Patch patch = TailPatch();
+  RenderWithState(part, note_schedule, input, out, aux, state, patch);
+  Require(!part->VoiceTailDrained(0) && !part->VoiceTailDrained(1),
+          "an actively owned voice was marked tail-drained");
+
+  VoiceCommand release = Command(
+      0u, 600u, ric::rings_event::kVoiceCommandNoteOff, 0u, 12u);
+  LaneCommandSchedule release_schedule = Schedule(&release, 1u);
+  RenderWithState(part, release_schedule, input, out, aux, state, patch);
+  Require(part->VoiceTailEnergy(0) > 1.0e-12 &&
+              !part->VoiceTailDrained(0),
+          "NOTE_OFF did not leave a measurable lane-local tail");
+
+  LaneCommandSchedule empty = Schedule(NULL, 0u);
+  bool drained = false;
+  for (size_t block = 0; block < 10000u; ++block) {
+    RenderWithState(part, empty, input, out, aux, state, patch);
+    if (part->VoiceTailDrained(0)) {
+      drained = true;
+      break;
+    }
+    Require(!part->VoiceTailDrained(1),
+            "a still-owned lane was marked drained during silence");
+  }
+  Require(drained,
+          "released lane did not reach the measured tail-energy threshold");
+  Require(part->VoiceTailEnergy(0) <= 1.0e-12,
+          "tail-drained lane retained energy above the threshold");
+  Require(!part->VoiceTailDrained(1),
+          "owner-active lane was marked drained after the other lane decayed");
+  std::printf("PASS: %s production per-lane tail energy drains independently\\n",
+              name);
 }
 
 void TestModel(rings::ResonatorModel model, const char* name) {
@@ -181,8 +239,12 @@ void TestModel(rings::ResonatorModel model, const char* name) {
           "NOTE_OFF changed the other lane's owner or pitch");
   Require(part->HostVoiceTailStateSumSquares(0) > 0.0,
           "NOTE_OFF cleared the released lane's natural tail");
-  Require(part->HostVoiceTailStateSumSquares(1) > 0.0,
-          "NOTE_OFF damaged the still-held lane's DSP state");
+  Require(part->HostVoiceTailEnergy(0) > 1.0e-12 &&
+              !part->VoiceTailDrained(0),
+          "released lane was marked drained while its tail still had energy");
+  Require(part->HostVoiceTailStateSumSquares(1) > 0.0 &&
+              !part->VoiceTailDrained(1),
+          "NOTE_OFF damaged or marked the still-held lane drained");
 
   // Retrigger lane 1 without clearing the released lane's tail.
   VoiceCommand retrigger = Command(
@@ -212,8 +274,9 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   Require(part->HostOwnerActive(1) && part->HostOwnerId(1) == 500u &&
               part->HostOwnerNote(1) == 12.0f,
           "resetting lane 0 changed lane 1 ownership or pitch");
-  Require(part->HostVoiceTailStateSumSquares(1) > 0.0,
-          "resetting lane 0 cleared lane 1's DSP state");
+  Require(part->HostVoiceTailStateSumSquares(1) > 0.0 &&
+              !part->VoiceTailDrained(1),
+          "resetting lane 0 cleared or drained lane 1's DSP state");
   Require(LaneOutputEnergy(part, 1) > 1.0e-10,
           "lane 1 stopped rendering after lane 0 was stolen");
 
@@ -251,5 +314,12 @@ int main() {
   TestModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING, "Sympathetic String");
   TestModel(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
             "Quantized Sympathetic Strings");
+  TestNaturalTailDrain(rings::RESONATOR_MODEL_MODAL, "Modal");
+  TestNaturalTailDrain(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
+  TestNaturalTailDrain(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
+  TestNaturalTailDrain(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+                       "Sympathetic String");
+  TestNaturalTailDrain(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+                       "Quantized Sympathetic Strings");
   return 0;
 }
