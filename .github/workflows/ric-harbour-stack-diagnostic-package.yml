@@ -1,0 +1,82 @@
+name: RIC Harbour stack and audio timing diagnostic package
+
+on:
+  push:
+    branches:
+      - feature/rings-dry-audio-consumer-v1
+    paths:
+      - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ric-harbour-stack-diagnostic-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-diagnostic-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
+      FELUCCA_STACK_WATERMARK_DIAG: "1"
+      FELUCCA_CPU2: "1"
+    steps:
+      - name: Check out approved Chat 3 feature branch and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+
+      - name: Install JieLi PI32v2 toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Apply pinned Rings onset block-size overlay
+        run: python3 tools/apply_rings_onset_block.py
+
+      - name: Build normal FM-1 firmware with CPU0 stack watermark diagnostics
+        run: |
+          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-stack-diagnostic-build.log
+          test -s build/felucca.fwsc
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          symbols = Path("build/felucca.symbols.txt").read_text(errors="replace")
+          if "felucca_stack_watermark_init" not in symbols:
+              raise SystemExit("CPU0 stack watermark init was not linked")
+          if "felucca.bin" not in symbols and not Path("build/felucca.bin").is_file():
+              raise SystemExit("Firmware image is missing")
+          package = Path("build/felucca.fwsc")
+          digest = hashlib.sha256(package.read_bytes()).hexdigest()
+          manifest = [
+              "FM-1 Harbour diagnostic package",
+              "Purpose: measure CPU0 supervisor-stack high-water and existing audio timing counters.",
+              "Build profile: normal FM-1 firmware; FELUCCA_STACK_WATERMARK_DIAG=1; FELUCCA_CPU2=1.",
+              "Rings/Clouds runtime link and live audio consumer are NOT enabled by this diagnostic.",
+              "No release identity or release workflow was used.",
+              f"Package: {package.name}",
+              f"Size: {package.stat().st_size} bytes",
+              f"SHA256: {digest}",
+          ]
+          Path("build/harbour-stack-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
+          print("\n".join(manifest))
+          PY
+
+      - name: Upload Harbour diagnostic package and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-harbour-stack-audio-diagnostic
+          path: |
+            build/felucca.fwsc
+            build/harbour-stack-diagnostic-manifest.txt
+            build/harbour-stack-diagnostic-build.log
+          if-no-files-found: error
+          retention-days: 14
