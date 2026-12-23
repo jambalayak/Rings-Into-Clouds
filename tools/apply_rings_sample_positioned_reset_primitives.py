@@ -42,6 +42,12 @@ s = once(s, """    if (next_event < event_count &&
       }
       frequency_ = events[next_event].frequency;""",
           "Modal reset at sample")
+# The legacy single-event wrapper still constructs a two-field event.
+# Keep the new reset marker explicitly clear for that compatibility path.
+s = once(s,
+          "const FrequencyEvent event = {event_offset, event_frequency};",
+          "const FrequencyEvent event = {event_offset, event_frequency, 0u};",
+          "Modal legacy event reset default")
 path.write_text(s)
 
 # FM Voice: reset dynamic state while preserving current patch/interpolation targets.
