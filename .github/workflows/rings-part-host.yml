@@ -16,6 +16,7 @@ on:
       - "tests/rings_abi_event_test.cc"
       - "tests/rings_product_init_test.cc"
       - "firmware/cxx/rings_clouds_abi.cc"
+      - "firmware/cxx/rings_event_transaction_storage.cc"
       - "firmware/src/rings_clouds_abi.h"
       - "firmware/cxx/rings_product_config.h"
       - "tools/apply_rings_product_init.py"
@@ -350,6 +351,7 @@ jobs:
             -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
             -Ifirmware/src \
             tests/rings_abi_event_test.cc firmware/cxx/rings_clouds_abi.cc \
+            firmware/cxx/rings_event_transaction_storage.cc \
             firmware/src/rings_stereo_reverb.c "${sources[@]}" third_party/eurorack/rings/resources.cc \
             third_party/eurorack/clouds/resources.cc \
             -o /tmp/rings_abi_event_test
@@ -373,6 +375,7 @@ jobs:
             -I. -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
             -Ifirmware/src \
             tests/rings_stream_bridge_abi_test.cc firmware/cxx/rings_clouds_abi.cc \
+            firmware/cxx/rings_event_transaction_storage.cc \
             firmware/src/rings_stereo_reverb.c \
             "${sources[@]}" third_party/eurorack/rings/resources.cc \
             third_party/eurorack/clouds/resources.cc \
