@@ -177,6 +177,41 @@ int main() {
   assert(duplicate.input_frames == duplicate_before);
   assert(duplicate.pending_count == 2u && !duplicate.faulted);
 
+  // A maximum-size FM-1 block can map its last event beyond the current
+  // Rings-rate block by the FIR group delay. The compact uint8_t offset must
+  // retain that event and dispatch it at the exact absolute frame next block.
+  probe = {};
+  ric::rings_event::OwnerStream edge = {};
+  assert(ric::rings_event::OwnerStreamInit(&edge, 4u));
+  float max_input[RIC_RATE_MAX_INPUT_BLOCK] = {};
+  for (uint32_t i = 0; i < RIC_RATE_MAX_INPUT_BLOCK; ++i)
+    max_input[i] = 0.05f + i * 0.0005f;
+  make_transaction(&tx, RIC_RATE_MAX_INPUT_BLOCK,
+                   RIC_RATE_MAX_INPUT_BLOCK - 1u,
+                   RIC_RINGS_NOTE_ON, true);
+  const uint64_t last_event_frame =
+      ric_rate_event_frame(RIC_RATE_MAX_INPUT_BLOCK - 1u, 0u);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &edge, &ops, &performance, &patch, max_input,
+      RIC_RATE_MAX_INPUT_BLOCK, &tx, out, aux,
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 128);
+  assert(edge.pending_count == 3u);
+  assert(last_event_frame > edge.rings_frames);
+  assert(edge.pending_offset[0] ==
+         last_event_frame - edge.rings_frames);
+  assert(edge.pending_offset[0] <= UINT8_MAX);
+
+  make_transaction(&tx, 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  assert(ric::rings_event::OwnerStreamProcess(
+      &edge, &ops, &performance, &patch, input, 32u, &tx,
+      out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
+  assert(edge.pending_count == 0u);
+  assert(probe.command_count == 3u);
+  for (uint32_t i = 0; i < 3u; ++i) {
+    assert(probe.command_frame[i] == last_event_frame);
+    assert(probe.command_kind[i] == RIC_RINGS_ABI_NOTE_ON);
+  }
+
   std::puts("Owner stream bridge: transaction order, sample mapping, chord batches, delayed events and DSP-confirmed tails passed.");
   return 0;
 }
