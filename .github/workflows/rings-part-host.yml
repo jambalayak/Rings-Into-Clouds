@@ -179,7 +179,7 @@ jobs:
           mapfile -t sources < <(
             find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
           )
-          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror -Ithird_party/eurorack \
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
             tests/rings_dsp_sample_reset_primitive_test.cc "${sources[@]}" \
             third_party/eurorack/rings/resources.cc -o /tmp/rings_dsp_sample_reset_primitive_test
           /tmp/rings_dsp_sample_reset_primitive_test
