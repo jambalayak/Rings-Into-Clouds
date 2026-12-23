@@ -208,6 +208,7 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   /* Voice 3 is an unrelated released tail. The delayed chord below owns
    * voices 0..2 and remains pending beyond this block. */
   stream.allocator.voices[3].tail_active = 1u;
+  stream.allocator.voices[3].age = 1u;  // valid released-tail allocator state
   tail_drained[3] = 1u;
   for (uint32_t i = 0u; i < 4u; ++i) tail_query_count[i] = 0u;
   for (uint32_t i = 0u; i < 64u; ++i) {
