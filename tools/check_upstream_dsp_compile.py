@@ -380,7 +380,8 @@ def main():
         if RINGS_ONLY:
             # Keep the product-config header and the C ABI storage branch in
             # the same strict Rings-only profile as the application object.
-            link_common.extend(("-DFELUCCA_RIC_RINGS_ONLY=1",
+            link_common.extend(("-DRIC_RINGS_ONLY_LINK_PROFILE=1",
+                                "-DFELUCCA_RIC_RINGS_ONLY=1",
                                 "-DRIC_RINGS_ONLY=1"))
         link_objects = []
         for src in sources:
