@@ -270,16 +270,15 @@ jobs:
           from pathlib import Path
           path = Path("third_party/eurorack/clouds/dsp/granular_processor.cc")
           source = path.read_text()
-          include = '#include "clouds/drivers/debug_pin.h"'
-          count = source.count(include)
-          if count == 1:
-              path.write_text("\n".join(
-                  line for line in source.splitlines() if line.strip() != include
-              ) + "\n")
-          elif count == 0 and "debug_pin.h" not in source:
+          debug_lines = [line for line in source.splitlines() if "debug_pin.h" in line]
+          if not debug_lines:
               print("Pinned Clouds source already has no STM32 debug-pin include.")
+          elif len(debug_lines) == 1 and debug_lines[0].lstrip().startswith("#include"):
+              path.write_text("\n".join(
+                  line for line in source.splitlines() if line != debug_lines[0]
+              ) + "\n")
           else:
-              raise SystemExit("unexpected Clouds debug-pin include state: " + str(count))
+              raise SystemExit("unexpected Clouds debug-pin include state: " + repr(debug_lines))
           PY
       - name: Compile and run the Rings C ABI event bridge
         run: |
