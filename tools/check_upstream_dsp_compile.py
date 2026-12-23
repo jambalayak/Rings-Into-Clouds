@@ -156,6 +156,10 @@ def main():
   }"""
     stmlib_dsp = stmlib_dsp[:clip_start] + portable_clip_sqrt + stmlib_dsp[block_end:]
     stmlib_dsp_patched.write_text(stmlib_dsp)
+    for header_name in ("filter.h", "delay_line.h"):
+        target_header = patch_root / "stmlib" / "dsp" / header_name
+        target_header.write_text(
+            (ROOT / "third_party" / "stmlib" / "dsp" / header_name).read_text())
 
     # Product-approved scope: five Rings models only. Remove the sixth String-and-Reverb
     # model and its embedded Reverb member; do not pass NULL or reserve a dummy 64 KiB buffer.
@@ -263,6 +267,7 @@ def main():
     overlay_env["RINGS_DSP_ROOT"] = str(patch_root / "rings/dsp")
     overlay_env["RINGS_SCHEDULER_HEADER"] = "rings_voice_event_scheduler.h"
     overlay_env["RINGS_LANE_COMMAND_HEADER"] = "rings_lane_command_cursor.h"
+    overlay_env["STMLIB_DSP_ROOT"] = str(patch_root / "stmlib" / "dsp")
     overlays = [
         # Persistent sympathetic feedback belongs to each independently
         # allocated String-family voice. Apply this to the target source copy,
@@ -278,6 +283,7 @@ def main():
         ROOT / "tools" / "apply_rings_string_init_phase_reset.py",
         ROOT / "tools" / "apply_rings_plucker_event_cursor.py",
         ROOT / "tools" / "apply_rings_part_owner_renderer.py",
+        ROOT / "tools" / "apply_rings_production_tail_energy.py",
     ]
     # build.py and the target-link workflow may already have expanded this
     # header in the pinned source tree before it was copied. Apply it here
