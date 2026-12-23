@@ -481,26 +481,26 @@ inline int32_t OwnerStreamProcess(
   /* New commands were built directly into the unused tail of the persistent
    * queue. Merge the two already ordered ranges in place, backwards, so no
    * scratch bytes need to masquerade as PendingVoiceCommand objects. */
-  size_t left = old_pending_count;
-  size_t right = static_cast<size_t>(old_pending_count) + new_count;
-  size_t write = right;
-  while (left && right > old_pending_count) {
+  size_t old_remaining = old_pending_count;
+  size_t new_end = static_cast<size_t>(old_pending_count) + new_count;
+  size_t write_at = new_end;
+  while (old_remaining && new_end > old_pending_count) {
     const PendingVoiceCommand old_command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(left - 1u));
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(old_remaining - 1u));
     const PendingVoiceCommand new_command =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(right - 1u));
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(new_end - 1u));
     /* On equal offsets, place the new command last to preserve stable order. */
     if (old_command.sample_offset > new_command.sample_offset) {
-      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write)) = old_command;
-      --left;
+      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = old_command;
+      --old_remaining;
     } else {
-      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write)) = new_command;
-      --right;
+      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) = new_command;
+      --new_end;
     }
   }
-  while (right > old_pending_count) {
-    *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write)) =
-        *OwnerStreamPendingAt(s, static_cast<uint16_t>(--right));
+  while (new_end > old_pending_count) {
+    *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write_at)) =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(--new_end));
   }
   s->pending_count = static_cast<uint16_t>(old_pending_count + new_count);
 
