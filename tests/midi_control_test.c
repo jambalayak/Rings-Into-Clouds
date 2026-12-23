@@ -640,13 +640,14 @@ static int arp_production_external_crossing_test(void)
     midi_test_reset();
     t = &trk[0];
     ric_rings_arp_event_producer_forget(&ric_arp_owner[0]);
-    t->p[P_AMODE] = AM_UP;
+    t->p[P_AMODE] = AM_CHORD;
     t->p[P_ARATE] = 2;
     t->p[P_ASWING] = 0;
     t->p[P_AGATE] = 128;
     t->p[P_APROB] = 127;
-    t->nheld = 1u;
-    t->held[0] = 60u;
+    t->p[P_AOCT] = 1;
+    t->nheld = 3u;
+    t->held[0] = 60u; t->held[1] = 64u; t->held[2] = 67u;
     t->arp_pos = 0u;
     t->arp_idx = 0u;
     t->arp_note = 0u;
@@ -689,13 +690,17 @@ static int arp_production_external_crossing_test(void)
                 bad += check("external ARP releases the prior owner at the next crossing",
                     off->kind == RIC_RINGS_NOTE_OFF &&
                     off->owner_id == previous_on->owner_id &&
-                    off->sample_offset == expected[i].sample_offset);
+                    off->sample_offset == expected[i].sample_offset &&
+                    off->note_count == 3u && off->notes[0] == 60u &&
+                    off->notes[1] == 64u && off->notes[2] == 67u);
             }
             on = &ric_rings_event_transaction_storage.arp.groups[group_index++];
             bad += check("external ARP NOTE_ON uses the exact crossing sample",
                 on->kind == RIC_RINGS_NOTE_ON &&
                 on->sample_offset == expected[i].sample_offset &&
-                on->note_count == 1u && on->notes[0] == 60u);
+                on->note_count == 3u &&
+                on->notes[0] == 60u && on->notes[1] == 64u &&
+                on->notes[2] == 67u);
         }
     }
     ric_rings_arp_event_producer_forget(&ric_arp_owner[0]);
