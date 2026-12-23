@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "rings_event_transaction.h"
 #include "rings_note_group_allocator.h"
+#include "rings_clouds_abi.h"
 
 namespace ric {
 namespace rings_event {
@@ -159,6 +160,48 @@ inline int ConsumeNextAction(
   *cursor = next_cursor;
   *allocator = next_allocator;
   return 1;
+}
+
+
+/* Copy the bounded C++ command schedule into the stable 16-byte C ABI.
+ * Validate the whole source before writing any destination bytes. */
+inline bool ExportVoiceCommands(const VoiceCommand* source, size_t count,
+                                ric_rings_voice_command_t* destination,
+                                size_t capacity) {
+  if (count > capacity || (count && (!source || !destination)))
+    return false;
+  for (size_t i = 0; i < count; ++i) {
+    const VoiceCommand& command = source[i];
+    if (command.kind < kVoiceCommandNoteOn ||
+        command.kind > kVoiceCommandRetrigger ||
+        command.source < RIC_RINGS_ABI_SOURCE_MIDI ||
+        command.source > RIC_RINGS_ABI_SOURCE_ARPEGGIATOR ||
+        command.voice >= kGroupAllocatorVoices ||
+        command.note > 127u || command.velocity > 127u ||
+        command.trigger_mask != 0u ||
+        command.reset_before_note_on > 1u ||
+        (command.reset_before_note_on && command.kind != kVoiceCommandNoteOn) ||
+        !command.batch_count || command.batch_index >= command.batch_count)
+      return false;
+  }
+  for (size_t i = 0; i < count; ++i) {
+    const VoiceCommand& in = source[i];
+    ric_rings_voice_command_t out = {};
+    out.sample_offset = in.sample_offset;
+    out.owner_id = in.owner_id;
+    out.kind = in.kind;
+    out.source = in.source;
+    out.voice = in.voice;
+    out.note = in.note;
+    out.velocity = in.velocity;
+    out.trigger_mask = in.trigger_mask;
+    out.batch_index = in.batch_index;
+    out.batch_count = in.batch_count;
+    out.batch_kind = in.batch_kind;
+    out.reset_before_note_on = in.reset_before_note_on;
+    destination[i] = out;
+  }
+  return true;
 }
 
 // Preflight and consume a complete validated transaction before rendering.
