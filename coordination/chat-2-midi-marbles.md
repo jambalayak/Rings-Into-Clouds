@@ -1,3 +1,12 @@
+### 2026-12-23 — Production Marbles trigger staging regression added
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `0c89defe14473933d98b5ce61781e45df6c849b1`. Chat 1's latest contract explicitly excludes held owners from tail steals; Chat 3 reports #1017 PASS and no producer blocker. Feature refs before this change: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`, Chat 2 `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`, Chat 3 `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
+- **Production call-site correction:** A full `seq.c` audit confirms `marbles_stage_control_event()` is called by the actual scheduled Marbles emission path and invokes both `marbles_rings_trigger_plan_build()` and `marbles_rings_trigger_plan_append()` into the current per-block transaction, using `rings_sequencer_owner_allocator` (the same allocator used by standard sequencer). This is producer-side transaction staging, not DSP dispatch: the transaction still awaits Chat 3's host-tested consumer, which remains disconnected from production audio.
+- **New feature commit:** `85b26018af31361ead847ca31cf307f5da05ae08` — `tests/midi_control_test.c` adds `marbles_production_trigger_transaction_test()`, which calls the real production Marbles staging function with deterministic T1/T3 probabilities and checks four ON/OFF groups, exact scheduled offset, distinct owner IDs, sequencer source identity and shared allocator advancement.
+- **Quick Host Tests #386 — IN PROGRESS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51253030998 on exact HEAD `85b26018af31361ead847ca31cf307f5da05ae08`. At last poll checkout was running; MIDI regression step had not started. No test result claimed.
+- **No production source changes:** This pass adds only focused integration coverage. T2 remains clock-only; modulation snapshots (X1/X2/X3/Y) are published for the downstream parameter consumer and are not being connected to live DSP here.
+- **Safety:** No Chat 1/3 feature edits, no protected-ref changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — Marbles trigger bridge audit complete
 
 - **Read-only audit on Chat 2 HEAD `8ef4f16a64df31c1f48600eaf1f0457b7f9ccc24`:** Reviewed `marbles_rings_trigger_bridge.h`, `marbles_rings_adapter.h`, pitch configuration, routing and focused tests.
