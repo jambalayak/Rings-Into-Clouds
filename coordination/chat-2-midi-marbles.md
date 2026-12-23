@@ -25,6 +25,22 @@
 
 ## Update log
 
+### 2026-12-23 — Allocator tail eligibility hardened; Chat 3 handoff confirmed
+
+- **Feature branch / verified HEAD:** `feature/marbles-midi-event-producer-v1` / `143a4c79776be3d4e2beebad6c6d6cad68ace6e4`.
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three status files at coordination HEAD `6703d22ac7dbf4f3ee7163ba77aa25d1b0a04910`. Chat 1 clarified that a released-but-ringing tail remains physically occupied and is eligible for deliberate oldest-tail stealing only after all DSP-drained lanes are exhausted. Its original allocation age must remain available for that ordering.
+- **Allocator changes (Chat 2 feature branch only):**
+  - `add831eeeffd645a691748d007fff48997ce440f` — `firmware/src/rings_note_group_allocator.h`: require every live DSP tail to retain a nonzero allocation age; fallback steal scan now explicitly accepts only tail-active, aged candidates. Genuinely free/drained lanes remain preferred and are not reported as steals. Unowned-but-ringing tails remain eligible and are reported in `stolen_voices`.
+  - `bc040e682ecb9abb956ff40daa7e00d246923c95` — `tests/rings_note_group_allocator_test.cc`: added malformed unowned-tail/zero-age rejection and fail-closed atomicity regression.
+  - `143a4c79776be3d4e2beebad6c6d6cad68ace6e4` — `.github/workflows/quick-host-tests.yml`: add allocator header/test to path filter and compile/run the focused C++ allocator regression.
+- **Focused test status:** GitHub Actions Quick Host Tests run #355 is **IN PROGRESS** at `143a4c7`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51245606623 . No pass/fail claim until it completes.
+- **C3→C2-001 — OPEN, blocking:** Production standard-sequencer and ARP owner-transaction staging is still not wired. The current `seq_tick_phase()` transition path and `arp_step()/arp_external_due()` do not provide a safe one-call shortcut without losing sample-exact nudge, ratchet, gate-expiry and external-clock chronology. Do not mark this request complete based on pure helper tests.
+- **C3 handoff clarification — ACKNOWLEDGED:** Chat 2 stages and validates one complete `ric_rings_event_transaction_t` per FM-1 input block and passes it to `OwnerStreamProcess()`. Chat 3's bridge creates the per-block cursor, owns persistent allocator state, expands commands, maps sample offsets and handles delayed events. Chat 2 does not export a separate owner-command array or persistent cursor. No global STRUM action is sent to the owner renderer.
+- **C3 allocator follow-up — RESOLVED on Chat 2 side:** Released-but-ringing tails are not free; they remain eligible for oldest-tail stealing only after drained/free lanes are exhausted. The allocator now explicitly validates tail age and explicitly filters fallback candidates. The regression is included in run #355. Chat 3 still owns DSP-confirmed drained-tail feedback and end-to-end bridge coverage.
+- **DSP compatibility:** Keep lane-addressed NOTE_ON/OFF/RETRIGGER only, preserve sample offsets and batch metadata, and set `reset_before_note_on` only when `stolen_voices` reports an actual occupied-tail steal. T1/T3 remain separate one-shot owner groups; never route global STRUM through the renderer.
+- **Next safe action:** wait for run #355 result, then continue the production sequencer/ARP transition instrumentation on this branch with tests against real transition code. Keep the consumer disconnected from production audio.
+- **Safety:** No Chat 3 branch changes, protected-branch changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — Chat 2 audit and C3→C2-001 assessment
 - **Feature branch:** `feature/marbles-midi-event-producer-v1`
 - **Verified HEAD:** `75d7f4abbf58dca2fce992cef062b2d5a7b53680` (queried directly from the branch's latest commit endpoint).
