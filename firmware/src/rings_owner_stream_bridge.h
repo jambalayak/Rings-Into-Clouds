@@ -246,6 +246,18 @@ inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
   ops->process = OwnerStreamAbiProcess;
 }
 
+/* True only while a resonator lane is owned or its DSP tail has not
+ * drained. Future delayed commands alone do not make this block audible. */
+inline bool OwnerStreamHasActiveOutput(const OwnerStream* s) {
+  if (!s || s->faulted || s->allocator.polyphony > kGroupAllocatorVoices)
+    return false;
+  for (size_t i = 0u; i < s->allocator.polyphony; ++i) {
+    const GroupVoice& voice = s->allocator.voices[i];
+    if (voice.owned || voice.tail_active) return true;
+  }
+  return false;
+}
+
 inline bool OwnerStreamInit(OwnerStream* s, uint8_t polyphony,
                              PendingVoiceCommand* pending_overflow) {
   if (!s || !pending_overflow ||
