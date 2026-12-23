@@ -853,3 +853,53 @@ upstream submodule's internal implementation.
 A TEST-only overlay, `tools/apply_rings_owner_output_peak_diagnostics.py`, now records the peak absolute sample of the final OUT and AUX channels **after** the owner renderer's Part limiter. It exposes only host-test accessors; no production ABI, target storage, or audio path is changed. `tests/rings_owner_output_peak_test.cc` exercises the real owner renderer for all five retained models at polyphony 1, 2, and 4, across 64 consecutive render blocks and two valid patch profiles. The test checks that each reported peak exactly matches the final post-limiter channel buffers and prints the observed maxima for CI logs.
 
 The earlier `tools/apply_rings_voice_peak_diagnostics.py` runs before the owner-renderer overlay and measures individual resonator output buffers in the legacy Part processing path. Those per-voice values are **not** a measurement of the final owner-rendered OUT/AUX pair and must not be used as float-to-FM-1 calibration evidence. The new post-limiter measurement is the correct Rings-side observation point, but it still does not prove the conversion factor: the native FM-1 engine's integer part-buffer reference level and headroom need an equivalent controlled measurement. Keep `RIC_RINGS_FLOAT_TO_FM1_SCALE` provisional and the adapter disconnected until both sides are compared under matching signal conditions.
+
+
+## FM-1 reference level and performance mute audit (23 December 2026)
+
+The provisional 24,000 float conversion multiplier is now grounded in the pinned
+Felucca-Engines submodule used by this feature branch
+(`firmware/engines` gitlink
+`1fa016b9702a76e2767b2bd9f108333f7c46e592`):
+
+- `src/dsp.c` defines `VOICE_FS 24000`. Its documented convention is that
+  a full-scale Q15 oscillator at Q15 amplitude 32767 contributes 24,000
+  integer units to the per-voice render buffer. `voice_amp()` applies that
+  scale to each engine voice.
+- The host's `track_render()` adds those voice outputs into the part buffer.
+  In `fx.c::mix_part()`, both the mono and SPREAD paths apply the existing
+  pre-level shift `b >> 2`; the default Q12 part level is 4096, so a
+  full-scale single legacy voice contributes approximately 6,000 units at
+  the post-shift part-mix boundary (before pan and master processing).
+- The Rings adapter converts normalized float OUT/AUX with 24,000, then its
+  stereo mixer applies the same `>> 2` and Q12 level operation. Therefore
+  24,000 is the correct *pre-shift* conversion scale for this shared boundary;
+  it is not a claim that the final part-mix signal should be 24,000.
+
+The sustained deterministic Rings measurement's largest AUX peak
+(0.924234748) converts to about 22,182 pre-shift units, or about 5,545 after
+the shared shift. This is close to the legacy single-voice 6,000 reference
+under the same nominal part-level convention. The observation remains a
+specific test-stimulus result, not a worst-case bound or proof of all patch
+headroom. Keep the conversion constant named/documented as the legacy
+`VOICE_FS` mapping; do not infer additional gain from this comparison.
+
+The existing ramped performance mute is callable from the mixer translation
+unit: `fx.c` includes `perform.c` before `mix_part()`, and the static
+`perf_mute_stereo()` helper is therefore in scope there. It checks the
+per-track `pf.mute` mask, advances the existing `pf.mg[k]` ramp once, and
+applies the same gain to OUT and AUX before storing the updated ramp. Its
+intended insertion point is after any stereo-aware track insert and before
+track level/pan, matching the legacy mono mute ordering. The current stereo
+adapter still has a boolean hard-mute parameter and combines conversion with
+level/pan, so it cannot yet call this helper at the correct stage without
+splitting those operations. No call site or production wiring was added.
+
+DIST and INSERT remain unresolved for a native stereo pair. Legacy
+`track_dist()` and `track_insert()` consume one mono part buffer; INSERT
+also owns mono per-track filter/delay state. Applying either to OUT and AUX
+without a defined stereo topology and appropriate state would invent a
+policy and risk collapsing or altering Rings' native stereo image. Preserve
+OUT/AUX as independent channels; design a deliberate stereo-aware effect
+stage before enabling the consumer. Reverb remains downstream of the Rings
+stereo pair.
