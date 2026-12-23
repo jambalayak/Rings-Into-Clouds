@@ -377,7 +377,7 @@ The pinned Clouds revision exposes `PlaybackMode` values for Granular, Stretch, 
 
 The measured stereo memory profile uses a 106,432-byte large buffer (53,056-byte channel recording plus the pinned 53,376-byte workspace) and a 53,056-byte second channel buffer. The workspace preserves the full upstream diffuser, reverb, correlator, and pitch-shifter scratch requirements. Each channel provides two Spectral magnitude histories plus phase storage, one fewer magnitude history than the original 65,408-byte-per-channel profile. Recording capacity is approximately 0.829 seconds per channel at 32 kHz. This is an explicit memory/texture-depth compromise; no Clouds DSP algorithm or sample rate is changed.
 
-The latest target two-slot link diagnostic (#51263563192), including the independent reverb node state and code, measured an image of 509,148 B, 63,500 B of 73,728 B ordinary RAM (10,228 B free), and 358,688 B of 368,640 B POOL (9,952 B free). POOL headroom is therefore only 1,760 B above the 8 KiB floor. The same run's strict Rings-only candidate measured 429,408 B image, 67,196 B RAM (6,532 B free), and 190,504 B POOL (178,136 B free). These are link/memory diagnostics only; the owner-stream bridge is not linked into this image, neither route is connected to live audio, and no firmware package was produced.
+The latest target two-slot link diagnostic (#51267102548), including the independent reverb node state and code, measured an image of 509,148 B, 63,500 B of 73,728 B ordinary RAM (10,228 B free), and 358,688 B of 368,640 B POOL (9,952 B free). POOL headroom is 1,760 B above the 8 KiB floor. The same run's strict Rings-only candidate measured 429,408 B image, 67,196 B RAM (6,532 B free), and 190,504 B POOL (178,136 B free). These are link/memory diagnostics only; the owner-stream bridge is not linked into this image, neither route is connected to live audio, and no firmware package was produced.
 
 ## Standalone reverb audit (2026-12-22)
 
@@ -733,8 +733,24 @@ transaction actions fail preflight.
 Released-lane reuse is gated by `ric_rings_voice_tail_drained()` through
 `GroupAllocatorMarkDspDrainedLanes()`. Tail queries are deferred while
 sample-mapped commands remain pending, so allocator ownership and DSP command
-delivery cannot be mistaken for being at the same sample-time frontier. The
-owner streaming bridge is host-tested but is not wired into boot or the
+delivery cannot be mistaken for being at the same sample-time frontier.
+
+The persistent `OwnerStream` footprint has been measured under the actual
+PI32v2 target ABI by a compile-only ELF symbol probe (#51267102529): **5,460
+bytes**. This includes both rate converters, the 128-entry pending command
+queue, bounded relative event offsets stored in the command sample-offset
+field, and the scratch/exciter union. The consumer reuses its Rings output
+buffers for the downsampled FM return, and its mono exciter converter stores
+one FIR history rather than duplicate stereo histories. The probe object is
+not linked into firmware. Against the latest two-slot link's 10,228 B free
+ordinary RAM, one static OwnerStream would project to 4,768 B free—only 672 B
+above the 4 KiB reserve, before any further integration state. This is a
+significant reduction from the initial 8,488-byte host estimate, but the margin
+remains narrow and must be confirmed by a real linked diagnostic when the
+consumer is integrated. The two-slot POOL margin remains only 1,760 B above
+its 8 KiB floor.
+
+The owner streaming bridge is host-tested but is not wired into boot or the
 production mixer; live audio activation remains gated on the separate producer
 and audio-routing hand-offs.
 
