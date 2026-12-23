@@ -188,6 +188,50 @@ int main(void)
             RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,4u,96u));
         assert(producer.owner.owner_id==1u);
     }
+    /* Standard sequencer and Marbles retain independent active-owner
+     * snapshots but allocate from the same sequencer-source ID namespace. */
+    {
+        ric_rings_seq_event_producer_t standard, marbles;
+        ric_rings_owner_allocator_t shared;
+        ric_rings_seq_event_producer_init(&standard);
+        ric_rings_seq_event_producer_init(&marbles);
+        ric_rings_owner_allocator_init(&shared);
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage_shared(&tx,&marbles,
+            &shared,RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,1u,96u));
+        assert(marbles.owner.owner_id==1u && shared.last==1u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage_shared(&tx,&standard,
+            &shared,RIC_RINGS_SEQ_TRANSITION_NOTE,slide,3u,2u,96u));
+        assert(standard.owner.owner_id==2u && marbles.owner.owner_id==1u &&
+               shared.last==2u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage_shared(&tx,&standard,
+            &shared,RIC_RINGS_SEQ_TRANSITION_SLIDE,first,3u,3u,96u));
+        assert(standard.owner.owner_id==2u && shared.last==2u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        /* A failed shared-allocator stage cannot consume an identity. */
+        ric_rings_event_transaction_init(&tx,64u);
+        {
+            ric_rings_note_group_t filler;
+            uint8_t one=48u;
+            uint32_t k;
+            assert(ric_rings_note_group_build(&filler,64u,0u,
+                RIC_RINGS_NOTE_ON,RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+                99u,80u,&one,1u));
+            for(k=0u;k<RIC_RINGS_SEQ_GROUP_CAPACITY-1u;k++)
+                assert(ric_rings_event_push_sequencer(&tx,&filler));
+            assert(!ric_rings_seq_event_producer_stage_shared(&tx,&standard,
+                &shared,RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,4u,96u));
+            assert(standard.owner.owner_id==2u && shared.last==2u);
+        }
+    }
     puts("Rings sequencer owner transaction adapter: PASS");
     return 0;
 }
