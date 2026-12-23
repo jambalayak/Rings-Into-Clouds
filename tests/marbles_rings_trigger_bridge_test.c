@@ -71,6 +71,23 @@ static void test_simultaneous_sources_are_not_silently_collapsed(void) {
     CHECK(!(plan.flags & MARBLES_RINGS_TRIGGER_BLOCK_BOOLEAN_COMPATIBLE));
 }
 
+static void test_owner_id_exhaustion_fails_atomically(void) {
+    marbles_routing_t routing;
+    marbles_rings_trigger_plan_t plan;
+    ric_rings_event_transaction_t tx;
+    ric_rings_owner_allocator_t allocator;
+    marbles_routing_init(&routing);
+    ric_rings_owner_allocator_init(&allocator);
+    allocator.last = UINT16_MAX;
+    ric_rings_event_transaction_init(&tx, 32u);
+    CHECK(marbles_rings_trigger_plan_build(&routing, 1u, 7u, 0u, 0u, 32u, &plan));
+    CHECK(!marbles_rings_trigger_plan_append(&plan, &routing, &allocator,
+        60u, 0, 0, 12u, 100u, &tx));
+    CHECK(allocator.last == UINT16_MAX);
+    CHECK(tx.sequencer.count == 0u);
+    CHECK(ric_rings_event_transaction_validate(&tx));
+}
+
 static void test_invalid_offsets_and_disabled_routes(void) {
     marbles_routing_t routing;
     marbles_rings_trigger_plan_t plan;
@@ -108,6 +125,7 @@ static void test_plan_appends_distinct_owner_pairs(void) {
     CHECK(tx.sequencer.groups[2].owner_id == tx.sequencer.groups[3].owner_id);
     CHECK(tx.sequencer.groups[0].owner_id != tx.sequencer.groups[2].owner_id);
     CHECK(tx.sequencer.groups[0].notes[0] == tx.sequencer.groups[2].notes[0]);
+    CHECK(tx.sequencer.groups[0].notes[0] == 69u); /* +9 semitones from configured X1/X2 amounts */
     CHECK(allocator.last == 2u);
     CHECK(ric_rings_event_transaction_validate(&tx));
 }
@@ -118,6 +136,7 @@ int main(void) {
     test_nonzero_offset_requires_extended_part();
     test_two_events_are_sorted_and_keep_identity();
     test_simultaneous_sources_are_not_silently_collapsed();
+    test_owner_id_exhaustion_fails_atomically();
     test_invalid_offsets_and_disabled_routes();
     test_plan_appends_distinct_owner_pairs();
     if (failures) return 1;

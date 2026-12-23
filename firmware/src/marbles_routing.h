@@ -199,11 +199,9 @@ typedef struct {
     uint8_t source_mask;
 } marbles_strum_event_t;
 
-/* Merge T1/T3 rising events without losing source identity. Events at the
- * same sample offset share a mask. The consumer must preserve both source
- * identities and apply the documented coincident-trigger policy (one
- * physical strum by default); it must not blindly double-dispatch the mask.
- * Different offsets remain ordered. */
+/* Collect each T1/T3 rising edge independently. Coincident edges remain
+ * two ordered records at the same sample offset so the owner allocator can
+ * assign each trigger a distinct voice identity. */
 static inline uint8_t marbles_routing_collect_strums(
     const marbles_routing_t *r, uint8_t t1, uint32_t t1_offset,
     uint8_t t3, uint32_t t3_offset, uint32_t block_samples,
