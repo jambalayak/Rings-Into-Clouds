@@ -28,6 +28,7 @@
 #if FELUCCA_RIC_EVENT_STAGING
 #include "rings_arp_event_producer.h"
 #include "rings_arp_event_timeline.h"
+#include "rings_seq_event_producer.h"
 #endif
 #include "rings_note_owner_ids.h"
 #if FELUCCA_RIC_EVENT_STAGING
@@ -93,6 +94,131 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
+static int drum_track(const track_t *t);
+#if FELUCCA_RIC_EVENT_STAGING
+static ric_rings_owner_allocator_t rings_sequencer_owner_allocator;
+static ric_rings_seq_event_producer_t ric_seq_owner[NPART];
+static uint32_t ric_seq_event_offset[NPART];
+static uint32_t ric_arp_event_offset[NPART];
+static uint8_t ric_rings_staging_active, ric_seq_suppress_staging;
+#define RIC_SEQ_EVENT_DEFERRED UINT32_MAX
+#define RIC_SEQ_PENDING_CAPACITY 8u
+typedef struct {
+    uint8_t transition, note_count, velocity, notes[RIC_RINGS_SEQ_OWNER_MAX_NOTES];
+} ric_seq_pending_event_t;
+static ric_seq_pending_event_t ric_seq_pending[NPART][RIC_SEQ_PENDING_CAPACITY];
+static uint8_t ric_seq_pending_count[NPART];
+
+static int ric_rings_target_track(const track_t *t)
+{
+    return project_live_part(trk_index(t)) == 0u && !drum_track(t);
+}
+
+static void ric_rings_event_fail_closed(void)
+{
+    ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+}
+
+static int ric_seq_stage_now(uint32_t p, uint8_t transition,
+    const uint8_t *notes, uint32_t note_count, uint8_t velocity,
+    uint32_t sample_offset)
+{
+    if (!ric_rings_seq_event_producer_stage_shared(
+            &ric_rings_event_transaction_storage, &ric_seq_owner[p],
+            &rings_sequencer_owner_allocator, transition, notes, note_count,
+            sample_offset, velocity)) {
+        ric_rings_event_fail_closed();
+        return 0;
+    }
+    return 1;
+}
+
+static void ric_seq_stage_transition(track_t *t, uint8_t transition,
+    const uint8_t *notes, uint32_t note_count, uint8_t velocity)
+{
+    uint32_t p = trk_index(t), i;
+    if (!ric_rings_staging_active || ric_seq_suppress_staging ||
+        !ric_rings_target_track(t))
+        return;
+    if (ric_seq_event_offset[p] != RIC_SEQ_EVENT_DEFERRED) {
+        (void)ric_seq_stage_now(p, transition, notes, note_count, velocity,
+            ric_seq_event_offset[p]);
+        return;
+    }
+    if (ric_seq_pending_count[p] >= RIC_SEQ_PENDING_CAPACITY) {
+        ric_rings_event_fail_closed();
+        ric_seq_pending_count[p] = 0u;
+        return;
+    }
+    i = ric_seq_pending_count[p]++;
+    ric_seq_pending[p][i].transition = transition;
+    ric_seq_pending[p][i].note_count = (uint8_t)note_count;
+    ric_seq_pending[p][i].velocity = velocity;
+    for (uint32_t k = 0u; k < note_count; ++k)
+        ric_seq_pending[p][i].notes[k] = notes[k];
+}
+
+static void ric_seq_stage_release(track_t *t)
+{
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_RELEASE, 0, 0u, 0u);
+}
+
+static void ric_seq_pending_flush(void)
+{
+    uint32_t p, i;
+    for (p = 0u; p < NPART; ++p) {
+        for (i = 0u; i < ric_seq_pending_count[p]; ++i) {
+            ric_seq_pending_event_t *event = &ric_seq_pending[p][i];
+            if (!ric_seq_stage_now(p, event->transition,
+                    event->note_count ? event->notes : 0,
+                    event->note_count, event->velocity, 0u)) {
+                ric_seq_pending_count[p] = 0u;
+                return;
+            }
+        }
+        ric_seq_pending_count[p] = 0u;
+    }
+}
+
+/* Resolve a converted sequencer phase threshold to the real block sample.
+ * A non-final external segment's exclusive end is the next segment's start;
+ * the final block end is queued for offset zero of the following block. */
+static int ric_seq_set_event_offset(track_t *t, uint32_t phase_threshold,
+    const ric_midi_grid_segment_t *segment)
+{
+    uint32_t p = trk_index(t), block_samples =
+        ric_rings_event_transaction_storage.midi.block_samples, at;
+    if (segment) {
+        if (ric_midi_grid_segment_threshold_offset(segment, phase_threshold, &at)) {
+            ric_seq_event_offset[p] = at;
+            return 1;
+        }
+        if (phase_threshold == segment->phase_advance &&
+            !segment->include_segment_end) {
+            if (segment->sample_after < block_samples)
+                ric_seq_event_offset[p] = segment->sample_after;
+            else
+                ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
+            return 1;
+        }
+    } else if (!song.g[G_CLOCK]) {
+        if (phase_threshold < block_samples) {
+            ric_seq_event_offset[p] = phase_threshold;
+            return 1;
+        }
+        if (phase_threshold == block_samples) {
+            ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
+            return 1;
+        }
+    }
+    ric_rings_event_fail_closed();
+    ric_seq_event_offset[p] = 0u;
+    return 0;
+}
+#else
+#define ric_seq_stage_release(t) ((void)0)
+#define ric_seq_stage_transition(t, tr, notes, count, velocity) ((void)0)
+#endif
 
 #if FELUCCA_RIC_EVENT_STAGING
 /* Production ARP owner snapshots are persistent across input blocks. The
@@ -1718,7 +1844,6 @@ static marbles_routing_t marbles_rings_routing;
 static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
-static ric_rings_owner_allocator_t rings_sequencer_owner_allocator;
 volatile marbles_rings_pitch_config_t marbles_rings_pitch_config = { MARBLES_RINGS_PITCH_SPAN_DEFAULT };
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
