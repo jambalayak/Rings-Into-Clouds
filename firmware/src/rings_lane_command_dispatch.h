@@ -38,42 +38,61 @@ inline bool BuildLaneCommandSchedule(
       command_count > kLaneDispatchMaxCommands ||
       (command_count && !commands)) return false;
 
-  LaneCommandSchedule pending = {};
-  pending.polyphony = polyphony;
+  // First pass validates the complete stream using only small counters. This
+  // preserves the all-or-nothing contract without a 5+ KiB stack copy of the
+  // LaneCommandSchedule. The destination is untouched until validation ends.
+  uint8_t lane_counts[kGroupAllocatorVoices] = {};
+  uint8_t global_count = 0u;
   uint16_t previous_offset = 0u;
+  uint16_t batch_offset = 0u;
+  uint16_t batch_owner_id = 0u;
   uint8_t expected_batch_index = 0u;
   uint8_t active_batch_count = 0u;
+  uint8_t active_batch_kind = 0u;
+  uint8_t active_command_kind = 0u;
+  uint8_t batch_source = 0u;
+  uint8_t batch_voice_mask = 0u;
+
   for (size_t i = 0; i < command_count; ++i) {
     const VoiceCommand& command = commands[i];
     if (i && command.sample_offset < previous_offset) return false;
     previous_offset = command.sample_offset;
+
     const uint8_t batch_member_index = expected_batch_index;
-    if (!command.batch_count || command.batch_kind < kVoiceBatchNoteGroup ||
+    if (!command.batch_count ||
+        command.batch_kind < kVoiceBatchNoteGroup ||
         command.batch_kind > kVoiceBatchMidiRelease ||
         command.batch_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
         command.batch_index != expected_batch_index) return false;
+
     if (expected_batch_index == 0u) {
       active_batch_count = command.batch_count;
+      active_batch_kind = command.batch_kind;
+      active_command_kind = command.kind;
+      batch_offset = command.sample_offset;
+      batch_owner_id = command.owner_id;
+      batch_source = command.source;
+      batch_voice_mask = 0u;
     } else if (command.batch_count != active_batch_count ||
-               command.sample_offset != pending.ordered[i - expected_batch_index].sample_offset ||
-               command.kind != pending.ordered[i - expected_batch_index].kind ||
-               command.batch_kind != pending.ordered[i - expected_batch_index].batch_kind) {
+               command.sample_offset != batch_offset ||
+               command.kind != active_command_kind ||
+               command.batch_kind != active_batch_kind) {
       return false;
     }
+
     ++expected_batch_index;
-    if (expected_batch_index == active_batch_count) expected_batch_index = 0u;
-    // Keep the original cross-lane/global ordering as well as the indexes
-    // below. Per-lane lists alone cannot reconstruct interleaved actions.
-    pending.ordered[pending.ordered_count++] = command;
+    if (expected_batch_index == active_batch_count)
+      expected_batch_index = 0u;
 
     if (command.kind == kVoiceCommandStrum) {
       if (command.reset_before_note_on != 0u ||
-          command.voice != kGlobalCommandVoice || command.batch_count != 1u ||
+          command.voice != kGlobalCommandVoice ||
+          command.batch_count != 1u ||
           command.batch_kind != kVoiceBatchStrum ||
           command.trigger_mask == 0u ||
           (command.trigger_mask & static_cast<uint8_t>(~0x03u)) != 0u ||
-          pending.global_count >= kLaneDispatchMaxCommands) return false;
-      pending.global[pending.global_count++] = command;
+          global_count >= kLaneDispatchMaxCommands) return false;
+      ++global_count;
       continue;
     }
 
@@ -85,27 +104,46 @@ inline bool BuildLaneCommandSchedule(
          (command.kind != kVoiceCommandNoteOn ||
           command.batch_kind != kVoiceBatchNoteGroup))) return false;
     if (command.voice >= polyphony || command.note > 127u ||
-        (command.batch_kind == kVoiceBatchStrum) ||
+        command.batch_kind == kVoiceBatchStrum ||
         command.owner_id == 0u ||
         (command.kind == kVoiceCommandNoteOn && command.velocity == 0u))
       return false;
-    if (command.batch_kind == kVoiceBatchNoteGroup && batch_member_index > 0u) {
-      const VoiceCommand& first = pending.ordered[i - batch_member_index];
-      if (command.owner_id != first.owner_id || command.source != first.source)
-        return false;
-      for (uint8_t j = 0u; j < batch_member_index; ++j)
-        if (pending.ordered[i - batch_member_index + j].voice == command.voice)
-          return false;
+
+    if (command.batch_kind == kVoiceBatchNoteGroup) {
+      if (batch_member_index > 0u &&
+          (command.owner_id != batch_owner_id ||
+           command.source != batch_source)) return false;
+      const uint8_t voice_bit = static_cast<uint8_t>(1u << command.voice);
+      if (batch_voice_mask & voice_bit) return false;
+      batch_voice_mask = static_cast<uint8_t>(batch_voice_mask | voice_bit);
     }
-    const uint8_t lane = command.voice;
-    const uint8_t count = pending.lane_counts[lane];
-    if (count >= kLaneDispatchMaxCommands) return false;
-    pending.lanes[lane][count] = command;
-    pending.lane_counts[lane] = static_cast<uint8_t>(count + 1u);
+
+    if (lane_counts[command.voice] >= kLaneDispatchMaxCommands) return false;
+    ++lane_counts[command.voice];
   }
 
   if (expected_batch_index != 0u) return false;
-  *schedule = pending;
+
+  // Second pass cannot fail: all counts and routing constraints were checked
+  // above. Write only live prefixes; stale entries beyond each count are
+  // intentionally unspecified and never observed by a consumer.
+  schedule->polyphony = polyphony;
+  schedule->ordered_count = static_cast<uint8_t>(command_count);
+  schedule->global_count = global_count;
+  for (uint8_t voice = 0u; voice < kGroupAllocatorVoices; ++voice)
+    schedule->lane_counts[voice] = 0u;
+
+  for (size_t i = 0; i < command_count; ++i) {
+    const VoiceCommand& command = commands[i];
+    schedule->ordered[i] = command;
+    if (command.kind == kVoiceCommandStrum) {
+      schedule->global[schedule->global_count - global_count] = command;
+      ++global_count;
+    } else {
+      const uint8_t voice = command.voice;
+      schedule->lanes[voice][schedule->lane_counts[voice]++] = command;
+    }
+  }
   return true;
 }
 
