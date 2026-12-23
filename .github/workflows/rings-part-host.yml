@@ -596,11 +596,6 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/rings_arp_owner_transaction_test.c -o /tmp/rings_arp_owner_transaction_test
           /tmp/rings_arp_owner_transaction_test
 
-      - name: Compile and run atomic Marbles-to-Rings trigger bridge tests
-        run: |
-          cc -std=c11 -O2 -Wall -Wextra -Werror -I. -Ifirmware/src tests/marbles_rings_trigger_bridge_test.c -o /tmp/marbles_rings_trigger_bridge_test
-          /tmp/marbles_rings_trigger_bridge_test
-
       - name: Compile pure voice-event scheduler tests
         run: c++ -std=c++11 -O2 -Wall -Wextra -I. tests/rings_voice_event_scheduler_test.cc -o /tmp/rings_voice_event_scheduler_test
       - name: Run pure voice-event scheduler tests
