@@ -35,6 +35,14 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Chat 2 ratchet production tests green; Chat 3 DSP run progressing
+
+- **Chat 2 current HEAD:** `7142af8ecb888c58b8c75d66099b3a88c953deee`. Quick Host Tests #375 **PASSED** on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248120509 . It specifically verifies production ratchet owner retrigger timing. The earlier #373 also passed on `881df63`.
+- **Producer validation status:** standard sequencer owner NOTE_ON/OFF, ratchet RETRIGGER sample mapping, external sequencer NUDGE sample mapping, and internal-clock ARP saved-chord NOTE_ON/OFF have focused production tests. External-clock ARP exact transaction sample-offset coverage remains the outstanding Chat 2 request.
+- **Chat 3 current HEAD:** `8e912dfa7291ec7eba2cda4a2a17e2e8d9981a7f`. Workflow #1002 remains **IN PROGRESS** on this exact commit: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51248150086 . At last poll, checkout/pinned-source verification, overlays, DSP reset primitive tests, per-voice scratch tests, owner renderer compile, and five-model owner tests had passed; sample-positioned reset tests were running. No final result claimed.
+- **No additional source edits** in this update. Chat 3 remains isolated to its own feature branch; production mixer/boot remain disconnected.
+  
+
 ### 2026-12-23 — Producer integration reviewed; real-DSP ARP and steal regressions added
 
 - **Coordination refresh:** Re-read the protocol and all three status files at coordination HEAD `5e3aa7b2c0a1c40d64faa24a78a529bbbb967883`. Protected refs verified unchanged: `main` `662cf043e379159794ebeaafe9e0114d3594ce03`; `rings-into-clouds-development` `ef68828915be1d67edf1e9c683fcea08916b4593`.
