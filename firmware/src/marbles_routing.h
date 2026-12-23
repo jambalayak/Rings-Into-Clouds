@@ -218,13 +218,9 @@ static inline uint8_t marbles_routing_collect_strums(
     }
     if (t3 && r->trigger_destination[1] == MARBLES_ROUTE_STRUM) {
         if (t3_offset >= block_samples) return 0u;
-        if (count && events[0].sample_offset == t3_offset) {
-            events[0].source_mask |= MARBLES_TRIGGER_MASK_T3;
-        } else {
-            if (count >= capacity) return 0u;
-            events[count].sample_offset = t3_offset;
-            events[count++].source_mask = MARBLES_TRIGGER_MASK_T3;
-        }
+        if (count >= capacity) return 0u;
+        events[count].sample_offset = t3_offset;
+        events[count++].source_mask = MARBLES_TRIGGER_MASK_T3;
     }
     if (count == 2u && events[1].sample_offset < events[0].sample_offset) {
         marbles_strum_event_t tmp = events[0];

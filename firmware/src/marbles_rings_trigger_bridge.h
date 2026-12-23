@@ -8,6 +8,7 @@
 #define RIC_MARBLES_RINGS_TRIGGER_BRIDGE_H
 #include <stdint.h>
 #include "marbles_routing.h"
+#include "rings_note_group_source.h"
 #include "rings_event_transaction.h"
 
 #define MARBLES_RINGS_TRIGGER_MAX_EVENTS 2u
@@ -77,32 +78,60 @@ static inline int marbles_rings_trigger_plan_build(
  * expose a partial set of triggers to the downstream renderer. */
 static inline int marbles_rings_trigger_plan_append(
     const marbles_rings_trigger_plan_t *plan,
+    const marbles_routing_t *routing,
+    ric_rings_owner_allocator_t *allocator,
+    uint8_t base_note, int16_t x1, int16_t x2,
+    uint8_t pitch_span_semitones, uint8_t velocity,
     ric_rings_event_transaction_t *transaction)
 {
     ric_rings_event_transaction_t pending;
-    uint8_t i;
-    if (!plan || !transaction || !plan->block_samples ||
+    ric_rings_owner_allocator_t next_allocator;
+    uint8_t i, notes[1];
+    int32_t pitch_q8, semitone_delta, note;
+    if (!plan || !routing || !allocator || !transaction ||
+        !plan->block_samples || !velocity || velocity > 127u ||
         plan->event_count > MARBLES_RINGS_TRIGGER_MAX_EVENTS ||
-        plan->block_samples != transaction->midi.block_samples)
+        plan->block_samples != transaction->midi.block_samples ||
+        base_note > 127u)
         return 0;
     pending = *transaction;
+    next_allocator = *allocator;
     if (!ric_rings_event_transaction_validate(&pending))
         return 0;
+    pitch_q8 = marbles_routing_pitch_offset_q8(
+        routing, x1, x2, pitch_span_semitones);
+    semitone_delta = pitch_q8 >= 0
+        ? ((int32_t)pitch_q8 + 128) / 256
+        : ((int32_t)pitch_q8 - 128) / 256;
+    note = (int32_t)base_note + semitone_delta;
+    if (note < 0) note = 0;
+    if (note > 127) note = 127;
+    notes[0] = (uint8_t)note;
     for (i = 0u; i < plan->event_count; ++i) {
         const marbles_strum_event_t *event = &plan->events[i];
-        uint8_t trigger = 0u;
-        if (event->source_mask & MARBLES_TRIGGER_MASK_T1)
-            trigger |= RIC_RINGS_STRUM_T1;
-        if (event->source_mask & MARBLES_TRIGGER_MASK_T3)
-            trigger |= RIC_RINGS_STRUM_T3;
-        if ((event->source_mask & (uint8_t)~(MARBLES_TRIGGER_MASK_T1 |
-                                             MARBLES_TRIGGER_MASK_T3)) ||
-            !ric_rings_event_push_strum(&pending, event->sample_offset, trigger))
+        uint16_t owner_id;
+        ric_rings_note_group_t on, off;
+        if (event->source_mask != MARBLES_TRIGGER_MASK_T1 &&
+            event->source_mask != MARBLES_TRIGGER_MASK_T3)
+            return 0;
+        owner_id = ric_rings_owner_allocator_next(&next_allocator);
+        if (!owner_id ||
+            !ric_rings_note_group_build(&on, plan->block_samples,
+                event->sample_offset, RIC_RINGS_NOTE_ON,
+                RIC_RINGS_NOTE_SOURCE_SEQUENCER, owner_id, velocity,
+                notes, 1u) ||
+            !ric_rings_note_group_build(&off, plan->block_samples,
+                event->sample_offset, RIC_RINGS_NOTE_OFF,
+                RIC_RINGS_NOTE_SOURCE_SEQUENCER, owner_id, 0u,
+                notes, 1u) ||
+            !ric_rings_event_push_sequencer(&pending, &on) ||
+            !ric_rings_event_push_sequencer(&pending, &off))
             return 0;
     }
     if (!ric_rings_event_transaction_validate(&pending))
         return 0;
     *transaction = pending;
+    *allocator = next_allocator;
     return 1;
 }
 #endif
