@@ -194,12 +194,9 @@ inline ric_rings_event_transaction_t* OwnerStreamBeginTransaction(
 
 typedef char workspace_frame_bound_check[
     RIC_RINGS_EVENT_WORKSPACE_FRAMES == RIC_RATE_MAX_OUTPUT_BLOCK ? 1 : -1];
-typedef char workspace_compact_scratch_bound_check[
-    sizeof(PendingVoiceCommand) * kLaneDispatchMaxCommands <=
-        sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words) ? 1 : -1];
 typedef char workspace_abi_scratch_bound_check[
-    sizeof(ric_rings_voice_command_t) * kLaneDispatchMaxCommands <=
-        sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words) ? 1 : -1];
+    sizeof(((ric_rings_event_workspace_t*)0)->abi_command_scratch) ==
+        sizeof(ric_rings_voice_command_t) * kLaneDispatchMaxCommands ? 1 : -1];
 
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
@@ -481,21 +478,37 @@ inline int32_t OwnerStreamProcess(
 
   s->faulted = 1u;
 
+  /* New commands were built directly into the unused tail of the persistent
+   * queue. Merge the two already ordered ranges in place, backwards, so no
+   * scratch bytes need to masquerade as PendingVoiceCommand objects. */
+  size_t left = old_pending_count;
+  size_t right = static_cast<size_t>(old_pending_count) + new_count;
+  size_t write = right;
+  while (left && right > old_pending_count) {
+    const PendingVoiceCommand old_command =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(left - 1u));
+    const PendingVoiceCommand new_command =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(right - 1u));
+    /* On equal offsets, place the new command last to preserve stable order. */
+    if (old_command.sample_offset > new_command.sample_offset) {
+      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write)) = old_command;
+      --left;
+    } else {
+      *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write)) = new_command;
+      --right;
+    }
+  }
+  while (right > old_pending_count) {
+    *OwnerStreamPendingAt(s, static_cast<uint16_t>(--write)) =
+        *OwnerStreamPendingAt(s, static_cast<uint16_t>(--right));
+  }
+  s->pending_count = static_cast<uint16_t>(old_pending_count + new_count);
+
   /* The producer transaction is now fully expanded and no longer read.
    * Switch the shared backing to its typed transient audio workspace. */
   ric_rings_event_workspace_t* workspace = OwnerStreamBeginWorkspace(storage);
   transaction = 0;
-  PendingVoiceCommand* staged = reinterpret_cast<PendingVoiceCommand*>(
-      workspace->command_scratch_words);
-  for (size_t i = 0u; i < new_count; ++i)
-    staged[i] = *OwnerStreamPendingAt(
-        s, static_cast<uint16_t>(old_pending_count + i));
-  s->pending_count = old_pending_count;
-  for (size_t i = 0u; i < new_count; ++i)
-    if (!OwnerStreamInsertCompact(s, staged[i])) return -1;
-  ric_rings_voice_command_t* abi_scratch =
-      reinterpret_cast<ric_rings_voice_command_t*>(
-          workspace->command_scratch_words);
+  ric_rings_voice_command_t* abi_scratch = workspace->abi_command_scratch;
   uint32_t converted = 0u, returned = 0u;
   float mono[2], left[2], right[2];
   for (uint32_t i = 0; i < input_frames; ++i) {
