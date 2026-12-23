@@ -79,6 +79,14 @@ on:
       - "firmware/src/marbles_routing.h"
       - "firmware/src/rings_arp_timing.h"
       - "tools/apply_rings_event_api.py"
+      - "tools/apply_rings_string_frequency_events.py"
+      - "tools/apply_rings_voice_reset.py"
+      - "tools/apply_rings_part_owner_renderer.py"
+      - "tools/apply_rings_production_tail_energy.py"
+      - "tests/rings_part_owner_renderer_test.cc"
+      - "tests/rings_string_frequency_event_test.cc"
+      - "tests/rings_part_voice_reset_test.cc"
+      - "tests/rings_part_model_tail_state_test.cc"
       - "tools/apply_rings_modal_voice_timeline.py"
       - "tools/apply_rings_onset_block.py"
       - "tools/apply_rings_fm_event_cursor.py"
@@ -127,6 +135,8 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec"
       - name: Apply project-owned additive Rings API host overlay
         run: python3 tools/apply_rings_event_api.py
+      - name: Add exact-sample String frequency-event processing
+        run: python3 tools/apply_rings_string_frequency_events.py
       - name: Connect Modal allocator to shared voice timeline
         run: python3 tools/apply_rings_modal_voice_timeline.py
       - name: Expand onset detector for complete converted blocks
@@ -159,6 +169,8 @@ jobs:
         run: python3 tools/apply_rings_plucker_event_cursor.py
       - name: Apply corrected per-voice scratch index overlay
         run: python3 tools/apply_rings_per_voice_scratch.py
+      - name: Add lane-local Rings voice reset primitive
+        run: python3 tools/apply_rings_voice_reset.py
       - name: Compile and run FMVoice sample-positioned pitch-event tests
         run: |
           mapfile -t sources < <(
@@ -208,8 +220,48 @@ jobs:
           /tmp/rings_fm_event_cursor_test
       - name: Apply product-only no-reverb Rings initialisation overlay
         run: python3 tools/apply_rings_product_init.py
+      - name: Add the production owner-addressed Rings Part renderer
+        run: python3 tools/apply_rings_part_owner_renderer.py
+      - name: Add production per-lane DSP tail energy queries
+        run: python3 tools/apply_rings_production_tail_energy.py
       - name: Compile the stable Rings ABI header as C11
         run: cc -std=c11 -Wall -Wextra -Werror -Ifirmware/src -fsyntax-only tests/rings_abi_c_header_test.c
+      - name: Compile and run production owner-addressed five-model Part tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack -Ifirmware/src \
+            tests/rings_part_owner_renderer_test.cc "${sources[@]}" \
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_part_owner_renderer_test
+          /tmp/rings_part_owner_renderer_test
+      - name: Compile and run exact-sample String frequency-event tests
+        run: |
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Werror -Ithird_party/eurorack \
+            tests/rings_string_frequency_event_test.cc \
+            third_party/eurorack/rings/dsp/string.cc \
+            third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/stmlib/utils/random.cc \
+            third_party/eurorack/stmlib/dsp/units.cc -o /tmp/rings_string_frequency_event_test
+          /tmp/rings_string_frequency_event_test
+      - name: Compile and run lane-local Rings voice reset isolation tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_part_voice_reset_test.cc "${sources[@]}" \
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_part_voice_reset_test
+          /tmp/rings_part_voice_reset_test
+      - name: Compile and run all-five-model per-voice tail-state tests
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp third_party/eurorack/stmlib/dsp third_party/eurorack/stmlib/utils -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack \
+            tests/rings_part_model_tail_state_test.cc "${sources[@]}" \
+            third_party/eurorack/rings/resources.cc -o /tmp/rings_part_model_tail_state_test
+          /tmp/rings_part_model_tail_state_test
       - name: Compile the actual Rings/Clouds C ABI translation unit
         run: >-
           c++ -std=c++11 -Wall -Wextra -fsyntax-only
