@@ -90,6 +90,16 @@ inline ric_rings_event_workspace_t* OwnerStreamBeginWorkspace(
   return &storage->workspace;
 }
 
+/* Host/C++ callers can explicitly begin a new producer transaction after a
+ * previous block used the workspace member. Production C producers begin the
+ * transaction by writing its first member through the C accessor. */
+inline ric_rings_event_transaction_t* OwnerStreamBeginTransaction(
+    ric_rings_event_storage_t* storage) {
+  if (!storage) return 0;
+  storage->transaction = ric_rings_event_transaction_t();
+  return &storage->transaction;
+}
+
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
   ric_rate_converter_t to_fm;
