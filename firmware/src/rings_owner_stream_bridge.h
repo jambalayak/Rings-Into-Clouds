@@ -319,6 +319,31 @@ inline int32_t OwnerStreamProcess(
           sizeof(PendingVoiceCommand) *
               (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
           storage, sizeof(*storage)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          input, input_frames * sizeof(float)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          out, output_capacity * sizeof(float)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          aux, output_capacity * sizeof(float)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          performance, sizeof(*performance)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          patch, sizeof(*patch)) ||
       ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
