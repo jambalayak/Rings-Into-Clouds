@@ -233,6 +233,75 @@ static void test_owner_steal_reset_reaches_real_dsp()
     assert(stream.pending_count == 0u);
 }
 
+static void test_fir_delayed_commands_reach_real_dsp_next_block()
+{
+    init(0u);
+    ric::rings_event::OwnerStream stream = {};
+    ric::rings_event::OwnerStreamOps ops = {};
+    assert(ric::rings_event::OwnerStreamInit(&stream, 4u));
+    ric::rings_event::OwnerStreamBindAbi(&ops);
+    ops.process = capture_process;
+    captured_command_count = 0u;
+    captured_render_frames = 0u;
+
+    ric_rings_performance_t performance = {
+        0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
+    };
+    const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    float input[32] = {};
+    float out[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+    float aux[RIC_RINGS_OWNER_STREAM_MAX_OUTPUT] = {};
+
+    ric_rings_event_transaction_t first = {};
+    ric_rings_event_transaction_init(&first, 32u);
+    ric_rings_note_group_t on = {};
+    on.sample_offset = 28u;
+    on.owner_id = 501u;
+    on.kind = RIC_RINGS_NOTE_ON;
+    on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    on.note_count = 1u;
+    on.velocity = 96u;
+    on.notes[0] = 69u;
+    assert(ric_rings_note_group_valid(&on, 32u));
+    assert(ric_rings_event_push_sequencer(&first, &on));
+
+    ric_rings_note_group_t off = on;
+    off.sample_offset = 30u;
+    off.kind = RIC_RINGS_NOTE_OFF;
+    off.velocity = 0u;
+    assert(ric_rings_note_group_valid(&off, 32u));
+    assert(ric_rings_event_push_sequencer(&first, &off));
+    assert(ric_rings_event_transaction_validate(&first));
+
+    const uint64_t expected_on = ric_rate_event_frame(28u, 0u);
+    const uint64_t expected_off = ric_rate_event_frame(30u, 0u);
+    assert(expected_on >= 35u && expected_off >= 35u);
+    assert(ric::rings_event::OwnerStreamProcess(
+        &stream, &ops, &performance, &patch, input, 32u, &first,
+        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+    assert(stream.pending_count == 2u);
+    assert(captured_command_count == 0u);
+    assert(captured_render_frames == 35u);
+
+    ric_rings_event_transaction_t second = {};
+    ric_rings_event_transaction_init(&second, 32u);
+    assert(ric_rings_event_transaction_validate(&second));
+    assert(ric::rings_event::OwnerStreamProcess(
+        &stream, &ops, &performance, &patch, input, 32u, &second,
+        out, aux, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+
+    assert(captured_command_count == 2u);
+    assert(captured_commands[0].kind == RIC_RINGS_ABI_NOTE_ON);
+    assert(captured_commands[1].kind == RIC_RINGS_ABI_NOTE_OFF);
+    assert(captured_commands[0].owner_id == 501u &&
+           captured_commands[1].owner_id == 501u);
+    assert(captured_command_frames[0] == expected_on);
+    assert(captured_command_frames[1] == expected_off);
+    assert(stream.pending_count == 0u);
+    assert(stream.rings_frames == 70u);
+    assert(!stream.allocator.voices[0].owned);
+}
+
 static void test_clouds_modes_and_bypass()
 {
     assert(ric_dsp_init(48000u, 20000u) == 0);
@@ -326,7 +395,8 @@ int main()
         assert(response);
     }
     test_owner_steal_reset_reaches_real_dsp();
+    test_fir_delayed_commands_reach_real_dsp_next_block();
     test_clouds_modes_and_bypass();
-    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned sequencer/ARP owner commands and explicit steal resets");
+    std::puts("PASS: real Rings C ABI streaming bridge, five models, four Clouds modes, bypass, 8 continuous blocks and sample-positioned sequencer/ARP owner commands, explicit steal resets and FIR-delayed next-block dispatch");
     return 0;
 }
