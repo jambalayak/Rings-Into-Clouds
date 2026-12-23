@@ -126,15 +126,16 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   ric::rings_event::PendingVoiceCommand overflow[64] = {};
   assert(ric::rings_event::OwnerStreamInit(&stream, 4u, overflow));
   for (uint32_t i = 0u; i < 64u; ++i) {
-    ric::rings_event::PendingVoiceCommand command = {};
-    command.owner_id = static_cast<uint16_t>(i + 1u);
-    command.sample_offset = static_cast<uint8_t>(i % 24u);
-    command.kind = RIC_RINGS_ABI_NOTE_OFF;
-    command.source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
-    command.voice = static_cast<uint8_t>(i % 4u);
-    command.note = 60u;
-    command.batch_count = 1u;
-    command.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
+    ric_rings_voice_command_t raw = {};
+    raw.owner_id = static_cast<uint16_t>(i + 1u);
+    raw.kind = RIC_RINGS_ABI_NOTE_OFF;
+    raw.source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
+    raw.voice = static_cast<uint8_t>(i % 4u);
+    raw.note = 60u;
+    raw.batch_count = 1u;
+    raw.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
+    const auto command = ric::rings_event::OwnerStreamPackPending(
+        raw, static_cast<uint8_t>(i % 24u));
     assert(ric::rings_event::OwnerStreamInsertCompact(&stream, command));
   }
   assert(stream.pending_count == 64u);
@@ -156,7 +157,7 @@ static void test_split_pending_queue_crosses_pool_boundary(void) {
   ric_rings_event_storage_t storage = {};
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage),
                    32u, 30u, RIC_RINGS_NOTE_ON, true);
-  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric::rings_event::OwnerStreamOps ops = {validate, strummer, process_owner};
   probe = {};
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
@@ -183,7 +184,7 @@ static void test_compact_pending_command_round_trip(void) {
   source.reset_before_note_on = 1u;
   const ric::rings_event::PendingVoiceCommand packed =
       ric::rings_event::OwnerStreamPackPending(source, 0xe2u);
-  assert(sizeof(packed) == 12u);
+  assert(sizeof(packed) == 10u);
   const ric_rings_voice_command_t expanded =
       ric::rings_event::OwnerStreamExpandPending(packed);
   assert(expanded.sample_offset == 0xe2u);
@@ -288,11 +289,13 @@ int main() {
   assert(ric::rings_event::OwnerStreamInit(&duplicate, 4u, duplicate_overflow));
   duplicate.pending_count = 2u;
   for (uint32_t i = 0; i < 2u; ++i) {
-    duplicate.pending[i].kind = RIC_RINGS_ABI_NOTE_ON;
-    duplicate.pending[i].voice = 0u;
-    duplicate.pending[i].owner_id = 200u;
-    duplicate.pending[i].reset_before_note_on = 1u;
-    duplicate.pending[i].sample_offset = static_cast<uint8_t>(4u + i * 5u);
+    ric_rings_voice_command_t raw = {};
+    raw.kind = RIC_RINGS_ABI_NOTE_ON;
+    raw.voice = 0u;
+    raw.owner_id = 200u;
+    raw.reset_before_note_on = 1u;
+    duplicate.pending[i] = ric::rings_event::OwnerStreamPackPending(
+        raw, static_cast<uint8_t>(4u + i * 5u));
   }
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 0u, RIC_RINGS_NOTE_ON, false);
   const uint64_t duplicate_before = duplicate.input_frames;
