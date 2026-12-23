@@ -25,6 +25,10 @@
 #include "marbles_rings_pitch_config.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
+#if FELUCCA_RIC_EVENT_STAGING
+#include "rings_arp_event_producer.h"
+#include "rings_arp_event_timeline.h"
+#endif
 #include "rings_note_owner_ids.h"
 #if FELUCCA_RIC_EVENT_STAGING
 #include "rings_event_transaction.h"
@@ -89,6 +93,49 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
+
+#if FELUCCA_RIC_EVENT_STAGING
+/* Production ARP owner snapshots are persistent across input blocks. The
+ * transaction itself is reinitialized once per block by events_block(). */
+static ric_rings_arp_event_producer_t ric_arp_owner[NPART];
+static uint32_t ric_arp_event_offset[NPART];
+
+static void ric_arp_event_fail_closed(void)
+{
+    ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+}
+
+static void ric_arp_stage_off(track_t *t)
+{
+    uint32_t p = trk_index(t);
+    if (!ric_arp_owner[p].owner_id) return;
+    if (!ric_rings_arp_event_producer_off(&ric_rings_event_transaction_storage,
+            &ric_arp_owner[p], ric_arp_event_offset[p]))
+        ric_arp_event_fail_closed();
+}
+
+static void ric_arp_stage_on(track_t *t)
+{
+    uint32_t p = trk_index(t), i, count = 0u;
+    uint8_t notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    if (t->arp_note) notes[count++] = t->arp_note;
+    for (i = 0u; i < 3u; ++i) {
+        uint32_t j;
+        uint8_t note = t->arp_ch[i];
+        if (!note) continue;
+        for (j = 0u; j < count && notes[j] != note; ++j) {}
+        if (j == count && count < RIC_RINGS_NOTE_GROUP_MAX_NOTES)
+            notes[count++] = note;
+    }
+    if (!count) return;
+    if (!ric_rings_arp_event_producer_on(&ric_rings_event_transaction_storage,
+            &ric_arp_owner[p], ric_arp_event_offset[p], notes, count, 100u))
+        ric_arp_event_fail_closed();
+}
+#else
+#define ric_arp_stage_off(t) ((void)0)
+#define ric_arp_stage_on(t) ((void)0)
+#endif
 
 /* Legacy voices are keyed by pitch, not producer. Before ending a pitch, each
  * producer must leave it sounding while another producer still owns it. */
@@ -331,6 +378,9 @@ static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uin
 
 static void arp_forget(track_t *t)               /* (its notes ended otherwise: trk_all_off) */
 {
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_rings_arp_event_producer_forget(&ric_arp_owner[trk_index(t)]);
+#endif
     t->arp_note = t->arp_ch[0] = t->arp_ch[1] = t->arp_ch[2] = 0;
 }
 
@@ -369,6 +419,7 @@ static __attribute__((noinline)) void arp_chord(track_t *t, const uint32_t *list
 
 static void arp_silence(track_t *t)              /* the sounding arp note(s) end */
 {
+    ric_arp_stage_off(t);
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
         arp_chord_off(t, rec_on(t));
     trk_note_off_owned(t, t->arp_note, NOTE_OWNER_ARP);
@@ -379,6 +430,7 @@ static void arp_silence(track_t *t)              /* the sounding arp note(s) end
 
 static void arp_off(track_t *t)                  /* the sounding arp note(s) end (a recorded one too) */
 {
+    ric_arp_stage_off(t);
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
         arp_chord_off(t, rec_on(t));
     trk_note_off_owned(t, t->arp_note, NOTE_OWNER_ARP);
@@ -515,12 +567,14 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
         t->arp_off = period * (uint32_t)t->p[P_AGATE] / 128u;
         if (t->p[P_AMODE] == AM_CHORD) {            /* CHORD: the first 4 notes, an octave up each step */
             arp_chord(t, list, cnt);
+            ric_arp_stage_on(t);
             return;
         }
         t->arp_note = (uint8_t)list[j];
         if (rec_on(t))
             rec_note(t, t->arp_note, 100);           /* recording: what the arp plays */
         trk_note_on(t, t->arp_note, 100);
+        ric_arp_stage_on(t);
     }
 }
 
