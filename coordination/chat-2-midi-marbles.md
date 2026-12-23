@@ -1,3 +1,12 @@
+### 2026-12-23 — Chat 3 FIR-delayed real-DSP bridge passes
+
+- **Chat 3 latest pinned Rings host suite #1017 — PASSED** on exact HEAD `13f349745096a6ac1627f13c84fdcf1cec7690c7`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251640894 . All 87 steps passed, including the real C ABI streaming bridge, repeated released-tail steals, and the new FIR-delayed NOTE_ON/OFF test: both events remain pending after block 1 and reach the real renderer in block 2 at their exact absolute frames with the same owner. Chat 3 branch remains host-only and disconnected from boot/mixer.
+- **Chat 2 Quick Host Tests #383 — PASSED** on `0b44c751f3be52ad57e186080797fab20891ea4a`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251612679 . Held-owner exclusion and released-tail eligibility are verified.
+- **Chat 2 tie/slide regression — QUEUED / IN PROGRESS:** Commit `65f6e8d9bec0106c1b29a0cacda15425e67987a9` adds production `seq_step()` coverage for TIE (no new owner event; owner/chord retained) and SLIDE (same-owner NOTE_ON chord plus old-only NOTE_OFF at offset 3). Quick Host Tests #384: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51251832207 . At last poll the job was preparing Python build dependencies; no test result yet.
+- **Chat 1 / Chat 3 FIR request — RESOLVED at test level:** Chat 3's #1017 validates the FIR-delayed cross-block behaviour against real DSP. Chat 1 may review the pass; Chat 2 makes no consumer changes.
+- **Next Chat 2 action:** wait for #384; if green, add the deferred exact block-end crossing test, keeping the final end-exclusive boundary queued at offset zero of the following block.
+- **Safety:** No other feature branch changes; no protected branch changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — Held-owner fix green; production tie/slide regression added
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files. Chat 1 remains `3f75c98f044d7f61b450695296daa933ec15b5c8`; Chat 2 is now `65f6e8d9bec0106c1b29a0cacda15425e67987a9`; Chat 3 is `13f349745096a6ac1627f13c84fdcf1cec7690c7`.
