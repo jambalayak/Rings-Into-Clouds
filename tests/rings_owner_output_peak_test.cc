@@ -39,7 +39,8 @@ class Fixture {
 };
 
 void TestPeak(rings::ResonatorModel model, const char* model_name,
-              uint8_t polyphony) {
+              uint8_t polyphony, const rings::Patch& patch,
+              const char* patch_name) {
   Fixture fixture;
   rings::Part* part = fixture.get();
   part->set_polyphony(polyphony);
@@ -59,57 +60,83 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
     commands[voice].batch_kind = ric::rings_event::kVoiceBatchNoteGroup;
   }
 
-  LaneCommandSchedule schedule = {};
+  LaneCommandSchedule note_schedule = {};
+  LaneCommandSchedule empty_schedule = {};
   Require(ric::rings_event::BuildLaneCommandSchedule(
-              polyphony, commands, polyphony, &schedule),
+              polyphony, commands, polyphony, &note_schedule),
           "valid peak-measurement owner schedule rejected");
+  Require(ric::rings_event::BuildLaneCommandSchedule(
+              polyphony, nullptr, 0u, &empty_schedule),
+          "empty peak-measurement owner schedule rejected");
 
   rings::PerformanceState performance = {};
   performance.internal_exciter = true;
   performance.tonic = 48.0f;
   performance.chord = 4;
-  rings::Patch patch = {0.43f, 0.61f, 0.72f, 0.28f};
-  float input[kSamples], out[kSamples] = {}, aux[kSamples] = {};
+  float input[kSamples], out[kSamples], aux[kSamples];
   for (size_t i = 0; i < kSamples; ++i)
     input[i] = 0.035f * std::sin(static_cast<float>(i) * 0.137f);
 
-  Require(part->ProcessWithVoiceCommands(
-              performance, patch, input, out, aux, kSamples, schedule),
-          "owner renderer rejected valid peak-measurement block");
+  float max_out = 0.0f, max_aux = 0.0f;
+  // Keep all owners held and render 64 consecutive blocks so resonators reach
+  // their sustained response; capture final output only after the Part limiter.
+  for (size_t block = 0; block < 64u; ++block) {
+    std::memset(out, 0, sizeof(out));
+    std::memset(aux, 0, sizeof(aux));
+    const LaneCommandSchedule& schedule =
+        block == 0u ? note_schedule : empty_schedule;
+    Require(part->ProcessWithVoiceCommands(
+                performance, patch, input, out, aux, kSamples, schedule),
+            "owner renderer rejected valid peak-measurement block");
 
-  float actual_out = 0.0f, actual_aux = 0.0f;
-  for (size_t i = 0; i < kSamples; ++i) {
-    Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
-            "owner renderer returned non-finite stereo sample");
-    const float a = out[i] < 0.0f ? -out[i] : out[i];
-    const float b = aux[i] < 0.0f ? -aux[i] : aux[i];
-    if (a > actual_out) actual_out = a;
-    if (b > actual_aux) actual_aux = b;
+    float actual_out = 0.0f, actual_aux = 0.0f;
+    for (size_t i = 0; i < kSamples; ++i) {
+      Require(std::isfinite(out[i]) && std::isfinite(aux[i]),
+              "owner renderer returned non-finite stereo sample");
+      const float a = out[i] < 0.0f ? -out[i] : out[i];
+      const float b = aux[i] < 0.0f ? -aux[i] : aux[i];
+      if (a > actual_out) actual_out = a;
+      if (b > actual_aux) actual_aux = b;
+    }
+
+    Require(std::fabs(part->HostOutputPeakOut() - actual_out) < 1.0e-7f,
+            "OUT diagnostic is not the final post-limiter channel peak");
+    Require(std::fabs(part->HostOutputPeakAux() - actual_aux) < 1.0e-7f,
+            "AUX diagnostic is not the final post-limiter channel peak");
+    if (actual_out > max_out) max_out = actual_out;
+    if (actual_aux > max_aux) max_aux = actual_aux;
   }
 
-  Require(std::fabs(part->HostOutputPeakOut() - actual_out) < 1.0e-7f,
-          "OUT diagnostic is not the final post-limiter channel peak");
-  Require(std::fabs(part->HostOutputPeakAux() - actual_aux) < 1.0e-7f,
-          "AUX diagnostic is not the final post-limiter channel peak");
-  Require(actual_out > 1.0e-9f || actual_aux > 1.0e-9f,
+  Require(max_out > 1.0e-9f || max_aux > 1.0e-9f,
           "test stimulus produced no measurable Rings stereo output");
-
-  std::printf("PEAK %s poly=%u OUT=%.9g AUX=%.9g\n",
-              model_name, static_cast<unsigned>(polyphony),
-              static_cast<double>(actual_out), static_cast<double>(actual_aux));
+  std::printf("PEAK %s poly=%u patch=%s OUT=%.9g AUX=%.9g\n",
+              model_name, static_cast<unsigned>(polyphony), patch_name,
+              static_cast<double>(max_out), static_cast<double>(max_aux));
 }
 }  // namespace
 
 int main() {
   const uint8_t polyphonies[] = {1u, 2u, 4u};
+  const rings::Patch patches[] = {
+    {0.43f, 0.61f, 0.72f, 0.28f},
+    {0.95f, 1.0f, 0.05f, 0.85f}
+  };
+  const char* patch_names[] = {"moderate", "bright-low-damping"};
   for (uint8_t polyphony : polyphonies) {
-    TestPeak(rings::RESONATOR_MODEL_MODAL, "Modal", polyphony);
-    TestPeak(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice", polyphony);
-    TestPeak(rings::RESONATOR_MODEL_STRING, "Inharmonic String", polyphony);
-    TestPeak(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
-             "Sympathetic String", polyphony);
-    TestPeak(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
-             "Quantized Sympathetic Strings", polyphony);
+    for (size_t patch = 0; patch < 2u; ++patch) {
+      TestPeak(rings::RESONATOR_MODEL_MODAL, "Modal", polyphony,
+               patches[patch], patch_names[patch]);
+      TestPeak(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice", polyphony,
+               patches[patch], patch_names[patch]);
+      TestPeak(rings::RESONATOR_MODEL_STRING, "Inharmonic String", polyphony,
+               patches[patch], patch_names[patch]);
+      TestPeak(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+               "Sympathetic String", polyphony, patches[patch],
+               patch_names[patch]);
+      TestPeak(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+               "Quantized Sympathetic Strings", polyphony, patches[patch],
+               patch_names[patch]);
+    }
   }
   return 0;
 }
