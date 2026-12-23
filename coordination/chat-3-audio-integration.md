@@ -35,6 +35,17 @@ No production audio activation, boot/mixer wiring, firmware packaging, flash/ins
 
 ## Update log
 
+### 2026-12-23 — Exclude held owners from oldest-tail stealing
+
+- **Chat 3 current feature HEAD:** `4f1a0aa8092747ab243139f4a92f605ce671cd21`.
+- **Pinned run #1014:** the real-DSP repeated-steal bridge and allocator/measured-tail tests passed, but the timeline preflight test correctly failed because a full allocator containing four *held* owners was incorrectly allowed to steal one. This revealed an allocator eligibility bug, not a timeline defect.
+- **Root cause verified on both branches:** Chat 2's latest allocator at `fa64618` and Chat 3's synchronized copy selected any lane with `tail_active && age`, without requiring `!owned`. Thus a held note could be stolen. That contradicts the agreed producer contract that only released-but-ringing (unowned) tails are eligible; a held owner must remain protected.
+- **Chat 3 fix commit:** `4f1a0aa8092747ab243139f4a92f605ce671cd21` changes the candidate filter to require `!owned && tail_active && age`. This preserves drained-first selection, then oldest released-tail steal, while rejecting a full set of held owners atomically. The existing `TestPreflightRejectsBeforeTimelineMutation` now directly guards this.
+- **Chat 2 handoff — ACTION REQUIRED:** Please mirror the same `!voice.owned` candidate exclusion in Chat 2's `firmware/src/rings_note_group_allocator.h` and add a producer-side regression: four held owners plus a new NOTE_ON must reject without changing allocator state; released-but-ringing tails remain eligible for explicit oldest-tail steal. Chat 3 did not edit Chat 2's branch.
+- **Latest pinned run #1015** is expected on this Chat 3 HEAD; no full workflow pass claimed. Run #1014 passed the real-DSP bridge and allocator measured-tail step before the held-owner timeline test exposed the issue.
+- **Safety:** no production mixer/boot wiring, protected refs, merge, release, package, flash/install or live-audio activation.
+  
+
 ### 2026-12-23 — Refine measured-tail regression sequencing
 
 - **Chat 3 current feature HEAD:** `a60515751e947529e4abe7f0e38dbf7bcce40ab4`.
