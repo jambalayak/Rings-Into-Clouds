@@ -399,6 +399,14 @@ def main():
         invoke([*link_common, "-Ifirmware/src", "-c",
                 str(bridge_src.relative_to(ROOT)), "-o", str(bridge_obj.relative_to(ROOT))])
         link_objects.append(bridge_obj)
+        # Compile a noinline probe so the currently dormant inline owner-stream
+        # consumer also receives a target frame-size estimate without linking
+        # or activating it in the diagnostic firmware.
+        owner_probe_src = ROOT / "tools" / "cpp_smoke" / "owner_stream_stack_probe.cc"
+        owner_probe_obj = link_build / "owner_stream_stack_probe.o"
+        invoke([*link_common, "-Ifirmware/src", "-c",
+                str(owner_probe_src.relative_to(ROOT)),
+                "-o", str(owner_probe_obj.relative_to(ROOT))])
         # Both RIC profiles stage producer events through this bounded
         # transaction object; include its storage in every target link.
         transaction_src = ROOT / "firmware" / "cxx" / "rings_event_transaction_storage.cc"
