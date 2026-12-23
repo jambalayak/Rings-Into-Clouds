@@ -86,4 +86,70 @@ static inline int32_t ric_rings_render_mix_stereo_mid_side(
 }
 
 
+
+/* Compact variant: only MID and SIDE scratch are required. Float OUT/AUX are
+ * converted directly into widened MID/SIDE; after the callbacks those same
+ * two arrays are reconstructed in place as OUT/AUX for the native mixer.
+ * This avoids two additional full-block int32 staging arrays.
+ */
+static inline int32_t ric_rings_render_mix_stereo_mid_side_compact(
+    int32_t *mix_l, int32_t *mix_r,
+    const float *rings_out, const float *rings_aux,
+    int32_t *mid, int32_t *side,
+    uint32_t frames, int32_t level_q12, int32_t pan,
+    ric_rings_mid_stage_fn mono_insert,
+    ric_rings_mid_side_stage_fn shared_mute,
+    void *context)
+{
+    uint32_t i, a, b;
+    const void *ranges[6];
+    size_t bytes[6];
+    if (!mix_l || !mix_r || !rings_out || !rings_aux || !mid || !side ||
+        frames > UINT32_MAX / sizeof(int32_t) ||
+        frames > UINT32_MAX / sizeof(float)) return -1;
+    ranges[0]=mix_l; ranges[1]=mix_r; ranges[2]=rings_out; ranges[3]=rings_aux;
+    ranges[4]=mid; ranges[5]=side;
+    bytes[0]=bytes[1]=bytes[4]=bytes[5]=(size_t)frames*sizeof(int32_t);
+    bytes[2]=bytes[3]=(size_t)frames*sizeof(float);
+    for (a=0u; a<6u; ++a)
+        for (b=a+1u; b<6u; ++b)
+            if (ric_rings_buffer_ranges_overlap(ranges[a],bytes[a],ranges[b],bytes[b]))
+                return -1;
+
+    /* Validate the entire float block and widened split before scratch changes. */
+    for (i=0u; i<frames; ++i) {
+        int32_t out_sample, aux_sample;
+        int64_t split_mid, split_side;
+        if (!ric_rings_float_to_fm1(rings_out[i], &out_sample) ||
+            !ric_rings_float_to_fm1(rings_aux[i], &aux_sample))
+            return -1;
+        split_mid = (int64_t)out_sample + aux_sample;
+        split_side = (int64_t)out_sample - aux_sample;
+        if (split_mid > INT32_MAX || split_mid < INT32_MIN ||
+            split_side > INT32_MAX || split_side < INT32_MIN)
+            return -1;
+    }
+    for (i=0u; i<frames; ++i) {
+        int32_t out_sample, aux_sample;
+        (void)ric_rings_float_to_fm1(rings_out[i], &out_sample);
+        (void)ric_rings_float_to_fm1(rings_aux[i], &aux_sample);
+        mid[i] = (int32_t)((int64_t)out_sample + aux_sample);
+        side[i] = (int32_t)((int64_t)out_sample - aux_sample);
+    }
+    if (mono_insert)
+        mono_insert(context, mid, frames);
+    if (shared_mute)
+        shared_mute(context, mid, side, frames);
+
+    /* Reconstruct in place; the average of two int32 values is int32-safe. */
+    for (i=0u; i<frames; ++i) {
+        const int32_t m = mid[i], s = side[i];
+        mid[i] = (int32_t)(((int64_t)m + s) / 2);
+        side[i] = (int32_t)(((int64_t)m - s) / 2);
+    }
+    return ric_rings_mix_stereo(mix_l, mix_r, mid, side,
+                                frames, level_q12, pan, 0u);
+}
+
+
 #endif
