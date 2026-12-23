@@ -56,7 +56,11 @@ jobs:
         env:
           JIELI_TOOLCHAIN: ${{ runner.temp }}/jieli/toolchain
           FELUCCA_CODE_OPT: -Os
-        run: .venv/bin/python tools/check_upstream_dsp_compile.py
+        run: |
+          echo "Compile the normal production float String delay lines."
+          RINGS_COMPACT_STRING_DELAY=0 .venv/bin/python tools/check_upstream_dsp_compile.py
+          echo "Compile the separate compact-delay memory diagnostic."
+          RINGS_COMPACT_STRING_DELAY=1 .venv/bin/python tools/check_upstream_dsp_compile.py
 
       - name: Confirm compile-only boundary
         run: |
