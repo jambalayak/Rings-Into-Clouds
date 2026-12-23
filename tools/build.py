@@ -260,8 +260,13 @@ def build_app():
     if (RIC_LINK or RIC_RINGS_ONLY_LINK) and (RINGS_BENCH_DIAG or REVERB_BENCH_DIAG):
         raise SystemExit("Rings DSP link modes and standalone benchmark diagnostics are mutually exclusive")
     if RIC_LINK or RIC_RINGS_ONLY_LINK:
+        dsp_env = os.environ.copy()
+        if RIC_RINGS_ONLY_LINK:
+            # The nested target compile must see the same strict profile as
+            # felucca.c so rings_clouds_abi.cc emits its transaction storage.
+            dsp_env["FELUCCA_RIC_RINGS_ONLY"] = "1"
         subprocess.run([sys.executable, SRC / "tools" / "check_upstream_dsp_compile.py", "--link-objects"],
-                       cwd=SRC, check=True)
+                       cwd=SRC, check=True, env=dsp_env)
         link_name = "rings-only-link" if RIC_RINGS_ONLY_LINK else "rings-clouds-link"
         object_list = OUT / link_name / "objects.txt"
         if not object_list.is_file():
