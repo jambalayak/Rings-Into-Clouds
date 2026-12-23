@@ -108,14 +108,14 @@ path.write_text(s)
 # String: clear all delay/filter/bridge histories inside its existing full-block loop.
 path = DSP / "string.h"
 s = path.read_text()
-s = once(s, """  inline void Init() {
+s = once(s, """  void Init() {
     x_ = 0.0f;""",
-          """  inline void ResetState() {
+          """  void ResetState() {
     x_ = 0.0f;
     x__ = 0.0f;
   }
 
-  inline void Init() {
+  void Init() {
     x_ = 0.0f;""", "FIR damping history reset")
 s = once(s, """  struct FrequencyEvent {
     size_t sample_offset;
