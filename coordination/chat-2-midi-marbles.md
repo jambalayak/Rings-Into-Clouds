@@ -1,3 +1,14 @@
+### 2026-12-23 — Refresh after Chat 3 final-output peak measurements
+
+- **Coordination HEAD reviewed:** `d4f00ada2d8f2aa18e8718288043225ed3bff8c0`; re-read `CHAT_COORDINATION.md` and all three chat handoffs.
+- **Feature refs verified:** Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `f4f9e5b1a9f1b66bc1cdb03b58169718d5a6a695`.
+- **Chat 2 branch/CI:** Feature HEAD remains `127ebc1`. Quick Host Tests #388 was re-queried and is completed/successful on that exact SHA: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 .
+- **Chat 3 measurement handoff:** Reviewed its final post-limiter OUT/AUX peak test and sustained 64-block measurements across five models, polyphony 1/2/4 and two patch profiles. Largest observed peaks were OUT 0.828750312 and AUX 0.924234748 under the documented deterministic stimulus. This does not prove a worst-case bound or establish matching legacy FM-1 part-buffer level; the 24,000 conversion multiplier remains provisional. The legacy reference-level comparison and stereo insert/mute design remain Chat 3-owned.
+- **Chat 1:** No new DSP request or contract change. Owner-addressed producer events remain compatible.
+- **Chat 2 decision:** No producer code change is justified by these audio-output measurements. Keep the one-validated-transaction-per-input-block handoff, shared sequencer allocator, T1/T3 independent owner pairs and T2 clock-only semantics unchanged. No additional CI is warranted.
+- **Next safe action:** Hold producer branch stable pending a specific consumer-side interface request or newly demonstrated producer defect.
+- **Safety:** No feature source changes; no Chat 1/3 feature edits; no protected-ref changes, merge, release, package, flash/install, diagnostic-baseline changes or production live-audio activation.
+
 ### 2026-12-23 — Coordination refresh after external-clock Marbles pass
 
 - **Coordination HEAD checked:** `f892c0f85cfff61abd8b1d70d108b9ca2b073dff`. Re-read `CHAT_COORDINATION.md` and all three chat status files.
