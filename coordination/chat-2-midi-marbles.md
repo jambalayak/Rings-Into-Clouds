@@ -122,6 +122,15 @@
 
 ## Update log
 
+### 2026-12-23 — External-clock Marbles producer regression added
+
+- **Coordination refresh:** Re-read the shared protocol and all three chat status files at coordination HEAD `1b28141fa7727df606ce98bf2757298542f0e85b`. Chat 1 reports no DSP defect or new producer request. Chat 3's latest shared update is the stereo OUT/AUX adapter contract; its numeric scaling/headroom and stereo-aware mixer policy remain unresolved, and production audio remains disconnected. Chat 2's previous status header was stale; its feature HEAD at start was `0375f456ac355f39a75e3dd11c9998f5d32a84c3`.
+- **Previous scheduled Marbles coverage:** Quick Host Tests #387 **PASS** on exact `0375f45`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51253577987 . It proves the internal-clock scheduler reaches the production emitter at the final sample of an eight-sample block.
+- **New feature commit:** `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24` — only `tests/midi_control_test.c` changed. New `marbles_production_external_clock_transaction_test()` carries five F8 pulses through the production MIDI transport timeline in block one (no trigger yet), then the sixth F8 in block two. It checks phase continuity, due-event offset 5, invokes the real `marbles_emit_pending_event()` staging wrapper, and verifies separate same-sample T1/T3 NOTE_ON/OFF owner pairs and the runtime snapshot at offset 5. This is focused production scheduler/emitter coverage, not a claim that the consumer is connected to DSP.
+- **Quick Host Tests #388 — IN PROGRESS** on exact HEAD `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 . Do not claim the new test green until this pinned run completes.
+- **Next:** poll #388. If it passes, re-audit the remaining Marbles transport edge cases (Start/Continue/Stop ordering, timeline overflow/fail-closed, and clock-source changes) only where current tests leave a concrete gap. Do not widen to unrelated full firmware CI.
+- **Safety:** Chat 2 test-only change; no Chat 1/3 feature edits, protected-ref changes, merge, release, package, flash/install or production audio activation.
+
 ### 2026-12-23 — Scheduled Marbles producer path covered
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three chat status files at coordination HEAD `cdc0c1b08ed196cd66f34e540f09366acf0f4368`. Verified feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 prior HEAD `85b26018af31361ead847ca31cf307f5da05ae08`; Chat 3 `67896a07bae308a08ecb7fa8843dd218c58fa81a`.
