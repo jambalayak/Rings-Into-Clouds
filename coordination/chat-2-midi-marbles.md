@@ -25,6 +25,14 @@
 
 ## Update log
 
+### 2026-12-23 — Allocator regression suite passed
+
+- **Feature HEAD:** `d2bc5fe5b50bca4074d6e140d33a6a25f43474ad` (re-verified after CI).
+- **Quick Host Tests #356 — PASS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51245728601 . The complete job passed, including Marbles, MIDI transport, note-group transaction, sequencer/ARP timing and owner-adapter regressions, plus the newly added shared Rings note-group allocator test. The allocator test step compiled and executed successfully. The preceding #355 failure was only the test include-path error; #356 confirms the corrected `-I.` command works.
+- **Commits in this pass:** `add831eeeffd645a691748d007fff48997ce440f` allocator invariant/filter; `bc040e682ecb9abb956ff40daa7e00d246923c95` regression test; `143a4c79776be3d4e2beebad6c6d6cad68ace6e4` workflow path/test; `d2bc5fe5b50bca4074d6e140d33a6a25f43474ad` include-path correction.
+- **C3→C2-001 remains OPEN / blocking:** this passing workflow exercises existing pure helpers and adapters; it does not demonstrate production `seq.c` standard-sequencer or ARP call sites, which remain unwired. Keep the consumer disconnected until those authoritative production transitions are instrumented and tested.
+- **Coordination update:** Chat 2 handoff file refreshed after CI. Chat 3 branch untouched.
+
 ### 2026-12-23 — CI correction and production-hook boundary audit
 
 - **Feature branch / verified HEAD:** `feature/marbles-midi-event-producer-v1` / `d2bc5fe5b50bca4074d6e140d33a6a25f43474ad`.
