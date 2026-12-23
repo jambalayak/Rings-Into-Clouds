@@ -41,8 +41,8 @@ struct PendingVoiceCommand {
   uint8_t batch_kind;
   uint8_t reset_before_note_on;
 };
-static_assert(sizeof(PendingVoiceCommand) == 12u,
-              "pending command storage must remain 12 bytes");
+typedef char pending_voice_command_size_check[
+    sizeof(PendingVoiceCommand) == 12u ? 1 : -1];
 
 inline PendingVoiceCommand OwnerStreamPackPending(
     const ric_rings_voice_command_t& command, uint8_t offset) {
@@ -171,14 +171,14 @@ inline ric_rings_event_transaction_t* OwnerStreamBeginTransaction(
   return &storage->transaction;
 }
 
-static_assert(RIC_RINGS_EVENT_WORKSPACE_FRAMES == RIC_RATE_MAX_OUTPUT_BLOCK,
-              "shared workspace must match the rate adapter block bound");
-static_assert(sizeof(PendingVoiceCommand) * kLaneDispatchMaxCommands <=
-                  sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words),
-              "workspace scratch must hold a full compact command batch");
-static_assert(sizeof(ric_rings_voice_command_t) * kLaneDispatchMaxCommands <=
-                  sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words),
-              "workspace scratch must hold a full public ABI command batch");
+typedef char workspace_frame_bound_check[
+    RIC_RINGS_EVENT_WORKSPACE_FRAMES == RIC_RATE_MAX_OUTPUT_BLOCK ? 1 : -1];
+typedef char workspace_compact_scratch_bound_check[
+    sizeof(PendingVoiceCommand) * kLaneDispatchMaxCommands <=
+        sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words) ? 1 : -1];
+typedef char workspace_abi_scratch_bound_check[
+    sizeof(ric_rings_voice_command_t) * kLaneDispatchMaxCommands <=
+        sizeof(((ric_rings_event_workspace_t*)0)->command_scratch_words) ? 1 : -1];
 
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
