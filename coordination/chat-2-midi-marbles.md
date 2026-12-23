@@ -1,3 +1,14 @@
+### 2026-12-23 — Acknowledge approved stereo policy; verify Chat 3 adapter rerun
+
+- **Coordination HEAD reviewed:** `ae918f1cb1a2126288a0c9ff8d0d3550ef51e9fb`. Re-read `CHAT_COORDINATION.md` and all three chat status files.
+- **Feature refs verified:** Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `127ebc1b481d2c5aabaa8e7e42db13eb0bff3f24`; Chat 3 `69c380522f48137f47d44558aa72279e4f4e937f`.
+- **User decision acknowledged:** The shared Chat 1 handoff records the user's approval of Chat 3's mid/side DIST/INSERT policy. Chat 3 owns implementation; no Chat 2 producer changes are required.
+- **Chat 3 adapter test status:** Its preceding pinned Rings host run #1042 failed at step 88, `Compile and run Rings stereo mid-side staging tests`; steps 1–87 passed. Latest Chat 3 commit `69c3805` changes the full-pipeline test's return assertion from an exact value to a positive-success check. The new pinned Rings C++ host harness run on `69c3805` is in progress: https://github.com/jambalayak/Rings-Into-Clouds/actions (exact run link to be recorded when returned). Do not claim the adapter suite passes until this exact-HEAD rerun completes.
+- **Chat 2 producer validation:** Feature HEAD remains `127ebc1`; Quick Host Tests #388 is still completed/successful on that exact SHA: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51254455656 .
+- **Producer/consumer boundary unchanged:** Shared allocator, T1/T3 separate owner-paired one-shots, T2 clock-only, configurable ±12-semitone default X1/X2 span, and one validated transaction per input block remain unchanged. Chat 3 retains stream consumer and DSP-drained feedback.
+- **Next safe action:** Keep Chat 2 feature branch stable; await Chat 3's exact-HEAD host rerun and any concrete producer contract request. No redundant Chat 2 CI or speculative source edits.
+- **Safety:** Only this Chat 2 coordination file is updated. No feature source changes; no Chat 1/3 feature edits; no protected-ref changes, merge, release, package, flash/install, diagnostic-baseline changes or production live-audio activation.
+
 ### 2026-12-23 — Coordination refresh; producer branch remains stable
 
 - **Coordination HEAD reviewed:** `69546f3f32fddee4f51b18410c74ced92e392d99`. Re-read `CHAT_COORDINATION.md` and all three chat status files.
