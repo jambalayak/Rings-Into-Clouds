@@ -38,6 +38,16 @@
 #include "rings/dsp/performance_state.h"
 #include "rings/dsp/patch.h"
 
+/* Reassert after all product/upstream headers: the strict link profile must
+ * exclude Clouds code even if a later header supplies a default macro. */
+#if defined(RIC_RINGS_ONLY_LINK_PROFILE) && RIC_RINGS_ONLY_LINK_PROFILE
+#undef RIC_RINGS_ONLY
+#define RIC_RINGS_ONLY 1
+#elif defined(FELUCCA_RIC_RINGS_ONLY) && FELUCCA_RIC_RINGS_ONLY
+#undef RIC_RINGS_ONLY
+#define RIC_RINGS_ONLY 1
+#endif
+
 static_assert(static_cast<uint32_t>(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) + 1u ==
               RIC_RINGS_PRODUCT_MODEL_COUNT,
               "product model validation must match the pinned Rings enum");
