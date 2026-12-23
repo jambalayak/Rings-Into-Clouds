@@ -93,16 +93,12 @@ inline ric_rings_event_workspace_t* OwnerStreamBeginWorkspace(
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
   ric_rate_converter_t to_fm;
-  /* ABI expansion scratch is consumed into pending[] before the Strummer
-   * input block is generated, so these two buffers never need to coexist. */
-  union {
-    TransactionAbiScratch abi_scratch;
-    float exciter[RIC_RATE_MAX_OUTPUT_BLOCK];
-  };
+  /* Command expansion scratch remains separate while the transaction is read.
+   * Audio buffers live in the shared transaction/workspace union after the
+   * complete transaction has been expanded and retired. */
+  TransactionAbiScratch abi_scratch;
   GroupAllocatorState allocator;
   PendingVoiceCommand pending[RIC_RINGS_OWNER_PENDING_MAX];
-  float rings_out[RIC_RATE_MAX_OUTPUT_BLOCK];
-  float rings_aux[RIC_RATE_MAX_OUTPUT_BLOCK];
   uint64_t input_frames;
   uint64_t rings_frames;
   uint16_t pending_count;
@@ -175,18 +171,22 @@ inline int32_t OwnerStreamProcess(
     OwnerStream* s, const OwnerStreamOps* ops,
     ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
     const float* input, uint32_t input_frames,
-    const ric_rings_event_transaction_t* transaction,
+    ric_rings_event_storage_t* storage,
     float* out, float* aux, uint32_t output_capacity) {
   if (!s || s->faulted || !ops || !ops->validate || !ops->strummer ||
-      !ops->process || !performance || !patch || !input || !transaction ||
+      !ops->process || !performance || !patch || !input || !storage ||
       !out || !aux || out == aux || !input_frames ||
       input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
-      transaction->midi.block_samples != input_frames ||
-      transaction->validated != 1u || transaction->failed_closed ||
+      storage->transaction.midi.block_samples != input_frames ||
+      storage->transaction.validated != 1u || storage->transaction.failed_closed ||
       output_capacity > RIC_RINGS_OWNER_STREAM_MAX_OUTPUT)
     return -1;
+  const ric_rings_event_transaction_t* transaction = &storage->transaction;
   if (ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), s, sizeof(*s)) ||
-      ric_rings_buffer_ranges_overlap(transaction, sizeof(*transaction), s, sizeof(*s)) ||
+      ric_rings_buffer_ranges_overlap(storage, sizeof(*storage), s, sizeof(*s)) ||
+      ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage)) ||
+      ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
+      ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(performance, sizeof(*performance), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(patch, sizeof(*patch), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), out,
@@ -297,6 +297,10 @@ inline int32_t OwnerStreamProcess(
   for (size_t i = 0; i < new_count; ++i)
     if (!OwnerStreamInsert(s, s->abi_scratch.abi[i], mapped[i])) return -1;
 
+  /* The producer transaction is now fully expanded and no longer read.
+   * Switch the shared backing to its typed transient audio workspace. */
+  ric_rings_event_workspace_t* workspace = OwnerStreamBeginWorkspace(storage);
+  transaction = 0;
   uint32_t converted = 0u, returned = 0u;
   float mono[2], left[2], right[2];
   for (uint32_t i = 0; i < input_frames; ++i) {
@@ -304,11 +308,11 @@ inline int32_t OwnerStreamProcess(
         ric_rate_mono_up_converter_push(&s->to_rings, input[i], mono);
     for (uint32_t j = 0; j < count; ++j) {
       if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
-      s->exciter[converted++] = mono[j];
+      workspace->exciter[converted++] = mono[j];
     }
   }
   if (converted != expected_rings ||
-      ops->strummer(s->exciter, converted, performance) != 0)
+      ops->strummer(workspace->exciter, converted, performance) != 0)
     return -1;
 
   uint32_t offset = 0u;
@@ -329,8 +333,8 @@ inline int32_t OwnerStreamProcess(
       s->abi_scratch.abi[i] = OwnerStreamExpandPending(s->pending[i]);
     ric_rings_performance_t chunk_performance = *performance;
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
-    if (ops->process(&chunk_performance, patch, s->exciter + offset,
-                     s->rings_out + offset, s->rings_aux + offset, chunk,
+    if (ops->process(&chunk_performance, patch, workspace->exciter + offset,
+                     workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
                      command_count ? s->abi_scratch.abi : 0, command_count) != 0)
       return -1;
     if (command_count) OwnerStreamRemove(s, command_count);
@@ -346,8 +350,8 @@ inline int32_t OwnerStreamProcess(
   if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
     return -1;
   for (uint32_t i = 0; i < converted; ++i) {
-    const float rings_left = s->rings_out[i];
-    const float rings_right = s->rings_aux[i];
+    const float rings_left = workspace->rings_out[i];
+    const float rings_right = workspace->rings_aux[i];
     const uint32_t count = ric_rate_converter_push(
         &s->to_fm, rings_left, rings_right, left, right);
     for (uint32_t j = 0; j < count; ++j) {
@@ -358,15 +362,15 @@ inline int32_t OwnerStreamProcess(
        * the input cursor, so the Rings-rate buffers safely double as the
        * return-rate staging arrays. Caller output remains untouched until the
        * complete conversion count has been validated. */
-      s->rings_out[returned] = left[j];
-      s->rings_aux[returned] = right[j];
+      workspace->rings_out[returned] = left[j];
+      workspace->rings_aux[returned] = right[j];
       ++returned;
     }
   }
   if (returned != expected_fm) return -1;
   for (uint32_t i = 0; i < returned; ++i) {
-    out[i] = s->rings_out[i];
-    aux[i] = s->rings_aux[i];
+    out[i] = workspace->rings_out[i];
+    aux[i] = workspace->rings_aux[i];
   }
   s->allocator = next_allocator;
   s->input_frames += input_frames;
