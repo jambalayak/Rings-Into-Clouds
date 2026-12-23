@@ -293,7 +293,7 @@ inline int32_t OwnerStreamProcess(
     const float* input, uint32_t input_frames,
     ric_rings_event_storage_t* storage,
     float* out, float* aux, uint32_t output_capacity) {
-  if (!s || s->faulted || !ops || !ops->validate || !ops->strummer ||
+  if (!s || !s->pending_overflow || s->faulted || !ops || !ops->validate || !ops->strummer ||
       !ops->process || !performance || !patch || !input || !storage ||
       !out || !aux || out == aux || !input_frames ||
       input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
@@ -304,6 +304,16 @@ inline int32_t OwnerStreamProcess(
   const ric_rings_event_transaction_t* transaction = &storage->transaction;
   if (ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), s, sizeof(*s)) ||
       ric_rings_buffer_ranges_overlap(storage, sizeof(*storage), s, sizeof(*s)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          s, sizeof(*s)) ||
+      ric_rings_buffer_ranges_overlap(
+          s->pending_overflow,
+          sizeof(PendingVoiceCommand) *
+              (RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY),
+          storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(input, input_frames * sizeof(float), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(out, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
       ric_rings_buffer_ranges_overlap(aux, output_capacity * sizeof(float), storage, sizeof(*storage)) ||
@@ -377,7 +387,7 @@ inline int32_t OwnerStreamProcess(
         ric_rate_event_frame(s->input_frames + offset, 0u);
     if (absolute_frame < s->rings_frames ||
         absolute_frame - s->rings_frames > UINT8_MAX) return -1;
-    s->pending[old_pending_count + i].sample_offset =
+    OwnerStreamPendingAt(s, static_cast<uint16_t>(old_pending_count + i))->sample_offset =
         static_cast<uint8_t>(absolute_frame - s->rings_frames);
   }
   /* Preflight the merged queue by fixed 24-frame DSP chunk. This keeps
@@ -467,9 +477,9 @@ inline int32_t OwnerStreamProcess(
     uint16_t command_count = 0u;
     while (command_count < s->pending_count &&
            OwnerStreamPendingAt(s, command_count)->sample_offset < chunk_end) {
-      if (s->pending[command_count].sample_offset < chunk_start) return -1;
-      s->pending[command_count].sample_offset = static_cast<uint16_t>(
-          s->pending[command_count].sample_offset - chunk_start);
+      if (OwnerStreamPendingAt(s, command_count)->sample_offset < chunk_start) return -1;
+      OwnerStreamPendingAt(s, command_count)->sample_offset = static_cast<uint8_t>(
+          OwnerStreamPendingAt(s, command_count)->sample_offset - chunk_start);
       ++command_count;
     }
     if (command_count > kLaneDispatchMaxCommands) return -1;
@@ -486,9 +496,9 @@ inline int32_t OwnerStreamProcess(
   }
 
   for (uint16_t i = 0; i < s->pending_count; ++i) {
-    if (s->pending[i].sample_offset < converted) return -1;
-    s->pending[i].sample_offset = static_cast<uint16_t>(
-        s->pending[i].sample_offset - converted);
+    if (OwnerStreamPendingAt(s, i)->sample_offset < converted) return -1;
+    OwnerStreamPendingAt(s, i)->sample_offset = static_cast<uint8_t>(
+        OwnerStreamPendingAt(s, i)->sample_offset - converted);
   }
   s->rings_frames += converted;
   if (!s->pending_count && !GroupAllocatorMarkDspDrainedLanes(&next_allocator))
