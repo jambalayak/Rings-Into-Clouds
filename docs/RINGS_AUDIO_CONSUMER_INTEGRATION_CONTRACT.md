@@ -964,9 +964,21 @@ and accumulates into the stereo dry mix. It deliberately does not call legacy
 voice spread or reverb.
 
 The wrapper is marked unused and has no call site in `mix_part()`,
-`OwnerStreamProcess()`, boot, or the live audio path. It does not manage
-track-effect tail lifetime: a future caller must continue feeding zero Rings
-blocks through the existing insert state while the track's DIST/INSERT tail
-remains active, matching the legacy `t->tail` lifecycle. That caller/tail
-integration is not yet implemented or tested. Reverb remains downstream.
-Production consumer activation stays gated.
+`OwnerStreamProcess()`, boot, or the live audio path. It now accepts a
+`rings_active` indication from the future DSP caller and uses
+`ric_rings_effect_tail_continue()` to mirror the legacy `mix_part()` tail
+policy: 64 silent continuation blocks after active audio when an INSERT is
+enabled, 16 when only DIST is active, and immediate stop when no effect is
+configured. On the stop path, a faded INSERT whose type is now OFF is reset
+with the same `ins_rest()` operation as the legacy mixer. The caller must
+run `mod_begin()` before the Rings DSP block; this wrapper closes the
+modulation tick with `mod_end()` on both continuation and stop paths.
+
+The policy helper is covered by focused C11 tests for active-tail refresh,
+both countdown lengths, and the no-effect early stop. A separate stateful
+callback test verifies that a zero Rings block can still pass through an
+insert callback and emit its pending tail. The actual `track_insert()` DSP
+state remains mixer-owned and is not instantiated by that standalone test.
+The wrapper is still unused; the caller's `rings_active` signal and production
+tail lifecycle have not been wired or exercised in the live mixer. Reverb
+remains downstream. Production consumer activation stays gated.
