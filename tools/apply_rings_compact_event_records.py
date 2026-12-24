@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compact sample-positioned Rings DSP events to eight-byte records."""
+"""Compact sample-positioned Rings DSP event records without changing Plucker cutoff semantics."""
 from pathlib import Path
 import os
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,14 +18,14 @@ b="""  struct FrequencyEvent {
     uint16_t sample_offset;
     uint8_t reset;
   };"""
-if b not in s: s=once(s,a,b,"Modal event")
+if b not in s:s=once(s,a,b,"Modal frequency event")
 p.write_text(s)
 p=D/"resonator.cc"; s=p.read_text()
 a="  const FrequencyEvent event = {event_offset, event_frequency, 0u};"
 b="""  if (event_offset > 0xffffu) return false;
   const FrequencyEvent event = {
       event_frequency, static_cast<uint16_t>(event_offset), 0u};"""
-if b not in s: s=once(s,a,b,"Modal single event")
+if b not in s:s=once(s,a,b,"Modal event initializer")
 p.write_text(s)
 p=D/"fm_voice.h"; s=p.read_text()
 a="""struct FMVoicePitchEvent {
@@ -40,7 +40,7 @@ b="""struct FMVoicePitchEvent {
   uint8_t trigger;
   uint8_t reset;
 };"""
-if b not in s: s=once(s,a,b,"FM event")
+if b not in s:s=once(s,a,b,"FM Voice event")
 p.write_text(s)
 p=D/"string.h"; s=p.read_text()
 a="""  struct FrequencyEvent {
@@ -53,7 +53,7 @@ b="""  struct FrequencyEvent {
     uint16_t sample_offset;
     uint8_t reset;
   };"""
-if b not in s: s=once(s,a,b,"String event")
+if b not in s:s=once(s,a,b,"String frequency event")
 p.write_text(s)
 p=D/"plucker.h"; s=p.read_text()
 a="""struct PluckerTriggerEvent {
@@ -65,10 +65,11 @@ a="""struct PluckerTriggerEvent {
 };"""
 b="""struct PluckerTriggerEvent {
   float frequency;
+  float cutoff;
   uint16_t sample_offset;
   uint8_t reset;
 };"""
-if b not in s: s=once(s,a,b,"Plucker event")
+if b not in s:s=once(s,a,b,"Plucker event")
 a="""  bool ProcessWithTriggerEvents(float* out, size_t size,
       const PluckerTriggerEvent* events, size_t event_count) {
     if (event_count && (!events || !size)) return false;
@@ -121,74 +122,22 @@ a="""  bool ProcessWithTriggerEvents(float* out, size_t size,
     return true;
   }"""
 b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
-      const PluckerTriggerEvent* events, size_t event_count,
-      float cutoff_ratio, float position) {
+      const PluckerTriggerEvent* events, size_t event_count, float position) {
     if (event_count && (!events || !size)) return false;
     if (!event_count) { Process(out, size); return true; }
-    if (!isfinite(cutoff_ratio) || cutoff_ratio <= 0.0f ||
-        !isfinite(position) || position < 0.0f || position > 1.0f)
+    if (!isfinite(position) || position < 0.0f || position > 1.0f)
       return false;
     uint16_t previous = 0;
     for (size_t i = 0; i < event_count; ++i) {
       const PluckerTriggerEvent& e = events[i];
       if (e.sample_offset >= size || (i && e.sample_offset < previous) ||
           !isfinite(e.frequency) || e.frequency <= 0.0f ||
-          e.reset > 1u) return false;
-      previous = e.sample_offset;
-    }
-    // These controls are constant for the lane/chunk; derive the same
-    // frequency-dependent cutoff at each event instead of storing it.
-    size_t position_in_block = 0;
-    size_t cursor = 0;
-    const auto render_span = [&](size_t begin, size_t end) {
-      const float gain = comb_filter_gain_;
-      const float delay = comb_filter_period_;
-      for (size_t sample = begin; sample < end; ++sample) {
-        float noise = 0.0f;
-        if (remaining_samples_) {
-          noise = 2.0f * stmlib::Random::GetFloat() - 1.0f;
-          --remaining_samples_;
-        }
-        out[sample] = noise + gain * comb_filter_.Read(delay);
-        comb_filter_.Write(out[sample]);
-      }
-      if (end > begin) {
-        svf_.Process<stmlib::FILTER_MODE_LOW_PASS>(
-            out + begin, out + begin, end - begin);
-      }
-    };
-    while (cursor < event_count) {
-      const size_t offset = events[cursor].sample_offset;
-      render_span(position_in_block, offset);
-      while (cursor < event_count && events[cursor].sample_offset == offset) {
-        const PluckerTriggerEvent& e = events[cursor++];
-        if (e.reset) ResetState();
-        float cutoff = e.frequency * cutoff_ratio;
-        if (cutoff > 0.499f) cutoff = 0.499f;
-        Trigger(e.frequency, cutoff * 8.0f, position);
-      }
-      position_in_block = offset;
-    }
-    render_span(position_in_block, size);
-    return true;
-  }"""
-if b not in s: s=once(s,a,b,"Plucker cursor")
-fixed_method = """  bool ProcessWithTriggerEventsFixedCutoff(float* out, size_t size,
-      const PluckerTriggerEvent* events, size_t event_count,
-      float cutoff, float position) {
-    if (event_count && (!events || !size)) return false;
-    if (!event_count) { Process(out, size); return true; }
-    if (!isfinite(cutoff) || cutoff < 0.0f ||
-        !isfinite(position) || position < 0.0f || position > 1.0f)
-      return false;
-    uint16_t previous = 0;
-    for (size_t i = 0; i < event_count; ++i) {
-      const PluckerTriggerEvent& e = events[i];
-      if (e.sample_offset >= size || (i && e.sample_offset < previous) ||
-          !isfinite(e.frequency) || e.frequency <= 0.0f || e.reset > 1u)
+          !isfinite(e.cutoff) || e.cutoff < 0.0f || e.reset > 1u)
         return false;
       previous = e.sample_offset;
     }
+    // Position is constant for the lane/chunk; cutoff remains per-event so
+    // legacy Strummer and owner paths preserve their exact trigger values.
     size_t position_in_block = 0;
     size_t cursor = 0;
     const auto render_span = [&](size_t begin, size_t end) {
@@ -214,20 +163,17 @@ fixed_method = """  bool ProcessWithTriggerEventsFixedCutoff(float* out, size_t 
       while (cursor < event_count && events[cursor].sample_offset == offset) {
         const PluckerTriggerEvent& e = events[cursor++];
         if (e.reset) ResetState();
-        Trigger(e.frequency, cutoff, position);
+        Trigger(e.frequency, e.cutoff, position);
       }
       position_in_block = offset;
     }
     render_span(position_in_block, size);
     return true;
   }"""
-if "ProcessWithTriggerEventsFixedCutoff(" not in s:
-    s = once(s, "\n private:\n  stmlib::Svf svf_;",
-             "\n" + fixed_method + "\n\n private:\n  stmlib::Svf svf_;",
-             "Plucker fixed-cutoff API")
+if b not in s:s=once(s,a,b,"Plucker event cursor")
 p.write_text(s)
-p = D / "part.cc"; s = p.read_text()
-old_helper = """        events[i].sample_offset = trigger_events[i].sample_offset;
+p=D/"part.cc"; s=p.read_text()
+old_helper="""        events[i].sample_offset = trigger_events[i].sample_offset;
         events[i].frequency = frequency;
         events[i].cutoff = filter_cutoff * 8.0f;
         events[i].position = patch.position;
@@ -235,29 +181,28 @@ old_helper = """        events[i].sample_offset = trigger_events[i].sample_offse
       }
       plucker_[voice].ProcessWithTriggerEvents(
           noise_burst_buffer_, size, events, trigger_event_count);"""
-new_helper = """        events[i].frequency = frequency;
+new_helper="""        events[i].frequency = frequency;
+        events[i].cutoff = filter_cutoff * 8.0f;
         events[i].sample_offset = trigger_events[i].sample_offset;
         events[i].reset = 0u;
       }
-      plucker_[voice].ProcessWithTriggerEventsFixedCutoff(
-          noise_burst_buffer_, size, events, trigger_event_count,
-          filter_cutoff * 8.0f, patch.position);"""
-if "events[i].cutoff" in s:
-    s = once(s, old_helper, new_helper, "legacy Strummer Plucker helper")
+      plucker_[voice].ProcessWithTriggerEvents(
+          noise_burst_buffer_, size, events, trigger_event_count, patch.position);"""
+if "events[i].position = patch.position;" in s:s=once(s,old_helper,new_helper,"legacy Strummer helper")
 p.write_text(s)
 p=D/"part.h"; s=p.read_text()
 a="namespace rings {"
 b="""namespace rings {
 
-// Compact sample-positioned records keep the bounded Part event workspace small.
+// Compact sample-positioned records bound the Part event workspace.
 static_assert(sizeof(Resonator::FrequencyEvent) == 8,
               "Modal frequency events must remain eight bytes");
 static_assert(sizeof(FMVoicePitchEvent) == 8,
               "FM Voice pitch events must remain eight bytes");
 static_assert(sizeof(String::FrequencyEvent) == 8,
               "String frequency events must remain eight bytes");
-static_assert(sizeof(PluckerTriggerEvent) == 8,
-              "Plucker trigger events must remain eight bytes");"""
-if "Compact sample-positioned records keep" not in s: s=once(s,a,b,"Part event size assertions")
+static_assert(sizeof(PluckerTriggerEvent) == 12,
+              "Plucker trigger events must remain twelve bytes");"""
+if "Compact sample-positioned records bound" not in s:s=once(s,a,b,"Part event size assertions")
 p.write_text(s)
-print("Rings DSP event records compacted to eight bytes.")
+print("Rings event records compacted: Modal/FM/String 8B, Plucker 12B.")
