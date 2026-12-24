@@ -10,13 +10,22 @@
 #define CPU_AVG (4096u / HALF_FRAMES)   /* halves the load meter averages: ~93 ms whatever the half */
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
 #include "rings_stereo_render.h"
+#include "rings_audio_q15_overlay.h"
 _Static_assert(CTL == RIC_AUDIO_Q15_MAX_FRAMES,
                "FM-1 audio block must match the bounded Q15 effect scratch");
 #ifndef RIC_AUDIO_BLOCK_START_TICKS
 #define RIC_AUDIO_BLOCK_START_TICKS() fm1_ticks()
 #endif
 
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+static ric_audio_q15_overlay_t abuf[2u * HALF_FRAMES / CTL] __attribute__((aligned(4)));
+_Static_assert(sizeof(ric_audio_q15_overlay_t) == 2u * CTL * sizeof(int32_t),
+               "each DMA sub-block must be one typed Q15 overlay");
+_Static_assert((HALF_FRAMES % CTL) == 0u,
+               "I2S half must contain whole effect sub-blocks");
+#else
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
+#endif
 
 /* diagnostics, kept across resets and UBOOT entry: read with `fm1t memr` */
 #define DBG_MAGIC 0x44424731u                       /* "DBG1" */
@@ -44,11 +53,31 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 }
 #endif
 
-static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
+static void audio_block(
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    ric_audio_q15_overlay_t *overlay,
+#else
+    int32_t *out,
+#endif
+    uint32_t n)       /* mix, master reverb, USB, then Q15 -> 24 bit */
 {
     uint32_t i;
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    int32_t *out = overlay ? overlay->mix_words : 0;
+    if (!out)
+        return;
+#endif
     ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();
     mix_block(out, n);
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    /* The union is a real DMA sub-block object; no aliasing cast or new
+     * scratch allocation is needed. Reverb is master-bus, after both tracks. */
+    if (ric_audio_q15_overlay_pack(overlay, n) == 0) {
+        ric_stereo_q15_buffer_t *q15 = ric_audio_q15_overlay_buffer(overlay);
+        (void)ric_reverb_process(q15->samples, q15->samples, n);
+        (void)ric_audio_q15_overlay_expand(overlay, n);
+    }
+#endif
 #if FELUCCA_UAC
     if (uac.feed)                                       /* the USB audio input: the same master output */
         uac_tap_q15(out, n);
@@ -143,7 +172,11 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
         uint32_t half = fm1_audio_free_half(), b, us;
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+        uint32_t block_base = half * (HALF_FRAMES / CTL);
+#else
         int32_t *o = &abuf[half * HALF_WORDS];
+#endif
         if (shed_req) {
             shed_req = 0;
             shed_voice();
@@ -155,7 +188,11 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
 #ifdef FM1_INPUT_LAT
             kb_out_tick = t0 + (HALF_FRAMES + b) * DAC_TICKS;   /* when this block plays (seq.c kb_lat) */
 #endif
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+            audio_block(&abuf[block_base + b / CTL], CTL);
+#else
             audio_block(o + 2u * b, CTL);
+#endif
         }
         fm1_audio_ack_half();
         audio_halves++;
@@ -182,7 +219,16 @@ extern void isr_alnk0(void);
 static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_audio.h) */
 {
     uint32_t i;
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    {
+        int32_t *words = abuf[0].mix_words;
+        for (i = 0; i < 2u * HALF_WORDS; i++)
+            words[i] = 0;
+    }
+    fm1_audio_init(abuf[0].mix_words, HALF_WORDS, isr_alnk0, 3);
+#else
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+#endif
 }
