@@ -145,6 +145,107 @@ double LaneOutputEnergy(rings::Part* part, int voice) {
   return energy;
 }
 
+void TestCombinedOwnerStrumDispatch(
+    rings::ResonatorModel model, const char* name) {
+  Fixture combined;
+  Fixture direct;
+  combined.get()->set_model(model);
+  direct.get()->set_model(model);
+  float input[kSamples], combined_out[kSamples], combined_aux[kSamples];
+  float direct_out[kSamples], direct_aux[kSamples];
+  FillInput(input);
+
+  // Two independent one-shot owners coincide with one coalesced T1|T3 edge.
+  // Both owners are released at the same sample, while their resonators ring.
+  const uint16_t offset = 11u;
+  VoiceCommand commands[] = {
+    Command(offset, 710u, ric::rings_event::kVoiceCommandNoteOn, 0u, 60u),
+    Command(offset, 710u, ric::rings_event::kVoiceCommandNoteOff, 0u, 60u),
+    Command(offset, 711u, ric::rings_event::kVoiceCommandNoteOn, 1u, 67u),
+    Command(offset, 711u, ric::rings_event::kVoiceCommandNoteOff, 1u, 67u)
+  };
+  LaneCommandSchedule schedule = Schedule(commands, 4u);
+  const rings::StrumEvent strum = {offset, 3u};
+  const rings::PerformanceState state = Performance();
+  const rings::Patch patch = Patch();
+
+  stmlib::Random::Seed(0x7a11c0deu);
+  Require(combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
+              state, patch, input, combined_out, combined_aux, kSamples,
+              schedule, &strum, 1u),
+          "combined owner/Strummer dispatch rejected valid T1|T3 event");
+  stmlib::Random::Seed(0x7a11c0deu);
+  Require(direct.get()->ProcessWithVoiceCommands(
+              state, patch, input, direct_out, direct_aux, kSamples, schedule),
+          "reference owner-only dispatch rejected matching one-shot schedule");
+
+  // The combined entry point must advance Part exactly once. Its output is
+  // bit-identical to the same owner schedule rendered through the base API.
+  for (size_t sample = 0; sample < kSamples; ++sample) {
+    Require(combined_out[sample] == direct_out[sample] &&
+                combined_aux[sample] == direct_aux[sample],
+            "combined Strummer dispatch double-advanced or changed DSP output");
+  }
+  Require(!combined.get()->HostOwnerActive(0) &&
+              !combined.get()->HostOwnerActive(1) &&
+              combined.get()->HostOwnerId(0) == 0u &&
+              combined.get()->HostOwnerId(1) == 0u,
+          "same-sample one-shot NOTE_OFF did not release both owners");
+  Require(LaneOutputEnergy(combined.get(), 0) > 1.0e-10 &&
+              LaneOutputEnergy(combined.get(), 1) > 1.0e-10,
+          "coalesced Strummer event failed to excite both allocated lanes");
+  float lane_out[kSamples], lane_aux[kSamples];
+  for (int voice = 0; voice < 2; ++voice) {
+    combined.get()->HostCopyOwnerVoiceOutput(voice, lane_out, lane_aux, kSamples);
+    for (size_t sample = 0; sample < offset; ++sample) {
+      Require(lane_out[sample] == 0.0f && lane_aux[sample] == 0.0f,
+              "one-shot strum produced lane audio before its exact sample");
+    }
+    Require(!combined.get()->VoiceTailDrained(voice),
+            "newly excited one-shot lane was incorrectly marked drained");
+  }
+
+  // Invalid provenance is rejected before output, ownership or DSP changes.
+  const double lane0_before =
+      combined.get()->HostVoiceTailStateSumSquares(0);
+  const double lane1_before =
+      combined.get()->HostVoiceTailStateSumSquares(1);
+  for (size_t sample = 0; sample < kSamples; ++sample)
+    combined_out[sample] = 17.0f, combined_aux[sample] = -19.0f;
+  rings::StrumEvent bad_offset = {static_cast<uint16_t>(kSamples), 1u};
+  Require(!combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
+              state, patch, input, combined_out, combined_aux, kSamples,
+              schedule, &bad_offset, 1u),
+          "out-of-range Strummer event was accepted");
+  for (size_t sample = 0; sample < kSamples; ++sample)
+    Require(combined_out[sample] == 17.0f && combined_aux[sample] == -19.0f,
+            "rejected Strummer event modified output buffers");
+  Require(combined.get()->HostVoiceTailStateSumSquares(0) == lane0_before &&
+              combined.get()->HostVoiceTailStateSumSquares(1) == lane1_before,
+          "rejected Strummer event mutated resonator state");
+
+  rings::StrumEvent unmatched = {12u, 1u};
+  Require(!combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
+              state, patch, input, combined_out, combined_aux, kSamples,
+              schedule, &unmatched, 1u),
+          "Strummer event without a same-sample one-shot owner pair was accepted");
+  rings::StrumEvent duplicate_offsets[] = {
+    {offset, 1u}, {offset, 2u}
+  };
+  Require(!combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
+              state, patch, input, combined_out, combined_aux, kSamples,
+              schedule, duplicate_offsets, 2u),
+          "uncoalesced same-sample T1/T3 events were accepted");
+  rings::StrumEvent invalid_mask = {offset, 4u};
+  Require(!combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
+              state, patch, input, combined_out, combined_aux, kSamples,
+              schedule, &invalid_mask, 1u),
+          "invalid Strummer source mask was accepted");
+
+  std::printf("PASS: %s combined owner/Strummer same-pass dispatch and atomic validation\\n",
+              name);
+}
+
 void TestNaturalTailDrain(rings::ResonatorModel model, const char* name) {
   Fixture fixture;
   rings::Part* part = fixture.get();
@@ -364,6 +465,14 @@ int main() {
                        "Sympathetic String");
   TestOneShotStrumVoice(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
                        "Quantized Sympathetic Strings");
+  TestCombinedOwnerStrumDispatch(rings::RESONATOR_MODEL_MODAL, "Modal");
+  TestCombinedOwnerStrumDispatch(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
+  TestCombinedOwnerStrumDispatch(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
+  TestCombinedOwnerStrumDispatch(rings::RESONATOR_MODEL_SYMPATHETIC_STRING,
+                                 "Sympathetic String");
+  TestCombinedOwnerStrumDispatch(
+      rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED,
+      "Quantized Sympathetic Strings");
   TestNaturalTailDrain(rings::RESONATOR_MODEL_MODAL, "Modal");
   TestNaturalTailDrain(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
   TestNaturalTailDrain(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
