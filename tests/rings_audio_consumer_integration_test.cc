@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "rings_audio_consumer.h"
 #include "rings_clouds_abi.h"
+#include "rings_parameter_adapter.h"
 #include "rings_event_transaction_storage.h"
 #include "rings_note_group_source.h"
 
