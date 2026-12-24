@@ -89,9 +89,12 @@ static void ric_ui_format_unit(char *out, float value)
 
 static void ric_ui_append(char *out, uint32_t capacity, const char *suffix)
 {
-    uint32_t n = (uint32_t)strlen(out), i = 0u;
+    uint32_t n, i = 0u;
+    if (!capacity) return;
+    n = (uint32_t)strlen(out);
+    if (n >= capacity) n = capacity - 1u;
     while (n + 1u < capacity && suffix[i]) out[n++] = suffix[i++];
-    if (capacity) out[n] = 0;
+    out[n] = 0;
 }
 
 static void ric_ui_set_page(uint8_t page)
@@ -595,8 +598,6 @@ static void ric_ui_draw(void)
     else if (ric_ui.page == RIC_UI_CLOUDS)
         cv_text_fit(9, 94, &AF_S, "ALGO: MODE   SELECT: BANK   REC: FREEZE", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_RINGS) {
-        const char *hint = ric_ui.rings_model == 4u ? "PRESETS: CHORD" :
-                           ric_ui.rings_model == 3u ? "PRESETS: FEEDBACK" : "ALGORITHM: MODEL";
         cv_text_fit(9, 94, &AF_S, ric_ui.performance.internal_strum ?
                     (ric_ui.rings_model == 4u ? "STRUM ON   ALGO MODEL   PRESETS CHORD" :
                      ric_ui.rings_model == 3u ? "STRUM ON   ALGO MODEL   PRESETS FEEDBACK" :
@@ -604,7 +605,6 @@ static void ric_ui_draw(void)
                     (ric_ui.rings_model == 4u ? "STRUM OFF   ALGO MODEL   PRESETS CHORD" :
                      ric_ui.rings_model == 3u ? "STRUM OFF   ALGO MODEL   PRESETS FEEDBACK" :
                      "STRUM OFF   ALGORITHM MODEL"), T_MID, T_BG, 222);
-        (void)hint;
     }
     else if (ric_ui.page == RIC_UI_EFFECTS)
         cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
