@@ -520,10 +520,10 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
   marbles_routing_t routing = {};
   marbles_routing_init(&routing);
 
-  /* Offset 22 maps to Rings frame 24: the first 24-frame chunk uses the
-   * base controls and the second chunk sees the new X1/X3/Y values. */
+  /* Offset 15 maps to Rings frame 24 after the causal FIR group delay: the
+   * first 24-frame chunk uses base controls and the second sees new CV. */
   marbles_runtime_event_t event = {};
-  event.sample_offset = 22u;
+  event.sample_offset = 15u;
   event.x1 = 16384;
   event.x3 = 16384;
   event.y = 16384;
@@ -546,7 +546,7 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
    * its base value while damping receives the same signed modulation. */
   assert(marbles_routing_set_lane(&routing, MARBLES_LANE_Y,
       MARBLES_ROUTE_DAMPING, 16384u, MARBLES_POLARITY_BIPOLAR));
-  event.sample_offset = 0u;
+  event.sample_offset = 15u;
   event.x1 = event.x3 = event.y = 0;
   event.y = 16384;
   assert(marbles_runtime_event_queue_push(&queue, &event));
@@ -557,7 +557,9 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
       &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT, &queue, &routing, 12u) == 32);
   assert(probe.process_calls > 0u);
   assert(fabsf(probe.process_brightness[0] - 0.5f) < 1.0e-4f);
-  assert(fabsf(probe.process_damping[0] - 0.75f) < 0.02f);
+  assert(fabsf(probe.process_damping[0] - 0.5f) < 1.0e-4f);
+  assert(fabsf(probe.process_brightness[1] - 0.5f) < 1.0e-4f);
+  assert(fabsf(probe.process_damping[1] - 0.75f) < 0.02f);
 
   /* A queue overflow is acknowledged as a reset boundary and clears the
    * held CV state instead of leaving an old pitch/parameter offset latched. */
