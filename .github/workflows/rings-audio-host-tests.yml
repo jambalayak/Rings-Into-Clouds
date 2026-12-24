@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
+      - feature/rings-into-clouds-integration
     paths:
       - 'firmware/src/rings_stereo_reverb.h'
       - 'firmware/src/rings_stereo_reverb.c'
