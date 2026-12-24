@@ -415,33 +415,17 @@ extern "C" int32_t ric_rings_process_voice_commands(
         (command_count && !commands))
         return -1;
 
-    ric::rings_event::VoiceCommand native_commands[
-        ric::rings_event::kLaneDispatchMaxCommands] = {};
     for (uint32_t i = 0; i < command_count; ++i) {
-        const ric_rings_voice_command_t& in = commands[i];
-        if (in.reserved[0] || in.reserved[1] || in.trigger_mask ||
-            in.kind < ric::rings_event::kVoiceCommandNoteOn ||
-            in.kind > ric::rings_event::kVoiceCommandRetrigger)
+        if (commands[i].reserved[0] || commands[i].reserved[1] ||
+            commands[i].trigger_mask ||
+            commands[i].kind < ric::rings_event::kVoiceCommandNoteOn ||
+            commands[i].kind > ric::rings_event::kVoiceCommandRetrigger)
             return -1;
-        ric::rings_event::VoiceCommand& out_command = native_commands[i];
-        out_command.sample_offset = in.sample_offset;
-        out_command.owner_id = in.owner_id;
-        out_command.kind = in.kind;
-        out_command.source = in.source;
-        out_command.voice = in.voice;
-        out_command.note = in.note;
-        out_command.velocity = in.velocity;
-        out_command.trigger_mask = in.trigger_mask;
-        out_command.batch_index = in.batch_index;
-        out_command.batch_count = in.batch_count;
-        out_command.batch_kind = in.batch_kind;
-        out_command.reset_before_note_on = in.reset_before_note_on;
     }
 
     if (!ric::rings_event::BuildLaneCommandSchedule(
             static_cast<uint8_t>(ric_rings_polyphony),
-            command_count ? native_commands : NULL,
-            command_count, &ric_owner_schedule) ||
+            commands, command_count, &ric_owner_schedule) ||
         ric_owner_schedule.global_count != 0u)
         return -1;
 
