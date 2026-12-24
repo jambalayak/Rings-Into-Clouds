@@ -50,9 +50,9 @@ void CheckIndependentLaneEvents() {
     Init(&control[voice], notes[voice]);
     input[voice][offsets[voice]] = 0.8f;
     const rings::Resonator::FrequencyEvent event = {
-        offsets[voice],
         std::pow(2.0f, (notes[voice] + 7.0f - 69.0f) / 12.0f) *
-            440.0f / rings::kSampleRate};
+            440.0f / rings::kSampleRate,
+        static_cast<uint16_t>(offsets[voice]), 0u};
     Require(voices[voice].ProcessWithFrequencyEvents(
                 input[voice], out[voice], aux[voice], kBlock, &event, 1u),
             "valid independent lane frequency event rejected");
