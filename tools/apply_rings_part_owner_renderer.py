@@ -706,6 +706,40 @@ bool Part::ProcessWithVoiceCommandsAndStrumEvents(
     if (!matched_one_shot) return false;
   }
 
+  // A same-sample NOTE_ON/NOTE_OFF pair is the producer's one-shot T1/T3
+  // owner allocation. It is invalid without the matching StrumEvent; this
+  // prevents silently falling back to the old note-pair-only substitute.
+  for (uint8_t command_index = 0;
+       command_index < schedule.ordered_count; ++command_index) {
+    const VoiceCommand& note_on = schedule.ordered[command_index];
+    if (note_on.kind != kVoiceCommandNoteOn) continue;
+    bool has_same_sample_release = false;
+    for (uint8_t release_index =
+             static_cast<uint8_t>(command_index + 1u);
+         release_index < schedule.ordered_count; ++release_index) {
+      const VoiceCommand& note_off = schedule.ordered[release_index];
+      if (note_off.sample_offset == note_on.sample_offset &&
+          note_off.kind == kVoiceCommandNoteOff &&
+          note_off.owner_id == note_on.owner_id &&
+          note_off.source == note_on.source &&
+          note_off.voice == note_on.voice) {
+        has_same_sample_release = true;
+        break;
+      }
+    }
+    if (!has_same_sample_release) continue;
+    if (note_on.source != RIC_RINGS_NOTE_SOURCE_SEQUENCER) return false;
+    bool has_strum_event = false;
+    for (size_t event_index = 0; event_index < strum_event_count;
+         ++event_index) {
+      if (strum_events[event_index].sample_offset == note_on.sample_offset) {
+        has_strum_event = true;
+        break;
+      }
+    }
+    if (!has_strum_event) return false;
+  }
+
   // The owner renderer owns the only DSP advance. Do not call legacy
   // Process()/ProcessWithStrumEvents() before or after this dispatch.
   return ProcessWithVoiceCommands(
