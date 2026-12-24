@@ -285,7 +285,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         if (ric_ui.page == RIC_UI_CLOUDS) {
             ric_ui.clouds_bank = (uint8_t)ric_ui_page_step(ric_ui.clouds_bank, select_delta) % 3u;
         } else if (ric_ui.page == RIC_UI_PERFORMANCE || ric_ui.page == RIC_UI_GLOBAL) {
-            ric_ui.active_track = (uint8_t)((ric_ui.active_track + (select_delta > 0 ? 1u : 1u)) & 1u);
+            ric_ui.active_track = (uint8_t)(ric_ui.active_track ^ 1u);
             song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
         }
     }
@@ -380,7 +380,49 @@ static const char *ric_ui_page_name(void)
         "PERFORMANCE", "RINGS", "CLOUDS", "MARBLES",
         "SEQUENCER", "DRUMS", "EFFECTS", "GLOBAL"
     };
+    static const char *const rings_models[5] = {
+        "RINGS / MODAL", "RINGS / SYMPATHETIC", "RINGS / INHARMONIC",
+        "RINGS / FM VOICE", "RINGS / QUANTIZED"
+    };
+    static const char *const clouds_modes[4] = {
+        "CLOUDS / GRANULAR", "CLOUDS / STRETCH",
+        "CLOUDS / LOOP DELAY", "CLOUDS / SPECTRAL"
+    };
+    if (ric_ui.page == RIC_UI_RINGS)
+        return rings_models[ric_ui.rings_model < 5u ? ric_ui.rings_model : 0u];
+    if (ric_ui.page == RIC_UI_CLOUDS)
+        return clouds_modes[ric_ui.clouds.playback_mode < 4u ? ric_ui.clouds.playback_mode : 0u];
     return names[ric_ui.page < RIC_UI_PAGE_COUNT ? ric_ui.page : 0u];
+}
+
+static void ric_ui_leds(void)
+{
+    static uint8_t ready;
+    uint8_t nl[FM1_NCOL] = {0};
+    uint32_t page_button = B_HOME;
+    if (!ready) {
+        led_pos_init();
+        ready = 1u;
+    }
+    switch (ric_ui.page) {
+    case RIC_UI_RINGS: page_button = B_ENV; break;
+    case RIC_UI_CLOUDS: page_button = B_SCL; break;
+    case RIC_UI_MARBLES: page_button = B_LFO; break;
+    case RIC_UI_SEQUENCER: page_button = B_SEQ; break;
+    case RIC_UI_DRUMS: page_button = B_EDIT; break;
+    case RIC_UI_EFFECTS: page_button = B_FX; break;
+    case RIC_UI_GLOBAL: page_button = B_GLO; break;
+    default: break;
+    }
+    led_put(nl, panel.btn[page_button], 1);
+    if (song.playing)
+        nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
+    memset(fm1_led, 0, sizeof fm1_led);
+    memset(fm1_led_dim, 0, sizeof fm1_led_dim);
+    memset(fm1_led_breath, 0, sizeof fm1_led_breath);
+    memset(fm1_led_mid, 0, sizeof fm1_led_mid);
+    memcpy(fm1_led, nl, sizeof nl);
+    fm1_led_dim_level(settings_leds == LEDS_DIM_LO);
 }
 
 static void ric_ui_display_values(char labels[4][12], char values[4][16])
@@ -417,7 +459,8 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
             str_cpy(labels[0], "CLOUDS REV", 12); ric_ui_format_unit(values[0], ric_ui.clouds.reverb);
             str_cpy(labels[1], "FREEZE", 12); str_cpy(values[1], ric_ui.clouds.freeze ? "ON" : "OFF", 16);
             str_cpy(labels[2], "BYPASS", 12); str_cpy(values[2], ric_ui.clouds.bypass ? "ON" : "OFF", 16);
-            str_cpy(labels[3], "MODE", 12); ric_ui_format_i32(values[3], (int32_t)ric_ui.clouds.playback_mode);
+            str_cpy(labels[3], "MODE", 12);
+        str_cpy(values[3], ric_ui_page_name() + 9, 16);
         }
         break;
     case RIC_UI_MARBLES:
