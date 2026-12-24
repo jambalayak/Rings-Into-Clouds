@@ -29,7 +29,8 @@ struct OwnerStreamOps {
   int32_t (*strummer)(const float*, uint32_t, ric_rings_performance_t*);
   int32_t (*process)(const ric_rings_performance_t*, const ric_rings_patch_t*,
                      const float*, float*, float*, uint32_t,
-                     const ric_rings_voice_command_t*, uint32_t);
+                     const ric_rings_voice_command_t*, uint32_t,
+                     const ric_rings_strum_event_t*, uint32_t);
 };
 
 /* Internal delayed commands need no 16-bit sample offset, trigger mask,
@@ -48,6 +49,11 @@ struct PendingVoiceCommand {
 };
 typedef char pending_voice_command_size_check[
     sizeof(PendingVoiceCommand) == 10u ? 1 : -1];
+
+#define RIC_RINGS_OWNER_PENDING_STRUM_MAX 8u
+struct PendingStrumEvent { uint8_t sample_offset; uint8_t source_mask; };
+typedef char pending_strum_event_size_check[
+    sizeof(PendingStrumEvent) == 2u ? 1 : -1];
 
 inline uint8_t OwnerStreamPendingKind(const PendingVoiceCommand& pending) {
   return static_cast<uint8_t>(pending.flags & 0x03u);
@@ -173,8 +179,8 @@ inline bool OwnerStreamBuildPendingCommands(
     if (action_count > kLaneDispatchMaxCommands - required) return false;
     for (size_t i = 0u; i < action_count; ++i) {
       const VoiceCommand& command = action_commands[i];
-      if (command.kind == kVoiceCommandStrum ||
-          command.kind < kVoiceCommandNoteOn ||
+      if (command.kind == kVoiceCommandStrum) continue;
+      if (command.kind < kVoiceCommandNoteOn ||
           command.kind > kVoiceCommandRetrigger ||
           command.reset_before_note_on > 1u ||
           (command.reset_before_note_on &&
@@ -182,7 +188,7 @@ inline bool OwnerStreamBuildPendingCommands(
             command.voice >= check_allocator.polyphony)))
         return false;
     }
-    required += action_count;
+    // Strum actions are dispatched through the parallel event lane.
   }
   if (required > output_a_capacity + output_b_capacity ||
       required > kLaneDispatchMaxCommands)
@@ -201,6 +207,7 @@ inline bool OwnerStreamBuildPendingCommands(
     if (result == 0) break;
     for (size_t i = 0u; i < action_count; ++i) {
       const VoiceCommand& source = action_commands[i];
+      if (source.kind == kVoiceCommandStrum) continue;
       if (source.sample_offset > UINT8_MAX || written >= required) return false;
       ric_rings_voice_command_t command = {};
       command.sample_offset = source.sample_offset;
@@ -266,6 +273,8 @@ struct OwnerStream {
   uint64_t input_frames;
   uint64_t rings_frames;
   uint16_t pending_count;
+  PendingStrumEvent pending_strum[RIC_RINGS_OWNER_PENDING_STRUM_MAX];
+  uint8_t pending_strum_count;
   marbles_runtime_output_t marbles_output;
   uint8_t marbles_output_valid;
   uint8_t faulted;
@@ -285,6 +294,109 @@ inline const PendingVoiceCommand* OwnerStreamPendingAt(
 }
 
 
+inline bool OwnerStreamStageStrumEvents(
+    const OwnerStream* s, const ric_rings_event_transaction_t& transaction,
+    PendingStrumEvent* staged, uint8_t* staged_count) {
+  if (!s || !staged || !staged_count ||
+      s->pending_strum_count > RIC_RINGS_OWNER_PENDING_STRUM_MAX ||
+      transaction.strum.count > RIC_RINGS_STRUM_CAPACITY) return false;
+  uint8_t count = s->pending_strum_count;
+  for (uint8_t i = 0u; i < count; ++i) staged[i] = s->pending_strum[i];
+  for (uint8_t i = 0u; i < transaction.strum.count; ++i) {
+    const ric_rings_trigger_event_t& event = transaction.strum.events[i];
+    const uint64_t absolute = ric_rate_event_frame(
+        s->input_frames + event.sample_offset, 0u);
+    if (absolute < s->rings_frames ||
+        absolute - s->rings_frames > UINT8_MAX ||
+        !event.trigger_mask ||
+        (event.trigger_mask & static_cast<uint8_t>(
+            ~(RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3)))) return false;
+    const uint8_t frame = static_cast<uint8_t>(absolute - s->rings_frames);
+    uint8_t at = 0u;
+    while (at < count && staged[at].sample_offset < frame) ++at;
+    if (at < count && staged[at].sample_offset == frame) {
+      staged[at].source_mask = static_cast<uint8_t>(
+          staged[at].source_mask | event.trigger_mask);
+      continue;
+    }
+    if (count >= RIC_RINGS_OWNER_PENDING_STRUM_MAX) return false;
+    for (uint8_t move = count; move > at; --move)
+      staged[move] = staged[move - 1u];
+    staged[at].sample_offset = frame;
+    staged[at].source_mask = event.trigger_mask;
+    ++count;
+  }
+  *staged_count = count;
+  return true;
+}
+inline const PendingVoiceCommand* OwnerStreamMergedPendingAt(
+    const OwnerStream* s, uint16_t old_count, uint16_t new_count,
+    uint16_t index) {
+  uint16_t oi = 0u, ni = 0u;
+  for (uint16_t n = 0u; n <= index; ++n) {
+    if (oi == old_count) {
+      if (ni >= new_count) return 0;
+      if (n == index) return OwnerStreamPendingAt(s, old_count + ni);
+      ++ni;
+    } else if (ni == new_count ||
+        OwnerStreamPendingAt(s, oi)->sample_offset <=
+        OwnerStreamPendingAt(s, old_count + ni)->sample_offset) {
+      if (n == index) return OwnerStreamPendingAt(s, oi);
+      ++oi;
+    } else {
+      if (n == index) return OwnerStreamPendingAt(s, old_count + ni);
+      ++ni;
+    }
+  }
+  return 0;
+}
+inline bool OwnerStreamHasStrumAt(
+    const PendingStrumEvent* events, uint8_t count, uint8_t frame) {
+  for (uint8_t i = 0u; i < count; ++i)
+    if (events[i].sample_offset == frame) return true;
+  return false;
+}
+inline bool OwnerStreamValidateStrumPairs(
+    const OwnerStream* s, uint16_t old_count, uint16_t new_count,
+    const PendingStrumEvent* events, uint8_t event_count) {
+  if (!s || (event_count && !events)) return false;
+  const uint16_t total = static_cast<uint16_t>(old_count + new_count);
+  for (uint8_t e = 0u; e < event_count; ++e) {
+    bool matched = false;
+    for (uint16_t i = 0u; i < total && !matched; ++i) {
+      const PendingVoiceCommand* on = OwnerStreamMergedPendingAt(s, old_count, new_count, i);
+      if (!on || OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON ||
+          on->sample_offset != events[e].sample_offset) continue;
+      for (uint16_t j = i + 1u; j < total; ++j) {
+        const PendingVoiceCommand* off = OwnerStreamMergedPendingAt(s, old_count, new_count, j);
+        if (off && OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
+            off->sample_offset == on->sample_offset && off->owner_id == on->owner_id &&
+            OwnerStreamPendingSource(*off) == OwnerStreamPendingSource(*on) &&
+            OwnerStreamPendingVoice(*off) == OwnerStreamPendingVoice(*on)) {
+          matched = true; break;
+        }
+      }
+    }
+    if (!matched) return false;
+  }
+  for (uint16_t i = 0u; i < total; ++i) {
+    const PendingVoiceCommand* on = OwnerStreamMergedPendingAt(s, old_count, new_count, i);
+    if (!on || OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON) continue;
+    for (uint16_t j = i + 1u; j < total; ++j) {
+      const PendingVoiceCommand* off = OwnerStreamMergedPendingAt(s, old_count, new_count, j);
+      if (off && OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
+          off->sample_offset == on->sample_offset && off->owner_id == on->owner_id &&
+          OwnerStreamPendingSource(*off) == OwnerStreamPendingSource(*on) &&
+          OwnerStreamPendingVoice(*off) == OwnerStreamPendingVoice(*on)) {
+        if (OwnerStreamPendingSource(*on) != RIC_RINGS_NOTE_SOURCE_SEQUENCER ||
+            !OwnerStreamHasStrumAt(events, event_count, on->sample_offset)) return false;
+        break;
+      }
+    }
+  }
+  return true;
+}
+
 inline int32_t OwnerStreamAbiValidate(
     const ric_rings_performance_t* p, const ric_rings_patch_t* patch) {
   return ric_rings_validate_stream_inputs(p, patch);
@@ -296,9 +408,11 @@ inline int32_t OwnerStreamAbiStrummer(
 inline int32_t OwnerStreamAbiProcess(
     const ric_rings_performance_t* p, const ric_rings_patch_t* patch,
     const float* input, float* out, float* aux, uint32_t frames,
-    const ric_rings_voice_command_t* commands, uint32_t count) {
-  return ric_rings_process_voice_commands(p, patch, input, out, aux,
-                                          frames, commands, count);
+    const ric_rings_voice_command_t* commands, uint32_t count,
+    const ric_rings_strum_event_t* strum_events, uint32_t strum_count) {
+  return ric_rings_process_voice_commands_and_strum_events(
+      p, patch, input, out, aux, frames, commands, count,
+      strum_events, strum_count);
 }
 inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
   if (!ops) return;
@@ -391,10 +505,9 @@ inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
   s->pending_count = static_cast<uint16_t>(s->pending_count - count);
 }
 
-/* Consume one validated transaction. Command offsets are in FM-1 input-block
- * frames; each is mapped once to the absolute Rings-rate frame, retained if
- * FIR group delay places it in a later block, then dispatched at chunk offset
- * zero. Global STRUM actions are rejected during compact expansion. */
+/* Consume one validated transaction. Owner commands and T1/T3 StrumEvents
+ * share the same causal FM-1 -> Rings sample mapping and are dispatched
+ * together through one Part pass at chunk-local offsets. */
 inline int32_t OwnerStreamProcess(
     OwnerStream* s, const OwnerStreamOps* ops,
     ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
@@ -546,13 +659,32 @@ inline int32_t OwnerStreamProcess(
     }
   }
 
-  /* Snapshot before setting the fault guard: a completely idle stream
+  PendingStrumEvent staged_strums[RIC_RINGS_OWNER_PENDING_STRUM_MAX] = {};
+  uint8_t staged_strum_count = 0u;
+  if (!OwnerStreamStageStrumEvents(s, *transaction, staged_strums,
+                                   &staged_strum_count)) return -1;
+  uint8_t chunk_strum_counts[
+      (RIC_RATE_MAX_OUTPUT_BLOCK + RIC_RATE_PART_MAX_FRAMES - 1u) /
+      RIC_RATE_PART_MAX_FRAMES] = {};
+  for (uint8_t i = 0u; i < staged_strum_count; ++i) {
+    const uint32_t ci = staged_strums[i].sample_offset / RIC_RATE_PART_MAX_FRAMES;
+    if (ci >= sizeof(chunk_strum_counts) || ++chunk_strum_counts[ci] > 2u)
+      return -1;
+  }
+  if (!OwnerStreamValidateStrumPairs(s, old_pending_count,
+          static_cast<uint16_t>(new_count), staged_strums, staged_strum_count))
+    return -1;
+
+  /* Snapshot before setting the fault guard
    * has no owned lanes or undrained DSP tails, so empty chunks need not call
    * the expensive Rings renderer. Pending commands are still dispatched at
    * their exact chunk; an active lane/tail keeps every chunk running. */
   bool render_active = OwnerStreamHasActiveOutput(s);
 
   s->faulted = 1u;
+  s->pending_strum_count = staged_strum_count;
+  for (uint8_t i = 0u; i < staged_strum_count; ++i)
+    s->pending_strum[i] = staged_strums[i];
 
   /* New commands were built directly into the unused tail of the persistent
    * queue. Merge both sorted ranges in place without untyped scratch storage. */
@@ -641,6 +773,18 @@ inline int32_t OwnerStreamProcess(
         s->marbles_output_valid = 1u;
       }
     }
+    uint8_t strum_count = 0u;
+    ric_rings_strum_event_t chunk_strums[2] = {};
+    while (strum_count < s->pending_strum_count &&
+           s->pending_strum[strum_count].sample_offset < chunk_end) {
+      if (s->pending_strum[strum_count].sample_offset < chunk_start ||
+          strum_count >= 2u) return -1;
+      chunk_strums[strum_count].sample_offset = static_cast<uint16_t>(
+          s->pending_strum[strum_count].sample_offset - chunk_start);
+      chunk_strums[strum_count].source_mask =
+          s->pending_strum[strum_count].source_mask;
+      ++strum_count;
+    }
     uint16_t command_count = 0u;
     while (command_count < s->pending_count &&
            OwnerStreamPendingAt(s, command_count)->sample_offset < chunk_end) {
@@ -659,7 +803,7 @@ inline int32_t OwnerStreamProcess(
           &s->marbles_output, marbles_pitch_span,
           &chunk_performance, &chunk_patch);
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
-    if (!command_count && !render_active) {
+    if (!command_count && !strum_count && !render_active) {
       /* No current owner, no tail, and no command in this chunk: write exact
        * silence while still advancing both rate converters and the block
        * timeline. A later pending command will enter the normal DSP path. */
@@ -669,14 +813,21 @@ inline int32_t OwnerStreamProcess(
       }
     } else {
       if (ops->process(&chunk_performance, &chunk_patch, workspace->exciter + offset,
-                       workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
-                       command_count ? abi_scratch : 0, command_count) != 0)
+                        workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
+                        command_count ? abi_scratch : 0, command_count,
+                        strum_count ? chunk_strums : 0, strum_count) != 0)
         return -1;
       /* A note-on in this block makes later chunks active even though the
        * allocator snapshot is committed only after the complete block. */
       if (command_count) render_active = true;
     }
     if (command_count) OwnerStreamRemove(s, command_count);
+    if (strum_count) {
+      for (uint8_t i = strum_count; i < s->pending_strum_count; ++i)
+        s->pending_strum[i - strum_count] = s->pending_strum[i];
+      s->pending_strum_count = static_cast<uint8_t>(
+          s->pending_strum_count - strum_count);
+    }
     offset += chunk;
   }
 
@@ -709,6 +860,11 @@ inline int32_t OwnerStreamProcess(
     if (OwnerStreamPendingAt(s, i)->sample_offset < converted) return -1;
     OwnerStreamPendingAt(s, i)->sample_offset = static_cast<uint8_t>(
         OwnerStreamPendingAt(s, i)->sample_offset - converted);
+  }
+  for (uint8_t i = 0u; i < s->pending_strum_count; ++i) {
+    if (s->pending_strum[i].sample_offset < converted) return -1;
+    s->pending_strum[i].sample_offset = static_cast<uint8_t>(
+        s->pending_strum[i].sample_offset - converted);
   }
   s->rings_frames += converted;
   /* Pending future commands do not suppress drain feedback for unrelated
