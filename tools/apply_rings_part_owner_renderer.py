@@ -664,6 +664,7 @@ bool Part::ProcessWithVoiceCommandsAndStrumEvents(
     const ric::rings_event::LaneCommandSchedule& schedule,
     const StrumEvent* strum_events,
     size_t strum_event_count) {
+  using namespace ric::rings_event;
   // T1/T3 are represented as one physical trigger per sample. Coincident
   // sources must already be coalesced into one mask (T1, T3, or T1|T3).
   if (strum_event_count > 2u || (strum_event_count && !strum_events) ||
