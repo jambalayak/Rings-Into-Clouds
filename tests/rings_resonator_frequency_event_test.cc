@@ -47,7 +47,7 @@ void CheckSingleEvent(size_t offset) {
   }
 
   const rings::Resonator::FrequencyEvent event = {
-      offset, 660.0f / rings::kSampleRate};
+      660.0f / rings::kSampleRate, static_cast<uint16_t>(offset), 0u};
   Require(event_resonator.ProcessWithFrequencyEvents(
               input, event_out, event_aux, kBlock, &event, 1),
           "valid single frequency event was rejected");
@@ -100,7 +100,7 @@ void CheckOffsetZeroMatchesPresetFrequency() {
   }
 
   const rings::Resonator::FrequencyEvent event = {
-      0, 660.0f / rings::kSampleRate};
+      660.0f / rings::kSampleRate, 0u, 0u};
   Require(event_resonator.ProcessWithFrequencyEvents(
               input, event_out, event_aux, kBlock, &event, 1),
           "offset-zero frequency event was rejected");
@@ -126,8 +126,8 @@ void CheckMultipleEvents() {
 
   const size_t second_offset = kBlock - 5;
   const rings::Resonator::FrequencyEvent events[2] = {
-      {3, 523.25f / rings::kSampleRate, 0u},
-      {second_offset, 783.99f / rings::kSampleRate, 0u}};
+      {523.25f / rings::kSampleRate, 3u, 0u},
+      {783.99f / rings::kSampleRate, static_cast<uint16_t>(second_offset), 0u}};
   const rings::Resonator::FrequencyEvent first = events[0];
   Require(two_event_resonator.ProcessWithFrequencyEvents(
               input, two_out, two_aux, kBlock, events, 2),
@@ -160,8 +160,8 @@ void CheckInvalidTimelineIsAtomic() {
   for (size_t i = 0; i < kBlock; ++i) input[i] = 0.1f;
 
   const rings::Resonator::FrequencyEvent invalid[2] = {
-      {7, 600.0f / rings::kSampleRate, 0u},
-      {7, 700.0f / rings::kSampleRate, 0u}};
+      {600.0f / rings::kSampleRate, 7u, 0u},
+      {700.0f / rings::kSampleRate, 7u, 0u}};
   Require(!rejected.ProcessWithFrequencyEvents(
               input, rejected_out, rejected_aux, kBlock, invalid, 2),
           "duplicate sample offsets were accepted");

@@ -95,6 +95,8 @@ on:
       - "tests/rings_fm_event_cursor_test.cc"
       - "tools/apply_rings_plucker_event_cursor.py"
       - "tools/apply_rings_sample_positioned_reset_primitives.py"
+      - "tools/apply_rings_compact_event_records.py"
+      - "tools/apply_rings_compact_part_scratch.py"
       - "tests/rings_dsp_sample_reset_primitive_test.cc"
       - "tools/apply_rings_filter_state_test_accessors.py"
       - "tools/prepare_rings_drain_state_host_tree.py"
@@ -176,6 +178,8 @@ jobs:
         run: python3 tools/apply_rings_plucker_event_cursor.py
       - name: Apply sample-positioned reset primitives to all Rings models
         run: python3 tools/apply_rings_sample_positioned_reset_primitives.py
+      - name: Compact sample-positioned Rings DSP event records
+        run: python3 tools/apply_rings_compact_event_records.py
       - name: Compile and run sample-positioned Rings DSP reset primitive tests
         run: |
           mapfile -t sources < <(
@@ -277,6 +281,8 @@ jobs:
         run: python3 tools/apply_rings_part_owner_renderer.py
       - name: Integrate sample-positioned lane resets into the production Part renderer
         run: python3 tools/apply_rings_part_sample_reset.py
+      - name: Compact the combined Part event scratch workspace
+        run: python3 tools/apply_rings_compact_part_scratch.py
       - name: Add production per-lane DSP tail energy queries
         run: python3 tools/apply_rings_production_tail_energy.py
       - name: Compile the stable Rings ABI header as C11

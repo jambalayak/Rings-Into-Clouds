@@ -50,8 +50,8 @@ void TestModalReset() {
   reset.Process(in, a, aa, N);
   control.Process(in, b, ba, N);
   const size_t offset = 19;
-  rings::Resonator::FrequencyEvent event = {offset, 0.021f, 1u};
-  rings::Resonator::FrequencyEvent no_reset = {offset, 0.021f, 0u};
+  rings::Resonator::FrequencyEvent event = {0.021f, static_cast<uint16_t>(offset), 1u};
+  rings::Resonator::FrequencyEvent no_reset = {0.021f, static_cast<uint16_t>(offset), 0u};
   Require(reset.ProcessWithFrequencyEvents(in, a, aa, N, &event, 1),
           "Modal reset event rejected");
   Require(control.ProcessWithFrequencyEvents(in, b, ba, N, &no_reset, 1),
@@ -74,8 +74,8 @@ void TestFMVoiceReset() {
   reset.Process(in, a, aa, N);
   control.Process(in, b, ba, N);
   const size_t offset = 19;
-  rings::FMVoicePitchEvent event = {static_cast<uint16_t>(offset), 0.021f, 0u, 1u};
-  rings::FMVoicePitchEvent no_reset = {static_cast<uint16_t>(offset), 0.021f, 0u, 0u};
+  rings::FMVoicePitchEvent event = {0.021f, static_cast<uint16_t>(offset), 0u, 1u};
+  rings::FMVoicePitchEvent no_reset = {0.021f, static_cast<uint16_t>(offset), 0u, 0u};
   Require(reset.ProcessWithPitchEvents(in, a, aa, N, &event, 1),
           "FM Voice reset event rejected");
   Require(control.ProcessWithPitchEvents(in, b, ba, N, &no_reset, 1),
@@ -99,8 +99,8 @@ void TestStringReset() {
   stmlib::Random::Seed(0x12345678u); control.Process(in, b, ba, N);
   Fill(in);
   const size_t offset = 19;
-  rings::String::FrequencyEvent event = {offset, 0.021f, 1u};
-  rings::String::FrequencyEvent no_reset = {offset, 0.021f, 0u};
+  rings::String::FrequencyEvent event = {0.021f, static_cast<uint16_t>(offset), 1u};
+  rings::String::FrequencyEvent no_reset = {0.021f, static_cast<uint16_t>(offset), 0u};
   stmlib::Random::Seed(0x87654321u);
   Require(reset.ProcessWithFrequencyEvents(in, a, aa, N, &event, 1),
           "String reset event rejected");
@@ -124,14 +124,15 @@ void TestPluckerReset() {
   control.Process(b, N);
   const size_t offset = 19;
   rings::PluckerTriggerEvent event = {
-      static_cast<uint16_t>(offset), 0.014f, 0.27f, 0.58f, 1u};
+      0.014f, static_cast<uint16_t>(offset), 1u};
   rings::PluckerTriggerEvent no_reset = {
-      static_cast<uint16_t>(offset), 0.014f, 0.27f, 0.58f, 0u};
+      0.014f, static_cast<uint16_t>(offset), 0u};
+  const float cutoff_ratio = 0.27f / (0.014f * 8.0f);
   stmlib::Random::Seed(0x87654321u);
-  Require(reset.ProcessWithTriggerEvents(a, N, &event, 1),
+  Require(reset.ProcessWithTriggerEvents(a, N, &event, 1, cutoff_ratio, 0.58f),
           "Plucker reset event rejected");
   stmlib::Random::Seed(0x87654321u);
-  Require(control.ProcessWithTriggerEvents(b, N, &no_reset, 1),
+  Require(control.ProcessWithTriggerEvents(b, N, &no_reset, 1, cutoff_ratio, 0.58f),
           "Plucker trigger-only control event rejected");
   Compare(a, b, 0, offset, "Plucker reset changed pre-event output");
   RequirePostDifference(b, a, offset, "Plucker reset did not clear comb/SVF history");
