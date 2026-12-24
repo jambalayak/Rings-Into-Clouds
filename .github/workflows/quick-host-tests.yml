@@ -6,6 +6,7 @@ on:
       - feature/marbles-complete-generator
       - feature/rings-audio-consumer
       - feature/rings-dry-audio-consumer-v1
+      - feature/rings-into-clouds-integration
       - feature/marbles-midi-event-producer-v1
     paths:
       - 'tests/mod_test.c'
