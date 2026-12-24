@@ -13,7 +13,6 @@ int main(void)
     ric_rings_seq_owner_plan_t plan;
     const uint8_t first[] = {60u,64u,67u};
     const uint8_t slide[] = {64u,67u,71u};
-    uint32_t count=0u;
 
     ric_rings_event_transaction_init(&tx,32u);
     ric_rings_seq_owner_state_init(&state);
