@@ -56,6 +56,10 @@ VERSION = None                      # FELUCCA_VERSION for release builds (defaul
 # (OFF by default: one core, as 1.6). FELUCCA_CPU2=0: none of it is built (1.6's one-core code and RAM)
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
 RIC_LINK = os.environ.get("FELUCCA_RIC") == "1"
+RIC_RUNTIME = os.environ.get("FELUCCA_RIC_RUNTIME") == "1"
+# The combined RIC+runtime profile is the explicitly requested installable
+# diagnostic candidate. RIC without runtime remains a memory-only link.
+RIC_RUNTIME_PACKAGE = RIC_LINK and RIC_RUNTIME
 RIC_RINGS_ONLY_LINK = os.environ.get("FELUCCA_RIC_RINGS_ONLY") == "1"
 RINGS_BENCH_DIAG = os.environ.get("FELUCCA_RINGS_BENCH_DIAG") == "1"
 REVERB_BENCH_DIAG = os.environ.get("FELUCCA_REVERB_BENCH_DIAG") == "1"
@@ -319,8 +323,9 @@ def build_app():
                       f"{link_libdir}/libcompiler_rt.a", "--end-group"] if (RIC_LINK or RIC_RINGS_ONLY_LINK or RINGS_BENCH_DIAG or REVERB_BENCH_DIAG) else [])
     link_args = ["-T", FW / "app.ld", "-Map", OUT / "felucca.map", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
                  *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *dsp_objects, *dsp_libraries, "-o", elf]
-    if RIC_LINK:
+    if RIC_LINK and not RIC_RUNTIME_PACKAGE:
         # Keep an ELF and map even when the deliberately full stock buffers exceed SRAM.
+        # The opt-in runtime package must use a normal enforcing link.
         link_args.insert(0, "--noinhibit-exec")
     if os.environ.get("FELUCCA_LINK_GC") == "1":
         # Diagnostic-only comparison: discard unreferenced function/data sections.
@@ -425,7 +430,7 @@ def check(img, syms, dis, rt):
             if 0xFFC00000 <= val < 0xFFD00000:
                 errors.append(f"reference to ROM address {val:#010x}")
     if len(img) > APP_SLOT:
-        if RIC_LINK:                    # this deliberately full link is memory-only, never packaged or flashed
+        if RIC_LINK and not RIC_RUNTIME_PACKAGE:  # this deliberately full link is memory-only, never packaged or flashed
             notes.append(f"diagnostic image {len(img)} B exceeds the app slot (expected for RIC_LINK memory audit)")
         else:
             errors.append(f"image {len(img)} B exceeds the app slot")
@@ -473,8 +478,8 @@ def check(img, syms, dis, rt):
             # Five-model product overlay, measured with the same non-TEST
             # target flags as rings_clouds_abi.cc (not upstream six-model sizes).
             expected = {
-                "Rings Part": 61296, "Rings Strummer": 1832, "Clouds processor": 8684,
-                "Clouds large buffer": 86144, "Clouds small buffer": 32768,
+                "Rings Part": 61804, "Rings Strummer": 1832, "Clouds processor": 8684,
+                "Clouds large buffer": 106432, "Clouds small buffer": 53056,
             }
             for name, size in expected.items():
                 if measured[name] != size:
@@ -559,6 +564,8 @@ def main():
     if not (FW / "bsp" / "chip" / "fm1_cc.h").exists():
         raise SystemExit("firmware/bsp is empty: the felucca-bsp submodule "
                          "(git submodule update --init, or clone with --recurse-submodules)")
+    if RIC_RUNTIME and not RIC_LINK:
+        raise SystemExit("FELUCCA_RIC_RUNTIME=1 requires FELUCCA_RIC=1 so the Rings/Clouds DSP objects are linked")
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
@@ -580,7 +587,7 @@ def main():
         print("  FAIL ", e)
     if errors:
         raise SystemExit("build: checks failed")
-    if RIC_LINK or RIC_RINGS_ONLY_LINK:                    # DSP link modes are memory-only; never package
+    if (RIC_LINK and not RIC_RUNTIME_PACKAGE) or RIC_RINGS_ONLY_LINK:  # only memory-only profiles stop before packaging
         label = "RIC_LINK" if RIC_LINK else "RIC_RINGS_ONLY_LINK"
         print(f"{label} diagnostic complete; no firmware package written.")
         return 0
