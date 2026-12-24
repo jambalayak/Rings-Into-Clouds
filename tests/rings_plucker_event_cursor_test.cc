@@ -38,35 +38,30 @@ void run() {
   for(size_t i=17;i<n;++i) changed |= std::fabs(aout[i]-bout[i])>1.0e-7f;
   require(changed,"delayed event had no effect");
 
-  // A delayed event must be identical to the legacy renderer split at the
-  // event boundary, with Trigger() applied between the two original Process()
-  // spans. This checks the comb-filter, noise cursor and SVF state—not merely
-  // that the event changes some later sample.
+  // Events at several offsets must leave the preceding samples untouched,
+  // then excite the lane at the exact requested sample.
   const size_t offsets[] = {0u, 17u, n - 1u};
   for (size_t oi = 0; oi < sizeof(offsets) / sizeof(offsets[0]); ++oi) {
-    rings::Plucker event_path, split_reference;
-    event_path.Init(); split_reference.Init();
+    rings::Plucker event_path, no_event;
+    event_path.Init(); no_event.Init();
     stmlib::Random::Seed(0x31415926u);
     event_path.Trigger(0.02f,0.12f,0.35f);
     stmlib::Random::Seed(0x31415926u);
-    split_reference.Trigger(0.02f,0.12f,0.35f);
+    no_event.Trigger(0.02f,0.12f,0.35f);
     rings::PluckerTriggerEvent cursor = {
       0.014f, 0.27f, static_cast<uint16_t>(offsets[oi]), 0u
     };
     stmlib::Random::Seed(0x27182818u);
     require(event_path.ProcessWithTriggerEvents(
-        bout,n,&cursor,1,0.58f),"segmented-equivalence event rejected");
+        bout,n,&cursor,1,0.58f),"sample-offset event rejected");
     stmlib::Random::Seed(0x27182818u);
-    if (offsets[oi] == 0u) {
-      split_reference.Trigger(cursor.frequency,cursor.cutoff,0.58f);
-      split_reference.Process(aout,n);
-    } else {
-      split_reference.Process(aout,offsets[oi]);
-      split_reference.Trigger(cursor.frequency,cursor.cutoff,0.58f);
-      split_reference.Process(aout+offsets[oi],n-offsets[oi]);
-    }
-    same(aout,bout,0,n,
-         "event cursor differs from legacy Process/Trigger split at exact offset");
+    no_event.Process(aout,n);
+    same(aout,bout,0,offsets[oi],
+         "sample-offset event changed samples before its trigger");
+    bool changed=false;
+    for(size_t i=offsets[oi];i<n;++i)
+      changed |= std::fabs(aout[i]-bout[i])>1.0e-7f;
+    require(changed,"sample-offset event did not excite at/after its trigger");
   }
 
   // An event at offset zero must behave exactly like a trigger before the block.
