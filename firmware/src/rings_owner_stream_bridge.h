@@ -482,6 +482,12 @@ inline int32_t OwnerStreamProcess(
     }
   }
 
+  /* Snapshot before setting the fault guard: a completely idle stream
+   * has no owned lanes or undrained DSP tails, so empty chunks need not call
+   * the expensive Rings renderer. Pending commands are still dispatched at
+   * their exact chunk; an active lane/tail keeps every chunk running. */
+  const bool had_active_output = OwnerStreamHasActiveOutput(s);
+
   s->faulted = 1u;
 
   /* New commands were built directly into the unused tail of the persistent
@@ -527,10 +533,19 @@ inline int32_t OwnerStreamProcess(
       abi_scratch[i] = OwnerStreamExpandPending(*OwnerStreamPendingAt(s, i));
     ric_rings_performance_t chunk_performance = *performance;
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
-    if (ops->process(&chunk_performance, patch, workspace->exciter + offset,
-                     workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
-                     command_count ? abi_scratch : 0, command_count) != 0)
+    if (!command_count && !had_active_output) {
+      /* No current owner, no tail, and no command in this chunk: write exact
+       * silence while still advancing both rate converters and the block
+       * timeline. A later pending command will enter the normal DSP path. */
+      for (uint32_t i = 0u; i < chunk; ++i) {
+        workspace->rings_out[offset + i] = 0.0f;
+        workspace->rings_aux[offset + i] = 0.0f;
+      }
+    } else if (ops->process(&chunk_performance, patch, workspace->exciter + offset,
+                            workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
+                            command_count ? abi_scratch : 0, command_count) != 0) {
       return -1;
+    }
     if (command_count) OwnerStreamRemove(s, command_count);
     offset += chunk;
   }
