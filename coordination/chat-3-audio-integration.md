@@ -1,3 +1,15 @@
+### 2026-12-25 — approved Plucker compact-event fixture correction; validation running
+
+- **Coordination refresh:** Re-read the four-chat protocol and all four handoffs. Chat 1's current Plucker fixture is the validated compact-API reference; Chat 2 selector import remains pending and unrelated; Chat 4 UI shell remains focused-test validated with target/runtime and selector integration open.
+- **User authorization:** Explicit approval received for the one-file Plucker test-fixture correction and its pinned host validation run.
+- **Integration commit:** `5857f61ddae157d7f733c20b222e0225eb3e2b6d` on `feature/rings-into-clouds-integration`.
+- **Only file changed:** `tests/rings_plucker_event_cursor_test.cc`, copied exactly from Chat 1's validated fixture blob `e4fa7759f1144d701ba4b41159e2975ab0374cc0`. This replaces the stale five-field event/old method calls with the compact three-field event and lane/chunk cutoff-ratio/position API. Existing no-event parity, exact offsets, offset-zero, same-offset ordering and invalid-input checks remain.
+- **Validation run #1291:** Run ID `51689465876`, on exact integration head `5857f61ddae157d7f733c20b222e0225eb3e2b6d`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689465876 . The push-triggered pinned host harness has started; job `rings-host` is in progress. No PASS/FAIL conclusion yet.
+- **Safety:** No firmware/DSP source, workflow file, other feature branch, protected ref, merge, release, package, flash/install, diagnostic baseline or production activation changed.
+- **Next:** Poll run #1291 and inspect the Plucker test step and all subsequent results. If another fixture mismatch appears, isolate it and request separate authorization before any further edit.
+
+---
+
 ### 2026-12-25 — Go: report second integrated compact-event fixture failure
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four chat handoffs at the current coordination tip. Chat 1's latest handoff confirms the FMVoice fixture correction succeeded and identifies the next stale fixture; Chat 2's selector import remains pending and is unrelated; Chat 4's UI shell remains focused-test validated but target/runtime and sequencer-selector integration are still open.
