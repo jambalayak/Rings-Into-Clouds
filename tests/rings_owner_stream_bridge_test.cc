@@ -223,10 +223,12 @@ static void test_owner_stream_dispatches_strum_with_one_shot_pair() {
   assert(ric_rings_event_push_strum(tx, 10u, RIC_RINGS_STRUM_T3));
   assert(ric_rings_event_transaction_validate(tx));
   float input[32] = {};
+  const uint64_t expected = ric_rate_event_frame(10u, 0u);
   probe = {};
+  probe.frames = (expected / RIC_RATE_PART_MAX_FRAMES) *
+                 RIC_RATE_PART_MAX_FRAMES;
   assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
       &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
-  const uint64_t expected = ric_rate_event_frame(10u, 0u);
   assert(probe.strum_count == 1u && probe.strum_frame[0] == expected);
   assert(probe.strum_mask[0] ==
          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
