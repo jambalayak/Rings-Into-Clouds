@@ -1,3 +1,10 @@
+### 2026-12-24 — Go: confirm the future post-mix Q15 overlay placement
+
+- **Block-size mapping:** `audio.c` statically asserts `CTL == RIC_AUDIO_Q15_MAX_FRAMES`, and the ISR calls `audio_block()` in `CTL)-frame chunks. The Q15 overlay is therefore sized for the exact 32-frame stereo block (64 int32 output samples / 256 B) and places the 128 B Q15 view in the upper half. A future `audio_block` adapter can use one overlay object per 32-frame output chunk, pack after `mix_block()`, run exact-in-place master reverb, then expand before USB/DAC output. This remains a proposed callsite only; the existing DMA buffer is still an int32 array.
+- **Ordering contract:** The Rings-only Clouds stage belongs inside the CPU1 Rings branch before the Drums part is rendered or CPU2's drum sum is added. The reverb overlay belongs after the complete mix. This preserves Rings-only Clouds and master-bus reverb without an additional static scratch buffer.
+- **Remaining activation gates:** The overlay helper itself and the real reverb exact-in-place path are host-tested; the actual `audio_block`/DMA union conversion, `mix_part` branch, boot initialisation, ISR deadline and runtime stack high-water are not. Do not treat prototype tests as live-path validation.
+- **Safety:** No `audio.c` or `fx.c` callsite was changed. Live audio activation remains unapproved.
+
 ### 2026-12-24 — Go follow-up: in-place reverb validated on the output overlay
 
 - **Test extension:** Commit `b5524d005c21c98063acfc3532b2198948429524` extends `tests/rings_audio_q15_overlay_test.c` to exercise the actual `rings_stereo_reverb.c` processor on the Q15 output overlay, including uninitialised rejection, exact in-place processing, bypass-dry identity, and tail-state advancement. Commits `c6d44b403dd0a07a7ee7c1af07390a28e16be7c4` and `ac3b6064876411edf8b0ebe95115813651cfdffd` call the test and link the reverb implementation in the host workflow.
