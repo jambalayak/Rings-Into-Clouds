@@ -520,10 +520,10 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
   marbles_routing_t routing = {};
   marbles_routing_init(&routing);
 
-  /* Offset 15 maps to Rings frame 24 after the causal FIR group delay: the
+  /* Offset 10 maps to Rings frame 24 after the causal FIR group delay: the
    * first 24-frame chunk uses base controls and the second sees new CV. */
   marbles_runtime_event_t event = {};
-  event.sample_offset = 15u;
+  event.sample_offset = 10u;
   event.x1 = 16384;
   event.x3 = 16384;
   event.y = 16384;
