@@ -59,8 +59,7 @@ new="""          const float event_filter_cutoff = min(
           }"""
 if "scratch.plucker[trigger_count].position" in s:s=once(s,old,new,"Plucker event construction")
 old_call="""        if (!plucker_[voice].ProcessWithTriggerEvents(
-                noise_burst_buffer_, size, scratch.plucker, trigger_count,
-                SemitonesToRatio((cutoff - 0.5f) * 96.0f), patch.position))"""
+                noise_burst_buffer_, size, scratch.plucker, trigger_count))"""
 new_call="""        if (!plucker_[voice].ProcessWithTriggerEvents(
                 noise_burst_buffer_, size, scratch.plucker, trigger_count,
                 patch.position))"""
