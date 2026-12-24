@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * RINGS INTO CLOUDS: small, host-testable UI state conversions.
+ */
+#ifndef RIC_UI_STATE_H
+#define RIC_UI_STATE_H
+#include <stdint.h>
+
+enum {
+    RIC_UI_PERFORMANCE = 0,
+    RIC_UI_RINGS,
+    RIC_UI_CLOUDS,
+    RIC_UI_MARBLES,
+    RIC_UI_SEQUENCER,
+    RIC_UI_DRUMS,
+    RIC_UI_EFFECTS,
+    RIC_UI_GLOBAL,
+    RIC_UI_PAGE_COUNT
+};
+
+static inline uint8_t ric_ui_page_step(uint8_t page, int32_t delta)
+{
+    int32_t next = (int32_t)(page < RIC_UI_PAGE_COUNT ? page : RIC_UI_PERFORMANCE) + delta;
+    while (next < 0) next += RIC_UI_PAGE_COUNT;
+    return (uint8_t)(next % RIC_UI_PAGE_COUNT);
+}
+
+static inline float ric_ui_unit_step(float value, int32_t detents)
+{
+    value += (float)detents * 0.01f;
+    if (value < 0.0f) value = 0.0f;
+    if (value > 1.0f) value = 1.0f;
+    return value;
+}
+
+static inline int32_t ric_ui_int_step(int32_t value, int32_t detents,
+                                      int32_t minimum, int32_t maximum)
+{
+    int64_t next = (int64_t)value + detents;
+    if (next < minimum) return minimum;
+    if (next > maximum) return maximum;
+    return (int32_t)next;
+}
+
+static inline int32_t ric_ui_chord_step(int32_t chord, int32_t detents)
+{
+    return ric_ui_int_step(chord, detents, 0, 10);
+}
+
+static inline uint16_t ric_ui_q15_step(uint16_t value, int32_t detents,
+                                       uint16_t maximum)
+{
+    int64_t next = (int64_t)value + (int64_t)detents * 512;
+    if (next < 0) next = 0;
+    if (next > maximum) next = maximum;
+    return (uint16_t)next;
+}
+
+static inline uint32_t ric_ui_percent_u16(uint16_t value)
+{
+    return ((uint32_t)value * 100u + 32767u) / 65535u;
+}
+
+#endif
