@@ -373,12 +373,14 @@ inline bool OwnerStreamValidateStrumPairs(
     const PendingVoiceCommand* on = 0;
     while ((on = OwnerStreamNextMergedPending(
                 s, old_count, new_count, &cursor)) != 0) {
+      if (on->sample_offset > events[e].sample_offset) break;
       if (OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON ||
           on->sample_offset != events[e].sample_offset) continue;
       OwnerStreamMergeCursor tail = cursor;
       const PendingVoiceCommand* off = 0;
       while ((off = OwnerStreamNextMergedPending(
                   s, old_count, new_count, &tail)) != 0) {
+        if (off->sample_offset > on->sample_offset) break;
         if (OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
             off->sample_offset == on->sample_offset &&
             off->owner_id == on->owner_id &&
@@ -401,6 +403,7 @@ inline bool OwnerStreamValidateStrumPairs(
     const PendingVoiceCommand* off = 0;
     while ((off = OwnerStreamNextMergedPending(
                 s, old_count, new_count, &tail)) != 0) {
+      if (off->sample_offset > on->sample_offset) break;
       if (OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
           off->sample_offset == on->sample_offset &&
           off->owner_id == on->owner_id &&
