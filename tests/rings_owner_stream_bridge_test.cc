@@ -548,7 +548,7 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
   stream.marbles_output_valid = 0u;
   assert(marbles_routing_set_lane(&routing, MARBLES_LANE_Y,
       MARBLES_ROUTE_DAMPING, 16384u, MARBLES_POLARITY_BIPOLAR));
-  event.sample_offset = 15u;
+  event.sample_offset = 10u;
   event.x1 = event.x3 = event.y = 0;
   event.y = 16384;
   assert(marbles_runtime_event_queue_push(&queue, &event));
