@@ -74,9 +74,14 @@ jobs:
 
           b.OUT.mkdir(parents=True, exist_ok=True)
           log = io.StringIO()
-          with contextlib.redirect_stdout(log):
-              image, syms, dis, rt = b.build_app()
-              errors, notes = b.check(image, syms, dis, rt)
+          try:
+              with contextlib.redirect_stdout(log):
+                  image, syms, dis, rt = b.build_app()
+                  errors, notes = b.check(image, syms, dis, rt)
+          except BaseException as exc:
+              print("STRICT RINGS-ONLY BUILD EXCEPTION:", repr(exc))
+              print("STRICT RINGS-ONLY CAPTURED OUTPUT:", log.getvalue())
+              raise
 
           report = []
           report.append("RINGS INTO CLOUDS — TWO-SLOT TARGET LINK DIAGNOSTIC")
