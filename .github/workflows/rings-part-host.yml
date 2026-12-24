@@ -111,6 +111,8 @@ on:
       - "tests/rings_parameter_adapter_test.c"
       - "firmware/src/rings_owner_stream_bridge.h"
       - "firmware/src/rings_cpu1_dispatch.h"
+      - "firmware/src/rings_audio_q15_overlay.h"
+      - "tests/rings_audio_q15_overlay_test.c"
       - "tests/rings_owner_stream_bridge_test.cc"
       - "tests/rings_event_abi_adapter_test.cc"
       - "firmware/src/rings_clouds_abi.h"
@@ -379,6 +381,11 @@ jobs:
             tests/rings_parameter_adapter_test.c -lm \
             -o /tmp/rings_parameter_adapter_test
           /tmp/rings_parameter_adapter_test
+      - name: Compile and run the no-extra-storage audio Q15 overlay test
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
+            tests/rings_audio_q15_overlay_test.c -o /tmp/rings_audio_q15_overlay_test
+          /tmp/rings_audio_q15_overlay_test
       - name: Compile and run owner-command transaction streaming bridge tests
         run: |
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
