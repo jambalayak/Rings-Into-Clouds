@@ -163,7 +163,7 @@ b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
       while (cursor < event_count && events[cursor].sample_offset == offset) {
         const PluckerTriggerEvent& e = events[cursor++];
         if (e.reset) ResetState();
-        const float event_cutoff = min(e.frequency * cutoff_ratio, 0.499f);
+        const float event_cutoff = std::min(e.frequency * cutoff_ratio, 0.499f);
         Trigger(e.frequency, event_cutoff * 8.0f, position);
       }
       position_in_block = offset;
