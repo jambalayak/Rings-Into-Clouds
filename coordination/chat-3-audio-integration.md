@@ -1,3 +1,14 @@
+### 2026-12-24 — Harbour diagnostic build now executing; temporary scheduler test removed
+
+- **Current Chat 3 feature HEAD:** `fccb17f43b9a6064f90ac8a5aab715caa963ee60`. Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected main/development unchanged.
+- **Harbour YAML root cause/fix:** Unquoted colon in the step name caused invalid YAML and zero-job failures. Fixed by quoting the step name in commit `50434655119ce0bbb20f541426f266c0206bfa5e`.
+- **Scheduler smoke test:** Temporary workflow commit `da30f87a9d7a2e21f9ba4453928b6e1595c1e8c3`; run #1 / `51516888199` PASS, one job. Temporary file `.github/workflows/ric-harbour-scheduler-smoke.yml` removed in commit `fccb17f43b9a6064f90ac8a5aab715caa963ee60`; no lasting smoke workflow remains.
+- **Harbour diagnostic run #18:** `51516976073` is now **IN PROGRESS** on exact source/workflow commit `50434655119ce0bbb20f541426f266c0206bfa5e`. The job has successfully checked out the branch and installed Python dependencies; it is currently installing the PI32v2 toolchain. Remaining steps: pinned AC79 SDK, onset overlay, full diagnostic build, artifact upload. No package/artifact yet.
+- **Next safe action:** Monitor #18 through build/upload; inspect job logs and artifact manifest/SHA on completion. Do not request Harbour loading until package artifact and checksum are verified.
+- **Safety:** Feature branch changes in this pass are one YAML quoting correction and temporary smoke workflow add/remove. No firmware source changes, Chat 1/2 feature edits, protected-ref changes, merge, release, hardware flash/install, diagnostic-baseline change or production audio activation.
+
+---
+
 ### 2026-12-24 — Diagnose and correct invalid Harbour workflow YAML
 
 - **Coordination refresh:** Re-read protocol and all three handoffs. Chat 3 feature branch advanced to `50434655119ce0bbb20f541426f266c0206bfa5e`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected main/development unchanged.
