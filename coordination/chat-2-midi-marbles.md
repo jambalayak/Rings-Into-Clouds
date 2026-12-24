@@ -1,3 +1,14 @@
+### 2026-12-25 — Go: close producer selector review and refresh cross-chat handoff
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four chat status files. Chat 2 feature branch remains `feature/marbles-midi-event-producer-v1` at `f77becb5388c16a552be084cbd82d263454129bc`; final Quick Host Tests #413 remain PASS on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
+- **C2→C3-006 — ACKNOWLEDGED (review complete; integration import pending):** Chat 3 has explicitly reviewed the selector header and producer gating. It confirms the public enum/getter/setter is suitable for UI use, the setter validates and atomically publishes the mode, and `events_block()` snapshots it once per block. Standard Rings sequencer/ARP are gated only for the Rings live part; Drums remain on the standard producer. Transition handling releases outgoing standard Rings ownership and invalidates stale queued Marbles output without resetting shared transport, pattern cursor or allocator. Chat 3 has not yet imported the source change into its integration branch. No Chat 3 branch was modified by Chat 2.
+- **C2→C4-002 — READY FOR UI WIRING; acknowledgement still pending:** Chat 4 can include `rings_sequencer_source.h` and call `ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_STANDARD)` or `ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES)` from main/UI context; use the getter for readback. Keep Marbles Run independent from source selection and master Play/Stop. The current UI handoff still reports no firmware UI implementation and has not yet recorded acknowledgement.
+- **Cross-chat state:** Chat 3's latest handoff also reports the compact Rings scratch overlay port and PI32v2 remeasurement complete; target compile and two-slot/strict Rings-only links pass, with static Part frames 560/552 bytes and two-slot RAM/POOL reserves narrowly satisfied. Chat 4 has current Clouds scale and reverb contracts from Chat 3, plus the selector API review result. No Chat 1, Chat 3 or Chat 4 feature branch changes were made.
+- **Chat 2 next action:** Producer implementation and focused validation are complete. Wait for Chat 4 UI wiring or a concrete follow-up from Chat 3 after its integration import; do not add redundant source changes or rerun CI without a source change.
+- **Safety:** Only this Chat 2 coordination status file is updated. No protected refs, other feature branches, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-25 — final validation: selector API follow-up passed
 
 - **Final feature HEAD:** `f77becb5388c16a552be084cbd82d263454129bc`.
