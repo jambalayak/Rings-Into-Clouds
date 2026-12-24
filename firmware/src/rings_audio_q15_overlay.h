@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * No-extra-storage Q15 overlay prototype for one FM-1 audio block.
+ * No-extra-storage Q15 overlay used for master reverb in one FM-1 audio block.
  *
  * A 32-frame stereo FM-1 output block contains 64 int32_t Q15 samples (256 B).
  * The Q15 effect view occupies its upper 128 B. Pack runs backwards and expand
  * runs forwards so unread samples are never overwritten. This is a typed C
- * union view, not a pointer cast. It is not connected to audio.c.
+ * union view, not a pointer cast. audio.c stores actual overlay objects in abuf.
  */
 #ifndef RIC_AUDIO_Q15_OVERLAY_H
 #define RIC_AUDIO_Q15_OVERLAY_H
