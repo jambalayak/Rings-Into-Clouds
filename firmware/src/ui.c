@@ -430,7 +430,7 @@ static uint32_t layer_btn(void);
 static int page_visible(uint32_t i)
 {
 #if FELUCCA_RIC_RUNTIME
-    if (project_engine_is_retired(TSEL->eng_req))
+    if (!project_track_engine_is_live(song.sel, TSEL->eng_req))
         return 0;
 #endif
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
@@ -1621,7 +1621,7 @@ static uint32_t preset_at(uint32_t n, uint32_t *k)
 static int preset_favorite(void)
 {
     uint32_t k = user_of(TSEL);
-    if (project_engine_is_retired(TSEL->eng_req))
+    if (!project_track_engine_is_live(song.sel, TSEL->eng_req))
         return 0;
     return favorite_has(k < UP_SLOTS ? NENGINES : TSEL->eng_req,
                                         k < UP_SLOTS ? k : TSEL->preset);
@@ -1651,7 +1651,7 @@ static void settings_later_poll(void)                  /* ui_input, every pass *
 static void preset_mark(int on)
 {
     uint32_t k = user_of(TSEL);
-    if (project_engine_is_retired(TSEL->eng_req))
+    if (!project_track_engine_is_live(song.sel, TSEL->eng_req))
         return;
     if (favorite_set(k < UP_SLOTS ? NENGINES : TSEL->eng_req, k < UP_SLOTS ? k : TSEL->preset, on)) {
         ui.force = 1;

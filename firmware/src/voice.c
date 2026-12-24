@@ -155,7 +155,7 @@ static uint32_t voices_busy(void)                       /* sounding voices of al
 #if FELUCCA_RIC_RUNTIME
     for (p = 0; p < NPART_LIVE; p++) {
         const track_t *t = &trk[live_project_track(p)];
-        if (project_engine_is_retired(t->engine))
+        if (!project_track_engine_is_live((uint32_t)(t - trk), t->engine))
             continue;
         for (i = 0; i < NVOICE; i++)
             n += t->v[i].active && t->v[i].stage != 4u;
@@ -191,7 +191,7 @@ static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
         track_t *t = &trk[p];
 #endif
         uint32_t mode, low;
-        if (project_engine_is_retired(t->engine))
+        if (!project_track_engine_is_live((uint32_t)(t - trk), t->engine))
             continue;
         mode = trk_vmode(t);
         low = mode == V_POLY ? lowest_held(t) : NVOICE;
@@ -443,7 +443,7 @@ static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 #if FELUCCA_RIC_RUNTIME
     if (!project_track_is_live((uint32_t)(t - trk)))
         return;
-    if (project_engine_is_retired(t->engine))
+    if (!project_track_engine_is_live((uint32_t)(t - trk), t->engine))
         return;
 #endif
     if (t->p[P_MUTE])
@@ -576,8 +576,10 @@ static void engine_block(track_t *t)
         }
     }
     eng_mem_claim(t);                                   /* (an engine set directly: power-on, a test) */
+#if !FELUCCA_RIC_RUNTIME
     if (t->engine != ENGI_FM6 || project_engine_is_retired(t->engine))
         fm6_eff_drop(t);
+#endif
     for (i = 0; i < 8u; i++)                            /* the engine's own values, for a later fade */
         t->pe_old[i] = t->p[P_E0 + i];
 }
@@ -715,7 +717,7 @@ static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
 #if FELUCCA_RIC_RUNTIME
-    if (!project_track_is_live((uint32_t)(t - trk)) || project_engine_is_retired(t->engine)) {
+    if (!project_track_engine_is_live((uint32_t)(t - trk), t->engine)) {
         uint32_t i;
         for (i = 0; i < n; i++)
             out[i] = 0;

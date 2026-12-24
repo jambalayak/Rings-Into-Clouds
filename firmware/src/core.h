@@ -133,11 +133,14 @@ static inline uint32_t ric_state_index(uint32_t project_track)
  * when their implementation is not built; Rings owns the next stable ID. */
 #define NENGINES 16u
 #define ENGI_RINGS 15u
+#define ENGI_DRUM 10u
 #define ENGI_ADPCM 14u
-#define ENGI_DIGITAL 1u
+#define ENGI_RESERVED_1 1u
+#define ENGI_DIGITAL ENGI_RESERVED_1
 #define ENGI_SAMPLE 4u
 #define ENGI_GRAIN 8u
-#define ENGI_FM6 12u
+#define ENGI_RESERVED_12 12u
+#define ENGI_FM6 ENGI_RESERVED_12
 /* IDs 13/14 are valid only when their optional engines are built. ID 15 is
  * the Rings product engine only in the opt-in two-track runtime. */
 static inline int project_engine_id_valid(uint32_t engine)
@@ -155,10 +158,21 @@ static inline int project_engine_id_valid(uint32_t engine)
 static inline int project_engine_is_retired(uint32_t engine)
 {
 #if FELUCCA_RIC_RUNTIME
-    return engine != ENGI_RINGS && engine != 10u; /* ENGI_DRUM */
+    return engine != ENGI_RINGS && engine != ENGI_DRUM;
 #else
     (void)engine;
     return 0;
+#endif
+}
+/* The RIC product has exactly one legal engine on each live project track. */
+static inline int project_track_engine_is_live(uint32_t project_track, uint32_t engine)
+{
+#if FELUCCA_RIC_RUNTIME
+    return (project_track == PROJ_TRACK_RINGS && engine == ENGI_RINGS) ||
+           (project_track == PROJ_TRACK_DRUMS && engine == ENGI_DRUM);
+#else
+    (void)project_track; (void)engine;
+    return 1;
 #endif
 }   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
@@ -238,7 +252,6 @@ static void params_by_count(int16_t *out, const int16_t *in, uint32_t np, const 
 
 /* engine indices the stores name (engines.c ENGINES[]: append-only) */
 #define ENGI_PHYS 9u
-#define ENGI_DRUM 10u
 /* PHYS MODEL DRUM (MODEL 4, before 1.0) -> the DRUM engine, its E values in place: {MODEL, TUNE, TONE, DECY,
  * SNAP, ACC, KICK 0..127, PERC 0..127} -> {KIT, TUNE, TONE, DECY, SNAP, ACC, KICK 0..1, DRV 0}. 1 = it was one
  * (its engine is ENGI_DRUM now); projects (project.c) and user presets (upreset.c) */

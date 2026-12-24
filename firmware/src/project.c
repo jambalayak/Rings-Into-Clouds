@@ -486,9 +486,13 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t size);
 /* the init patch on every track (a project of a format before FUN8) */
 static void proj_fm6_init(project_t *q)
 {
+#if FELUCCA_RIC_RUNTIME
+    memset(q->fm6, 0, sizeof q->fm6);
+#else
     uint32_t t;
     for (t = 0; t < NTRK; t++)
         memcpy(q->fm6[t], FM6_INIT, FM6_PACKED);
+#endif
     q->sum = proj_sum(q);
 }
 static int proj_import_old(project_t *q, const void *b, int n);
@@ -881,7 +885,11 @@ static void project_capture(project_t *p)
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
         memcpy(p->t[i].step, trk[i].step, sizeof trk[i].step);
+#if FELUCCA_RIC_RUNTIME
+        memset(p->fm6[i], 0, sizeof p->fm6[i]);
+#else
         fm6_pack(fm6_patch[i], p->fm6[i]);
+#endif
     }
     p->motion = motion;
     memcpy(p->mch, song.mch, sizeof p->mch);
@@ -1103,10 +1111,12 @@ static int project_restore_runtime(const project_t *input)
         memcpy(t->step, s->step, sizeof t->step);
         proj_steps(t->step);
         {   /* the project's own FM6 patch, never reloaded from SLOT: F n if it is that factory patch, else OWN */
+#if !FELUCCA_RIC_RUNTIME
             uint8_t v[FP_SIZE + 1u];
             fm6_unpack(p->fm6[k], v);
             fm6_set_patch(k, v);
             fm6_adopt(k);
+#endif
         }
     }
     song.sel = (uint8_t)project_selected_live_track(p->sel);

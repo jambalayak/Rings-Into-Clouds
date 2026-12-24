@@ -19,6 +19,7 @@ static void ric_rings_ui_sync(void)
 {
     const track_t *t = &trk[PROJ_TRACK_RINGS];
     uint32_t model;
+    if (t->eng_req != ENGI_RINGS) return;
     ric_rings_performance_t performance;
     ric_rings_patch_t patch;
     ric_rings_parameter_defaults(&performance, &patch);

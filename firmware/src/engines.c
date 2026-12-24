@@ -101,6 +101,14 @@ static const engine_t ENG_RINGS = {
 #endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
+#if FELUCCA_RIC_RUNTIME
+static const engine_t *const ENGINES[NENGINES] = {
+    &ENG_RESERVED, &ENG_RESERVED, &ENG_RESERVED, &ENG_RESERVED,
+    &ENG_RESERVED, &ENG_RESERVED, &ENG_RESERVED, &ENG_RESERVED,
+    &ENG_RESERVED, &ENG_RESERVED, &ENG_DRUM, &ENG_RESERVED,
+    &ENG_RESERVED, &ENG_RESERVED, &ENG_RESERVED, &ENG_RINGS
+};
+#else
 static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
 #if FELUCCA_FM4
@@ -135,6 +143,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_RESERVED,               /* 15: Rings is unavailable outside the live product runtime */
 #endif
 };
+#endif
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
 static inline uint32_t eng_idx(uint32_t e) { return e < NENGINES ? e : 0u; }
@@ -148,7 +157,7 @@ static void eng_mem_claim(const track_t *t)
     uint32_t *w;
     if (p >= ENG_MEM_SLOTS)
         return;
-    if (project_engine_is_retired(t->engine))
+    if (!project_track_engine_is_live((uint32_t)(t - trk), t->engine))
         return;
     e = eng_idx(t->engine);
     n = ENGINES[e]->mem;
@@ -292,8 +301,8 @@ static const struct {
  * Track 4 (Drums) are live in the RIC runtime. */
 #if FELUCCA_RIC_RUNTIME
 static const uint8_t TRK_DEF[NPART][3] = {
-    {ENGI_RINGS, 0, 0}, {ENGI_RINGS, 0, 0},
-    {ENGI_RINGS, 0, 0}, {ENGI_DRUM, 0, 0}
+    {ENGI_RINGS, 0, 0}, {ENGI_RESERVED_12, 0, 0},
+    {ENGI_RESERVED_12, 0, 0}, {ENGI_DRUM, 0, 0}
 };
 #else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}};

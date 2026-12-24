@@ -506,7 +506,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
-    if (t == &trk[PROJ_TRACK_RINGS]) {
+    if (t == &trk[PROJ_TRACK_RINGS] && t->eng_req == ENGI_RINGS) {
         const float *rings_out = 0, *rings_aux = 0;
         uint32_t output_frames = 0u, rings_active = 0u;
         if (ric_audio_consumer_process(0, n, &rings_out, &rings_aux,
