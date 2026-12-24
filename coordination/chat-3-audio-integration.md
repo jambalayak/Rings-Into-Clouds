@@ -1,3 +1,15 @@
+### 2026-12-24 — Harbour diagnostic package built and checksummed
+
+- **Current Chat 3 feature HEAD:** `fccb17f43b9a6064f90ac8a5aab715caa963ee60`. The one commit after build source/workflow SHA `50434655119ce0bbb20f541426f266c0206bfa5e` only deletes the temporary scheduler smoke workflow; compare confirms no firmware or Harbour workflow changes after the build.
+- **Root cause:** Invalid YAML step name with unquoted colon; fixed in `50434655`. Temporary scheduler workflow proved branch scheduling works (run #1 `51516888199` PASS) and was removed in `fccb17f4`.
+- **Harbour diagnostic run #18 — PASS:** `51516976073`; job `build-diagnostic-package` completed all steps, including checkout, Python deps, PI32v2 toolchain, pinned AC79 SDK, onset overlay, full diagnostic build and artifact upload. Run: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51516976073 .
+- **Artifact:** `fm1-harbour-rings-clouds-runtime-diagnostic`, artifact ID `17738719803`, 583,096-byte ZIP, expires 2027-01-07. ZIP SHA-256 `fafbbb3052d07fb35ea39d8a16f1c52fb58bbb2164316bd66ad6ad5302dfc989`. Contains `felucca.fwsc` (610,286 bytes), manifest and build log. Verified extracted package SHA-256 matches manifest: `d14b081fcc77d5059cd49819b7d356f9cf914a4b2156b149089b17a55b7486b1`.
+- **Manifest/build profile:** FM-1_900 diagnostic, `FELUCCA_RIC=1`, `FELUCCA_RIC_RUNTIME=1`, `FELUCCA_CPU2=1`, `FELUCCA_SLICE=0`, `FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1`. Rings CPU1-owned, CPU2 ownership guard retained; Clouds API/four modes retained but starts bypassed; stereo master reverb included. Required linked runtime symbols verified by workflow. Link log reports image 551,772 B, free RAM 4,208 B, free POOL 8,256 B. Stack watermark instrumentation is not enabled; static frame reports are not runtime high-water evidence.
+- **Testing boundary / next step:** This is a Harbour diagnostic package, not a release. User may load it in Harbour for the controlled Clouds-bypassed comparison; do not flash/install to hardware. Record Harbour clock, real-time speed/load, dropped frames/xruns, and whether UI/audio are responsive under the same conditions as the earlier run. Compare against the earlier Rings-enabled result; this isolates Clouds contribution but does not automatically validate production performance.
+- **Safety:** No source changes to firmware, no Chat 1/2 feature edits, protected refs unchanged, no merge/release/flash/install or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Harbour diagnostic build now executing; temporary scheduler test removed
 
 - **Current Chat 3 feature HEAD:** `fccb17f43b9a6064f90ac8a5aab715caa963ee60`. Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected main/development unchanged.
