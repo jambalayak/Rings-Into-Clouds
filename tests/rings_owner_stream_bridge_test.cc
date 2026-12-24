@@ -522,6 +522,10 @@ int main() {
   ric_rings_event_storage_t storage = {};
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 10u, RIC_RINGS_NOTE_ON, true);
   const uint64_t expected_on = ric_rate_event_frame(10u, 0u);
+  /* The idle fast path may skip whole chunks before this first note event.
+   * Seed the probe's absolute frame cursor at the first active chunk. */
+  probe.frames = (expected_on / RIC_RATE_PART_MAX_FRAMES) *
+                 RIC_RATE_PART_MAX_FRAMES;
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
