@@ -24,6 +24,7 @@ typedef struct {
     uint8_t rings_dirty;
     uint8_t clouds_dirty;
     uint8_t reverb_bypass;
+    uint8_t draw_dirty;
     uint16_t reverb_feedback;
     uint16_t reverb_damping;
     uint16_t reverb_mix;
@@ -90,6 +91,8 @@ static void ric_ui_set_page(uint8_t page)
 {
     if (page >= RIC_UI_PAGE_COUNT) return;
     ric_ui.page = page;
+    ric_ui.draw_dirty = 1u;
+    ui.force = 1u;
     if (page == RIC_UI_RINGS) {
         ric_ui.active_track = 0u;
         song.sel = PROJ_TRACK_RINGS;
@@ -161,6 +164,7 @@ static void ric_ui_reverb_apply(void)
 static void ric_ui_init(void)
 {
     ric_ui.page = RIC_UI_PERFORMANCE;
+    ric_ui.draw_dirty = 1u;
     ric_ui.active_track = 0u;
     ric_ui.clouds_bank = 0u;
     ric_ui_rings_load_track();
@@ -381,6 +385,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         default: break;
         }
     }
+    if (pressed || select_delta || algo_delta || preset_delta ||
+        knobs[0] || knobs[1] || knobs[2] || knobs[3]) {
+        ric_ui.draw_dirty = 1u;
+        ui.force = 1u;
+    }
     ric_ui_publish();
 }
 
@@ -504,9 +513,31 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
 
 static void ric_ui_draw(void)
 {
+    static uint8_t last_playing = 0xFFu;
+    static uint16_t last_master = 0xFFFFu;
+    static char last_msg[32];
     char labels[4][12], values[4][16], status[32];
     uint32_t i;
     uint16_t ink = ric_ui_page_ink();
+    if (ui.force || last_playing != (uint8_t)song.playing) {
+        ric_ui.draw_dirty = 1u;
+        last_playing = (uint8_t)song.playing;
+    }
+    if (ric_ui.page == RIC_UI_GLOBAL && last_master != song.master_q12) {
+        ric_ui.draw_dirty = 1u;
+        last_master = song.master_q12;
+    }
+    if (ui.msg_t && strcmp(ui.msg, last_msg) != 0) {
+        str_cpy(last_msg, ui.msg, sizeof last_msg);
+        ric_ui.draw_dirty = 1u;
+    } else if (!ui.msg_t && last_msg[0]) {
+        last_msg[0] = 0;
+        ric_ui.draw_dirty = 1u;
+    }
+    if (ui.msg_t && !--ui.msg_t)
+        ric_ui.draw_dirty = 1u;
+    if (!ric_ui.draw_dirty)
+        return;
     ric_ui_display_values(labels, values);
     if (ui.msg_t && ui.msg[0])
         str_cpy(status, ui.msg, sizeof status);
@@ -520,7 +551,12 @@ static void ric_ui_draw(void)
     cv_text_r(230, 9, &AF_S, status, ink, T_SURF);
     cv_text(10, 42, &AF_M, ric_ui_page_name(), T_THEME);
     cv_text_r(230, 45, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
-    cv_text(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID);
+    if (ric_ui.page == RIC_UI_CLOUDS) {
+        cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
+        cv_text_r(230, 78, &AF_S, ric_ui.clouds.freeze ? "FREEZE ON" : "FREEZE OFF", ink, T_BG);
+    } else {
+        cv_text(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID);
+    }
     cv_blit(0u, 0u);
 
     cv_begin(240u, 116u, T_BG);
@@ -535,10 +571,10 @@ static void ric_ui_draw(void)
     if (ric_ui.page == RIC_UI_SEQUENCER)
         cv_text_fit(9, 94, &AF_S, "SOURCE SELECTOR AWAITS PRODUCER IMPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
-        cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "MARBLES RUN: ON    REC: HOLD    PLAY: TRANSPORT" :
-                    "MARBLES RUN: OFF    REC: RUN    PLAY: TRANSPORT", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "RUN ON   REC: HOLD   PLAY: TRANSPORT" :
+                    "RUN OFF   REC: RUN   PLAY: TRANSPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_CLOUDS)
-        cv_text_fit(9, 94, &AF_S, "ALGORITHM: MODE    SELECT: BANK    REC: FREEZE    OCT+: BYPASS", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, "ALGO: MODE   SELECT: BANK   REC: FREEZE", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_RINGS)
         cv_text_fit(9, 94, &AF_S, ric_ui.performance.internal_strum ?
                     "STRUM: ON    ALGORITHM: MODEL    PRESETS: CHORD" :
@@ -550,5 +586,6 @@ static void ric_ui_draw(void)
     else
         cv_text_fit(9, 94, &AF_S, "PLAY: TRANSPORT    HOME: PERFORMANCE", T_MID, T_BG, 222);
     cv_blit(0u, 124u);
-    if (ui.msg_t) ui.msg_t--;
+    ric_ui.draw_dirty = 0u;
+    ui.force = 0u;
 }
