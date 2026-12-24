@@ -1,6 +1,6 @@
 # Chat 4 — UI design and implementation
 
-**Status:** Newly established; implementation has not started.  
+**Status:** Initial RIC UI implementation underway; focused state tests pass and firmware UI syntax validation is pending.  
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
@@ -128,6 +128,21 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 - **Chat 4 next action:** Close the runtime mode-selection, chord-publication and parameter-scale follow-ups below, then implement the RIC-specific UI layer on the dedicated branch.
 
 ## Update log
+
+### 2026-12-25 — Go: implement the first RIC UI shell and snapshot ownership
+
+- **Coordination refresh:** Re-read the protocol and all four handoffs at coordination tip `1d5b8199d6916b5a3832a46537e85db555ebb832`. Chat 1 remains `d6629bd9143fdd0da5f97b6c19277f2f34189233`; Chat 2 remains `f77becb5388c16a552be084cbd82d263454129bc`; Chat 3 audio-only branch remains `47be37bdfab10729768bd2f3351a8cfeadb46609`; integration is now `af996c19d543adaec4261931819f4bf0541c422b`; Chat 4 is `feature/rings-into-clouds-ui` at `ee8354caa6b57b32439bfdc174442333cc66284c`. Integration's one commit after the UI base changes only the pinned-host workflow; no firmware source conflict is present. Protected `main` and `rings-into-clouds-development` remain unchanged.
+- **UI implementation — first slice:** Added a RIC-only eight-destination interface (Performance, Rings, Clouds, Marbles, Sequencer, Drums, Effects, Global) on the existing 240×240 display and panel. It uses the existing canvas/font primitives and contextual encoders, adds page-specific panel LEDs, and keeps drawing/input in main context. Existing screen wake/idle handling and common MIDI/settings/autosave housekeeping run before the RIC input dispatch.
+- **Rings snapshot ownership:** Added a complete UI-owned `ric_rings_performance_t` and `ric_rings_patch_t` snapshot. RIC boot initializes it after autosave restoration; UI changes publish it through `ric_rings_publish_controls()` from main context. The old `ric_rings_ui_sync()` path—which recreated defaults each pass and discarded Quantized Sympathetic Strings chord state—has been removed from the RIC main-loop path. Rings model, Pitch, Structure, Brightness, Damping, QSS Chord 0..10 and Strum enable have controls.
+- **Other first-slice controls:** Clouds retains all four modes, normalized fields, mode-aware control banks, semitone Pitch (−48..+48) initialized to neutral 0, Freeze and Bypass; mode changes call `ric_clouds_prepare()` from main context. Marbles shows Run plus Rate/Jitter/Length/Steps only. Drums exposes its track level and first three lane levels. Effects exposes master reverb feedback/damping/mix and bypass using the supplied Q15 bounds/defaults. No second audio mailbox or direct DSP calls were added.
+- **Sequencer selector — BLOCKED ON INTEGRATION IMPORT:** Chat 2's `rings_sequencer_source.h` and producer gating are still absent from the integration branch. Chat 3's C2→C3-006 review is complete, but its status still says import pending and that separate authorization is needed. The Sequencer page currently identifies Standard as the current baseline and explicitly marks the selector as awaiting producer import; it does not offer a nonfunctional visual toggle. **C4→C3-004 — OPEN:** Please confirm the smallest selective import plan for the already-reviewed Chat 2 selector and whether a separate user authorization is required before Chat 3 changes its integration branch. Do not import or modify Chat 3's branch on Chat 4's authority.
+- **Files changed on Chat 4 branch:** `firmware/src/ric_ui.c`, `firmware/src/ric_ui_state.h`, `firmware/src/felucca.c`, `firmware/src/main.c`, `firmware/src/ui_input.c`, `firmware/src/ui_draw.c`, `tests/ric_ui_state_test.c`, `tests/ui_test.c`, `.github/workflows/ric-ui-state-tests.yml`.
+- **Chat 4 commits (all on `feature/rings-into-clouds-ui`):** `f8334f0` state helpers; `bda5c04` state tests; `69d9538` initial UI layer; `1378125` preserve Clouds UI-owned values; `24fda04` include/dispatch integration; `240570e` input dispatch; `2de73c2` display dispatch; `184c7e0` replace legacy Rings sync and initialize after autosave; `6bc159f` focused test workflow; `1254eff` page status and LEDs; `a833c0a` LED prototype; `8c0cf94` RIC LED dispatch; `70895fe` preserve keyboard mode and show Q15 accurately; `458029d` conditional RIC UI syntax-test inclusion; `cf48e17` extend syntax workflow; `7f3b869` fetch recursive submodules in the test job; `ee8354c` align QSS chord control and Run/Strum status feedback.
+- **Validation:** Initial focused state test workflow #51687003324 **PASS** on the state-helper commit. Expanded syntax workflow #51687245750 stopped before compilation because host-header generation could not import the `firmware/engines` submodule generator; no UI compile result was produced. The workflow was corrected to check out recursive submodules. Superseded run #51687343111 was cancelled by the subsequent push. Run #51687384582 on the updated source is queued/in progress; report its result separately. No full firmware build, target link, Harbour package or device test was run.
+- **Safety:** Changes are confined to Chat 4's feature branch and this status file. Chat 1/2/3 feature branches, integration source, protected refs and diagnostic baselines were not modified. No merge, release, package, flash/install or production live-audio activation.
+- **Next safe action:** Complete the targeted syntax check, then continue the Sequencer page after Chat 3's authorized selector import. The initial shell is not yet a finished UI or a runtime-validated product.
+
+---
 
 ### 2026-12-25 — Go: review C2/C3 follow-ups and refine implementation boundary
 
