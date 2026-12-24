@@ -194,12 +194,43 @@ static void test_null_input_means_silence() {
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
   assert(returned == 32);
   assert(probe.strummer_calls == 1u);
-  assert(probe.process_calls > 0u);
+  assert(probe.process_calls == 0u);  // empty, drained stream skips Rings DSP.
   assert(!OwnerStreamHasActiveOutput(&stream));
   for (int32_t i = 0; i < returned; ++i) {
     assert(storage.workspace.rings_out[i] == 0.0f);
     assert(storage.workspace.rings_aux[i] == 0.0f);
   }
+}
+
+
+static void test_idle_skip_keeps_active_tail_processing() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  stream.allocator.voices[0].tail_active = 1u;
+  stream.allocator.voices[0].age = 1u;
+  tail_drained[0] = 0u;
+  tail_status[0] = 0;
+  tail_query_count[0] = 0u;
+
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
+                   RIC_RINGS_NOTE_ON, false);
+  probe = {};
+
+  const int32_t returned = OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, 0, 32u, &storage,
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
+  assert(returned == 32);
+  assert(probe.strummer_calls == 1u);
+  assert(probe.process_calls > 0u);  // an undrained resonator tail must render.
+  assert(tail_query_count[0] == 1u);
+  assert(stream.allocator.voices[0].tail_active == 1u);
 }
 
 static void test_split_pending_queue_crosses_pool_boundary(void) {
@@ -434,6 +465,7 @@ int main() {
   test_compact_pending_command_round_trip();
   test_owner_stream_active_output_predicate();
   test_null_input_means_silence();
+  test_idle_skip_keeps_active_tail_processing();
   test_split_pending_queue_crosses_pool_boundary();
   test_pending_merge_preserves_stable_equal_offset_order();
   test_transaction_storage_workspace_lifetime();
