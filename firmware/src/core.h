@@ -155,7 +155,7 @@ static inline int project_engine_id_valid(uint32_t engine)
 static inline int project_engine_is_retired(uint32_t engine)
 {
 #if FELUCCA_RIC_RUNTIME
-    return engine != ENGI_RINGS && engine != ENGI_DRUM;
+    return engine != ENGI_RINGS && engine != 10u; /* ENGI_DRUM */
 #else
     (void)engine;
     return 0;
