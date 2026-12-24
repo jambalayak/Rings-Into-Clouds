@@ -1,3 +1,13 @@
+## 2026-12-24 follow-up — producer-contract integration test and mix-order audit
+
+- The consumer integration smoke test now exercises a real transaction after its empty-block case: one sequencer-owned NOTE_ON and matching NOTE_OFF at the same block-relative sample position. This is the actual T1/T3 producer representation. The consumer intentionally rejects `kVoiceCommandStrum` in `OwnerStreamBuildPendingCommands()`; Chat 2's contract requires T1/T3 to become separate owner-paired NOTE_ON/OFF groups and never exports global STRUM to the owner renderer.
+- An initial test-only attempt incorrectly pushed a global `RIC_RINGS_STRUM_T1` action and failed as expected at the consumer boundary. No production defect was indicated. The fixture was corrected to the owner-paired note group and the exact corrected HEAD `292d2677674b6a718784569e912acb0479f1417b` passes host harness #1203 / run `51478345506`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51478345506 . The new test asserts 32 returned frames, active owner/tail state, no consumer fault, and finite OUT/AUX samples. Existing empty-block, Clouds and reverb smoke assertions remain.
+- **Mix-order audit:** `core.h` maps live part 0 to project Track 1 / Rings (project track 0) and live part 1 to project Track 2 / Drums (project track 3). `mix_block()` clears the CPU1 accumulator and iterates live parts in that order; Rings' branch stages Clouds before the later Drum contribution is rendered or summed. CPU2's defensive ownership mask still excludes Rings. This confirms the intended Rings-only Clouds input at source level; no runtime timing claim follows.
+- Runtime source is unchanged by this follow-up; only `tests/rings_audio_consumer_integration_test.cc` changed in commit `292d2677674b6a718784569e912acb0479f1417b`. No target rebuild was needed for the test-only change. The last source target compile/link remains #490/#517 on `ebf34fdf`, both passing.
+- No package, flash/install, Harbour execution, merge or release. Runtime timing, nested stack margin and hardware listening remain open.
+
+---
+
 ## Current implementation status — 24 December 2026
 
 The opt-in CPU1 Rings audio path is now wired in source under
