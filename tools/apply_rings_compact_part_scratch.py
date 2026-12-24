@@ -57,5 +57,22 @@ new="""        if (!plucker_[voice].ProcessWithTriggerEvents(
                 noise_burst_buffer_, size, scratch.plucker, trigger_count,
                 SemitonesToRatio((cutoff - 0.5f) * 96.0f), patch.position))"""
 if new not in s: s=once(s,old,new,"Plucker event API call")
+old_helper = """        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].frequency = frequency;
+        events[i].cutoff = filter_cutoff * 8.0f;
+        events[i].position = patch.position;
+        events[i].reset = 0u;
+      }
+      plucker_[voice].ProcessWithTriggerEvents(
+          noise_burst_buffer_, size, events, trigger_event_count);"""
+new_helper = """        events[i].frequency = frequency;
+        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].reset = 0u;
+      }
+      plucker_[voice].ProcessWithTriggerEventsFixedCutoff(
+          noise_burst_buffer_, size, events, trigger_event_count,
+          filter_cutoff * 8.0f, patch.position);"""
+if "events[i].cutoff" in s:
+    s = once(s, old_helper, new_helper, "legacy Strummer Plucker helper")
 p.write_text(s)
 print("Part renderer compact Plucker event integration applied.")
