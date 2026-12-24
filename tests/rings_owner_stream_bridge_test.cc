@@ -244,7 +244,7 @@ static void test_note_on_activates_remaining_chunks() {
   ric_rings_performance_t performance = {};
   ric_rings_patch_t patch = {};
   ric_rings_event_storage_t storage = {};
-  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 10u,
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
                    RIC_RINGS_NOTE_ON, true);
   probe = {};
 
@@ -253,7 +253,7 @@ static void test_note_on_activates_remaining_chunks() {
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
   assert(returned == 32);
   assert(probe.command_count == 3u);
-  std::printf("NOTE_ON_CHUNKS calls=%u frames=%llu\\n", probe.process_calls, static_cast<unsigned long long>(probe.frames));
+  std::fprintf(stderr, "NOTE_ON_CHUNKS calls=%u frames=%llu\\n", probe.process_calls, static_cast<unsigned long long>(probe.frames));
   assert(probe.frames == 35u);  // 35 Rings frames: 24 + 11, both rendered.
   for (uint32_t voice = 0u; voice < 3u; ++voice)
     assert(stream.allocator.voices[voice].owned);
