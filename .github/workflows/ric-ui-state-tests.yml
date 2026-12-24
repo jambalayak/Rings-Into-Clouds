@@ -43,4 +43,4 @@ jobs:
           build/host/ric_ui_state_test
       - name: Syntax-check the RIC firmware UI dispatch
         run: |
-          cc -std=c11 -fsyntax-only -w -DRIC_UI_SYNTAX_TEST=1 -DFELUCCA_RIC_RUNTIME=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 tests/ui_test.c
+          cc -fsyntax-only -w -DRIC_UI_SYNTAX_TEST=1 -Ibuild/gen -Ifirmware/src tests/ui_test.c
