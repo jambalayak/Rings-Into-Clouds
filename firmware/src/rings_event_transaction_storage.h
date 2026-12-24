@@ -22,9 +22,9 @@ typedef struct {
     float exciter[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
     float rings_out[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
     float rings_aux[RIC_RINGS_EVENT_WORKSPACE_FRAMES];
-    /* Typed interleaved Q15 scratch for the 32-frame post-mix effect boundary.
-     * This remains inside the transaction/workspace union and must only be
-     * used after the producer transaction has been fully consumed. */
+    /* Typed interleaved Q15 scratch for the Rings-only Clouds stage before
+     * the drum contribution is summed. Use only after the producer transaction
+     * has been fully consumed and the workspace view is active. */
     ric_stereo_q15_buffer_t effects_q15;
 } ric_rings_event_workspace_t;
 
