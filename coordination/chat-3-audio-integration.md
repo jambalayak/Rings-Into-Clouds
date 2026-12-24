@@ -1,3 +1,14 @@
+### 2026-12-24 — Actions permissions confirmed; Harbour workflow blocker narrowed
+
+- **Coordination refresh:** Re-read the coordination protocol and all three handoffs. Chat 3 feature HEAD remains `56dd8fc4ea28d3e9d8d8ad71d5a6c843937014ed`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` unchanged.
+- **Repository Actions settings — CONFIRMED by owner:** “Allow all actions and reusable workflows” selected; “Require actions to be pinned to a full-length commit SHA” unchecked. These settings do not explain zero-job scheduling.
+- **Harbour workflow inspection:** `.github/workflows/ric-harbour-stack-diagnostic-package.yml` exists on Chat 3 feature branch (blob `63e41bd2e9cc2e63bc59b8df85eb282da4ea0bbd`). It listens for pushes on the Chat 3 branch with a path filter and declares `workflow_dispatch`. Run #16 / `51516158756` is a push-triggered run on exact HEAD `56dd8fc4`, failed with zero jobs/artifacts. The workflow file is not available on the repository default branch (main), which is a known prerequisite for `workflow_dispatch`; this may explain missing manual dispatch but does not alone explain the zero-job push run.
+- **Exact-HEAD validation remains PASS:** host harness #1219 `51516162218`; audio/reverb host #44 `51516162206`; PI32v2 target compile #497 `51516162192`; two-slot target link #524 `51516162283`. Harbour run #16 remains zero-job failure; no .fwsc package exists.
+- **Next safe action:** Do not alter firmware or workflow speculatively. A low-risk next diagnostic is to establish the workflow's registration/default-branch state in GitHub Actions and obtain any run Summary error/annotation. If dispatch is the intended route, workflow registration on the default branch must be addressed without changing protected production firmware; seek explicit approval before modifying main or proposing a temporary branch strategy.
+- **Safety:** Coordination note only. No feature source/workflow edits, no Chat 1/2 feature edits, no protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Go: remove Rings command conversion stack buffer and remeasure target frames
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all three handoffs. Current Chat 3 feature HEAD: `56dd8fc4ea28d3e9d8d8ad71d5a6c843937014ed`; Chat 2: `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; protected main: `662cf043e379159794ebeaafe9e0114d3594ce03`; protected development: `ef68828915be1d67edf1e9c683fcea08916b4593`. No Chat 1/2 feature ref or protected ref was changed.
