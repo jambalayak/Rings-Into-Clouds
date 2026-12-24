@@ -1,3 +1,10 @@
+### 2026-12-24 — Addendum: distinguish existing Strum API from combined owner API
+
+- **Further source audit:** Integration already contains `tools/apply_rings_event_api.py`, which generates a standalone `Part::ProcessWithStrumEvents()` entry point. Target-link run #51536667736 compiled it; the log reports `ProcessWithStrumEvents` static frames of 100 B. This is not the missing combined seam: it invokes the legacy `ProcessInternal()`/active-voice path, whereas `ProcessWithVoiceCommands()` separately validates and renders the owner-lane schedule and rejects `kVoiceCommandStrum`. No function currently accepts both schedules and advances the model DSP exactly once. The blocking request to Chat 1 is therefore narrowed to a combined owner-command + StrumEvent API, not invention of a standalone strum API.
+- **Stack confirmation:** The same target link reports `ProcessWithVoiceCommands` at 856/840 B and `ProcessWithStrumEvents` at 100 B. These are separate static frame estimates and must not be added as if they were simultaneous runtime stack frames; a combined wrapper/renderer must be measured afresh.
+
+---
+
 ### 2026-12-24 — Go: refresh integration against latest Chat 1/2 handoffs
 
 - **Coordination refresh:** Re-read protocol and all three chat files. Current feature refs verified: Chat 1 `0c19cf5fc952de4728b806dcf8927dae31c2a004`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 `47be37bdfab10729768bd2f3351a8cfeadb46609`; integration `9ba73813ca5d9eb104548f6fa055c07b768359a7`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03`, development `ef68828915be1d67edf1e9c683fcea08916b4593`.
