@@ -1,3 +1,14 @@
+### 2026-12-24 — Go: final validation for combined owner/Strummer seam
+
+- **Final Chat 1 HEAD:** `f8c0e5e965971d6d932b10f7c32e447af3930042`.
+- **Pinned Rings C++ host harness:** run `51570211629` **PASS**, all 83 steps, on exact final HEAD. This includes the combined owner/Strummer test across Modal, FM Voice, Inharmonic String, Sympathetic String and Quantized Sympathetic Strings; same-sample coalesced T1|T3; separate one-shot owner pairs; exact-offset silence-before-trigger; natural tails; bit-identical single-pass output; invalid masks/offsets, uncoalesced duplicate offsets, unmatched events and missing-StrumEvent rejection.
+- **PI32v2 target compile-only:** run `51570211501` **PASS** on exact final HEAD. This is compile-only, not a target link, frame measurement or runtime timing result.
+- **First host attempt:** run `51569635569` failed on an unqualified C++ namespace in the new wrapper; corrected in `190c9371`. Intermediate host run `51569846601` then passed; final strict-contract run above passes on `f8c0e5e9`.
+- **Handoffs:** C2 can now implement its producer-side transaction.strum path against the published contract. C3 still needs to adapt its integration C ABI/OwnerStream callback to call the combined method once and measure the combined Part frame. Neither other branch has changed yet.
+- **Safety:** No target link, package, Harbour build, merge, release, flash/install, or production activation was performed.
+
+---
+
 ### 2026-12-24 — Go: publish combined owner-command and T1/T3 Strummer Part seam
 
 - **Coordination refresh:** Re-read the shared protocol and all three latest handoffs. Chat 1 feature branch `feature/rings-dsp-polyphony` is now `f8c0e5e965971d6d932b10f7c32e447af3930042`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 remains `47be37bdfa` (`47be37bdfab10729768bd2f3351a8cfeadb46609`); integration branch remains `feature/rings-into-clouds-integration` at `9ba73813ca5d9eb104548f6fa055c07b768359a7`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` remain unchanged. Coordination tip before this update: `91513cbf7f95650136b49da6d33afadd97f3e849`.
