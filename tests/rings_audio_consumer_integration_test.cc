@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Host integration smoke test for the live CPU1 Rings consumer boundary.
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "rings_audio_consumer.h"
+#include "rings_clouds_abi.h"
+#include "rings_event_transaction_storage.h"
+
+int main(void) {
+    const float *rings_out = 0;
+    const float *rings_aux = 0;
+    uint32_t output_frames = 0u;
+    uint32_t rings_active = 1u;
+
+    ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
+    assert(ric_rings_event_transaction_validate(
+        &ric_rings_event_storage.transaction) == 1);
+    assert(ric_audio_consumer_init() == 0);
+    assert(ric_audio_consumer_faulted() == 0u);
+
+    assert(ric_audio_consumer_process(0, 32u, &rings_out, &rings_aux,
+                                      &output_frames, &rings_active) == 0);
+    assert(rings_out != 0 && rings_aux != 0);
+    assert(output_frames == 32u);
+    assert(rings_active == 0u);
+    assert(ric_audio_consumer_faulted() == 0u);
+
+    /* The successful consumer has transitioned the transaction union into
+     * its workspace, so exercise the actual in-place Clouds and reverb APIs. */
+    for (uint32_t i = 0u; i < 2u * RIC_CLOUDS_MAX_BLOCK_FRAMES; ++i)
+        ric_rings_event_storage.workspace.effects_q15.samples[i] = 0;
+    ric_clouds_process(&ric_rings_event_storage.workspace.effects_q15,
+                       &ric_rings_event_storage.workspace.effects_q15, 32u);
+    assert(ric_reverb_process(
+        ric_rings_event_storage.workspace.effects_q15.samples,
+        ric_rings_event_storage.workspace.effects_q15.samples, 32u) == 0);
+
+    puts("CPU1 Rings consumer init, empty-block dispatch, Clouds and master reverb passed.");
+    return 0;
+}
