@@ -1,0 +1,30 @@
+name: RIC UI state tests
+
+on:
+  push:
+    branches:
+      - feature/rings-into-clouds-ui
+    paths:
+      - 'firmware/src/ric_ui_state.h'
+      - 'tests/ric_ui_state_test.c'
+      - '.github/workflows/ric-ui-state-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ric-ui-state-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ric-ui-state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run focused UI state tests
+        run: |
+          mkdir -p build/host
+          cc -std=c11 -O1 -Wall -Wextra -Werror -Ifirmware/src -o build/host/ric_ui_state_test tests/ric_ui_state_test.c
+          build/host/ric_ui_state_test
