@@ -7,6 +7,13 @@ on:
     paths:
       - 'firmware/src/ric_ui_state.h'
       - 'tests/ric_ui_state_test.c'
+      - 'tests/ui_test.c'
+      - 'firmware/src/ric_ui.c'
+      - 'firmware/src/ric_ui_state.h'
+      - 'firmware/src/felucca.c'
+      - 'firmware/src/main.c'
+      - 'firmware/src/ui_input.c'
+      - 'firmware/src/ui_draw.c'
       - '.github/workflows/ric-ui-state-tests.yml'
   workflow_dispatch:
 
@@ -23,8 +30,15 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
+      - name: Generate host headers
+        run: |
+          python3 -m pip install Pillow fonttools
+          python3 -c "import tools.build as b; b.generate()"
       - name: Compile and run focused UI state tests
         run: |
           mkdir -p build/host
           cc -std=c11 -O1 -Wall -Wextra -Werror -Ifirmware/src -o build/host/ric_ui_state_test tests/ric_ui_state_test.c
           build/host/ric_ui_state_test
+      - name: Syntax-check the RIC firmware UI dispatch
+        run: |
+          cc -std=c11 -fsyntax-only -w -DRIC_UI_SYNTAX_TEST=1 -DFELUCCA_RIC_RUNTIME=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 tests/ui_test.c
