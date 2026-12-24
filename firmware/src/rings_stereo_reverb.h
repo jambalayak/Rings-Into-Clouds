@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Small fixed-point stereo four-line feedback-delay-network reverb.
  *
- * This is an isolated processor candidate. It is not connected to mix_block()
- * or the live audio interrupt. Caller owns static storage and lifecycle.
+ * The opt-in RIC runtime calls this on the master output overlay after
+ * mix_block() and before the USB tap. Caller owns static storage and lifecycle.
  */
 #ifndef RIC_STEREO_REVERB_H
 #define RIC_STEREO_REVERB_H
