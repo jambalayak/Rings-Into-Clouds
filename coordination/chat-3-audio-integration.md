@@ -1,3 +1,14 @@
+### 2026-12-24 — Go: refresh zero-job Harbour blocker after Actions settings confirmation
+
+- **Coordination refresh:** Re-read the shared protocol and all three handoffs. Chat 3 feature HEAD remains `d97e849210520f5781f4d5421e37162d7f3b577e`; Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`; no protected or other-chat feature ref changed.
+- **Corrected Actions-settings status:** User has now confirmed both repository settings: **Allow all actions and reusable workflows** is selected and **Require actions to be pinned to a full-length commit SHA** is unchecked. The earlier handoff sentence saying those settings were still awaited is stale. These two settings do not explain the observed zero-job failure.
+- **Exact latest workflow evidence:** Harbour workflow run #10 / `51504566287` is tied to exact HEAD `d97e8492`, completed with failure at the same instant it started, and exposes **zero jobs and zero artifacts**. Re-queried run details, jobs and artifacts; no annotations, job logs, compiler output or package are exposed by the available API. This remains a workflow scheduling/registration failure, not evidence of a firmware compile failure.
+- **Host validation:** Host harness #1213 / `51504568358` remains **PASS** on exact HEAD `d97e8492`; this is host-only and does not establish PI32v2 target build or Harbour package.
+- **Current blocker / next safe action:** The user has not yet supplied the Summary page's actual annotation/error (if any). Since the settings are now confirmed and no job record exists, do not edit workflow YAML or firmware speculatively. The one useful remaining owner-side observation is the text shown in the Harbour run's Summary beyond the generic failure status; if none is shown, a repository owner must use a working GitHub UI route to dispatch/diagnose the workflow. No new package or Harbour load request.
+- **Safety:** Coordination note only. No feature source/workflow edits, Chat 1/2 feature edits, protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production audio activation.
+
+---
+
 ### 2026-12-24 — Go: recheck Harbour workflow blocker and current host validation
 
 - **Coordination refresh:** Re-read the shared protocol and all three status files from `coordination/three-chat-handoff`. Live feature refs verified: Chat 3 `d97e849210520f5781f4d5421e37162d7f3b577e`; Chat 1 `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`; both unchanged.
