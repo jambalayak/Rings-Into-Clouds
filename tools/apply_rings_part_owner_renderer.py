@@ -666,7 +666,8 @@ bool Part::ProcessWithVoiceCommandsAndStrumEvents(
     size_t strum_event_count) {
   // T1/T3 are represented as one physical trigger per sample. Coincident
   // sources must already be coalesced into one mask (T1, T3, or T1|T3).
-  if (strum_event_count > 2u || (strum_event_count && !strum_events))
+  if (strum_event_count > 2u || (strum_event_count && !strum_events) ||
+      schedule.ordered_count > kLaneDispatchMaxCommands)
     return false;
   uint16_t previous_offset = 0u;
   for (size_t event_index = 0; event_index < strum_event_count; ++event_index) {
