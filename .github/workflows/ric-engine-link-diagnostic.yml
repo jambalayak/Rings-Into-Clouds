@@ -195,11 +195,13 @@ jobs:
               (b.OUT / name).unlink(missing_ok=True)
           if missing:
               raise SystemExit("Missing Rings-only diagnostic outputs: " + ", ".join(missing))
+          # Print the report before enforcing the gate so a failed strict
+          # link still exposes the exact memory/ABI findings in the job log.
+          print(out.read_text())
           if errors:
               raise SystemExit("Rings-only strict link failed: " + "; ".join(errors))
           if list(b.OUT.glob("*.fwsc")) or (b.OUT / "felucca.bin").exists():
               raise SystemExit("Unexpected firmware/package output remains in build/")
-          print(out.read_text())
           PY
           cat build/ric-stack-usage-warnings.log
 
