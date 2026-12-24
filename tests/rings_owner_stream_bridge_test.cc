@@ -244,17 +244,30 @@ static void test_note_on_activates_remaining_chunks() {
   ric_rings_performance_t performance = {};
   ric_rings_patch_t patch = {};
   ric_rings_event_storage_t storage = {};
-  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
+  make_transaction(OwnerStreamBeginTransaction(&storage), 64u, 0u,
                    RIC_RINGS_NOTE_ON, true);
   probe = {};
 
+  const uint32_t expected_rings =
+      (64u * RIC_RATE_UP_L + RIC_RATE_UP_M - 1u) / RIC_RATE_UP_M;
+  const uint32_t first_active_chunk =
+      static_cast<uint32_t>(ric_rate_event_frame(0u, 0u) / RIC_RATE_PART_MAX_FRAMES);
+  const uint32_t total_chunks =
+      (expected_rings + RIC_RATE_PART_MAX_FRAMES - 1u) / RIC_RATE_PART_MAX_FRAMES;
+  assert(first_active_chunk + 1u < total_chunks);
+
   const int32_t returned = OwnerStreamProcess(
-      &stream, &ops, &performance, &patch, 0, 32u, &storage,
+      &stream, &ops, &performance, &patch, 0, 64u, &storage,
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
-  assert(returned == 32);
+  assert(returned == 64);
   assert(probe.command_count == 3u);
-  std::fprintf(stderr, "NOTE_ON_CHUNKS calls=%u frames=%llu\\n", probe.process_calls, static_cast<unsigned long long>(probe.frames));
-  assert(probe.frames == 35u);  // 35 Rings frames: 24 + 11, both rendered.
+  const uint32_t expected_rendered_frames =
+      expected_rings - first_active_chunk * RIC_RATE_PART_MAX_FRAMES;
+  const uint32_t expected_process_calls =
+      (expected_rendered_frames + RIC_RATE_PART_MAX_FRAMES - 1u) /
+      RIC_RATE_PART_MAX_FRAMES;
+  assert(probe.frames == expected_rendered_frames);
+  assert(probe.process_calls == expected_process_calls);
   for (uint32_t voice = 0u; voice < 3u; ++voice)
     assert(stream.allocator.voices[voice].owned);
 }
