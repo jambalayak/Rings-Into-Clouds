@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "rings_clouds_abi.h"
 #include "rings_lane_command_dispatch.h"
 
 using namespace ric::rings_event;
@@ -113,6 +114,54 @@ static void TestResetMarkerIsPreservedAndRestrictedToStolenNoteOn() {
   Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
           "invalid STRUM marker partially modified lane schedule");
 }
+static ric_rings_voice_command_t AbiCommand(const VoiceCommand& source) {
+  ric_rings_voice_command_t command = {};
+  command.sample_offset = source.sample_offset;
+  command.owner_id = source.owner_id;
+  command.kind = source.kind;
+  command.source = source.source;
+  command.voice = source.voice;
+  command.note = source.note;
+  command.velocity = source.velocity;
+  command.trigger_mask = source.trigger_mask;
+  command.batch_index = source.batch_index;
+  command.batch_count = source.batch_count;
+  command.batch_kind = source.batch_kind;
+  command.reset_before_note_on = source.reset_before_note_on;
+  return command;
+}
+static void TestAbiCommandsScheduleWithoutNativeArray() {
+  VoiceCommand native[5] = {};
+  native[0] = Note(2u, kVoiceCommandNoteOn, 0u, 11u, 60u);
+  native[1] = Note(2u, kVoiceCommandNoteOn, 2u, 11u, 64u);
+  native[0].batch_count = native[1].batch_count = 2u;
+  native[0].batch_index = 0u; native[1].batch_index = 1u;
+  native[2].sample_offset = 5u;
+  native[2].kind = kVoiceCommandStrum;
+  native[2].voice = kGlobalCommandVoice;
+  native[2].trigger_mask = 3u;
+  native[2].batch_count = 1u; native[2].batch_kind = kVoiceBatchStrum;
+  native[3] = Note(9u, kVoiceCommandRetrigger, 2u, 11u, 64u);
+  native[4] = Note(20u, kVoiceCommandNoteOff, 0u, 11u, 60u);
+  ric_rings_voice_command_t abi[5] = {};
+  for (size_t i = 0; i < 5u; ++i) abi[i] = AbiCommand(native[i]);
+  LaneCommandSchedule native_schedule = {}, abi_schedule = {};
+  Require(BuildLaneCommandSchedule(4u, native, 5u, &native_schedule),
+          "native command schedule rejected");
+  Require(BuildLaneCommandSchedule(4u, abi, 5u, &abi_schedule),
+          "C ABI command schedule rejected");
+  Require(std::memcmp(&native_schedule, &abi_schedule,
+                      sizeof(native_schedule)) == 0,
+          "C ABI scheduling changed lane routing or command ordering");
+
+  abi[4].reserved[0] = 1u;
+  std::memset(&abi_schedule, 0x37, sizeof(abi_schedule));
+  LaneCommandSchedule before = abi_schedule;
+  Require(!BuildLaneCommandSchedule(4u, abi, 5u, &abi_schedule),
+          "invalid ABI command sequence unexpectedly accepted");
+  Require(std::memcmp(&abi_schedule, &before, sizeof(abi_schedule)) == 0,
+          "invalid ABI schedule partially modified destination");
+}
 static void TestInvalidScheduleIsAtomic() {
   VoiceCommand commands[2] = {
     Note(4u, kVoiceCommandNoteOn, 0u, 31u, 60u),
@@ -144,6 +193,7 @@ int main() {
   TestEqualOffsetOrderIsStable();
   TestResetMarkerIsPreservedAndRestrictedToStolenNoteOn();
   TestInvalidScheduleIsAtomic();
+  TestAbiCommandsScheduleWithoutNativeArray();
   std::puts("Rings lane command dispatch tests: PASS");
   return 0;
 }
