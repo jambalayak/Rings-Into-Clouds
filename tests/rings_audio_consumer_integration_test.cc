@@ -6,6 +6,7 @@
 #include "rings_audio_consumer.h"
 #include "rings_clouds_abi.h"
 #include "rings_event_transaction_storage.h"
+#include "rings_note_group_source.h"
 
 int main(void) {
     const float *rings_out = 0;
@@ -26,6 +27,33 @@ int main(void) {
     assert(rings_active == 0u);
     assert(ric_audio_consumer_faulted() == 0u);
 
+    /* Exercise a real producer transaction through the same consumer boundary,
+     * including one owned NOTE_ON and a sample-positioned T1 strum. */
+    ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
+    {
+        const uint8_t notes[1] = {60u};
+        ric_rings_note_group_t note = {};
+        assert(ric_rings_note_group_build(
+            &note, 32u, 0u, RIC_RINGS_NOTE_ON,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0x2345u, 100u, notes, 1u));
+        assert(ric_rings_event_push_sequencer(
+            &ric_rings_event_storage.transaction, &note));
+        assert(ric_rings_event_push_strum(
+            &ric_rings_event_storage.transaction, 1u, RIC_RINGS_STRUM_T1));
+    }
+    assert(ric_rings_event_transaction_validate(
+        &ric_rings_event_storage.transaction) == 1);
+    assert(ric_audio_consumer_process(0, 32u, &rings_out, &rings_aux,
+                                      &output_frames, &rings_active) == 0);
+    assert(rings_out != 0 && rings_aux != 0);
+    assert(output_frames == 32u);
+    assert(rings_active == 1u);
+    assert(ric_audio_consumer_faulted() == 0u);
+    for (uint32_t i = 0u; i < output_frames; ++i) {
+        assert(rings_out[i] == rings_out[i]);
+        assert(rings_aux[i] == rings_aux[i]);
+    }
+
     /* The successful consumer has transitioned the transaction union into
      * its workspace, so exercise the actual in-place Clouds and reverb APIs. */
     for (uint32_t i = 0u; i < 2u * RIC_CLOUDS_MAX_BLOCK_FRAMES; ++i)
@@ -36,6 +64,6 @@ int main(void) {
         ric_rings_event_storage.workspace.effects_q15.samples,
         ric_rings_event_storage.workspace.effects_q15.samples, 32u) == 0);
 
-    puts("CPU1 Rings consumer init, empty-block dispatch, Clouds and master reverb passed.");
+    puts("CPU1 Rings consumer init, empty and note/strum dispatch, Clouds and master reverb passed.");
     return 0;
 }
