@@ -21,6 +21,7 @@
 #include "rings_event_transaction_storage.h"
 #include "rings_lane_command_dispatch.h"
 #include "rings_owner_stream_bridge.h"
+#include "rings_cpu1_dispatch.h"  /* compile-only: disabled CPU1 caller contract; no live callsite */
 #include "rings_stereo_scratch.h"
 
 /* Generated product configuration must not override the explicit strict
