@@ -1,3 +1,14 @@
+### 2026-12-25 — integrated host harness: String Part fixture correction
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four handoffs at coordination tip `838d4069473367e394bc7df469ca64ba04bb38a4`. Chat 1's current test fixture confirms the compact `Resonator::FrequencyEvent` layout is `{frequency, sample_offset, reset}`; Chat 2 selector import remains pending and unrelated; Chat 4 UI shell/target validation and selector wiring remain open.
+- **Run #1292 — FAIL:** ID `51689930335`, tested code head `a74d833abcd4d4b9f2561ea32487de6ea71c6925`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689930335 . FMVoice pitch-event, five-model scratch, FMVoice/Plucker and Plucker cursor tests passed; String frequency-event tests passed after the preceding fixture correction. The later real Rings DSP compile (step 60) failed because `tests/rings_part_host_test.cc` retained two old two-field `FrequencyEvent` aggregate arrays; compiler narrowing errors at lines 1237 and 1266 show the float frequency was landing in the compact record's `uint16_t sample_offset`.
+- **Integration correction:** Commit `a009245a73d8b02c1e5fe7877ade2c080752d5fe`, only `tests/rings_part_host_test.cc`. Updated the two arrays to the current three-field order `{frequency, uint16_t sample_offset, reset}`, matching Chat 1's current fixture. No DSP/production source or compiler checks changed.
+- **Run #1294 — RUNNING:** ID `51690160842`, exact head `a009245a73d8b02c1e5fe7877ade2c080752d5fe`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51690160842 . Push-triggered pinned host harness is in progress; no conclusion yet.
+- **Safety:** No other feature branch, protected ref, merge, release, package, flash/install, diagnostic baseline or production activation changed.
+- **Next:** Poll #1294. If it reveals another isolated stale fixture, correct only that test under the user's standing authorization; treat a real DSP/API failure as a stop-and-review item.
+
+---
+
 ### 2026-12-25 — standing authorization used: String compact-event fixture correction
 
 - User explicitly granted standing permission for Chat 3 to make routine, narrowly scoped integration-branch changes and test-fixture corrections without repeated per-change approval; user retains input on choices and decisions. This does not authorize merge, release, firmware package/flash/install, diagnostic baseline changes or production activation.
