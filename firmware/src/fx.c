@@ -142,6 +142,22 @@ static uint32_t div_samples(uint32_t div)
 #include "rings_stereo_render.h"
 #include "rings_stereo_scratch.h"
 #include "rings_effect_tail.h"
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+#include "rings_audio_consumer.h"
+#include "rings_event_transaction_storage.h"
+#include "rings_clouds_stereo_stage.h"
+#ifndef FELUCCA_RIC_RINGS_ONLY
+#define FELUCCA_RIC_RINGS_ONLY 0
+#endif
+#if !FELUCCA_RIC_RINGS_ONLY
+static void rings_clouds_process_q15(
+    ric_stereo_q15_buffer_t *buffer, uint32_t frames, void *context)
+{
+    (void)context;
+    ric_clouds_process(buffer, buffer, frames);
+}
+#endif
+#endif
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
@@ -489,6 +505,35 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
 #endif
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    if (t == &trk[PROJ_TRACK_RINGS]) {
+        const float *rings_out = 0, *rings_aux = 0;
+        uint32_t output_frames = 0u, rings_active = 0u;
+        if (ric_audio_consumer_process(0, n, &rings_out, &rings_aux,
+                                       &output_frames, &rings_active) != 0 ||
+            output_frames != n) {
+            /* A failed owner block is never mixed. OwnerStreamProcess faults
+             * itself if DSP advanced; a pure transaction/preflight rejection
+             * remains recoverable on the next complete producer block. */
+            if (MOD(t).on)
+                mod_end(t);
+            return;
+        }
+        (void)mix_rings_stereo_effects(t, (int)rings_active,
+                                       SM(l), SM(r), rings_out, rings_aux,
+                                       output_frames);
+#if !FELUCCA_RIC_RINGS_ONLY
+        /* Always advance Clouds on a successful Rings block, including zero
+         * Rings input, so its independent tail can drain before Drums sum. */
+        if (ric_clouds_process_stereo_accum_prototype(
+                SM(l), SM(r), n,
+                &ric_rings_event_storage.workspace.effects_q15,
+                rings_clouds_process_q15, 0) != 0)
+            return;
+#endif
+        return;
+    }
+#endif
 #if FELUCCA_CPU2
     nr = track_render(t, b, n);
 #if FELUCCA_RIC_RUNTIME
