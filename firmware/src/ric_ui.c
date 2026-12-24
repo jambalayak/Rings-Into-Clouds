@@ -139,16 +139,8 @@ static void ric_ui_publish(void)
                                        &ric_ui.performance, &ric_ui.patch) == 0)
             ric_ui.rings_dirty = 0u;
     }
-    if (ric_ui.clouds_dirty) {
-        uint32_t old_mode = 0u;
-        (void)ric_clouds_get_params(&ric_ui.clouds);
-        old_mode = ric_ui.clouds.playback_mode;
-        if (ric_clouds_set_params(&ric_ui.clouds) == 0) {
-            if (old_mode != ric_ui.clouds.playback_mode)
-                ric_clouds_prepare();
-            ric_ui.clouds_dirty = 0u;
-        }
-    }
+    if (ric_ui.clouds_dirty && ric_clouds_set_params(&ric_ui.clouds) == 0)
+        ric_ui.clouds_dirty = 0u;
 }
 
 static void ric_ui_clouds_apply(void)
@@ -306,8 +298,12 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             ric_ui.clouds.playback_mode = (uint32_t)ric_ui_int_step(
                 (int32_t)ric_ui.clouds.playback_mode, algo_delta, 0, 3);
             if (old_mode != ric_ui.clouds.playback_mode) {
-                if (ric_clouds_set_params(&ric_ui.clouds) == 0)
+                if (ric_clouds_set_params(&ric_ui.clouds) == 0) {
                     ric_clouds_prepare();
+                    ric_ui.clouds_dirty = 0u;
+                } else {
+                    ric_ui.clouds.playback_mode = old_mode;
+                }
             }
         }
     }
