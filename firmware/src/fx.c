@@ -519,9 +519,10 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
                 mod_end(t);
             return;
         }
-        (void)mix_rings_stereo_effects(t, (int)rings_active,
-                                       SM(l), SM(r), rings_out, rings_aux,
-                                       output_frames);
+        if (mix_rings_stereo_effects(t, (int)rings_active,
+                                         SM(l), SM(r), rings_out, rings_aux,
+                                         output_frames) < 0)
+            return; /* helper has already closed the modulation tick */
 #if !FELUCCA_RIC_RINGS_ONLY
         /* Always advance Clouds on a successful Rings block, including zero
          * Rings input, so its independent tail can drain before Drums sum. */
