@@ -156,6 +156,7 @@ static void usb_poll(void)
 #if FELUCCA_RIC_RUNTIME
 static void ric_ui_input(uint32_t pressed, uint32_t notes);
 static void ric_ui_draw(void);
+static void ric_ui_leds(void);
 static void ric_ui_init(void);
 static void ric_ui_publish(void);
 #endif
