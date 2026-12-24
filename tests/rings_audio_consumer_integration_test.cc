@@ -55,6 +55,8 @@ int main(void) {
         note.velocity = 0u;
         assert(ric_rings_event_push_sequencer(
             &ric_rings_event_storage.transaction, &note));
+        assert(ric_rings_event_push_strum(
+            &ric_rings_event_storage.transaction, 0u, RIC_RINGS_STRUM_T1));
     }
     assert(ric_rings_event_transaction_validate(
         &ric_rings_event_storage.transaction) == 1);
