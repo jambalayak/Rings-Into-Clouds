@@ -285,8 +285,14 @@ def main():
         # per-lane peak diagnostics. Run it after event API anchor transforms.
         ROOT / "tools" / "apply_rings_owner_per_voice_scratch.py",
         ROOT / "tools" / "apply_rings_voice_reset.py",
+        # Compact the sample-positioned DSP event records before the Part
+        # owner renderer consumes them. Preserve Chat 3's lane-local scratch.
+        ROOT / "tools" / "apply_rings_compact_event_records.py",
         ROOT / "tools" / "apply_rings_part_owner_renderer.py",
         ROOT / "tools" / "apply_rings_part_sample_reset.py",
+        # Compact the production owner-renderer union only after its reset
+        # events have been integrated, before tail-energy instrumentation.
+        ROOT / "tools" / "apply_rings_compact_part_scratch.py",
         ROOT / "tools" / "apply_rings_production_tail_energy.py",
     ]
     # build.py and the target-link workflow may already have expanded this
