@@ -40,9 +40,8 @@ static inline uint16_t ric_rings_owner_allocator_next(
     ric_rings_owner_allocator_t *allocator)
 {
     if (!allocator) return 0u;
-    allocator->last = (uint16_t)(allocator->last + 1u);
-    if (!allocator->last) allocator->last = 1u;
-    return allocator->last;
+    if (allocator->last == UINT16_MAX) return 0u;
+    return ++allocator->last;
 }
 
 #endif

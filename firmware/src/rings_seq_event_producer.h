@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Stateful standard-sequencer producer for source-owned Rings note groups.
+ */
+#ifndef RIC_RINGS_SEQ_EVENT_PRODUCER_H
+#define RIC_RINGS_SEQ_EVENT_PRODUCER_H
+
+#include <stdint.h>
+#include "rings_seq_owner_transaction.h"
+#include "rings_note_owner_ids.h"
+
+typedef struct {
+    ric_rings_seq_owner_state_t owner;
+    ric_rings_owner_allocator_t allocator;
+} ric_rings_seq_event_producer_t;
+
+static inline void ric_rings_seq_event_producer_init(
+    ric_rings_seq_event_producer_t *producer)
+{
+    if (!producer) return;
+    ric_rings_seq_owner_state_init(&producer->owner);
+    ric_rings_owner_allocator_init(&producer->allocator);
+}
+
+/* Shared-allocator form lets the standard sequencer and Marbles consume
+ * one monotonic sequencer-source identity namespace while retaining separate
+ * per-producer owner snapshots. The shared allocator is committed only after
+ * the complete owner transition has been staged successfully. */
+static inline int ric_rings_seq_event_producer_stage_shared(
+    ric_rings_event_transaction_t *tx,
+    ric_rings_seq_event_producer_t *producer,
+    ric_rings_owner_allocator_t *shared_allocator,
+    uint8_t transition, const uint8_t *notes, uint32_t note_count,
+    uint32_t sample_offset, uint8_t velocity)
+{
+    ric_rings_owner_allocator_t next_allocator;
+    uint16_t owner_id = 0u;
+    if (!tx || !producer || !shared_allocator) return 0;
+    next_allocator = *shared_allocator;
+    if (transition == RIC_RINGS_SEQ_TRANSITION_NOTE) {
+        owner_id = ric_rings_owner_allocator_next(&next_allocator);
+        if (!owner_id) return 0;
+    } else if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE ||
+               transition == RIC_RINGS_SEQ_TRANSITION_RATCHET) {
+        owner_id = producer->owner.owner_id;
+        if (!owner_id) return 0;
+    } else if (transition != RIC_RINGS_SEQ_TRANSITION_TIE &&
+               transition != RIC_RINGS_SEQ_TRANSITION_RELEASE) {
+        return 0;
+    }
+    if (!ric_rings_seq_owner_transition_stage(tx, &producer->owner,
+            transition, owner_id, notes, note_count, sample_offset, velocity))
+        return 0;
+    *shared_allocator = next_allocator;
+    return 1;
+}
+
+/* Standalone compatibility wrapper for isolated producers and host tests. */
+static inline int ric_rings_seq_event_producer_stage(
+    ric_rings_event_transaction_t *tx,
+    ric_rings_seq_event_producer_t *producer,
+    uint8_t transition, const uint8_t *notes, uint32_t note_count,
+    uint32_t sample_offset, uint8_t velocity)
+{
+    return producer && ric_rings_seq_event_producer_stage_shared(
+        tx, producer, &producer->allocator, transition, notes, note_count,
+        sample_offset, velocity);
+}
+
+#endif

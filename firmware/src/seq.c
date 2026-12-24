@@ -19,10 +19,21 @@
 /* Marbles control-rate generator and shared transport adapters. */
 #include "marbles_engine.h"
 #include "marbles_transport.h"
+#include "marbles_outputs.h"
+#include "marbles_routing.h"
+#include "marbles_runtime_outputs.h"
+#include "marbles_rings_pitch_config.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
 #if FELUCCA_RIC_EVENT_STAGING
+#include "rings_arp_event_producer.h"
+#include "rings_arp_event_timeline.h"
+#include "rings_seq_event_producer.h"
+#endif
+#include "rings_note_owner_ids.h"
+#if FELUCCA_RIC_EVENT_STAGING
 #include "rings_event_transaction_storage.h"
+#include "marbles_rings_trigger_bridge.h"
 #include "rings_note_group_source.h"
 #if defined(UI_TEST_NO_MAIN)
 ric_rings_event_storage_t ric_rings_event_storage;
@@ -81,6 +92,181 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
+static int drum_track(const track_t *t);
+#if FELUCCA_RIC_EVENT_STAGING
+static ric_rings_owner_allocator_t rings_sequencer_owner_allocator;
+static ric_rings_seq_event_producer_t ric_seq_owner[NPART];
+static uint32_t ric_seq_event_offset[NPART];
+static uint32_t ric_arp_event_offset[NPART];
+static uint8_t ric_rings_staging_active, ric_seq_suppress_staging;
+static uint8_t ric_midi_event_sample_active;
+static uint32_t ric_midi_event_sample_offset;
+#define RIC_SEQ_EVENT_DEFERRED UINT32_MAX
+#define RIC_SEQ_PENDING_CAPACITY 8u
+typedef struct {
+    uint8_t transition, note_count, velocity, notes[RIC_RINGS_SEQ_OWNER_MAX_NOTES];
+} ric_seq_pending_event_t;
+static ric_seq_pending_event_t ric_seq_pending[NPART][RIC_SEQ_PENDING_CAPACITY];
+static uint8_t ric_seq_pending_count[NPART];
+
+static int ric_rings_target_track(const track_t *t)
+{
+    return project_live_part(trk_index(t)) == LIVE_PART_RINGS && !drum_track(t);
+}
+
+static void ric_rings_event_fail_closed(void)
+{
+    ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+}
+
+static int ric_seq_stage_now(uint32_t p, uint8_t transition,
+    const uint8_t *notes, uint32_t note_count, uint8_t velocity,
+    uint32_t sample_offset)
+{
+    if (!ric_rings_seq_event_producer_stage_shared(
+            &ric_rings_event_transaction_storage, &ric_seq_owner[p],
+            &rings_sequencer_owner_allocator, transition, notes, note_count,
+            sample_offset, velocity)) {
+        ric_rings_event_fail_closed();
+        return 0;
+    }
+    return 1;
+}
+
+static void ric_seq_stage_transition(track_t *t, uint8_t transition,
+    const uint8_t *notes, uint32_t note_count, uint8_t velocity)
+{
+    uint32_t p = trk_index(t), i;
+    if (!ric_rings_staging_active || ric_seq_suppress_staging ||
+        !ric_rings_target_track(t))
+        return;
+    if (ric_seq_event_offset[p] != RIC_SEQ_EVENT_DEFERRED) {
+        (void)ric_seq_stage_now(p, transition, notes, note_count, velocity,
+            ric_seq_event_offset[p]);
+        return;
+    }
+    if (ric_seq_pending_count[p] >= RIC_SEQ_PENDING_CAPACITY) {
+        ric_rings_event_fail_closed();
+        ric_seq_pending_count[p] = 0u;
+        return;
+    }
+    i = ric_seq_pending_count[p]++;
+    ric_seq_pending[p][i].transition = transition;
+    ric_seq_pending[p][i].note_count = (uint8_t)note_count;
+    ric_seq_pending[p][i].velocity = velocity;
+    for (uint32_t k = 0u; k < note_count; ++k)
+        ric_seq_pending[p][i].notes[k] = notes[k];
+}
+
+static void ric_seq_stage_release(track_t *t)
+{
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_RELEASE, 0, 0u, 0u);
+}
+
+static void ric_seq_pending_flush(void)
+{
+    uint32_t p, i;
+    for (p = 0u; p < NPART; ++p) {
+        for (i = 0u; i < ric_seq_pending_count[p]; ++i) {
+            ric_seq_pending_event_t *event = &ric_seq_pending[p][i];
+            if (!ric_seq_stage_now(p, event->transition,
+                    event->note_count ? event->notes : 0,
+                    event->note_count, event->velocity, 0u)) {
+                ric_seq_pending_count[p] = 0u;
+                return;
+            }
+        }
+        ric_seq_pending_count[p] = 0u;
+    }
+}
+
+/* Resolve a converted sequencer phase threshold to the real block sample.
+ * A non-final external segment's exclusive end is the next segment's start;
+ * the final block end is queued for offset zero of the following block. */
+static int ric_seq_set_event_offset(track_t *t, uint32_t phase_threshold,
+    const ric_midi_grid_segment_t *segment)
+{
+    uint32_t p = trk_index(t), block_samples =
+        ric_rings_event_transaction_storage.midi.block_samples, at;
+    if (segment) {
+        if (ric_midi_grid_segment_threshold_offset(segment, phase_threshold, &at)) {
+            ric_seq_event_offset[p] = at;
+            return 1;
+        }
+        if (phase_threshold == segment->phase_advance &&
+            !segment->include_segment_end) {
+            if (segment->sample_after < block_samples)
+                ric_seq_event_offset[p] = segment->sample_after;
+            else
+                ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
+            return 1;
+        }
+    } else if (!song.g[G_CLOCK]) {
+        if (phase_threshold < block_samples) {
+            ric_seq_event_offset[p] = phase_threshold;
+            return 1;
+        }
+        if (phase_threshold == block_samples) {
+            ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
+            return 1;
+        }
+    } else if (ric_midi_event_sample_active && !phase_threshold) {
+        ric_seq_event_offset[p] = ric_midi_event_sample_offset;
+        return 1;
+    }
+    ric_rings_event_fail_closed();
+    ric_seq_event_offset[p] = 0u;
+    return 0;
+}
+#else
+#define ric_seq_stage_release(t) ((void)0)
+#define ric_seq_stage_transition(t, tr, notes, count, velocity) ((void)0)
+#define ric_seq_set_event_offset(t, phase, segment) ((void)(t), (void)(phase), (void)(segment), 0)
+#endif
+
+#if FELUCCA_RIC_EVENT_STAGING
+/* Production ARP owner snapshots are persistent across input blocks. The
+ * transaction itself is reinitialized once per block by events_block(). */
+static ric_rings_arp_event_producer_t ric_arp_owner[NPART];
+
+static void ric_arp_event_fail_closed(void)
+{
+    ric_rings_event_fail_closed();
+}
+
+static void ric_arp_stage_off(track_t *t)
+{
+    uint32_t p = trk_index(t);
+    if (!ric_rings_staging_active || !ric_rings_target_track(t) ||
+        !ric_arp_owner[p].owner_id) return;
+    if (!ric_rings_arp_event_producer_off(&ric_rings_event_transaction_storage,
+            &ric_arp_owner[p], ric_arp_event_offset[p]))
+        ric_arp_event_fail_closed();
+}
+
+static void ric_arp_stage_on(track_t *t)
+{
+    uint32_t p = trk_index(t), i, count = 0u;
+    uint8_t notes[RIC_RINGS_NOTE_GROUP_MAX_NOTES];
+    if (!ric_rings_staging_active || !ric_rings_target_track(t)) return;
+    if (t->arp_note) notes[count++] = t->arp_note;
+    for (i = 0u; i < 3u; ++i) {
+        uint32_t j;
+        uint8_t note = t->arp_ch[i];
+        if (!note) continue;
+        for (j = 0u; j < count && notes[j] != note; ++j) {}
+        if (j == count && count < RIC_RINGS_NOTE_GROUP_MAX_NOTES)
+            notes[count++] = note;
+    }
+    if (!count) return;
+    if (!ric_rings_arp_event_producer_on(&ric_rings_event_transaction_storage,
+            &ric_arp_owner[p], ric_arp_event_offset[p], notes, count, 100u))
+        ric_arp_event_fail_closed();
+}
+#else
+#define ric_arp_stage_off(t) ((void)0)
+#define ric_arp_stage_on(t) ((void)0)
+#endif
 
 /* Legacy voices are keyed by pitch, not producer. Before ending a pitch, each
  * producer must leave it sounding while another producer still owns it. */
@@ -285,10 +471,17 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
 static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static ric_midi_grid_segment_t midi_seq_segment[NTRK];
+/* ARP phase is independent of sequencer phase/rate. Preserve its own external
+ * clock segment so future owner-event dispatch can resolve ARP crossings to
+ * physical block sample offsets without reconstructing a different carry. */
+static ric_midi_grid_segment_t midi_arp_segment[NPART];
 static ric_arp_timing_config_t ric_arp_timing[NPART];
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
+    memset(midi_seq_segment, 0, sizeof midi_seq_segment);
+    memset(midi_arp_segment, 0, sizeof midi_arp_segment);
     memset(midi_arp_grid, 0, sizeof midi_arp_grid);
     memset(&midi_click_grid, 0, sizeof midi_click_grid);
     memset(&midi_beat_grid, 0, sizeof midi_beat_grid);
@@ -316,6 +509,9 @@ static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uin
 
 static void arp_forget(track_t *t)               /* (its notes ended otherwise: trk_all_off) */
 {
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_rings_arp_event_producer_forget(&ric_arp_owner[trk_index(t)]);
+#endif
     t->arp_note = t->arp_ch[0] = t->arp_ch[1] = t->arp_ch[2] = 0;
 }
 
@@ -354,6 +550,7 @@ static __attribute__((noinline)) void arp_chord(track_t *t, const uint32_t *list
 
 static void arp_silence(track_t *t)              /* the sounding arp note(s) end */
 {
+    ric_arp_stage_off(t);
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
         arp_chord_off(t, rec_on(t));
     trk_note_off_owned(t, t->arp_note, NOTE_OWNER_ARP);
@@ -364,6 +561,7 @@ static void arp_silence(track_t *t)              /* the sounding arp note(s) end
 
 static void arp_off(track_t *t)                  /* the sounding arp note(s) end (a recorded one too) */
 {
+    ric_arp_stage_off(t);
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
         arp_chord_off(t, rec_on(t));
     trk_note_off_owned(t, t->arp_note, NOTE_OWNER_ARP);
@@ -500,18 +698,84 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
         t->arp_off = period * (uint32_t)t->p[P_AGATE] / 128u;
         if (t->p[P_AMODE] == AM_CHORD) {            /* CHORD: the first 4 notes, an octave up each step */
             arp_chord(t, list, cnt);
+            ric_arp_stage_on(t);
             return;
         }
         t->arp_note = (uint8_t)list[j];
         if (rec_on(t))
             rec_note(t, t->arp_note, 100);           /* recording: what the arp plays */
         trk_note_on(t, t->arp_note, 100);
+        ric_arp_stage_on(t);
     }
 }
 
-static __attribute__((noinline)) void arp_external_due(track_t *t, uint32_t period, int32_t sw)
+static __attribute__((noinline)) void arp_external_due(track_t *t,
+    uint32_t period, int32_t sw, uint32_t phase_before,
+    const ric_midi_grid_segment_t *segment)
 {
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_arp_timeline_crossing_t crossings[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+    uint32_t list[64], count = 0u, phase_after = 0u, next_index = 0u;
+    uint32_t p = trk_index(t), block_samples = segment
+        ? segment->block_samples : ric_rings_event_transaction_storage.midi.block_samples;
+    uint32_t held_count = 0u, i;
+    uint8_t advances = (uint8_t)(arp_list(t, list, &held_count) != 0u);
+    if (!segment || !ric_arp_timeline_collect_with_index_advance(phase_before,
+            segment->phase_advance, period, (uint32_t)sw, t->arp_idx,
+            advances, block_samples, segment, crossings,
+            RIC_ARP_TIMELINE_MAX_CROSSINGS, &count, &phase_after,
+            &next_index)) {
+        ric_arp_event_fail_closed();
+        /* Preserve legacy playback if staging metadata is invalid. */
+        while (t->arp_pos >= period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw)) {
+            t->arp_pos -= period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw);
+            ric_arp_event_offset[p] = segment ? segment->sample_before : 0u;
+            arp_fire(t, period);
+        }
+        return;
+    }
+    {
+        uint32_t previous_threshold = 0u;
+        for (i = 0u; i < count; ++i) {
+            if (t->arp_note) {
+                uint32_t elapsed = crossings[i].phase_threshold - previous_threshold;
+                if (t->arp_off <= elapsed) {
+                    uint32_t expiry = previous_threshold + t->arp_off, at;
+                    if (ric_midi_grid_segment_threshold_offset(segment, expiry, &at)) {
+                        ric_arp_event_offset[p] = at;
+                        arp_off(t);
+                    } else {
+                        /* Exact segment-end expiry is deferred to offset zero next segment. */
+                        t->arp_off = 0u;
+                    }
+                } else {
+                    t->arp_off -= elapsed;
+                }
+            }
+            ric_arp_event_offset[p] = crossings[i].sample_offset;
+            arp_fire(t, period);
+            previous_threshold = crossings[i].phase_threshold;
+        }
+        if (t->arp_note) {
+            uint32_t remaining = segment->phase_advance - previous_threshold;
+            if (t->arp_off <= remaining) {
+                uint32_t expiry = previous_threshold + t->arp_off, at;
+                if (ric_midi_grid_segment_threshold_offset(segment, expiry, &at)) {
+                    ric_arp_event_offset[p] = at;
+                    arp_off(t);
+                } else {
+                    t->arp_off = 0u;
+                }
+            } else {
+                t->arp_off -= remaining;
+            }
+        }
+    }
+    t->arp_pos = phase_after;
+    (void)next_index; /* arp_fire is authoritative for index advancement. */
+#else
     uint32_t duration = period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw);
+    (void)phase_before; (void)segment;
     while (t->arp_pos >= duration) {
         t->arp_pos -= duration;
         arp_fire(t, period);
@@ -521,38 +785,116 @@ static __attribute__((noinline)) void arp_external_due(track_t *t, uint32_t peri
         if (t->arp_off <= t->arp_pos) arp_off(t);
         else t->arp_off -= t->arp_pos;
     }
+#endif
 }
 
-static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
+static void arp_step(track_t *t, uint32_t n, uint32_t gate_n,
+    const ric_midi_grid_segment_t *external_segment)
 {
-    uint32_t period;
+    uint32_t period, phase_before = t->arp_pos;
     int32_t sw;
+#if FELUCCA_RIC_EVENT_STAGING
+    uint32_t p = trk_index(t), at;
+    uint32_t block_samples = ric_rings_event_transaction_storage.midi.block_samples;
+#endif
     if (t->arp_note) {
-        if (t->arp_off <= gate_n)
+#if FELUCCA_RIC_EVENT_STAGING
+        if (song.g[G_CLOCK] && song.playing && external_segment) {
+            if (!t->arp_off) {
+                ric_arp_event_offset[trk_index(t)] = external_segment->sample_before;
+                arp_off(t);
+            }
+        } else
+#endif
+        if (t->arp_off <= gate_n) {
+#if FELUCCA_RIC_EVENT_STAGING
+            int due = 0;
+            if (song.g[G_CLOCK] && song.playing && external_segment)
+                due = ric_midi_grid_segment_threshold_offset(
+                    external_segment, t->arp_off, &at);
+            else if (!song.g[G_CLOCK] || !song.playing) {
+                if (!t->arp_off) { at = 0u; due = 1; }
+                else due = ric_arp_timeline_gate_expiry(0u, t->arp_off,
+                    block_samples, &at);
+            }
+            if (due) {
+                ric_arp_event_offset[p] = at;
+                arp_off(t);
+            } else {
+                /* Exact block/segment-end expiry belongs to the next block. */
+                t->arp_off = 0u;
+            }
+#else
             arp_off(t);
-        else
+#endif
+        } else {
             t->arp_off -= gate_n;
+        }
     }
     if (!t->p[P_AMODE] || !t->nheld) {
-        if (!t->nheld && t->arp_note)
+        if (!t->nheld && t->arp_note) {
+#if FELUCCA_RIC_EVENT_STAGING
+            ric_arp_event_offset[p] = 0u;
+#endif
             arp_off(t);
+        }
         return;
     }
     period = div_samples((uint32_t)t->p[P_ARATE]);
     sw = t->p[P_ASWING] * (int32_t)period / 250;
     t->arp_pos += n;
-    if (t->arp_pos < period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw) && t->arp_pos != 0xFFFFFFF + n)
+    if (t->arp_pos < period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw) &&
+        t->arp_pos != 0xFFFFFFFu + n &&
+        !(song.g[G_CLOCK] && song.playing && external_segment &&
+          t->arp_note && t->arp_off <= n)) {
+#if FELUCCA_RIC_EVENT_STAGING
+        if (song.g[G_CLOCK] && song.playing && external_segment &&
+            t->arp_note && t->arp_off > n)
+            t->arp_off -= n;
+#endif
         return;
+    }
     if (song.g[G_CLOCK] && t->arp_pos != 0xFFFFFFFu + n) {
-        arp_external_due(t, period, sw);
+        arp_external_due(t, period, sw, phase_before, external_segment);
         return;
     }
     if (song.g[G_CLOCK]) midi_arp_grid[trk_index(t)].remainder = 0;
+#if FELUCCA_RIC_EVENT_STAGING
+    {
+        ric_arp_timeline_crossing_t crossing[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+        uint32_t count = 0u, phase_after = 0u, next_index = 0u;
+        uint32_t list[64], held_count = 0u;
+        uint8_t advances = (uint8_t)(arp_list(t, list, &held_count) != 0u);
+        if (!ric_arp_timeline_collect_with_index_advance(phase_before, n,
+                period, (uint32_t)sw, t->arp_idx, advances, block_samples, 0,
+                crossing, RIC_ARP_TIMELINE_MAX_CROSSINGS, &count,
+                &phase_after, &next_index)) {
+            ric_arp_event_fail_closed();
+            ric_arp_event_offset[p] = 0u;
+            t->arp_pos = 0u;
+            arp_fire(t, period);
+            return;
+        }
+        if (!count) {
+            /* Exact block-end crossing is deferred to offset zero next block. */
+            t->arp_pos = phase_after;
+            return;
+        }
+        ric_arp_event_offset[p] = external_segment
+            ? external_segment->sample_before
+            : (ric_midi_event_sample_active ? ric_midi_event_sample_offset
+                                             : crossing[0].sample_offset);
+        t->arp_pos = 0u; /* preserve legacy internal-clock single-fire behaviour */
+        arp_fire(t, period);
+        (void)next_index;
+    }
+#else
     t->arp_pos = 0;
     arp_fire(t, period);
+#endif
 }
 
-static void arp_tick(track_t *t, uint32_t n) { arp_step(t, n, n); }
+static void arp_tick(track_t *t, uint32_t n) { arp_step(t, n, n, 0); }
 
 /* -------------------------------------------------------- note input --- */
 /* the length of step idx in samples: SWING (the track's + the global, at most 100) makes the even steps longer
@@ -1020,6 +1362,7 @@ static void seq_start(void)
 static void seq_release(track_t *t)
 {
     uint32_t i;
+    ric_seq_stage_release(t);
     for (i = 0; i < t->seq_n; i++)
         trk_note_off_owned(t, t->seq_notes[i], NOTE_OWNER_SEQ);
     t->seq_n = 0;
@@ -1112,6 +1455,10 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     uint32_t hits = step_ratchet(s);
     uint8_t nn[4 + NLANE], vv[4 + NLANE];           /* the notes it plays: its notes, then its hits */
     uint32_t m = 0, sk = 0;
+#if FELUCCA_RIC_EVENT_STAGING
+    uint8_t owner_notes[RIC_RINGS_SEQ_OWNER_MAX_NOTES];
+    uint32_t note_m = 0u, owner_note_count = 0u;
+#endif
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
      * or another engine that maps the keys itself. SEQ+T (#218): moved by TRN first, as the keys are. seq_notes keeps
      * the notes that sound: their note-offs match */
@@ -1155,6 +1502,9 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         sk |= ((skip >> i) & 1u) << m;
         m++;
     }
+#if FELUCCA_RIC_EVENT_STAGING
+    note_m = m;
+#endif
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u) {
             nn[m] = DRUM_LANE_NOTE[i];
@@ -1163,8 +1513,45 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
             m++;
         }
     t->slide_glide = (uint8_t)slide_in;
-    if (!slide_in)
+#if FELUCCA_RIC_EVENT_STAGING
+    if (song.playing && ric_rings_target_track(t)) {
+        for (i = 0u; i < note_m; ++i)
+            if (!((sk >> i) & 1u))
+                owner_notes[owner_note_count++] = nn[i];
+    }
+#endif
+    if (!slide_in) {
+#if FELUCCA_RIC_EVENT_STAGING
+        if ((skip & SEQ_REP) && owner_note_count)
+            ric_seq_suppress_staging = 1u;
+#endif
         seq_release(t);
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_seq_suppress_staging = 0u;
+#endif
+    }
+#if FELUCCA_RIC_EVENT_STAGING
+    if (song.playing && ric_rings_target_track(t)) {
+        uint8_t transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
+        if (owner_note_count) {
+            if (skip & SEQ_REP) {
+                const ric_rings_seq_owner_state_t *owner = &ric_seq_owner[trk_index(t)].owner;
+                uint32_t k;
+                if (owner->count == owner_note_count) {
+                    for (k = 0u; k < owner_note_count && owner->notes[k] == owner_notes[k]; ++k) {}
+                    if (k == owner_note_count)
+                        transition = RIC_RINGS_SEQ_TRANSITION_RATCHET;
+                }
+            } else if (slide_in && ric_seq_owner[trk_index(t)].owner.count) {
+                transition = RIC_RINGS_SEQ_TRANSITION_SLIDE;
+            }
+            ric_seq_stage_transition(t, transition, owner_notes,
+                owner_note_count, (uint8_t)vel);
+        } else if (slide_in) {
+            ric_seq_stage_release(t);
+        }
+    }
+#endif
     for (i = 0; i < m; i++)
         if (!((sk >> i) & 1u))
             trk_note_on(t, nn[i], vv[i]);
@@ -1200,7 +1587,13 @@ static __attribute__((noinline)) void seq_audition(void)
     t = &trk[i];
     at = t->seq_idx;
     t->seq_idx = (uint16_t)idx;
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_seq_suppress_staging = 1u;
+#endif
     seq_step(t, &t->step[idx], idx, div_samples(2), SEQ_ROLLED);
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_seq_suppress_staging = 0u;
+#endif
     t->seq_idx = at;
     t->seq_hold = 0;
     t->rat_left = 0;
@@ -1300,14 +1693,29 @@ static __attribute__((noinline)) void seq_play_on(track_t *t, uint32_t period)
  * start. QUANTIZE ON (the default), or every nudge 0 (every older pattern): each step plays on its start, as before.
  * seq_nd_due: before step seq_idx's end is checked, the latched plays due by now (seq_pos): this step's late one, then
  * the next step's early one (not inlined: off the audio ISR's loop, and only called with one latched) */
-static __attribute__((noinline)) void seq_nd_due(track_t *t, uint32_t period, uint32_t len, uint32_t cur_len, uint32_t n)
+static __attribute__((noinline)) void seq_nd_due(track_t *t,
+    uint32_t period, uint32_t len, uint32_t cur_len, uint32_t n,
+    uint32_t phase_elapsed, uint32_t phase_at_step_start,
+    const ric_midi_grid_segment_t *external_segment)
 {
     if (t->nd_late != ND_NONE && (t->seq_pos >= t->nd_late - 1u || t->seq_pos >= cur_len)) {
+        uint32_t threshold = t->nd_late - 1u, relative;
+        if (t->seq_pos >= cur_len && threshold > cur_len)
+            threshold = cur_len;
+        relative = threshold > phase_at_step_start
+            ? threshold - phase_at_step_start : 0u;
+        (void)ric_seq_set_event_offset(t, phase_elapsed + relative,
+            external_segment);
         t->nd_late = ND_NONE;                       /* (also when a shorter DIV / LEN left it past the end) */
         seq_play(t, t->seq_idx, period);
     }
     if (t->nd_early != ND_NONE && t->seq_pos >= t->nd_early - 1u && t->seq_pos != 0x7FFFFFFFu + n) {
         uint32_t nx = (t->seq_idx + 1u) % len;
+        uint32_t threshold = t->nd_early - 1u;
+        uint32_t relative = threshold > phase_at_step_start
+            ? threshold - phase_at_step_start : 0u;
+        (void)ric_seq_set_event_offset(t, phase_elapsed + relative,
+            external_segment);
         t->nd_early = ND_NONE;
         t->nd_fired = (uint8_t)(nx + 1u);
         seq_play(t, nx, period);
@@ -1348,16 +1756,19 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
     rec_hold(t, t->seq_idx, len);
 }
 
-static void seq_tick(track_t *t, uint32_t n)
+static void seq_tick_phase(track_t *t, uint32_t n,
+    const ric_midi_grid_segment_t *external_segment)
 {
     uint32_t period, len, top;
-    if (song.g[G_CLOCK])
-        n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
+    uint32_t phase_at_step_start = t->seq_pos < 0x7FFFFFFFu ? t->seq_pos : 0u;
+    uint32_t phase_elapsed = 0u;
     if (t->seq_n && !t->seq_hold) {
-        if (t->seq_off <= n)
+        if (t->seq_off <= n) {
+            (void)ric_seq_set_event_offset(t, t->seq_off, external_segment);
             seq_release(t);
-        else
+        } else {
             t->seq_off -= n;
+        }
     }
     if (!song.playing)
         return;
@@ -1368,10 +1779,21 @@ static void seq_tick(track_t *t, uint32_t n)
     for (;;) {
         uint32_t cur_len = step_samples(t, period, t->seq_idx);
         if (t->nd_late | t->nd_early)
-            seq_nd_due(t, period, len, cur_len, n);
+            seq_nd_due(t, period, len, cur_len, n, phase_elapsed,
+                phase_at_step_start, external_segment);
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
             break;
         top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
+        if (top) {
+            phase_elapsed = 0u;
+            phase_at_step_start = 0u;
+        } else {
+            uint32_t distance = cur_len > phase_at_step_start
+                ? cur_len - phase_at_step_start : 0u;
+            phase_elapsed += distance;
+            phase_at_step_start = 0u;
+        }
+        (void)ric_seq_set_event_offset(t, phase_elapsed, external_segment);
         t->seq_pos = top ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, top, len);
@@ -1380,8 +1802,29 @@ static void seq_tick(track_t *t, uint32_t n)
         else
             seq_nd_start(t, period, len);
     }
-    if (t->rat_left)
+    if (t->rat_left) {
+        const step_t *s = &seq_steps(t)[t->seq_idx];
+        uint32_t hits = step_ratchet(s);
+        if (hits > t->rat_left && hits > 1u) {
+            uint32_t threshold = (hits - t->rat_left) *
+                (step_samples(t, period, t->seq_idx) / hits);
+            uint32_t relative = threshold > phase_at_step_start
+                ? threshold - phase_at_step_start : 0u;
+            (void)ric_seq_set_event_offset(t, phase_elapsed + relative,
+                external_segment);
+        }
         seq_ratchet(t, period);
+    }
+}
+
+/* Internal-clock/legacy entry. External-clock segments supply the already
+ * captured per-track phase so the fractional MIDI-grid carry is advanced
+ * exactly once. */
+static void seq_tick(track_t *t, uint32_t n)
+{
+    if (song.g[G_CLOCK])
+        n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
+    seq_tick_phase(t, n, NULL);
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-4 (0) channels 1..4 their parts (5..16 never get
@@ -1528,13 +1971,19 @@ static int32_t click_beat_now(void)
  * separate step so this clock integration cannot create surprise notes. */
 static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
+static marbles_outputs_t marbles_outputs;
+static marbles_routing_t marbles_rings_routing;
 static marbles_event_t marbles_pending_event;
+/* Shared sequencer-source owner identity allocator. Standard sequencer
+ * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
+volatile marbles_rings_pitch_config_t marbles_rings_pitch_config = { MARBLES_RINGS_PITCH_SPAN_DEFAULT };
 static uint32_t marbles_interval_samples;
 static marbles_timed_event_queue_t marbles_due_queue;
 static ric_midi_transport_timeline_t marbles_midi_timeline;
-static uint32_t marbles_event_offsets[64];
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
+volatile marbles_runtime_output_snapshot_t marbles_runtime_output_snapshot;
+volatile marbles_runtime_event_queue_t marbles_runtime_event_queue;
 volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
@@ -1543,7 +1992,67 @@ static void marbles_runtime_init(void)
     marbles_ui_init();
     marbles_transport_init(&marbles_transport);
     marbles_engine_init(&marbles_engine, 0x52494331u);
+    marbles_outputs_init(&marbles_outputs, 0x52494331u);
+    marbles_routing_init(&marbles_rings_routing);
+    marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_ready = 1u;
+}
+
+/* Publish one scheduled Marbles control event. T2 is exposed as the master
+ * clock pulse; T1/T3 become sample-positioned Rings strum events. The CV
+ * snapshot is exported with its sample offset for the downstream modulation
+ * consumer, which owns applying it to the live Rings DSP parameters. */
+static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_samples)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    marbles_rings_trigger_plan_t plan;
+#endif
+    uint32_t publish_sequence;
+    uint8_t event_queued;
+    marbles_runtime_event_t event;
+    marbles_outputs_tick(&marbles_outputs);
+    event.sample_offset = sample_offset;
+#if FELUCCA_RIC_RUNTIME
+    event.sample_ticks = ric_audio_block_start_ticks + sample_offset * 544u;
+#else
+    event.sample_ticks = fm1_ms * 24000u + sample_offset * 544u;
+#endif
+    event.note = marbles_pending_event.note;
+    event.x1 = marbles_outputs.x[0];
+    event.x2 = marbles_outputs.x[1];
+    event.x3 = marbles_outputs.x[2];
+    event.y = marbles_outputs.y;
+    event.t1 = marbles_outputs.t[0];
+    event.t2 = marbles_outputs.t[1];
+    event.t3 = marbles_outputs.t[2];
+    event_queued = marbles_runtime_event_queue_push(&marbles_runtime_event_queue, &event);
+    publish_sequence = marbles_runtime_output_write_begin(&marbles_runtime_output_snapshot);
+    __atomic_store_n(&marbles_runtime_output_snapshot.sample_offset, sample_offset, __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.x1, marbles_outputs.x[0], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.x2, marbles_outputs.x[1], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.x3, marbles_outputs.x[2], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.y, marbles_outputs.y, __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.t1, marbles_outputs.t[0], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.t2, marbles_outputs.t[1], __ATOMIC_RELAXED);
+    __atomic_store_n(&marbles_runtime_output_snapshot.t3, marbles_outputs.t[2], __ATOMIC_RELAXED);
+    marbles_runtime_output_write_end(&marbles_runtime_output_snapshot, publish_sequence);
+#if FELUCCA_RIC_EVENT_STAGING
+    if (!event_queued || !marbles_rings_trigger_plan_build(
+            &marbles_rings_routing,
+            marbles_outputs.t[0], sample_offset,
+            marbles_outputs.t[2], sample_offset,
+            block_samples, &plan) ||
+        !marbles_rings_trigger_plan_append(
+            &plan, &marbles_rings_routing, &rings_sequencer_owner_allocator,
+            marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
+            marbles_rings_pitch_span_get(), 100u, &ric_rings_event_transaction_storage)) {
+        ric_rings_event_transaction_fail_closed(
+            &ric_rings_event_transaction_storage);
+    }
+#else
+    (void)event_queued;
+    (void)block_samples;
+#endif
 }
 
 static void marbles_generator_reset(void)
@@ -1553,10 +2062,71 @@ static void marbles_generator_reset(void)
     marbles_interval_samples = marbles_pending_event.interval_samples;
 }
 
+/* Consume one generated event at its actual scheduled sample. Advancing the
+ * generator here (rather than once per audio block) keeps random state,
+ * jittered intervals, and X/Y/T outputs aligned with every timestamp. */
+static void marbles_emit_pending_event(uint32_t sample_offset, uint32_t block_samples)
+{
+    marbles_event_offset = sample_offset;
+    marbles_event_note = marbles_pending_event.note;
+    marbles_event_gate = marbles_pending_event.gate;
+    marbles_event_pulse = marbles_pending_event.pulse;
+    marbles_event_step = marbles_pending_event.step;
+    marbles_stage_control_event(sample_offset, block_samples);
+    marbles_pending_event = marbles_engine_next(
+        &marbles_engine, &marbles_ui, div_samples(2u));
+    marbles_interval_samples = marbles_pending_event.interval_samples;
+}
+
+/* Internal-clock events use the interval generated by the preceding event.
+ * A block may contain several events; each one advances the generator before
+ * its successor interval is scheduled. The loop is bounded for ISR safety. */
+static void marbles_advance_internal_block(uint32_t block_samples)
+{
+    uint32_t left = block_samples, consumed = 0u, remaining, interval;
+    uint32_t emitted = 0u;
+    if (!marbles_transport.running || marbles_transport.external || !block_samples)
+        return;
+    interval = marbles_transport.interval_samples;
+    remaining = marbles_transport.remaining_samples;
+    if (!interval || !remaining) {
+        interval = marbles_interval_samples;
+        if (!interval) return;
+        remaining = interval;
+    }
+    while (left >= remaining) {
+        consumed += remaining;
+        left -= remaining;
+        marbles_emit_pending_event(consumed - 1u, block_samples);
+        if (++emitted >= 64u && left >= marbles_interval_samples) {
+            /* A corrupted/implausibly dense schedule must not spin in the ISR.
+             * Discard this incomplete event epoch and all staged strums. */
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
+#if FELUCCA_RIC_EVENT_STAGING
+            ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+#endif
+            marbles_transport_start(&marbles_transport);
+            marbles_generator_reset();
+            return;
+        }
+        interval = marbles_interval_samples;
+        if (!interval) {
+            marbles_transport_stop(&marbles_transport);
+            marbles_runtime_playing = 0u;
+            return;
+        }
+        remaining = interval;
+    }
+    marbles_transport.interval_samples = interval;
+    marbles_transport.remaining_samples = remaining - left;
+}
+
 /* Advance one chronologically bounded external-clock segment. MIDI clock
  * interpolation is accumulated between tempo/transport boundaries, so the
  * sequencer, metronome and ARPs see the tempo that was active for that span. */
-static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
+static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
+    uint32_t sample_before, uint32_t sample_after, uint32_t block_samples,
+    uint8_t include_segment_end)
 {
     uint32_t i;
 #if FELUCCA_RIC_RUNTIME
@@ -1564,11 +2134,35 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
 #endif
     chain_tick(chain.running ? midi_seq_preview(&trk[chain.clk], grid_n) : grid_n);
 #if FELUCCA_RIC_RUNTIME
-    for (i = 0; i < NPART_LIVE; i++)
-        seq_tick(&trk[live_project_track(i)], grid_n);
+    for (i = 0; i < NPART_LIVE; i++) {
+        track_t *t = &trk[live_project_track(i)];
+        uint32_t div = (uint32_t)t->p[P_SDIV];
+        uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+        if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
+                &midi_seq_grid[trk_index(t)].remainder, grid_n,
+                beat_samples(), denominator, sample_before, sample_after,
+                block_samples, include_segment_end))
+            seq_tick_phase(t, midi_seq_segment[trk_index(t)].phase_advance,
+                &midi_seq_segment[trk_index(t)]);
+        else
+            seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
+                (uint32_t)t->p[P_SDIV]), NULL); /* malformed metadata: preserve phase, omit offset snapshot */
+    }
 #else
-    for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], grid_n);
+    for (i = 0; i < NTRK; i++) {
+        track_t *t = &trk[i];
+        uint32_t div = (uint32_t)t->p[P_SDIV];
+        uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+        if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
+                &midi_seq_grid[trk_index(t)].remainder, grid_n,
+                beat_samples(), denominator, sample_before, sample_after,
+                block_samples, include_segment_end))
+            seq_tick_phase(t, midi_seq_segment[trk_index(t)].phase_advance,
+                &midi_seq_segment[trk_index(t)]);
+        else
+            seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
+                (uint32_t)t->p[P_SDIV]), NULL);
+    }
 #endif
     if (song.playing)
         click_tick(grid_n);
@@ -1576,16 +2170,38 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples)
     for (i = 0; i < NPART_LIVE; i++) {
         p = live_project_track(i);
         {
-            uint32_t arp_n = midi_grid_advance(
-                &midi_arp_grid[p], grid_n, (uint32_t)trk[p].p[P_ARATE]);
-            arp_step(&trk[p], arp_n, song.playing ? arp_n : gate_samples);
+            track_t *t = &trk[p];
+            uint32_t div = (uint32_t)t->p[P_ARATE];
+            uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+            uint32_t arp_n;
+            uint8_t have_arp_segment = (uint8_t)ric_midi_grid_segment_capture(
+                &midi_arp_segment[p], &midi_arp_grid[p].remainder, grid_n,
+                beat_samples(), denominator, sample_before, sample_after,
+                block_samples, include_segment_end);
+            if (have_arp_segment)
+                arp_n = midi_arp_segment[p].phase_advance;
+            else
+                arp_n = midi_grid_advance(&midi_arp_grid[p], grid_n, div);
+            arp_step(t, arp_n, song.playing ? arp_n : gate_samples,
+                have_arp_segment ? &midi_arp_segment[p] : 0);
         }
     }
 #else
     for (i = 0; i < NPART; i++) {
-        uint32_t arp_n = midi_grid_advance(
-            &midi_arp_grid[i], grid_n, (uint32_t)trk[i].p[P_ARATE]);
-        arp_step(&trk[i], arp_n, song.playing ? arp_n : gate_samples);
+        track_t *t = &trk[i];
+        uint32_t div = (uint32_t)t->p[P_ARATE];
+        uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
+        uint32_t arp_n;
+        uint8_t have_arp_segment = (uint8_t)ric_midi_grid_segment_capture(
+            &midi_arp_segment[i], &midi_arp_grid[i].remainder, grid_n,
+            beat_samples(), denominator, sample_before, sample_after,
+            block_samples, include_segment_end);
+        if (have_arp_segment)
+            arp_n = midi_arp_segment[i].phase_advance;
+        else
+            arp_n = midi_grid_advance(&midi_arp_grid[i], grid_n, div);
+        arp_step(t, arp_n, song.playing ? arp_n : gate_samples,
+            have_arp_segment ? &midi_arp_segment[i] : 0);
     }
 #endif
     beat_pos += midi_grid_advance(&midi_beat_grid, grid_n, 0u);
@@ -1603,6 +2219,12 @@ static void events_block(uint32_t n)
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
+    ric_rings_staging_active = 1u;
+    ric_seq_pending_flush();
+    for (i = 0u; i < NPART; ++i) {
+        ric_seq_event_offset[i] = 0u;
+        ric_arp_event_offset[i] = 0u;
+    }
 #endif
     uint8_t marbles_restart = (uint8_t)((transport_req == 3u && !song.g[G_CLOCK]) || (transport_req == 1u && song.g[G_CLOCK]));
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
@@ -1719,6 +2341,14 @@ static void events_block(uint32_t n)
         uint32_t event_offset = 0u;               /* host/legacy builds have no FM-1 tick capture */
 #endif
         mi_r++;
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_midi_event_sample_offset = event_offset;
+        ric_midi_event_sample_active = 1u;
+        for (p = 0u; p < NPART; ++p) {
+            ric_seq_event_offset[p] = event_offset;
+            ric_arp_event_offset[p] = event_offset;
+        }
+#endif
         if (status >= 0xF8u) {
             if (clock_mode == source) {
                 if (status == 0xF8u) {
@@ -1732,7 +2362,7 @@ static void events_block(uint32_t n)
                         uint32_t elapsed = event_offset >= clock_segment_offset
                             ? event_offset - clock_segment_offset : 0u;
                         if (clock_pending_grid || elapsed)
-                            rings_external_clock_segment(clock_pending_grid, elapsed);
+                            rings_external_clock_segment(clock_pending_grid, elapsed, clock_segment_offset, event_offset, n, (uint8_t)(event_offset < n));
                         clock_pending_grid = 0u;
                         if (event_offset > clock_segment_offset)
                             clock_segment_offset = event_offset;
@@ -1755,7 +2385,7 @@ static void events_block(uint32_t n)
                             uint32_t elapsed = event_offset >= clock_segment_offset
                                 ? event_offset - clock_segment_offset : 0u;
                             if (clock_pending_grid || elapsed)
-                                rings_external_clock_segment(clock_pending_grid, elapsed);
+                                rings_external_clock_segment(clock_pending_grid, elapsed, clock_segment_offset, event_offset, n, (uint8_t)(event_offset < n));
                         }
                         clock_pending_grid = 0u;
                         if (event_offset > clock_segment_offset)
@@ -1766,6 +2396,9 @@ static void events_block(uint32_t n)
             }
         } else
             midi_event(st, ch, d1, d2, event_offset);
+#if FELUCCA_RIC_EVENT_STAGING
+        ric_midi_event_sample_active = 0u;
+#endif
     }
     if (clock_mode) {
         seq_n = 0;
@@ -1786,7 +2419,7 @@ static void events_block(uint32_t n)
                     uint32_t elapsed = n >= clock_segment_offset
                         ? n - clock_segment_offset : 0u;
                     if (clock_pending_grid || elapsed)
-                        rings_external_clock_segment(clock_pending_grid, elapsed);
+                        rings_external_clock_segment(clock_pending_grid, elapsed, clock_segment_offset, n, n, 0u);
                 }
                 clock_pending_grid = 0u;
                 clock_segment_offset = n;
@@ -1795,7 +2428,7 @@ static void events_block(uint32_t n)
             uint32_t elapsed = n >= clock_segment_offset
                 ? n - clock_segment_offset : 0u;
             if (elapsed)
-                rings_external_clock_segment(0u, elapsed);
+                rings_external_clock_segment(0u, elapsed, clock_segment_offset, n, n, 0u);
             clock_segment_offset = n;
         }
     }
@@ -1805,13 +2438,15 @@ static void events_block(uint32_t n)
     marbles_runtime_init();
     /* Clock-source changes flush stale queued events and reset transport
      * phase; keep the pending random event so the sequence itself continues. */
-    (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
-                                         (uint8_t)(clock_mode != 0u));
+    if (marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
+                                       (uint8_t)(clock_mode != 0u)))
+        marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
     marbles_timed_event_queue_advance(&marbles_due_queue, n);
     if (!marbles_ui.enabled) {
         if (marbles_runtime_playing || marbles_transport.running) {
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_runtime_playing = 0u;
         }
     } else if (clock_mode) {
@@ -1824,6 +2459,7 @@ static void events_block(uint32_t n)
         /* UI start/restart is a block-start action. A MIDI Start/Continue
          * must instead take effect at its captured position in the timeline. */
         if (marbles_restart) {
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
             marbles_generator_reset();
@@ -1838,12 +2474,15 @@ static void events_block(uint32_t n)
         }
         timeline_flags = marbles_transport_replay_midi_timeline(
             &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, n);
-        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR)
+        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR) {
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_generator_reset();
+        }
         if (!song.playing) {
             /* Includes a Stop at the end of this block and external-clock loss. */
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_runtime_playing = 0u;
         } else if (!marbles_transport.running) {
             /* Overflow fails closed: resume cleanly on the next block rather
@@ -1857,50 +2496,30 @@ static void events_block(uint32_t n)
         }
         if (song.playing && marbles_runtime_playing) {
             uint32_t event_offset;
-            if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
-                marbles_event_offset = event_offset;
-                marbles_event_note = marbles_pending_event.note;
-                marbles_event_gate = marbles_pending_event.gate;
-                marbles_event_pulse = marbles_pending_event.pulse;
-                marbles_event_step = marbles_pending_event.step;
-                marbles_pending_event = marbles_engine_next(
-                    &marbles_engine, &marbles_ui, div_samples(2u));
-                marbles_interval_samples = marbles_pending_event.interval_samples;
+            uint32_t emitted = 0u;
+            while (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
+                marbles_emit_pending_event(event_offset, n);
+                if (++emitted >= MARBLES_TIMED_QUEUE_CAPACITY)
+                    break;
             }
         }
     } else if (!song.playing) {
-        if (marbles_runtime_playing) {
+        if (marbles_runtime_playing || marbles_transport.running) {
             marbles_transport_stop(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
+            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_runtime_playing = 0u;
         }
     } else {
         if (!marbles_runtime_playing || marbles_restart) {
+            if (marbles_restart)
+                marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
             marbles_generator_reset();
             marbles_runtime_playing = 1u;
         }
-        {
-            uint8_t due;
-            uint32_t event_offset;
-            due = marbles_transport_advance_internal_timed(
-                &marbles_transport, n, marbles_interval_samples,
-                marbles_event_offsets, 64u);
-            if (!marbles_timed_event_queue_push_batch(
-                    &marbles_due_queue, marbles_event_offsets, due, n))
-                marbles_generator_reset();
-            if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
-                marbles_event_offset = event_offset;
-                marbles_event_note = marbles_pending_event.note;
-                marbles_event_gate = marbles_pending_event.gate;
-                marbles_event_pulse = marbles_pending_event.pulse;
-                marbles_event_step = marbles_pending_event.step;
-                marbles_pending_event = marbles_engine_next(
-                    &marbles_engine, &marbles_ui, div_samples(2u));
-                marbles_interval_samples = marbles_pending_event.interval_samples;
-            }
-        }
+        marbles_advance_internal_block(n);
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
@@ -1924,7 +2543,7 @@ static void events_block(uint32_t n)
                 (void)ric_arp_timing_observe(&ric_arp_timing[p],
                     (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
                     &trk[p].arp_pos, &midi_arp_grid[p].remainder);
-                arp_step(&trk[p], n, n);
+                arp_step(&trk[p], n, n, 0);
             }
         }
 #else
@@ -1932,7 +2551,7 @@ static void events_block(uint32_t n)
             (void)ric_arp_timing_observe(&ric_arp_timing[i],
                 (uint32_t)trk[i].p[P_ARATE], (uint32_t)trk[i].p[P_ASWING],
                 &trk[i].arp_pos, &midi_arp_grid[i].remainder);
-            arp_step(&trk[i], n, n);
+            arp_step(&trk[i], n, n, 0);
         }
 #endif
         beat_pos += n; /* ARP LED beat */
@@ -1949,6 +2568,14 @@ static void events_block(uint32_t n)
         ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
         (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
     }
+    if (ric_rings_event_transaction_storage.failed_closed) {
+        for (i = 0u; i < NPART; ++i) {
+            ric_rings_seq_owner_state_init(&ric_seq_owner[i].owner);
+            ric_rings_arp_event_producer_forget(&ric_arp_owner[i]);
+            ric_seq_pending_count[i] = 0u;
+        }
+    }
+    ric_rings_staging_active = 0u;
 #endif
     if (song.playing)
         song.tick++;

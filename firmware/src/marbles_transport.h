@@ -393,7 +393,7 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
     marbles_transport_t *t, marbles_timed_event_queue_t *q,
     const ric_midi_transport_timeline_t *timeline, uint32_t block_samples)
 {
-    uint8_t i, flags = 0u;
+    uint8_t i, flags = 0u, drop_events = 0u;
     if (!t || !q || !timeline || !block_samples)
         return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
     if (!marbles_timed_event_queue_valid(q)) {
@@ -415,7 +415,7 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
             return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
         }
         if (e->kind == RIC_MIDI_TRANSPORT_CLOCK) {
-            if (!t->running) continue;
+            if (!t->running || drop_events) continue;
             if (t->external_phase + 1u >= MARBLES_EXTERNAL_PULSES_PER_STEP) {
                 uint8_t tail;
                 t->external_phase = 0u;
@@ -427,8 +427,9 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
                     q->old_count = 0u;
                     q->overflow = 1u;
                     marbles_transport_reset_external_phase(t);
+                    drop_events = 1u;
                     flags |= MARBLES_TIMELINE_RESET_GENERATOR;
-                } else {
+                } else if (!drop_events) {
                     tail = (uint8_t)((q->head + q->count) %
                         MARBLES_TIMED_QUEUE_CAPACITY);
                     q->age_samples[tail] = block_samples - 1u -
@@ -441,16 +442,19 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
         } else if (e->kind == RIC_MIDI_TRANSPORT_START) {
             marbles_transport_start(t);
             marbles_timed_event_queue_init(q);
+            drop_events = 0u;
             flags |= MARBLES_TIMELINE_RESET_GENERATOR;
         } else if (e->kind == RIC_MIDI_TRANSPORT_CONTINUE) {
             if (!t->running) {
                 marbles_transport_start(t);
                 marbles_timed_event_queue_init(q);
+                drop_events = 0u;
                 flags |= MARBLES_TIMELINE_RESET_GENERATOR;
             }
         } else {
             marbles_transport_stop(t);
             marbles_timed_event_queue_init(q);
+            drop_events = 0u;
             flags |= MARBLES_TIMELINE_RESET_GENERATOR;
         }
     }
