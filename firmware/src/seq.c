@@ -23,6 +23,7 @@
 #include "marbles_routing.h"
 #include "marbles_runtime_outputs.h"
 #include "marbles_rings_pitch_config.h"
+#include "marbles_rings_runtime_bindings.h"
 #include "rings_note_event_batch.h"
 #include "rings_arp_timing.h"
 #if FELUCCA_RIC_EVENT_STAGING
@@ -1972,7 +1973,7 @@ static int32_t click_beat_now(void)
 static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_outputs_t marbles_outputs;
-marbles_routing_t marbles_rings_routing;
+static marbles_routing_t marbles_rings_routing;
 static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
@@ -1985,6 +1986,16 @@ static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pu
 volatile marbles_runtime_output_snapshot_t marbles_runtime_output_snapshot;
 volatile marbles_runtime_event_queue_t marbles_runtime_event_queue __attribute__((section(".pool"), aligned(16)));
 volatile uint32_t marbles_event_offset;
+
+void marbles_rings_runtime_bindings_get(
+    volatile marbles_runtime_event_queue_t **queue,
+    const marbles_routing_t **routing,
+    uint8_t *pitch_span)
+{
+    if (queue) *queue = &marbles_runtime_event_queue;
+    if (routing) *routing = &marbles_rings_routing;
+    if (pitch_span) *pitch_span = marbles_rings_pitch_span_get();
+}
 
 static void marbles_runtime_init(void)
 {

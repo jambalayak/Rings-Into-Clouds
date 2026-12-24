@@ -37,13 +37,6 @@ typedef struct {
     uint8_t trigger_destination[2];
 } marbles_routing_t;
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern marbles_routing_t marbles_rings_routing;
-#ifdef __cplusplus
-}
-#endif
 
 static inline void marbles_routing_init(marbles_routing_t *r)
 {

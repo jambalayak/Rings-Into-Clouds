@@ -22,6 +22,7 @@
 #include "rings_event_transaction_storage.h"
 #include "rings_lane_command_dispatch.h"
 #include "rings_owner_stream_bridge.h"
+#include "marbles_rings_runtime_bindings.h"
 #include "rings_cpu1_dispatch.h"  /* compile-only: disabled CPU1 caller contract; no live callsite */
 #include "rings_audio_q15_overlay.h"  /* compile-only: no-extra-storage post-mix Q15 view */
 #include "rings_clouds_stereo_stage.h"  /* compile-only: disabled Rings-only Clouds staging */
@@ -29,6 +30,12 @@
 #include "rings_rate_adapter.h"
 #include "rings_audio_consumer.h"
 #include "rings_stereo_scratch.h"
+
+extern "C" void marbles_rings_runtime_bindings_get(
+    volatile marbles_runtime_event_queue_t **queue,
+    const marbles_routing_t **routing,
+    uint8_t *pitch_span) __attribute__((weak));
+
 
 /* Generated product configuration must not override the explicit strict
  * target-link profile used by the diagnostic build. */
@@ -301,12 +308,17 @@ extern "C" int32_t ric_audio_consumer_process(
         return -1;
 
     ric_rings_apply_control_mailbox();
+    volatile marbles_runtime_event_queue_t *marbles_queue = 0;
+    const marbles_routing_t *marbles_routing = 0;
+    uint8_t marbles_pitch_span = MARBLES_RINGS_PITCH_SPAN_DEFAULT;
+    if (marbles_rings_runtime_bindings_get)
+        marbles_rings_runtime_bindings_get(&marbles_queue, &marbles_routing,
+                                           &marbles_pitch_span);
     const int32_t returned = ric::rings_event::OwnerStreamProcess(
         &ric_owner_stream_storage, &ric_audio_owner_ops,
         &ric_audio_performance, &ric_audio_patch, input, input_frames,
         &ric_rings_event_storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT,
-        &marbles_runtime_event_queue, &marbles_rings_routing,
-        marbles_rings_pitch_span_get());
+        marbles_queue, marbles_routing, marbles_pitch_span);
     if (returned < 0)
         return -1;
 
