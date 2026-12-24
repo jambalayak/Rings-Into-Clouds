@@ -1000,26 +1000,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         marbles_ui_init();
         if (marbles_ui.bank == MARBLES_BANK_RUN) {
             if (slot == 0u && steps) marbles_control_toggle_enabled(&marbles_ui);
-        } else if (marbles_ui.bank == MARBLES_BANK_CLOCK || marbles_ui.bank == MARBLES_BANK_RANDOM) {
-            (void)marbles_control_set(&marbles_ui, marbles_ui.bank, (uint8_t)slot, steps * 512);
-        } else if (slot < MARBLES_LANE_COUNT) {
-            marbles_route_lane_t *lane = &marbles_route_ui.lane[slot];
-            int32_t v;
-            if (marbles_ui.bank == MARBLES_BANK_ROUTE_DEST) {
-                v = ((int32_t)lane->destination + steps) % (int32_t)MARBLES_ROUTE_DEST_COUNT;
-                if (v < 0) v += MARBLES_ROUTE_DEST_COUNT;
-                (void)marbles_routing_set_lane(&marbles_route_ui, (uint8_t)slot, (uint8_t)v,
-                                               lane->amount, lane->polarity);
-            } else if (marbles_ui.bank == MARBLES_BANK_ROUTE_AMOUNT) {
-                v = clamp((int32_t)lane->amount + steps * 512, 0, (int32_t)MARBLES_ROUTE_AMOUNT_MAX);
-                (void)marbles_routing_set_lane(&marbles_route_ui, (uint8_t)slot, lane->destination,
-                                               (uint16_t)v, lane->polarity);
-            } else {
-                v = ((int32_t)lane->polarity + steps) % (int32_t)MARBLES_POLARITY_COUNT;
-                if (v < 0) v += MARBLES_POLARITY_COUNT;
-                (void)marbles_routing_set_lane(&marbles_route_ui, (uint8_t)slot, lane->destination,
-                                               lane->amount, (uint8_t)v);
-            }
+        } else {
+            (void)marbles_control_set(&marbles_ui, MARBLES_BANK_CLOCK, (uint8_t)slot, steps * 512);
         }
         ui.force = 1;
         return;
