@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * RINGS INTO CLOUDS C ABI.
  *
- * This translation unit reserves one five-model Rings instance and one stock
- * stereo Clouds instance. The boot anchor retains the objects, buffers and
- * processing entry points, but never constructs or runs the DSP. */
+ * This translation unit owns one five-model Rings instance and one stock
+ * stereo Clouds instance. The opt-in CPU1 runtime constructs and initialises
+ * them from main context before audio_init(); the link anchor also retains
+ * their objects, buffers and processing entry points. */
 #include <stdint.h>
 #include <stddef.h>
 #include <new>
@@ -85,8 +86,8 @@ extern "C" {
 
 __attribute__((used, section(".pool"), aligned(16)))
 ric_stereo_reverb_t ric_stereo_reverb_storage;
-/* Storage-only reservation for the future CPU1 owner-stream consumer. It is
- * deliberately not initialised or called by the live audio/boot path yet. */
+/* Static CPU1 owner-stream backing. ric_audio_consumer_init() initialises it
+ * after CPU2 startup and before the audio interrupt is enabled. */
 __attribute__((used, aligned(8)))
 ric::rings_event::OwnerStream ric_owner_stream_storage;
 __attribute__((section(".pool"), aligned(4), used))
@@ -635,8 +636,7 @@ extern "C" void ric_dsp_get_sizes(ric_dsp_sizes_t *sizes)
     sizes->rings_part_bytes = sizeof(rings::Part);
     sizes->rings_strummer_bytes = sizeof(rings::Strummer);
     sizes->reverb_state_bytes = sizeof ric_stereo_reverb_storage;
-    /* Keep the storage-only consumer reservation and CPU1 scratch in the
-     * diagnostic image without creating an audio or boot call site. */
+    /* Keep the CPU1 owner-stream reservation and stereo scratch rooted. */
     ric_audio_consumer_storage_anchor =
         reinterpret_cast<uintptr_t>(&ric_owner_stream_storage) ^
         reinterpret_cast<uintptr_t>(ric_owner_stream_pending_overflow) ^
