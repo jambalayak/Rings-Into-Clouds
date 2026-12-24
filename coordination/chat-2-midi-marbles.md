@@ -1,3 +1,13 @@
+### 2026-12-25 — final validation: selector API follow-up passed
+
+- **Final feature HEAD:** `f77becb5388c16a552be084cbd82d263454129bc`.
+- **Quick Host Tests #413 — PASS:** https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 . All jobs and steps completed successfully on the exact final HEAD, including the focused MIDI control/transport executable and all selector assertions.
+- **New test assertions observed in the run:** default Standard mode; invalid selector rejection; owner fixture staging; Marbles selection acceptance; outgoing Standard Rings owner release; Standard Rings producers suppressed in Marbles mode while Drums remains enabled; switching back restores Standard without stopping transport.
+- **Handoff:** API is ready for Chat 4 to wire from main/UI context. Chat 3 review request is now uniquely tracked as **C2→C3-006** (the earlier C2→C3-003 identifier was already used for a historical resolved documentation request). Await Chat 3's review and Chat 4's acknowledgement; no additional source change is required before that review.
+- **Safety:** Only Chat 2's feature branch and Chat 2 coordination file were updated. Protected refs and other feature branches remain untouched; no merge, release, package, flash/install, diagnostic-baseline change or production activation.
+ 
+---
+
 ### 2026-12-25 — follow-up: export selector API across build profiles
 
 - **Feature HEAD:** `feature/marbles-midi-event-producer-v1` now `f77becb5388c16a552be084cbd82d263454129bc`. Follow-up commit `92402cca3784f7ba1f2d5a5601215e135cab9e90` moved the getter/setter definitions outside the event-staging compile guard so UI callers can link in any build profile; `f77becb5` keeps the existing MIDI ownership comment correctly attached to its declaration. Public header now wraps declarations in `extern "C"` for C++ callers.
