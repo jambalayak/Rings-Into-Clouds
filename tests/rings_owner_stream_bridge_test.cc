@@ -27,9 +27,6 @@ struct Probe {
   uint32_t command_count;
   uint64_t command_frame[128];
   uint8_t command_kind[128];
-  uint8_t command_voice[128];
-  uint8_t command_trigger_mask[128];
-  uint16_t command_owner_id[128];
   uint8_t command_batch_index[128];
   uint8_t command_batch_count[128];
 };
@@ -53,25 +50,11 @@ static int32_t process_owner(
   for (uint32_t i = 0; i < command_count; ++i) {
     assert(commands && commands[i].sample_offset < frames);
     assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
-           commands[i].kind == RIC_RINGS_ABI_NOTE_OFF ||
-           commands[i].kind == RIC_RINGS_ABI_RETRIGGER ||
-           commands[i].kind == ric::rings_event::kVoiceCommandStrum);
+           commands[i].kind == RIC_RINGS_ABI_NOTE_OFF);
     assert(probe.command_count < 128u);
-    if (commands[i].kind == ric::rings_event::kVoiceCommandStrum) {
-      assert(commands[i].voice == ric::rings_event::kGlobalCommandVoice);
-      assert(commands[i].owner_id == 0u && commands[i].source == 0u);
-      assert(commands[i].trigger_mask != 0u &&
-             (commands[i].trigger_mask & ~0x03u) == 0u);
-    } else {
-      assert(commands[i].voice < 4u && commands[i].owner_id != 0u);
-      assert(commands[i].trigger_mask == 0u);
-    }
     const uint32_t at = probe.command_count++;
     probe.command_frame[at] = probe.frames + commands[i].sample_offset;
     probe.command_kind[at] = commands[i].kind;
-    probe.command_voice[at] = commands[i].voice;
-    probe.command_trigger_mask[at] = commands[i].trigger_mask;
-    probe.command_owner_id[at] = commands[i].owner_id;
     probe.command_batch_index[at] = commands[i].batch_index;
     probe.command_batch_count[at] = commands[i].batch_count;
   }
@@ -427,27 +410,6 @@ static void test_compact_pending_command_round_trip(void) {
   assert(expanded.reset_before_note_on == source.reset_before_note_on);
   assert(expanded.trigger_mask == 0u);
   assert(expanded.reserved[0] == 0u && expanded.reserved[1] == 0u);
-
-  ric_rings_voice_command_t strum = {};
-  strum.sample_offset = 0x34u;
-  strum.kind = ric::rings_event::kVoiceCommandStrum;
-  strum.voice = ric::rings_event::kGlobalCommandVoice;
-  strum.trigger_mask = RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3;
-  strum.batch_count = 1u;
-  strum.batch_kind = RIC_RINGS_ABI_BATCH_STRUM;
-  const auto packed_strum =
-      ric::rings_event::OwnerStreamPackPending(strum, 0x45u);
-  const ric_rings_voice_command_t expanded_strum =
-      ric::rings_event::OwnerStreamExpandPending(packed_strum);
-  assert(expanded_strum.sample_offset == 0x45u);
-  assert(expanded_strum.kind == ric::rings_event::kVoiceCommandStrum);
-  assert(expanded_strum.voice == ric::rings_event::kGlobalCommandVoice);
-  assert(expanded_strum.owner_id == 0u && expanded_strum.source == 0u);
-  assert(expanded_strum.trigger_mask ==
-         (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
-  assert(expanded_strum.velocity == 0u);
-  assert(expanded_strum.batch_count == 1u &&
-         expanded_strum.batch_kind == RIC_RINGS_ABI_BATCH_STRUM);
 }
 
 
@@ -616,33 +578,17 @@ int main() {
                      storage.workspace.rings_out[i] * 1.5f) < 1.0e-5f);
   }
 
-  // Global T1/T3 STRUM survives compact storage and is dispatched as a
-  // global action (the real Part renderer fans it out to active voice lanes).
+  // Global STRUM is intentionally rejected before converter or DSP mutation.
   ric_rings_event_transaction_t* transaction =
       ric::rings_event::OwnerStreamBeginTransaction(&storage);
   ric_rings_event_transaction_init(transaction, 32u);
-  assert(ric_rings_event_push_strum(transaction, 0u, RIC_RINGS_STRUM_T1));
+  assert(ric_rings_event_push_strum(transaction, 7u, RIC_RINGS_STRUM_T1));
   assert(ric_rings_event_transaction_validate(transaction));
   const uint64_t before = stream.input_frames;
-  const uint32_t commands_before = probe.command_count;
   assert(ric::rings_event::OwnerStreamProcess(
       &stream, &ops, &performance, &patch, input, 32u, &storage,
-      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
-  if (probe.command_count == commands_before) {
-    make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage),
-                     32u, 0u, RIC_RINGS_NOTE_ON, false);
-    assert(ric::rings_event::OwnerStreamProcess(
-        &stream, &ops, &performance, &patch, input, 32u, &storage,
-        RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
-  }
-  assert(probe.command_count == commands_before + 1u);
-  assert(probe.command_kind[commands_before] ==
-         ric::rings_event::kVoiceCommandStrum);
-  assert(probe.command_voice[commands_before] ==
-         ric::rings_event::kGlobalCommandVoice);
-  assert(probe.command_owner_id[commands_before] == 0u);
-  assert(probe.command_trigger_mask[commands_before] == RIC_RINGS_STRUM_T1);
-  assert(stream.input_frames >= before + 32u && !stream.faulted);
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+  assert(stream.input_frames == before && !stream.faulted);
 
   // Two reset markers for one lane in the same fixed 24-frame chunk are
   // rejected before converter, pending queue, or DSP state is mutated.

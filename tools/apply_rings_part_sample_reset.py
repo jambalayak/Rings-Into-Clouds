@@ -15,12 +15,6 @@ def once(text, old, new, label):
         raise SystemExit("unexpected " + label + " anchor count: " + str(count))
     return text.replace(old, new, 1)
 
-def repeated(text, old, new, expected, label):
-    count = text.count(old)
-    if count != expected:
-        raise SystemExit("unexpected " + label + " anchor count: " + str(count))
-    return text.replace(old, new, expected)
-
 if "reset_offset[kMaxPolyphony]" in source:
     print("Part sample-positioned lane reset integration already applied")
     raise SystemExit(0)
@@ -102,7 +96,6 @@ source = once(
     source,
     """          scratch.modal[event_count - 1].frequency = event_frequency;
         } else {
-          if (event_count >= kMaxBlockSize) return false;
           scratch.modal[event_count].sample_offset = command.sample_offset;
           scratch.modal[event_count].frequency = event_frequency;
           scratch.modal[event_count].reset = 0u;""",
@@ -116,12 +109,11 @@ source = once(
               command.reset_before_note_on ? 1u : 0u;""",
     "Modal reset event construction")
 
-source = repeated(
+source = once(
     source,
     """          scratch.fm[event_count - 1].normalized_frequency = event_frequency;
           scratch.fm[event_count - 1].trigger |= trigger;
         } else {
-          if (event_count >= kMaxBlockSize) return false;
           scratch.fm[event_count].sample_offset = command.sample_offset;
           scratch.fm[event_count].normalized_frequency = event_frequency;
           scratch.fm[event_count].trigger = trigger;
@@ -131,19 +123,17 @@ source = repeated(
           scratch.fm[event_count - 1].reset |=
               command.reset_before_note_on ? 1u : 0u;
         } else {
-          if (event_count >= kMaxBlockSize) return false;
           scratch.fm[event_count].sample_offset = command.sample_offset;
           scratch.fm[event_count].normalized_frequency = event_frequency;
           scratch.fm[event_count].trigger = trigger;
           scratch.fm[event_count].reset =
               command.reset_before_note_on ? 1u : 0u;""",
-    1, "FM Voice reset event construction")
+    "FM Voice reset event construction")
 
-source = repeated(
+source = once(
     source,
     """            scratch.plucker[trigger_count - 1].position = patch.position;
           } else {
-            if (trigger_count >= kMaxBlockSize) return false;
             scratch.plucker[trigger_count].sample_offset =
                 command.sample_offset;
             scratch.plucker[trigger_count].frequency = event_frequency;
@@ -155,7 +145,6 @@ source = repeated(
             scratch.plucker[trigger_count - 1].reset |=
                 command.reset_before_note_on ? 1u : 0u;
           } else {
-            if (trigger_count >= kMaxBlockSize) return false;
             scratch.plucker[trigger_count].sample_offset =
                 command.sample_offset;
             scratch.plucker[trigger_count].frequency = event_frequency;
@@ -164,7 +153,7 @@ source = repeated(
             scratch.plucker[trigger_count].position = patch.position;
             scratch.plucker[trigger_count].reset =
                 command.reset_before_note_on ? 1u : 0u;""",
-    1, "Plucker reset event construction")
+    "Plucker reset event construction")
 
 source = once(
     source,
@@ -209,7 +198,7 @@ source = source.replace(filter_block, filter_reset, 2)
 source = once(
     source,
     """      if (performance_state.internal_exciter) {
-        size_t trigger_count = 0u;""",
+        size_t trigger_count = 0;""",
     """      if (!performance_state.internal_exciter &&
           reset_offset[voice] != 0xffffu) {
         plucker_[voice].ResetState();

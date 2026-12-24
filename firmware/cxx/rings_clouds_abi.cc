@@ -518,34 +518,17 @@ extern "C" int32_t ric_rings_process_voice_commands(
         return -1;
 
     for (uint32_t i = 0; i < command_count; ++i) {
-        const ric_rings_voice_command_t& command = commands[i];
-        if (command.reserved[0] || command.reserved[1])
-            return -1;
-        if (command.kind == ric::rings_event::kVoiceCommandStrum) {
-            if (command.voice != ric::rings_event::kGlobalCommandVoice ||
-                command.owner_id != 0u || command.source != 0u ||
-                !command.trigger_mask || (command.trigger_mask & ~0x03u) ||
-                command.note != 0u || command.velocity != 0u ||
-                command.batch_index != 0u || command.batch_count != 1u ||
-                command.batch_kind != ric::rings_event::kVoiceBatchStrum ||
-                command.reset_before_note_on != 0u)
-                return -1;
-        } else if (command.kind < ric::rings_event::kVoiceCommandNoteOn ||
-                   command.kind > ric::rings_event::kVoiceCommandRetrigger ||
-                   command.voice >= ric_rings_polyphony ||
-                   command.owner_id == 0u || command.source == 0u ||
-                   command.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
-                   command.trigger_mask != 0u ||
-                   command.reset_before_note_on > 1u ||
-                   (command.reset_before_note_on &&
-                    command.kind != ric::rings_event::kVoiceCommandNoteOn) ||
-                   command.batch_kind == ric::rings_event::kVoiceBatchStrum)
+        if (commands[i].reserved[0] || commands[i].reserved[1] ||
+            commands[i].trigger_mask ||
+            commands[i].kind < ric::rings_event::kVoiceCommandNoteOn ||
+            commands[i].kind > ric::rings_event::kVoiceCommandRetrigger)
             return -1;
     }
 
     if (!ric::rings_event::BuildLaneCommandSchedule(
             static_cast<uint8_t>(ric_rings_polyphony),
-            commands, command_count, &ric_owner_schedule))
+            commands, command_count, &ric_owner_schedule) ||
+        ric_owner_schedule.global_count != 0u)
         return -1;
 
     const rings::PerformanceState state =
