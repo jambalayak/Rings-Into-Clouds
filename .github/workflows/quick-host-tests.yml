@@ -89,6 +89,7 @@ on:
       - 'firmware/src/ui.c'
       - 'tests/rings_project_runtime_gate_test.c'
       - 'tests/project_test.c'
+      - 'tests/rings_project_runtime_test.c'
   workflow_dispatch:
 
 permissions:
@@ -161,6 +162,11 @@ jobs:
         run: |
           cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/project_test tests/project_test.c -lm
           build/host/project_test
+
+      - name: Run RIC runtime engine table and project migration regression
+        run: |
+          cc -O1 -w -DFELUCCA_RIC=1 -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_SLICE=0 -DFELUCCA_ADPCM=0 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/rings_project_runtime_test tests/rings_project_runtime_test.c -lm
+          build/host/rings_project_runtime_test
 
       - name: Run Rings source note ownership regression
         run: |
