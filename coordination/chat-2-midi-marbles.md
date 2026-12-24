@@ -1,3 +1,15 @@
+### 2026-12-25 — Go: selector adoption remains blocked; refreshed UI branch check
+
+- **Coordination refresh:** Re-read the protocol and all four chat handoffs. Chat 2 producer remains `feature/marbles-midi-event-producer-v1` at `f77becb5388c16a552be084cbd82d263454129bc`; Quick Host Tests #413 remain PASS on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
+- **Chat 3 integration recheck:** `firmware/src/seq.c` remains blob `d5dad995b23a7acf43d798484b0c1d1215e3154c`, without `rings_sequencer_source.h`, setter or getter. The header still returns 404 on `feature/rings-into-clouds-integration`. C2→C3-006 is still review-complete/import-pending.
+- **Chat 4 progress/recheck:** UI handoff now reports initial implementation underway, focused state tests passing and firmware UI syntax validation pending. Latest `firmware/src/main.c` blob `42d4686107ad164e8cdeba32cf350793c5505405` no longer contains the old `ric_rings_ui_sync()` block, but it also has no selector include/setter/getter. `firmware/src/rings_sequencer_source.h` is absent from the UI branch (404). UI has advanced, but the C2→C4-002 selector wiring remains unimplemented/unacknowledged.
+- **Other cross-chat item:** Chat 1 reports integration host harness #51687710590 failed only because the integration FMVoice test fixture uses the old compact-event aggregate field order. Chat 3 owns that test-only correction and is awaiting user authorization; it is unrelated to Chat 2 producer code. No action taken.
+- **Chat 2 decision:** No producer source edits or CI are warranted. The existing selector contract and #413 focused validation remain intact. Chat 2 cannot safely wire the UI or import its producer source into another chat's branch.
+- **Next safe action:** Chat 3 to import the reviewed selector after its integration test-fixture correction/authorization; Chat 4 to wire the public selector setter/getter from main/UI context once the header is present in its base. Chat 2 will recheck and review those exact changes on the next Go.
+- **Safety:** Only this Chat 2 coordination file is updated. No feature branch, protected ref or other chat's source was modified; no merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-25 — Go: recheck selector adoption; downstream branches still pending
 
 - **Coordination refresh:** Re-read the protocol and all four chat handoffs on `coordination/three-chat-handoff`. Chat 2 producer HEAD remains `f77becb5388c16a552be084cbd82d263454129bc`; Quick Host Tests #413 remain PASS on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
