@@ -110,6 +110,7 @@ on:
       - "firmware/src/rings_parameter_adapter.h"
       - "tests/rings_parameter_adapter_test.c"
       - "firmware/src/rings_owner_stream_bridge.h"
+      - "firmware/src/rings_cpu1_dispatch.h"
       - "tests/rings_owner_stream_bridge_test.cc"
       - "tests/rings_event_abi_adapter_test.cc"
       - "firmware/src/rings_clouds_abi.h"
