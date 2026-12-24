@@ -173,6 +173,58 @@ b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
     return true;
   }"""
 if b not in s: s=once(s,a,b,"Plucker cursor")
+fixed_method = """  bool ProcessWithTriggerEventsFixedCutoff(float* out, size_t size,
+      const PluckerTriggerEvent* events, size_t event_count,
+      float cutoff, float position) {
+    if (event_count && (!events || !size)) return false;
+    if (!event_count) { Process(out, size); return true; }
+    if (!isfinite(cutoff) || cutoff < 0.0f ||
+        !isfinite(position) || position < 0.0f || position > 1.0f)
+      return false;
+    uint16_t previous = 0;
+    for (size_t i = 0; i < event_count; ++i) {
+      const PluckerTriggerEvent& e = events[i];
+      if (e.sample_offset >= size || (i && e.sample_offset < previous) ||
+          !isfinite(e.frequency) || e.frequency <= 0.0f || e.reset > 1u)
+        return false;
+      previous = e.sample_offset;
+    }
+    size_t position_in_block = 0;
+    size_t cursor = 0;
+    const auto render_span = [&](size_t begin, size_t end) {
+      const float gain = comb_filter_gain_;
+      const float delay = comb_filter_period_;
+      for (size_t sample = begin; sample < end; ++sample) {
+        float noise = 0.0f;
+        if (remaining_samples_) {
+          noise = 2.0f * stmlib::Random::GetFloat() - 1.0f;
+          --remaining_samples_;
+        }
+        out[sample] = noise + gain * comb_filter_.Read(delay);
+        comb_filter_.Write(out[sample]);
+      }
+      if (end > begin) {
+        svf_.Process<stmlib::FILTER_MODE_LOW_PASS>(
+            out + begin, out + begin, end - begin);
+      }
+    };
+    while (cursor < event_count) {
+      const size_t offset = events[cursor].sample_offset;
+      render_span(position_in_block, offset);
+      while (cursor < event_count && events[cursor].sample_offset == offset) {
+        const PluckerTriggerEvent& e = events[cursor++];
+        if (e.reset) ResetState();
+        Trigger(e.frequency, cutoff, position);
+      }
+      position_in_block = offset;
+    }
+    render_span(position_in_block, size);
+    return true;
+  }"""
+if "ProcessWithTriggerEventsFixedCutoff(" not in s:
+    s = once(s, "\n private:\n  stmlib::Svf svf_;",
+             "\n" + fixed_method + "\n\n private:\n  stmlib::Svf svf_;",
+             "Plucker fixed-cutoff API")
 p.write_text(s)
 p=D/"part.h"; s=p.read_text()
 a="namespace rings {"

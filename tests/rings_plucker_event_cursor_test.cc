@@ -65,6 +65,20 @@ void run() {
   require(last_only.ProcessWithTriggerEvents(bout,n,&last,1,2.0f,0.70f),"last same-offset event rejected");
   same(aout,bout,0,n,"same-offset event order is not deterministic");
 
+  // Legacy single-voice Strummer path uses a fixed block cutoff.
+  rings::Plucker fixed_event, fixed_reference;
+  fixed_event.Init(); fixed_reference.Init();
+  rings::PluckerTriggerEvent fixed = {0.016f, 23u, 0u};
+  const float fixed_cutoff = 0.19f, fixed_position = 0.42f;
+  stmlib::Random::Seed(0xabcdef01u);
+  require(fixed_event.ProcessWithTriggerEventsFixedCutoff(
+              bout,n,&fixed,1,fixed_cutoff,fixed_position),
+          "fixed-cutoff compatibility event rejected");
+  stmlib::Random::Seed(0xabcdef01u);
+  fixed_reference.Process(aout,23u);
+  fixed_reference.Trigger(fixed.frequency,fixed_cutoff,fixed_position);
+  fixed_reference.Process(aout+23u,n-23u);
+  same(aout,bout,0,n,"fixed-cutoff compatibility path changed legacy output");
   rings::Plucker invalid;invalid.Init();rings::PluckerTriggerEvent bad={0.02f,64u,0u};
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1,1.0f,0.5f),"bad offset accepted");
   bad.sample_offset=2u;bad.frequency=-1.0f;
