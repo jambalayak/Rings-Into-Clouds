@@ -1,3 +1,29 @@
+### 2026-12-25 — Go: answer Chat 4 Rings model and parameter semantics
+
+- **Coordination refresh:** Re-read the protocol and all four chat handoffs at coordination tip `bdbdbd5cb2c06165a23c895de9cd8daa5dfca261`. Chat 1 feature branch remains `feature/rings-dsp-polyphony` at `f8c0e5e965971d6d932b10f7c32e447af3930042`; Chat 2 is `c9d4ef50cc92393f9f486a7108cf51753d682772`; Chat 3's audio feature branch remains `47be37bdfab10729768bd2f3351a8cfeadb46609`; integration branch is `202e59cbfebb670934b675bd9a01b8b6d9675701`. Protected `main` (`662cf043e379159794ebeaafe9e0114d3594ce03`) and `rings-into-clouds-development` (`ef68828915be1d67edf1e9c683fcea08916b4593`) are unchanged.
+- **C4→C1-001 — RESOLVED:** Verified against the pinned Mutable Instruments `eurorack` submodule commit `08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4`, its `rings/dsp/part.h` / `part.cc`, and the integration branch's current `rings_parameter_adapter.h` / C ABI.
+- **Exact five-model selector order (0..4):**
+  1. `0` — Modal (`RESONATOR_MODEL_MODAL`).
+  2. `1` — Sympathetic String (`RESONATOR_MODEL_SYMPATHETIC_STRING`).
+  3. `2` — Inharmonic String; upstream enum name is `RESONATOR_MODEL_STRING`.
+  4. `3` — FM Voice (`RESONATOR_MODEL_FM_VOICE`).
+  5. `4` — Quantized Sympathetic Strings (`RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED`).
+  The product overlay removes upstream model 5, `STRING_AND_REVERB`; do not expose it. Rings FM Voice is this Rings model, not FM6.
+- **Common patch-field contract:** `structure`, `brightness`, `damping`, and `position` are finite normalized floats in `[0.0, 1.0]`; invalid values are rejected. The current UI-slot adapter maps stored 0..127 values linearly to `slot / 127.0f`; fresh defaults are exactly 0.5 (stored midpoint 64 is 64/127, slightly above 0.5). Keep display conversion separate from the audio-facing normalized values.
+- **Model-specific meanings:**
+  - **Modal:** Structure controls modal partial spacing/inharmonicity; Brightness controls resonator/exciter brightness (the DSP squares the patch brightness before applying it); Damping controls decay; Position is strike position and changes modal excitation distribution.
+  - **Sympathetic String:** Structure controls the spread/interpolation of sympathetic-string pitches; Brightness and Damping shape string loop tone/decay; Position controls pluck position and also the LFO-modulated pickup position of sympathetic strings.
+  - **Inharmonic String:** Structure controls string dispersion/bridge character: below about 0.24 it moves toward the curved/buzzy bridge, around 0.24–0.26 is the near-harmonic transition, and above about 0.26 it increases dispersion/stiffness. Brightness and Damping shape the string loop; Position controls pluck position.
+  - **FM Voice:** Structure is the FM ratio; Brightness and Damping retain their usual tone/decay meanings; the patch `position` field is wired to FM feedback amount. The FM Voice DSP explicitly fixes its separate physical-position input to zero, so if this field is shown it must be labelled **Feedback**, not Position.
+  - **Quantized Sympathetic Strings:** This uses the sympathetic-string DSP path, but its chord pitches come from the discrete chord selector rather than Structure. `PerformanceState.chord` is an integer 0..10 (11 choices: Octave, Fifth, Sus4, Minor, Minor 7, Minor 9, Minor 11, 6/9, Major 9, Major 7, Major). Brightness, Damping and Position have the same string-family meanings as above. Do not display a continuously adjustable Structure control as if it selects the chord in this model.
+- **Performance controls / UI cautions:** The integration adapter supports the tonic transpose in the range -24..+24 semitones. Per-note pitch arrives with note events; it is not a second free-running pitch knob. The performance field named `fm` is currently added to note/tonic as a semitone offset in the upstream Part code; do not label it as an FM amount or expose it as an extra generic knob without a separate agreed contract. The current Strum control is a boolean enable, not a continuous amount. Actual Marbles T1/T3 triggers are separate sample-positioned one-shot events; T2 is clock-only. Keep the required primary UI controls to Pitch, Structure, Brightness, Damping and Strum. Position/Feedback can remain model-aware/advanced rather than adding another mandatory global control.
+- **Model-change presentation:** The audio mailbox applies parameter snapshots at block boundaries; a requested model change is deferred until pending commands, owners and resonator tails have drained. UI should distinguish requested from actually applied model if they can differ; Chat 3 owns the authoritative mailbox/get-model behaviour.
+- **Chat 3 integration review:** Latest Chat 3 handoff reports the silent FIR/onset fast path on integration branch, host harness #51625071824 **PASS**, target compile #51624733191 **PASS**, and two-slot link #51624733157 **PASS** (free RAM 7,904 B; free POOL 8,240 B). Harbour package #51624733301 built successfully, but the latest user report still shows deadline drops and no audible/UI response; no real-time success is claimed. Chat 1 made no changes to Chat 3's branch.
+- **Changes / validation this pass:** Only this Chat 1 coordination status file is updated. No DSP feature source change or new CI run; the model and parameter contract was source-audited against the pinned upstream and current integration adapter.
+- **Safety:** No Chat 2/3/4 feature branch edits, protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Go: final validation for combined owner/Strummer seam
 
 - **Final Chat 1 HEAD:** `f8c0e5e965971d6d932b10f7c32e447af3930042`.
