@@ -36,23 +36,16 @@ old="""          const float event_filter_cutoff = min(
                 command.reset_before_note_on ? 1u : 0u;
             ++trigger_count;
           }"""
-new="""          const float event_filter_cutoff = min(
-              event_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
-              0.499f);
-          if (trigger_count &&
+new="""          if (trigger_count &&
               scratch.plucker[trigger_count - 1].sample_offset ==
                   command.sample_offset) {
             scratch.plucker[trigger_count - 1].frequency = event_frequency;
-            scratch.plucker[trigger_count - 1].cutoff =
-                event_filter_cutoff * 8.0f;
             scratch.plucker[trigger_count - 1].reset |=
                 command.reset_before_note_on ? 1u : 0u;
           } else {
             scratch.plucker[trigger_count].sample_offset =
                 command.sample_offset;
             scratch.plucker[trigger_count].frequency = event_frequency;
-            scratch.plucker[trigger_count].cutoff =
-                event_filter_cutoff * 8.0f;
             scratch.plucker[trigger_count].reset =
                 command.reset_before_note_on ? 1u : 0u;
             ++trigger_count;
@@ -62,7 +55,7 @@ old_call="""        if (!plucker_[voice].ProcessWithTriggerEvents(
                 noise_burst_buffer_, size, scratch.plucker, trigger_count))"""
 new_call="""        if (!plucker_[voice].ProcessWithTriggerEvents(
                 noise_burst_buffer_, size, scratch.plucker, trigger_count,
-                patch.position))"""
+                SemitonesToRatio((cutoff - 0.5f) * 96.0f), patch.position))"""
 if new_call not in s:s=once(s,old_call,new_call,"owner Plucker event call")
 p.write_text(s)
 print("Production Part uses twelve-byte Plucker events and eight-byte other event records.")

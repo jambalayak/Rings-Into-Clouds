@@ -65,7 +65,6 @@ a="""struct PluckerTriggerEvent {
 };"""
 b="""struct PluckerTriggerEvent {
   float frequency;
-  float cutoff;
   uint16_t sample_offset;
   uint8_t reset;
 };"""
@@ -122,22 +121,23 @@ a="""  bool ProcessWithTriggerEvents(float* out, size_t size,
     return true;
   }"""
 b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
-      const PluckerTriggerEvent* events, size_t event_count, float position) {
+      const PluckerTriggerEvent* events, size_t event_count,
+      float cutoff_ratio, float position) {
     if (event_count && (!events || !size)) return false;
     if (!event_count) { Process(out, size); return true; }
-    if (!isfinite(position) || position < 0.0f || position > 1.0f)
+    if (!isfinite(cutoff_ratio) || cutoff_ratio <= 0.0f ||
+        !isfinite(position) || position < 0.0f || position > 1.0f)
       return false;
     uint16_t previous = 0;
     for (size_t i = 0; i < event_count; ++i) {
       const PluckerTriggerEvent& e = events[i];
       if (e.sample_offset >= size || (i && e.sample_offset < previous) ||
-          !isfinite(e.frequency) || e.frequency <= 0.0f ||
-          !isfinite(e.cutoff) || e.cutoff < 0.0f || e.reset > 1u)
+          !isfinite(e.frequency) || e.frequency <= 0.0f || e.reset > 1u)
         return false;
       previous = e.sample_offset;
     }
-    // Position is constant for the lane/chunk; cutoff remains per-event so
-    // legacy Strummer and owner paths preserve their exact trigger values.
+    // The patch cutoff ratio and lane Position are constant for this chunk.
+    // Derive each trigger's cutoff from its own frequency at the event sample.
     size_t position_in_block = 0;
     size_t cursor = 0;
     const auto render_span = [&](size_t begin, size_t end) {
@@ -163,7 +163,8 @@ b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
       while (cursor < event_count && events[cursor].sample_offset == offset) {
         const PluckerTriggerEvent& e = events[cursor++];
         if (e.reset) ResetState();
-        Trigger(e.frequency, e.cutoff, position);
+        const float event_cutoff = min(e.frequency * cutoff_ratio, 0.499f);
+        Trigger(e.frequency, event_cutoff * 8.0f, position);
       }
       position_in_block = offset;
     }
@@ -173,14 +174,15 @@ b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
 if b not in s:s=once(s,a,b,"Plucker event cursor")
 p.write_text(s)
 p=D/"part.cc"; s=p.read_text()
-old_helper="""        events[i].sample_offset = trigger_events[i].sample_offset;
-        events[i].frequency = frequency;
-        events[i].cutoff = filter_cutoff * 8.0f;
-        events[i].position = patch.position;
+new_helper="""        events[i].frequency = frequency;
+        events[i].sample_offset = trigger_events[i].sample_offset;
         events[i].reset = 0u;
       }
+      const float cutoff_ratio = SemitonesToRatio(
+          (patch.brightness * (2.0f - patch.brightness) - 0.5f) * 96.0f);
       plucker_[voice].ProcessWithTriggerEvents(
-          noise_burst_buffer_, size, events, trigger_event_count);"""
+          noise_burst_buffer_, size, events, trigger_event_count,
+          cutoff_ratio, patch.position);"""
 new_helper="""        events[i].frequency = frequency;
         events[i].cutoff = filter_cutoff * 8.0f;
         events[i].sample_offset = trigger_events[i].sample_offset;
@@ -201,8 +203,8 @@ static_assert(sizeof(FMVoicePitchEvent) == 8,
               "FM Voice pitch events must remain eight bytes");
 static_assert(sizeof(String::FrequencyEvent) == 8,
               "String frequency events must remain eight bytes");
-static_assert(sizeof(PluckerTriggerEvent) == 12,
-              "Plucker trigger events must remain twelve bytes");"""
+static_assert(sizeof(PluckerTriggerEvent) == 8,
+              "Plucker trigger events must remain eight bytes");"""
 if "Compact sample-positioned records bound" not in s:s=once(s,a,b,"Part event size assertions")
 p.write_text(s)
 print("Rings event records compacted: Modal/FM/String 8B, Plucker 12B.")

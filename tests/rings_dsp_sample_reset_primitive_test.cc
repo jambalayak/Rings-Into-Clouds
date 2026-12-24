@@ -124,14 +124,14 @@ void TestPluckerReset() {
   control.Process(b, N);
   const size_t offset = 19;
   rings::PluckerTriggerEvent event = {
-      0.014f, 0.27f, static_cast<uint16_t>(offset), 1u};
+      0.014f, static_cast<uint16_t>(offset), 1u};
   rings::PluckerTriggerEvent no_reset = {
-      0.014f, 0.27f, static_cast<uint16_t>(offset), 0u};
+      0.014f, static_cast<uint16_t>(offset), 0u};
   stmlib::Random::Seed(0x87654321u);
-  Require(reset.ProcessWithTriggerEvents(a, N, &event, 1, 0.58f),
+  Require(reset.ProcessWithTriggerEvents(a, N, &event, 1, 0.27f / (8.0f * 0.014f), 0.58f),
           "Plucker reset event rejected");
   stmlib::Random::Seed(0x87654321u);
-  Require(control.ProcessWithTriggerEvents(b, N, &no_reset, 1, 0.58f),
+  Require(control.ProcessWithTriggerEvents(b, N, &no_reset, 1, 0.27f / (8.0f * 0.014f), 0.58f),
           "Plucker trigger-only control event rejected");
   Compare(a, b, 0, offset, "Plucker reset changed pre-event output");
   RequirePostDifference(b, a, offset, "Plucker reset did not clear comb/SVF history");
