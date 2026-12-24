@@ -185,8 +185,10 @@ inline bool OwnerStreamBuildPendingCommands(
           command.reset_before_note_on > 1u ||
           (command.reset_before_note_on &&
            (command.kind != kVoiceCommandNoteOn ||
-            command.voice >= check_allocator.polyphony)))
+            command.voice >= check_allocator.polyphony)) ||
+          required >= kLaneDispatchMaxCommands)
         return false;
+      ++required;
     }
     // Strum actions are dispatched through the parallel event lane.
   }
@@ -329,26 +331,32 @@ inline bool OwnerStreamStageStrumEvents(
   *staged_count = count;
   return true;
 }
-inline const PendingVoiceCommand* OwnerStreamMergedPendingAt(
+struct OwnerStreamMergeCursor {
+  uint16_t old_index;
+  uint16_t new_index;
+};
+inline const PendingVoiceCommand* OwnerStreamNextMergedPending(
     const OwnerStream* s, uint16_t old_count, uint16_t new_count,
-    uint16_t index) {
-  uint16_t oi = 0u, ni = 0u;
-  for (uint16_t n = 0u; n <= index; ++n) {
-    if (oi == old_count) {
-      if (ni >= new_count) return 0;
-      if (n == index) return OwnerStreamPendingAt(s, old_count + ni);
-      ++ni;
-    } else if (ni == new_count ||
-        OwnerStreamPendingAt(s, oi)->sample_offset <=
-        OwnerStreamPendingAt(s, old_count + ni)->sample_offset) {
-      if (n == index) return OwnerStreamPendingAt(s, oi);
-      ++oi;
-    } else {
-      if (n == index) return OwnerStreamPendingAt(s, old_count + ni);
-      ++ni;
-    }
+    OwnerStreamMergeCursor* cursor) {
+  if (!s || !cursor ||
+      (cursor->old_index >= old_count && cursor->new_index >= new_count))
+    return 0;
+  if (cursor->old_index >= old_count)
+    return OwnerStreamPendingAt(s, static_cast<uint16_t>(
+        old_count + cursor->new_index++));
+  if (cursor->new_index >= new_count)
+    return OwnerStreamPendingAt(s, cursor->old_index++);
+  const PendingVoiceCommand* old_command =
+      OwnerStreamPendingAt(s, cursor->old_index);
+  const PendingVoiceCommand* new_command =
+      OwnerStreamPendingAt(s, static_cast<uint16_t>(
+          old_count + cursor->new_index));
+  if (old_command->sample_offset <= new_command->sample_offset) {
+    ++cursor->old_index;
+    return old_command;
   }
-  return 0;
+  ++cursor->new_index;
+  return new_command;
 }
 inline bool OwnerStreamHasStrumAt(
     const PendingStrumEvent* events, uint8_t count, uint8_t frame) {
@@ -360,36 +368,48 @@ inline bool OwnerStreamValidateStrumPairs(
     const OwnerStream* s, uint16_t old_count, uint16_t new_count,
     const PendingStrumEvent* events, uint8_t event_count) {
   if (!s || (event_count && !events)) return false;
-  const uint16_t total = static_cast<uint16_t>(old_count + new_count);
   for (uint8_t e = 0u; e < event_count; ++e) {
     bool matched = false;
-    for (uint16_t i = 0u; i < total && !matched; ++i) {
-      const PendingVoiceCommand* on = OwnerStreamMergedPendingAt(s, old_count, new_count, i);
-      if (!on || OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON ||
+    OwnerStreamMergeCursor cursor = {};
+    const PendingVoiceCommand* on = 0;
+    while ((on = OwnerStreamNextMergedPending(
+                s, old_count, new_count, &cursor)) != 0) {
+      if (OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON ||
           on->sample_offset != events[e].sample_offset) continue;
-      for (uint16_t j = i + 1u; j < total; ++j) {
-        const PendingVoiceCommand* off = OwnerStreamMergedPendingAt(s, old_count, new_count, j);
-        if (off && OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
-            off->sample_offset == on->sample_offset && off->owner_id == on->owner_id &&
+      OwnerStreamMergeCursor tail = cursor;
+      const PendingVoiceCommand* off = 0;
+      while ((off = OwnerStreamNextMergedPending(
+                  s, old_count, new_count, &tail)) != 0) {
+        if (OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
+            off->sample_offset == on->sample_offset &&
+            off->owner_id == on->owner_id &&
             OwnerStreamPendingSource(*off) == OwnerStreamPendingSource(*on) &&
             OwnerStreamPendingVoice(*off) == OwnerStreamPendingVoice(*on)) {
-          matched = true; break;
+          matched = true;
+          break;
         }
       }
+      if (matched) break;
     }
     if (!matched) return false;
   }
-  for (uint16_t i = 0u; i < total; ++i) {
-    const PendingVoiceCommand* on = OwnerStreamMergedPendingAt(s, old_count, new_count, i);
-    if (!on || OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON) continue;
-    for (uint16_t j = i + 1u; j < total; ++j) {
-      const PendingVoiceCommand* off = OwnerStreamMergedPendingAt(s, old_count, new_count, j);
-      if (off && OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
-          off->sample_offset == on->sample_offset && off->owner_id == on->owner_id &&
+  OwnerStreamMergeCursor cursor = {};
+  const PendingVoiceCommand* on = 0;
+  while ((on = OwnerStreamNextMergedPending(
+              s, old_count, new_count, &cursor)) != 0) {
+    if (OwnerStreamPendingKind(*on) != RIC_RINGS_ABI_NOTE_ON) continue;
+    OwnerStreamMergeCursor tail = cursor;
+    const PendingVoiceCommand* off = 0;
+    while ((off = OwnerStreamNextMergedPending(
+                s, old_count, new_count, &tail)) != 0) {
+      if (OwnerStreamPendingKind(*off) == RIC_RINGS_ABI_NOTE_OFF &&
+          off->sample_offset == on->sample_offset &&
+          off->owner_id == on->owner_id &&
           OwnerStreamPendingSource(*off) == OwnerStreamPendingSource(*on) &&
           OwnerStreamPendingVoice(*off) == OwnerStreamPendingVoice(*on)) {
         if (OwnerStreamPendingSource(*on) != RIC_RINGS_NOTE_SOURCE_SEQUENCER ||
-            !OwnerStreamHasStrumAt(events, event_count, on->sample_offset)) return false;
+            !OwnerStreamHasStrumAt(events, event_count, on->sample_offset))
+          return false;
         break;
       }
     }
