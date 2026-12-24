@@ -1,3 +1,13 @@
+### 2026-12-25 — Go: verify downstream selector adoption; no producer changes needed
+
+- **Coordination refresh:** Re-read the coordination protocol and all four chat handoffs. Chat 2 producer remains at `f77becb5388c16a552be084cbd82d263454129bc`; Quick Host Tests #413 remain the latest exact-HEAD PASS: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
+- **Chat 3 integration adoption check:** Fetched `firmware/src/seq.c` from `feature/rings-into-clouds-integration` and searched the integration tree for `ric_rings_sequencer_source_set`. The integration `seq.c` is still the pre-selector producer and the public header `firmware/src/rings_sequencer_source.h` is absent. This matches Chat 3's latest handoff: C2→C3-006 is reviewed/acknowledged, but import is pending. No integration files were changed.
+- **Chat 4 adoption check:** The latest Chat 4 handoff still contains no UI implementation or acknowledgement of C2→C4-002. The established main-context setter/getter contract remains ready; no UI branch files were changed.
+- **Chat 2 decision:** No further producer edits or CI are justified until the selector is imported/wired or a concrete integration defect is reported. The existing focused selector regression test and producer bridge tests remain the relevant validation.
+- **Safety:** Only this Chat 2 coordination file is updated. No feature branch or protected ref was changed; no merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-25 — Go: close producer selector review and refresh cross-chat handoff
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four chat status files. Chat 2 feature branch remains `feature/marbles-midi-event-producer-v1` at `f77becb5388c16a552be084cbd82d263454129bc`; final Quick Host Tests #413 remain PASS on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
