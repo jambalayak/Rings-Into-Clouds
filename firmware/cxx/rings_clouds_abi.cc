@@ -105,18 +105,20 @@ unsigned char ric_rings_strummer_storage[sizeof(rings::Strummer)];
 __attribute__((used, section(".pool"), aligned(16)))
 unsigned char ric_clouds_processor_storage[sizeof(clouds::GranularProcessor)];
 
-/* Stereo spectral/WSOLA-safe profile: 106,432 B large buffer = 53,056 B
- * recording channel + the pinned 53,376 B workspace; 53,056 B small buffer is
+/* Stereo spectral/WSOLA-safe profile: 105,280 B large buffer = 51,904 B
+ * recording channel + the pinned 53,376 B workspace; 51,904 B small buffer is
  * the second recording channel. The workspace covers the diffuser (8,192 B),
  * reverb (32,768 B), correlator (1,560 B), and pitch shifter (8,192 B), with
  * alignment margin. Each channel supports two Spectral magnitude histories plus
  * phase storage (one fewer history than the original 65,408 B/channel profile).
- * This explicit quality compromise retains approximately 0.829 s per channel
- * at 32 kHz; no DSP algorithm or sample rate is changed. */
+ * Moving the sequencer/Marbles event queues to the same-SRAM .pool budget keeps
+ * the 4 KiB ISR RAM reserve while retaining all four Clouds modes. The small
+ * recording-capacity tradeoff is approximately 0.811 s per channel at 32 kHz;
+ * no DSP algorithm or sample rate is changed. */
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_large_buffer[106432];
+unsigned char ric_clouds_large_buffer[105280];
 __attribute__((used, section(".pool"), aligned(16)))
-unsigned char ric_clouds_small_buffer[53056];
+unsigned char ric_clouds_small_buffer[51904];
 #endif
 }
 

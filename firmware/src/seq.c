@@ -106,7 +106,7 @@ static uint32_t ric_midi_event_sample_offset;
 typedef struct {
     uint8_t transition, note_count, velocity, notes[RIC_RINGS_SEQ_OWNER_MAX_NOTES];
 } ric_seq_pending_event_t;
-static ric_seq_pending_event_t ric_seq_pending[NPART][RIC_SEQ_PENDING_CAPACITY];
+static ric_seq_pending_event_t ric_seq_pending[NPART][RIC_SEQ_PENDING_CAPACITY] __attribute__((section(".pool"), aligned(16)));
 static uint8_t ric_seq_pending_count[NPART];
 
 static int ric_rings_target_track(const track_t *t)
@@ -1978,12 +1978,12 @@ static marbles_event_t marbles_pending_event;
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
 volatile marbles_rings_pitch_config_t marbles_rings_pitch_config = { MARBLES_RINGS_PITCH_SPAN_DEFAULT };
 static uint32_t marbles_interval_samples;
-static marbles_timed_event_queue_t marbles_due_queue;
-static ric_midi_transport_timeline_t marbles_midi_timeline;
+static marbles_timed_event_queue_t marbles_due_queue __attribute__((section(".pool"), aligned(16)));
+static ric_midi_transport_timeline_t marbles_midi_timeline __attribute__((section(".pool"), aligned(16)));
 static uint8_t marbles_runtime_ready, marbles_runtime_playing;
 static volatile uint8_t marbles_event_note, marbles_event_gate, marbles_event_pulse, marbles_event_step;
 volatile marbles_runtime_output_snapshot_t marbles_runtime_output_snapshot;
-volatile marbles_runtime_event_queue_t marbles_runtime_event_queue;
+volatile marbles_runtime_event_queue_t marbles_runtime_event_queue __attribute__((section(".pool"), aligned(16)));
 volatile uint32_t marbles_event_offset;
 
 static void marbles_runtime_init(void)
@@ -1991,6 +1991,7 @@ static void marbles_runtime_init(void)
     if (marbles_runtime_ready) return;
     marbles_ui_init();
     marbles_transport_init(&marbles_transport);
+    marbles_timed_event_queue_init(&marbles_due_queue);
     marbles_engine_init(&marbles_engine, 0x52494331u);
     marbles_outputs_init(&marbles_outputs, 0x52494331u);
     marbles_routing_init(&marbles_rings_routing);
