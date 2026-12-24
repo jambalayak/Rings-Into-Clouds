@@ -22,8 +22,17 @@ static int st_read(uint32_t off, void *dst, uint32_t n)   /* 256-byte IRQ-off wi
 static void audio_silence(void)                 /* IRQs off: the DMA would loop stale audio (buzz) */
 {
     uint32_t i;
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    /* abuf is an array of real typed Q15 overlay objects in the RIC profile. */
+    {
+        int32_t *words = abuf[0].mix_words;
+        for (i = 0; i < sizeof abuf / sizeof(int32_t); i++)
+            words[i] = 0;
+    }
+#else
     for (i = 0; i < sizeof abuf / sizeof abuf[0]; i++)
         abuf[i] = 0;
+#endif
 }
 /* the store: fm1_flash.h FL_STORE_OK, and the FM6 voice bank (fm6_vbank.c FVB_HOME, 1.4.1): one sector at 0xE7000, the first
  * of felucca-bsp's FL_XDATA1 (a firmware's own data), which Felucca uses for nothing else */
