@@ -1,6 +1,6 @@
 # Chat 4 — UI design and implementation
 
-**Status:** Initial RIC UI implementation underway; focused state tests pass and firmware UI syntax validation is pending.  
+**Status:** Initial RIC UI shell implemented; focused state tests and RIC-specific input/draw syntax checks pass. Full target/runtime validation and sequencer-source integration remain open.  
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
@@ -128,6 +128,20 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 - **Chat 4 next action:** Close the runtime mode-selection, chord-publication and parameter-scale follow-ups below, then implement the RIC-specific UI layer on the dedicated branch.
 
 ## Update log
+
+### 2026-12-25 — Go: extend RIC UI controls and validate dispatch branches
+
+- **Coordination refresh:** Re-read the protocol and all four handoffs. Latest refs: Chat 1 d6629bd9143fdd0da5f97b6c19277f2f34189233; Chat 2 f77becb5388c16a552be084cbd82d263454129bc; Chat 3 audio branch 47be37bdfab10729768bd2f3351a8cfeadb46609; integration 5e532436581be08f0a0b46e9a1d99ee0a36eefe3; Chat 4 feature branch at 6f0dfd3753cf833b42e0d06ea2713ebfe4f5ea36. Chat 4 is 32 commits ahead of the merge base and 2 commits behind integration. The two integration-only commits since the base change only .github/workflows/rings-part-host.yml; no firmware-source conflict. Protected refs remain unchanged.
+- **UI additions:** Consolidated Clouds to two complete four-knob banks; moved its internal Reverb control to Effects alongside master Reverb, with separate bypass/freeze state. Added redraw caching so the display is not fully redrawn every main-loop frame. Added FM Voice's model-specific Position-to-Feedback control/readout. Added Global BPM, Swing, Clock source and Tune controls, plus live master-level readout on Performance. The RIC input path skips retired FM6 patch polling and retains shared boot/status notices. Rings keeps QSS Chord 0..10 and exposes FM Voice feedback without displacing the four primary Rings controls.
+- **Dispatch and host-test seam:** tests/ui_test.c now conditionally compiles the actual RIC-specific ui_draw.c and ui_input.c branches, then restores the ordinary hostsim macro configuration before later legacy UI test sources. The focused workflow checks helper tests and this syntax path; it does not run the legacy UI test binary or target firmware.
+- **Latest validation:** Workflow #51688648598 PASS (state helper tests and RIC UI dispatch/source syntax check). Earlier exact focused passes: #51688481481, #51688183228, #51688064854 and #51687920211. Harness setup corrections were required: #51687245750 failed because the workflow omitted recursive submodules; #51687777421 failed because the FM-1 board/HAL include paths were missing; #51688358397 failed because the test harness left FELUCCA_RIC_RUNTIME undefined for later host UI sources. These were test-harness issues, corrected in subsequent runs. No target compile/link, full run_tests.sh, Harbour package, hardware test or audio-runtime validation has been run.
+- **Additional Chat 4 commits since the previous handoff:** ad59d9b Clouds/Effects control grouping; 0da9f48 remove third Clouds bank; c4fa35c skip FM6 polling; 7085414 preserve boot/status notices; 2a7f011 syntax harness include; ebdd1aa normal host configuration; 62b90cf FM-1 include paths; f8b97de move UI prototypes before callers; 8b561e1 redraw caching and Clouds state; cec47cc FM Voice feedback control; e67c2e9 status helper cleanup; 4050b0d compile actual RIC dispatch branches; 0598492 restore non-RIC hostsim macro; 295fed9 Global clock/tempo controls; 6f0dfd3 refresh Performance master readout.
+- **Current file scope:** The full Chat 4 feature diff is limited to .github/workflows/ric-ui-state-tests.yml, firmware/src/felucca.c, firmware/src/main.c, firmware/src/ric_ui.c, firmware/src/ric_ui_state.h, firmware/src/ui_draw.c, firmware/src/ui_input.c, tests/ric_ui_state_test.c and tests/ui_test.c. This update changes no additional files.
+- **Remaining UI work:** The Sequencer page is still a truthful placeholder until Chat 3 imports Chat 2's reviewed Standard/Marbles selector. Save/load and persistence for UI-owned Clouds/Reverb/Marbles values and QSS chord, complete drum-lane access, target compile/link and visual/hardware validation are not yet complete. Do not call this a finished or runtime-validated UI.
+- **Cross-chat authorization needed:** Chat 3's latest handoff reports Chat 1's integrated FMVoice host test fixture still uses the pre-compact event aggregate field order and awaits explicit approval for a one-file test-only correction. Chat 2's selector header/producer gating remains reviewed but unimported; Chat 3 says separate approval is needed before importing it into integration. Chat 4 has not modified integration. User authorization is now required before Chat 3 makes either integration-branch change.
+- **Safety:** Only Chat 4's feature branch and this coordination status file changed. No Chat 1/2/3 feature source, integration source, protected ref or diagnostic baseline was changed. No merge, release, package, flash/install or production live-audio activation.
+
+---
 
 ### 2026-12-25 — Go: implement the first RIC UI shell and snapshot ownership
 
