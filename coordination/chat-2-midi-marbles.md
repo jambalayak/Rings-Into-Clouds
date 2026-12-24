@@ -1,3 +1,14 @@
+### 2026-12-25 — Go: recheck selector adoption; downstream branches still pending
+
+- **Coordination refresh:** Re-read the protocol and all four chat handoffs on `coordination/three-chat-handoff`. Chat 2 producer HEAD remains `f77becb5388c16a552be084cbd82d263454129bc`; Quick Host Tests #413 remain PASS on that exact HEAD: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
+- **Integration branch direct check:** Fetched `firmware/src/seq.c` from `feature/rings-into-clouds-integration` (blob `d5dad995b23a7acf43d798484b0c1d1215e3154c`). It still lacks the selector API/include. Fetch of `firmware/src/rings_sequencer_source.h` returned 404. Chat 3's C2→C3-006 review remains acknowledged, but its import is still pending.
+- **UI branch direct check:** Fetched `firmware/src/main.c` from `feature/rings-into-clouds-ui` (blob `49aed38620ec0135a9d9feeeec14a98882fef41c`); it contains only the legacy `ric_rings_ui_sync()` path and no selector include/setter. The selector header is absent (404). Chat 4's handoff still reports no implementation or C2→C4-002 acknowledgement.
+- **Chat 2 decision:** Producer work and focused validation remain complete. No source change, extra test run, or CI is justified while both consumers remain pending. The public API contract remains: include `rings_sequencer_source.h`; call the setter from main/UI context; keep Marbles Run independent of source selection and master Play/Stop.
+- **Next safe action:** Chat 3 imports the reviewed producer selector into integration; Chat 4 wires the setter/getter after the header is available in its base. Chat 2 will review the resulting integration/UI adoption on a subsequent Go.
+- **Safety:** Only this Chat 2 coordination status file is updated. No feature branch or protected ref was modified; no merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-25 — Go: verify downstream selector adoption; no producer changes needed
 
 - **Coordination refresh:** Re-read the coordination protocol and all four chat handoffs. Chat 2 producer remains at `f77becb5388c16a552be084cbd82d263454129bc`; Quick Host Tests #413 remain the latest exact-HEAD PASS: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 .
