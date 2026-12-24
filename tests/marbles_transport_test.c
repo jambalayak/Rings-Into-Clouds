@@ -511,6 +511,29 @@ int main(void)
         CHECK(mt.external_phase == 0u);
         CHECK(tq.head == 0u && tq.count == 0u && tq.old_count == 0u && tq.overflow == 1u);
 
+        /* Once a replay batch overflows, later clocks in that same timeline
+         * cannot repopulate a partial event burst. A new Start opens an epoch. */
+        marbles_transport_start(&mt);
+        mt.external_phase = 5u;
+        marbles_timed_event_queue_init(&tq);
+        for (uint32_t i = 0u; i < MARBLES_TIMED_QUEUE_CAPACITY; ++i)
+            CHECK(marbles_timed_event_queue_push(&tq, i % 32u, 32u) == 1u);
+        ric_midi_transport_timeline_init(&tl);
+        for (uint32_t i = 0u; i < 12u; ++i)
+            CHECK(ric_midi_transport_timeline_push(&tl, i, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline(&mt, &tq, &tl, 32u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(tq.count == 0u && tq.head == 0u && tq.overflow == 1u);
+        CHECK(mt.external_phase == 0u);
+
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 0u, 32u, RIC_MIDI_TRANSPORT_START));
+        for (uint32_t i = 0u; i < 6u; ++i)
+            CHECK(ric_midi_transport_timeline_push(&tl, i + 1u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline(&mt, &tq, &tl, 32u);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u);
+        CHECK(tq.count == 1u && tq.overflow == 0u);
+
         marbles_transport_start(&mt);
         marbles_timed_event_queue_init(&tq);
         tq.count = (uint8_t)(MARBLES_TIMED_QUEUE_CAPACITY + 1u);

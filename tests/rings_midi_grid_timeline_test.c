@@ -117,6 +117,95 @@ int main(void)
         assert(at == 99u); /* invalid carry is rejected */
     }
 
+
+    /* Production cursor snapshot retains the exact per-track carry and maps
+     * converted phase thresholds into the physical segment. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 12000u, at = 99u;
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 8u, 40u, 64u, 0u));
+        assert(segment.remainder_before == 12000u);
+        assert(segment.phase_advance == 240u);
+        assert(segment.remainder_after == 12000u);
+        assert(remainder == 12000u);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 120u, &at));
+        assert(at == 24u);
+        at = 99u;
+        assert(!ric_midi_grid_segment_threshold_offset(&segment, 240u, &at));
+        assert(at == 99u);
+        /* A subsequent segment starts from the updated fractional carry. */
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            120u, 24000u, 0u, 40u, 64u, 64u, 0u));
+        assert(segment.remainder_before == 12000u);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 60u, &at));
+        assert(at == 52u);
+    }
+
+    /* Invalid physical segment metadata must not consume the per-track
+     * fractional carry. This guards the production cursor's fail-closed
+     * contract when a transport boundary is malformed or out of block. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 17321u;
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 64u, 64u, 64u, 0u));
+        assert(remainder == 17321u);
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 48u, 32u, 64u, 0u));
+        assert(remainder == 17321u);
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 8u, 65u, 64u, 0u));
+        assert(remainder == 17321u);
+        assert(!ric_midi_grid_segment_capture(&segment, &remainder,
+            240u, 24000u, 0u, 8u, 64u, 64u, 1u));
+        assert(remainder == 17321u);
+    }
+
+    /* A zero-width physical span is valid: clock phase can be accumulated at
+     * one timestamp, and any threshold crossed there belongs to that sample.
+     * The final audio-block boundary remains end-exclusive. */
+    {
+        ric_midi_grid_segment_t segment;
+        uint32_t remainder = 0u, at = 99u;
+        assert(ric_midi_grid_segment_capture(&segment, &remainder,
+            120u, 24000u, 0u, 12u, 12u, 64u, 1u));
+        assert(segment.phase_advance == 120u);
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 60u, &at));
+        assert(at == 12u);
+        at = 99u;
+        assert(ric_midi_grid_segment_threshold_offset(&segment, 120u, &at));
+        assert(at == 12u);
+    }
+
+    /* ARP has an independent rate/carry from the sequencer. Capture two
+     * physical external-clock segments at the ARP's own rate and verify the
+     * fractional carry and threshold offsets remain continuous. Rate 9 uses
+     * no DIV quantisation, so the fractional numerator is observable. */
+    {
+        ric_midi_grid_segment_t arp_segment;
+        uint32_t arp_remainder = 0u, seq_remainder = 777u, at = 99u;
+        assert(ric_midi_grid_segment_capture(&arp_segment, &arp_remainder,
+            12000u, 24001u, 0u, 0u, 64u, 128u, 0u));
+        assert(arp_segment.phase_advance == 12000u);
+        assert(arp_segment.remainder_before == 0u);
+        assert(arp_segment.remainder_after == 12000u);
+        assert(arp_remainder == 12000u);
+        assert(ric_midi_grid_segment_threshold_offset(&arp_segment, 6000u, &at));
+        assert(at == 32u);
+        assert(seq_remainder == 777u); /* ARP capture never borrows seq carry */
+
+        assert(ric_midi_grid_segment_capture(&arp_segment, &arp_remainder,
+            12000u, 24001u, 0u, 64u, 128u, 128u, 0u));
+        assert(arp_segment.phase_advance == 12001u);
+        assert(arp_segment.remainder_before == 12000u);
+        assert(arp_segment.remainder_after == 0u);
+        assert(arp_remainder == 0u);
+        at = 99u;
+        assert(ric_midi_grid_segment_threshold_offset(&arp_segment, 6000u, &at));
+        assert(at == 96u);
+    }
+
     puts("MIDI GRID TIMELINE: PASS");
     return 0;
 }

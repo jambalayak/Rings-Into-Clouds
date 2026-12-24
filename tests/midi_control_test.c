@@ -73,6 +73,8 @@ static int sustain_test(void)
     int bad = 0; midi_test_reset(); track_t *t = &trk[0];
     queued(0x90, 60, 100, 1);
 #if FELUCCA_RIC_RINGS_ONLY
+    bad += check("typed transaction accessor aliases producer storage view",
+                 ric_rings_event_transaction_get() == &ric_rings_event_transaction_storage);
     bad += check("MIDI note-on stages one channel/note-owned group",
                  ric_rings_event_transaction_storage.midi.count == 1u &&
                  ric_rings_event_transaction_storage.midi.groups[0].kind == RIC_RINGS_NOTE_ON &&
@@ -469,6 +471,630 @@ static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no M
     uint32_t i, ms0 = fm1_ms;
     for (i = 0; i < ms * 23u / 16u; i++) { fm1_ms = ms0 + i * 16u / 23u; events_block(CTL); }
 }
+static int seq_production_ratchet_sample_offset_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    const step_t *s;
+    ric_rings_note_group_t *first, *repeat;
+    uint32_t period, threshold;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SDIV] = 5;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 1u;
+    t->step[0].note[0] = 60u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    step_set_ratchet(&t->step[0], 2u);
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->rat_left = 0u;
+    song.playing = 1;
+    period = div_samples((uint32_t)t->p[P_SDIV]);
+    threshold = step_samples(t, period, 0u) / 2u;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 8u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    seq_step(t, &t->step[0], 0u, period, SEQ_ROLLED);
+    t->seq_pos = threshold - 1u;
+    seq_tick_phase(t, 1u, 0);
+    ric_rings_staging_active = 0u;
+    bad += check("production ratchet stages NOTE_ON and same-owner RETRIGGER",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u);
+    first = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    repeat = &ric_rings_event_transaction_storage.sequencer.groups[1];
+    bad += check("ratchet retrigger maps its threshold to the exact sample",
+        first->kind == RIC_RINGS_NOTE_ON && repeat->kind == RIC_RINGS_NOTE_RETRIGGER &&
+        first->owner_id == repeat->owner_id && first->sample_offset == 0u &&
+        repeat->sample_offset == 1u && repeat->note_count == 1u &&
+        repeat->notes[0] == 60u);
+    s = &t->step[0];
+    step_set_ratchet((step_t *)s, 1u);
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int seq_production_nudge_sample_offset_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_midi_grid_segment_t segment;
+    ric_rings_note_group_t *group;
+    uint32_t remainder = 0u;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SQNT] = 0;
+    t->p[P_SDIV] = 5;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 1u;
+    t->step[0].note[0] = 69u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->nd_late = 121u; /* phase threshold 120 inside the captured segment */
+    t->nd_early = ND_NONE;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 300u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    bad += check("external sequencer segment captures its fractional phase",
+        ric_midi_grid_segment_capture(&segment, &remainder, 240u, 24000u,
+            0u, 10u, 250u, 300u, 1u) && segment.phase_advance == 240u);
+    song.g[G_CLOCK] = 1;
+    song.playing = 1;
+    seq_tick_phase(t, segment.phase_advance, &segment);
+    ric_rings_staging_active = 0u;
+    song.g[G_CLOCK] = 0;
+    bad += check("external production sequencer transaction validates",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    bad += check("external NUDGE owner event maps phase 120 to physical sample 130",
+        group->kind == RIC_RINGS_NOTE_ON && group->sample_offset == 130u &&
+        group->note_count == 1u && group->notes[0] == 69u);
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int seq_production_owner_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_rings_note_group_t *group;
+    uint16_t owner;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_owner_state_init(&ric_seq_owner[0].owner);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SQNT] = 1;
+    t->p[P_SDIV] = 2;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 2u;
+    t->step[0].note[0] = 60u;
+    t->step[0].note[1] = 64u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    transport_req = 1u;
+    events_block(CTL);
+    bad += check("production standard sequencer stages owner NOTE_ON",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    owner = group->owner_id;
+    bad += check("standard sequencer NOTE_ON preserves its quantized chord",
+        group->kind == RIC_RINGS_NOTE_ON &&
+        group->source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+        group->sample_offset == 0u && group->note_count == 2u &&
+        group->notes[0] == 60u && group->notes[1] == 64u);
+    t->seq_off = 1u;
+    events_block(CTL);
+    bad += check("production standard sequencer gate expiry stages owner NOTE_OFF",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    bad += check("standard sequencer NOTE_OFF retains owner and exact chord",
+        group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
+        group->sample_offset == 1u && group->note_count == 2u &&
+        group->notes[0] == 60u && group->notes[1] == 64u);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int seq_production_tie_slide_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_rings_note_group_t *group;
+    uint16_t owner;
+    uint32_t period;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_event_producer_init(&ric_seq_owner[0]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_seq_pending_count[0] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SDIV] = 2;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->seq_idx = 0u;
+    t->seq_pos = 0u;
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->rat_left = 0u;
+    t->step[0].time = ST_NOTE;
+    t->step[0].n = 2u;
+    t->step[0].note[0] = 60u;
+    t->step[0].note[1] = 64u;
+    t->step[0].hit = 0u;
+    t->step[0].vel = 96u;
+    t->step[0].flags = 0u;
+    t->step[1].time = ST_TIE;
+    t->step[1].n = 0u;
+    t->step[1].hit = 0u;
+    t->step[1].flags = 0u;
+    t->step[2].time = ST_NOTE;
+    t->step[2].n = 1u;
+    t->step[2].note[0] = 67u;
+    t->step[2].hit = 0u;
+    t->step[2].flags = 0u;
+    period = div_samples((uint32_t)t->p[P_SDIV]);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    song.playing = 1;
+    seq_step(t, &t->step[0], 0u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    bad += check("production sequencer NOTE establishes owner before tie",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    owner = group->owner_id;
+    bad += check("production sequencer note chains into following TIE",
+        owner != 0u && group->kind == RIC_RINGS_NOTE_ON &&
+        group->note_count == 2u && group->notes[0] == 60u &&
+        group->notes[1] == 64u && t->seq_hold && t->seq_n == 2u);
+
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    seq_step(t, &t->step[1], 1u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    bad += check("production sequencer TIE validates without emitting a new owner event",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u);
+    bad += check("production sequencer TIE retains the same owner and chord",
+        ric_seq_owner[0].owner.owner_id == owner &&
+        ric_seq_owner[0].owner.count == 2u &&
+        ric_seq_owner[0].owner.notes[0] == 60u &&
+        ric_seq_owner[0].owner.notes[1] == 64u &&
+        t->seq_n == 2u && t->seq_notes[0] == 60u &&
+        t->seq_notes[1] == 64u && !t->seq_hold);
+    ric_rings_staging_active = 0u;
+
+    /* Start a fresh owner, then verify a slide changes the chord without
+     * allocating a new identity and releases only pitches absent from it. */
+    ric_rings_seq_event_producer_init(&ric_seq_owner[0]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    t->seq_n = 0u;
+    t->seq_hold = 0u;
+    t->step[0].flags = SF_SLIDE;
+    t->step[1].time = ST_NOTE;
+    t->step[1].n = 2u;
+    t->step[1].note[0] = 64u;
+    t->step[1].note[1] = 67u;
+    t->step[1].hit = 0u;
+    t->step[1].vel = 100u;
+    t->step[1].flags = 0u;
+    t->step[2].time = ST_REST;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 0u;
+    seq_step(t, &t->step[0], 0u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+    owner = group->owner_id;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 128u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[0] = 3u;
+    seq_step(t, &t->step[1], 1u, period, SEQ_ROLLED);
+    ric_rings_staging_active = 0u;
+    bad += check("production sequencer SLIDE validates as same-owner chord transition",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u);
+    if (ric_rings_event_transaction_storage.sequencer.count == 2u) {
+        group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+        bad += check("sequencer SLIDE stages same-owner NOTE_ON for overlapping and new pitches",
+            group->kind == RIC_RINGS_NOTE_ON && group->owner_id == owner &&
+            group->sample_offset == 3u && group->note_count == 2u &&
+            group->notes[0] == 64u && group->notes[1] == 67u);
+        group = &ric_rings_event_transaction_storage.sequencer.groups[1];
+        bad += check("sequencer SLIDE stages NOTE_OFF only for the old-only pitch",
+            group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
+            group->sample_offset == 3u && group->note_count == 1u &&
+            group->notes[0] == 60u);
+    } else {
+        bad += check("sequencer SLIDE emits expected two groups", 0);
+    }
+    bad += check("sequencer SLIDE retains owner identity and updates chord snapshot",
+        ric_seq_owner[0].owner.owner_id == owner &&
+        ric_seq_owner[0].owner.count == 2u &&
+        ric_seq_owner[0].owner.notes[0] == 64u &&
+        ric_seq_owner[0].owner.notes[1] == 67u &&
+        t->seq_n == 2u && t->seq_notes[0] == 64u &&
+        t->seq_notes[1] == 67u);
+    song.playing = 0;
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int seq_production_deferred_block_end_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    const uint8_t note = 72u;
+    ric_rings_note_group_t *group;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_seq_event_producer_init(&ric_seq_owner[0]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_seq_pending_count[0] = 0u;
+    song.g[G_CLOCK] = 0;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_rings_staging_active = 1u;
+    bad += check("production sequencer accepts an event exactly at internal block end",
+        ric_seq_set_event_offset(t, 64u, 0) &&
+        ric_seq_event_offset[0] == RIC_SEQ_EVENT_DEFERRED);
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE,
+        &note, 1u, 96u);
+    bad += check("block-end sequencer event is deferred without entering prior transaction",
+        ric_seq_pending_count[0] == 1u &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u &&
+        !ric_rings_event_transaction_storage.failed_closed);
+
+    /* The next input block flushes the deferred event at sample zero. */
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_seq_event_offset[0] = 0u;
+    ric_seq_pending_flush();
+    bad += check("deferred block-end sequencer event validates in following block",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u &&
+        ric_seq_pending_count[0] == 0u);
+    if (ric_rings_event_transaction_storage.sequencer.count == 1u) {
+        group = &ric_rings_event_transaction_storage.sequencer.groups[0];
+        bad += check("deferred block-end event is emitted at next-block offset zero",
+            group->kind == RIC_RINGS_NOTE_ON &&
+            group->source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+            group->owner_id != 0u && group->sample_offset == 0u &&
+            group->note_count == 1u && group->notes[0] == note);
+    } else {
+        bad += check("deferred block-end event emits one owner NOTE_ON", 0);
+    }
+    ric_rings_staging_active = 0u;
+    song.playing = 0;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int marbles_production_trigger_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    ric_rings_note_group_t *groups;
+    uint16_t owner_t1, owner_t3;
+    midi_test_reset();
+    marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
+    marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
+    marbles_outputs_init(&marbles_outputs, 0x4D415242u);
+    marbles_outputs.t_probability[0] = 65535u;
+    marbles_outputs.t_probability[1] = 65535u;
+    marbles_routing_init(&marbles_rings_routing);
+    marbles_pending_event.note = 60u;
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 8u);
+    marbles_transport_init(&marbles_transport);
+    marbles_transport.running = 1u;
+    marbles_transport.interval_samples = 8u;
+    marbles_transport.remaining_samples = 8u;
+    marbles_interval_samples = 8u;
+    /* Exercise the real internal-clock scheduler and emission wrapper: the
+     * first due event is at the final sample of this eight-sample block. */
+    marbles_advance_internal_block(8u);
+    bad += check("scheduled Marbles internal-clock event stages both configured T1/T3 triggers",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 4u);
+    groups = ric_rings_event_transaction_storage.sequencer.groups;
+    if (ric_rings_event_transaction_storage.sequencer.count == 4u) {
+        owner_t1 = groups[0].owner_id;
+        owner_t3 = groups[2].owner_id;
+        bad += check("production Marbles T1/T3 each stage same-sample ON/OFF at the scheduled offset",
+            groups[0].kind == RIC_RINGS_NOTE_ON &&
+            groups[1].kind == RIC_RINGS_NOTE_OFF &&
+            groups[2].kind == RIC_RINGS_NOTE_ON &&
+            groups[3].kind == RIC_RINGS_NOTE_OFF &&
+            groups[0].sample_offset == 7u && groups[1].sample_offset == 7u &&
+            groups[2].sample_offset == 7u && groups[3].sample_offset == 7u);
+        bad += check("production Marbles triggers retain independent sequencer owner IDs",
+            owner_t1 != 0u && owner_t3 != 0u && owner_t1 != owner_t3 &&
+            groups[0].owner_id == groups[1].owner_id &&
+            groups[2].owner_id == groups[3].owner_id &&
+            groups[0].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+            groups[2].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER);
+        bad += check("production Marbles trigger pitch is resolved from the generated base note and shared X lanes",
+            groups[0].note_count == 1u && groups[1].note_count == 1u &&
+            groups[2].note_count == 1u && groups[3].note_count == 1u &&
+            groups[0].notes[0] == groups[1].notes[0] &&
+            groups[2].notes[0] == groups[3].notes[0] &&
+            groups[0].notes[0] == groups[2].notes[0] &&
+            rings_sequencer_owner_allocator.last == 2u);
+        {
+            marbles_runtime_event_t scheduled;
+            bad += check("scheduled Marbles control snapshot retains the same block sample",
+                marbles_runtime_event_queue_pop(&marbles_runtime_event_queue, &scheduled) == 1u &&
+                scheduled.sample_offset == 7u && scheduled.note == 60u);
+        }
+    } else {
+        bad += check("production Marbles trigger owner pairs are complete", 0);
+    }
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+
+static int marbles_production_external_clock_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    uint32_t event_offset = UINT32_MAX;
+    uint8_t flags;
+    ric_rings_note_group_t *groups;
+    uint16_t owner_t1, owner_t3;
+    midi_test_reset();
+    marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
+    marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
+    marbles_outputs_init(&marbles_outputs, 0x4D415242u);
+    marbles_outputs.t_probability[0] = 65535u;
+    marbles_outputs.t_probability[1] = 65535u;
+    marbles_routing_init(&marbles_rings_routing);
+    marbles_pending_event.note = 60u;
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 8u);
+    marbles_transport_init(&marbles_transport);
+    marbles_transport_set_external(&marbles_transport, 1u);
+    marbles_transport_start(&marbles_transport);
+    marbles_timed_event_queue_init(&marbles_due_queue);
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
+
+    /* Five clocks in block one leave a partial six-clock subdivision. */
+    marbles_timed_event_queue_advance(&marbles_due_queue, 8u);
+    for (uint32_t i = 0u; i < 5u; ++i)
+        bad += check("external Marbles first five MIDI clocks enter the production timeline",
+            ric_midi_transport_timeline_push(&marbles_midi_timeline, i, 8u,
+                RIC_MIDI_TRANSPORT_CLOCK));
+    flags = marbles_transport_replay_midi_timeline(
+        &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, 8u);
+    bad += check("external Marbles waits for all six MIDI clocks",
+        flags == 0u && marbles_transport.external_phase == 5u &&
+        marbles_due_queue.count == 0u);
+
+    /* The sixth clock is in the next block; its exact offset must survive
+     * replay and reach the real production Marbles emission/staging wrapper. */
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
+    marbles_timed_event_queue_advance(&marbles_due_queue, 8u);
+    bad += check("external Marbles sixth MIDI clock enters the next block timeline",
+        ric_midi_transport_timeline_push(&marbles_midi_timeline, 5u, 8u,
+            RIC_MIDI_TRANSPORT_CLOCK));
+    flags = marbles_transport_replay_midi_timeline(
+        &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, 8u);
+    bad += check("external Marbles schedules the event on the sixth clock at its exact sample",
+        flags == 0u && marbles_transport.external_phase == 0u &&
+        marbles_timed_event_queue_take(&marbles_due_queue, 8u, &event_offset) == 1u &&
+        event_offset == 5u);
+    if (event_offset != UINT32_MAX)
+        marbles_emit_pending_event(event_offset, 8u);
+
+    bad += check("external-clock Marbles event stages independent T1/T3 owner pairs",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 4u);
+    groups = ric_rings_event_transaction_storage.sequencer.groups;
+    if (ric_rings_event_transaction_storage.sequencer.count == 4u) {
+        owner_t1 = groups[0].owner_id;
+        owner_t3 = groups[2].owner_id;
+        bad += check("external-clock T1/T3 pairs preserve the sixth-clock sample offset",
+            groups[0].kind == RIC_RINGS_NOTE_ON &&
+            groups[1].kind == RIC_RINGS_NOTE_OFF &&
+            groups[2].kind == RIC_RINGS_NOTE_ON &&
+            groups[3].kind == RIC_RINGS_NOTE_OFF &&
+            groups[0].sample_offset == 5u && groups[1].sample_offset == 5u &&
+            groups[2].sample_offset == 5u && groups[3].sample_offset == 5u);
+        bad += check("external-clock T1/T3 retain distinct paired owner identities",
+            owner_t1 != 0u && owner_t3 != 0u && owner_t1 != owner_t3 &&
+            groups[0].owner_id == groups[1].owner_id &&
+            groups[2].owner_id == groups[3].owner_id &&
+            groups[0].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+            groups[2].source == RIC_RINGS_NOTE_SOURCE_SEQUENCER);
+        {
+            marbles_runtime_event_t scheduled;
+            bad += check("external-clock runtime snapshot publishes the sixth-clock sample",
+                marbles_runtime_event_queue_pop(&marbles_runtime_event_queue, &scheduled) == 1u &&
+                scheduled.sample_offset == 5u && scheduled.note == 60u);
+        }
+    } else {
+        bad += check("external-clock Marbles owner pairs are complete", 0);
+    }
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int arp_production_external_crossing_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_midi_grid_segment_t segment;
+    ric_arp_timeline_crossing_t expected[RIC_ARP_TIMELINE_MAX_CROSSINGS];
+    uint32_t remainder = 0u, period, phase_advance, block_samples;
+    uint32_t expected_count = 0u, phase_after = 0u, next_index = 0u, i, group_index = 0u;
+    midi_test_reset();
+    t = &trk[0];
+    ric_rings_arp_event_producer_forget(&ric_arp_owner[0]);
+    t->p[P_AMODE] = AM_CHORD;
+    t->p[P_ARATE] = 2;
+    t->p[P_ASWING] = 0;
+    t->p[P_AGATE] = 64;
+    t->p[P_APROB] = 127;
+    t->p[P_AOCT] = 1;
+    t->nheld = 3u;
+    t->held[0] = 60u; t->held[1] = 64u; t->held[2] = 67u;
+    t->arp_pos = 0u;
+    t->arp_idx = 0u;
+    t->arp_note = 0u;
+    t->arp_ch[0] = t->arp_ch[1] = t->arp_ch[2] = 0u;
+    period = div_samples((uint32_t)t->p[P_ARATE]);
+    phase_advance = period * 2u + (period * 3u) / 5u;
+    if (phase_advance > 12000u)
+        phase_advance = period + period / 2u;
+    if (!period || !phase_advance || phase_advance > 12000u)
+        return check("external production ARP test has a bounded clock period", 0);
+    block_samples = phase_advance + 20u;
+    bad += check("external ARP test segment captures a bounded multi-crossing phase",
+        ric_midi_grid_segment_capture(&segment, &remainder, phase_advance,
+            24000u, 0u, 10u, 10u + phase_advance, block_samples, 1u) &&
+        segment.phase_advance == phase_advance);
+    bad += check("external ARP crossing oracle produces at least one crossing",
+        ric_arp_timeline_collect_with_index_advance(0u, phase_advance,
+            period, 0u, 0u, 1u, block_samples, &segment, expected,
+            RIC_ARP_TIMELINE_MAX_CROSSINGS, &expected_count, &phase_after,
+            &next_index) && expected_count > 0u);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, block_samples);
+    ric_rings_staging_active = 1u;
+    ric_arp_event_offset[0] = 0u;
+    song.g[G_CLOCK] = 1;
+    song.playing = 1;
+    arp_step(t, segment.phase_advance, segment.phase_advance, &segment);
+    ric_rings_staging_active = 0u;
+    song.g[G_CLOCK] = 0;
+    bad += check("production external ARP stages each crossing and intervening owner release",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.arp.count == expected_count * 2u);
+    if (expected_count && ric_rings_event_transaction_storage.arp.count == expected_count * 2u) {
+        for (i = 0u; i < expected_count; ++i) {
+            ric_rings_note_group_t *on =
+                &ric_rings_event_transaction_storage.arp.groups[group_index++];
+            ric_rings_note_group_t *off =
+                &ric_rings_event_transaction_storage.arp.groups[group_index++];
+            uint32_t expected_off_offset = 0u;
+            uint32_t expiry = expected[i].phase_threshold + period / 2u;
+            bad += check("external ARP gate expiry maps to an exact physical sample",
+                ric_midi_grid_segment_threshold_offset(&segment, expiry,
+                    &expected_off_offset));
+            bad += check("external ARP NOTE_ON uses the exact crossing sample and saved chord",
+                on->kind == RIC_RINGS_NOTE_ON &&
+                on->sample_offset == expected[i].sample_offset &&
+                on->note_count == 3u &&
+                on->notes[0] == 60u && on->notes[1] == 64u &&
+                on->notes[2] == 67u);
+            bad += check("external ARP NOTE_OFF uses matching owner, saved chord and gate sample",
+                off->kind == RIC_RINGS_NOTE_OFF && off->owner_id == on->owner_id &&
+                off->sample_offset == expected_off_offset &&
+                off->note_count == 3u && off->notes[0] == 60u &&
+                off->notes[1] == 64u && off->notes[2] == 67u);
+        }
+    }
+    ric_rings_arp_event_producer_forget(&ric_arp_owner[0]);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int arp_production_owner_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *t;
+    ric_rings_note_group_t *group;
+    uint16_t owner;
+    midi_test_reset();
+    t = &trk[0];
+    arp_forget(t);
+    t->p[P_AMODE] = AM_CHORD;
+    t->p[P_ARATE] = 2;
+    t->p[P_AOCT] = 1;
+    t->p[P_APROB] = 127;
+    t->p[P_AGATE] = 128;
+    t->nheld = 3u;
+    t->held[0] = 60u; t->held[1] = 64u; t->held[2] = 67u;
+    t->arp_pos = 0x0FFFFFFFu;
+    events_block(CTL);
+    bad += check("production ARP chord stages one owner NOTE_ON",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.arp.count == 1u);
+    group = &ric_rings_event_transaction_storage.arp.groups[0];
+    owner = group->owner_id;
+    bad += check("production ARP chord preserves post-chord pitch snapshot",
+        group->kind == RIC_RINGS_NOTE_ON && group->source == RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR &&
+        group->sample_offset == 0u && group->note_count == 3u &&
+        group->notes[0] == 60u && group->notes[1] == 64u && group->notes[2] == 67u);
+    t->arp_off = 1u;
+    events_block(CTL);
+    bad += check("production ARP gate expiry stages owner NOTE_OFF at its sample",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.arp.count == 1u);
+    group = &ric_rings_event_transaction_storage.arp.groups[0];
+    bad += check("production ARP NOTE_OFF uses saved owner and exact chord",
+        group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
+        group->sample_offset == 1u && group->note_count == 3u &&
+        group->notes[0] == 60u && group->notes[1] == 64u && group->notes[2] == 67u);
+    arp_forget(t);
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int arp_ext_stop_test(void)
 {
     int bad = 0; uint32_t ms, i, off;
@@ -595,10 +1221,77 @@ static int cc123_source_isolation_test(void)
     bad += check("CC123 releases its active MIDI note without clearing the latched ARP voice",
                  !gate_note(t, 50) && !midi_notes[0][50] && t->arp_note == 72 &&
                  gate_note(t, 72) && t->nheld == 1u);
+
+    /* Two MIDI channels may target the same Rings part and hold one pitch.
+     * CC123 is channel-scoped: it must release only the issuing channel's
+     * owner, leaving the other channel's hold and the shared voice intact. */
+    midi_test_reset();
+    song.g[G_ROUTE] = 1;
+    t = &trk[0];
+    queued(0x94, 60, 100, 1);
+    queued(0x95, 60, 100, 2);
+    bad += check("two MIDI channels independently own the same Rings pitch before CC123",
+                 midi_owners[0] == 2u && midi_notes[4][60] == 1u &&
+                 midi_notes[5][60] == 1u && gate_note(t, 60));
+    queued(0xB4, 123, 0, 1);
+    bad += check("CC123 releases only its channel and preserves the other channel's shared pitch",
+                 midi_owners[0] == 1u && !midi_notes[4][60] &&
+                 midi_notes[5][60] == 1u && gate_note(t, 60));
+    queued(0x85, 60, 0, 2);
+    bad += check("the remaining channel's note-off ends the shared pitch",
+                 midi_owners[0] == 0u && !midi_notes[5][60] && !gate_note(t, 60));
+
+    /* CC123 with sustain affects only that channel's owner. Pedal-up later
+     * releases that saved owner without disturbing the other channel. */
+    midi_test_reset();
+    song.g[G_ROUTE] = 1;
+    t = &trk[0];
+    queued(0x94, 62, 100, 1);
+    queued(0x95, 62, 100, 2);
+    queued(0xB4, 64, 127, 1);
+    queued(0xB4, 123, 0, 1);
+    bad += check("CC123 honours channel-local sustain while retaining the other channel owner",
+                 midi_owners[0] == 2u &&
+                 midi_notes[4][62] == (1u | MIDI_PEDAL_NOTE) &&
+                 midi_notes[5][62] == 1u && gate_note(t, 62));
+    queued(0xB4, 64, 0, 1);
+    bad += check("pedal-up releases only the CC123 channel's deferred owner",
+                 midi_owners[0] == 1u && !midi_notes[4][62] &&
+                 midi_notes[5][62] == 1u && gate_note(t, 62));
+    queued(0x85, 62, 0, 2);
+    bad += check("other channel remains independently releasable after pedal-up",
+                 midi_owners[0] == 0u && !midi_notes[5][62] && !gate_note(t, 62));
     return bad;
 }
 /* USB-MIDI back-pressure: full 64-byte bulk packets (16 events) faster than the audio ISR drains the ring are
  * left in the endpoint (NAK) instead of overflowing it, which would panic every sounding note */
+static int cc121_source_isolation_test(void)
+{
+    int bad = 0;
+    midi_test_reset();
+    song.g[G_ROUTE] = 1;
+    track_t *t = &trk[0];
+
+    /* Reset All Controllers must release only this channel's pedal-held owner. */
+    queued(0x94, 64, 100, 1);
+    queued(0x95, 64, 100, 2);
+    queued(0xB4, 64, 127, 1);
+    queued(0x84, 64, 0, 1);
+    bad += check("CC121 setup: channel 4 is pedal-held while channel 5 independently holds the same pitch",
+                 midi_owners[0] == 2u &&
+                 midi_notes[4][64] == (1u | MIDI_PEDAL_NOTE) &&
+                 midi_notes[5][64] == 1u && gate_note(t, 64));
+
+    queued(0xB4, 121, 0, 1);
+    bad += check("CC121 releases only the issuing channel's pedal-held owner",
+                 midi_owners[0] == 1u && !midi_notes[4][64] &&
+                 midi_notes[5][64] == 1u && gate_note(t, 64));
+
+    queued(0x85, 64, 0, 2);
+    bad += check("the other channel remains independently releasable after CC121",
+                 midi_owners[0] == 0u && !midi_notes[5][64] && !gate_note(t, 64));
+    return bad;
+}
 static int usb_burst_test(void)
 {
     int bad = 0; uint8_t pkt[64]; uint32_t e, k, taken = 0;
@@ -1543,6 +2236,6 @@ int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + cc123_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }

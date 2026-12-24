@@ -6,12 +6,17 @@ on:
       - feature/marbles-complete-generator
       - feature/rings-audio-consumer
       - feature/rings-dry-audio-consumer-v1
+      - feature/marbles-midi-event-producer-v1
     paths:
       - 'tests/mod_test.c'
       - '.github/workflows/quick-host-tests.yml'
       - 'tests/midi_control_test.c'
       - 'tests/rings_midi_transport_timeline_test.c'
       - 'firmware/src/midi_control.c'
+      - 'firmware/src/marbles_control.h'
+      - 'firmware/src/ui_input.c'
+      - 'firmware/src/ui_draw.c'
+      - 'firmware/src/ui_graph.c'
       - 'firmware/src/seq.c'
       - 'firmware/src/midi_clock.c'
       - 'firmware/src/midi_uart.c'
@@ -29,6 +34,8 @@ on:
       - 'tests/rings_midi_owner_state_test.c'
       - 'tests/rings_midi_bulk_release_test.c'
       - 'tests/rings_note_group_source_test.c'
+      - 'firmware/src/rings_note_group_allocator.h'
+      - 'tests/rings_note_group_allocator_test.cc'
       - 'firmware/src/rings_note_owner_ids.h'
       - 'tests/rings_note_owner_ids_test.c'
       - 'firmware/src/rings_note_ownership.h'
@@ -49,14 +56,29 @@ on:
       - 'tests/rings_voice_event_scheduler_test.cc'
       - 'firmware/src/rings_seq_owner_transition.h'
       - 'tests/rings_seq_owner_transition_test.c'
+      - 'firmware/src/rings_seq_owner_transaction.h'
+      - 'firmware/src/rings_seq_event_producer.h'
+      - 'tests/rings_seq_owner_transaction_test.c'
       - 'firmware/src/rings_midi_grid_timeline.h'
       - 'firmware/src/rings_arp_timing.h'
+      - 'firmware/src/rings_arp_event_timeline.h'
+      - 'tests/rings_arp_event_timeline_test.c'
       - 'firmware/src/rings_midi_seq_event_cursor.h'
       - 'firmware/src/rings_seq_sample_offset.h'
       - 'firmware/src/rings_seq_segment_walker.h'
       - 'tests/rings_seq_segment_walker_test.c'
       - 'tests/marbles_*.c'
       - 'firmware/src/marbles_transport.h'
+      - 'firmware/src/marbles_runtime_outputs.h'
+      - 'tests/marbles_runtime_outputs_test.c'
+      - 'firmware/src/marbles_routing.h'
+      - 'firmware/src/marbles_rings_adapter.h'
+      - 'firmware/src/marbles_outputs.h'
+      - 'firmware/src/marbles_rings_trigger_bridge.h'
+      - 'firmware/src/rings_note_owner_ids.h'
+      - 'tests/marbles_rings_trigger_bridge_test.c'
+      - 'firmware/src/marbles_rings_pitch_config.h'
+      - 'tests/marbles_rings_pitch_config_test.c'
   workflow_dispatch:
 
 permissions:
@@ -91,6 +113,18 @@ jobs:
         run: |
           mkdir -p build/host
           HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_runtime_outputs_test tests/marbles_runtime_outputs_test.c
+          build/host/marbles_runtime_outputs_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_rings_trigger_bridge_test tests/marbles_rings_trigger_bridge_test.c
+          build/host/marbles_rings_trigger_bridge_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_rings_pitch_config_test tests/marbles_rings_pitch_config_test.c
+          build/host/marbles_rings_pitch_config_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_rings_adapter_test tests/marbles_rings_adapter_test.c
+          build/host/marbles_rings_adapter_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_routing_test tests/marbles_routing_test.c
+          build/host/marbles_routing_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/marbles_outputs_test tests/marbles_outputs_test.c
+          build/host/marbles_outputs_test
           for t in marbles_control marbles_engine marbles_transport marbles_gate; do
             cc -O1 -Wall -Wno-unused-function $HALI -o "build/host/${t}_test" "tests/${t}_test.c"
             "build/host/${t}_test"
@@ -100,7 +134,7 @@ jobs:
         run: |
           mkdir -p build/host
           HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src -Ibuild/gen"
-          cc -O1 -w -DFELUCCA_RIC_RINGS_ONLY=1 $HALI -o build/host/midi_control_test tests/midi_control_test.c -lm
+          cc -O1 -w -DFELUCCA_RIC_RINGS_ONLY=1 -DFELUCCA_RIC_EVENT_STAGING=1 $HALI -o build/host/midi_control_test tests/midi_control_test.c -lm
           build/host/midi_control_test
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_midi_clock_sample_phase_test tests/rings_midi_clock_sample_phase_test.c
           build/host/rings_midi_clock_sample_phase_test
@@ -189,6 +223,8 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_owner_transaction_test tests/rings_arp_owner_transaction_test.c
           build/host/rings_arp_owner_transaction_test
+          cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_arp_event_timeline_test tests/rings_arp_event_timeline_test.c
+          build/host/rings_arp_event_timeline_test
 
       - name: Run shared Rings pitch reference-count regression
         run: |
@@ -201,6 +237,12 @@ jobs:
           mkdir -p build/host
           cc -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_note_owner_ids_test tests/rings_note_owner_ids_test.c
           build/host/rings_note_owner_ids_test
+
+      - name: Run shared Rings note-group allocator regression
+        run: |
+          mkdir -p build/host
+          c++ -std=c++11 -O1 -Wall -Wextra -I. -o build/host/rings_note_group_allocator_test tests/rings_note_group_allocator_test.cc
+          build/host/rings_note_group_allocator_test
 
       - name: Run isolated Rings voice-event scheduler regression
         run: |
