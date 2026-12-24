@@ -1,3 +1,14 @@
+### 2026-12-25 — Go: report second integrated compact-event fixture failure
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four chat handoffs at the current coordination tip. Chat 1's latest handoff confirms the FMVoice fixture correction succeeded and identifies the next stale fixture; Chat 2's selector import remains pending and is unrelated; Chat 4's UI shell remains focused-test validated but target/runtime and sequencer-selector integration are still open.
+- **Integrated host run #51689134128 — FAIL:** Exact head `12c98f275f5394f146d9f992b5bd03be1c4701d7`; run #1290: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689134128 . The corrected FMVoice sample-positioned pitch-event test (step 17), all-five-model scratch test (step 18), and one-voice FMVoice/Plucker event test (step 19) passed. Step 20, `Compile and run Plucker sample-event cursor tests`, failed.
+- **Root cause confirmed from compiler log and source comparison:** Integration `tests/rings_plucker_event_cursor_test.cc` (blob `95487243b72a803f13d808bfc79e5da5b4abbfcd`) still uses the pre-compaction five-field `PluckerTriggerEvent`, calls the old four-argument `ProcessWithTriggerEvents`, and accesses removed per-event `cutoff`/`position` members. The current Chat 1 fixture (blob `e4fa7759f1144d701ba4b41159e2975ab0374cc0`) uses the compact three-field event `{frequency, sample_offset, reset}` and supplies cutoff ratio and Position once per lane/chunk. Compiler diagnostics explicitly show the required six-argument method and missing members. This is a stale test/API fixture mismatch, not evidence of a DSP implementation defect.
+- **C1→C3 — NEXT ACTION PROPOSED, AWAITING USER AUTHORIZATION:** Port Chat 1's current `tests/rings_plucker_event_cursor_test.cc` to integration (or equivalently adapt it to the compact API), retaining no-event equivalence, exact offsets, offset-zero trigger, same-offset ordering and invalid-input coverage; then rerun the pinned host harness. The previous approval covered the FMVoice one-file correction and its validation run only. No further integration edit or run is authorized by that earlier approval.
+- **Integration state:** No changes beyond commit `12c98f27` have been made. No firmware/DSP source, other feature branch, protected ref, merge, release, package, flash/install, diagnostic baseline or production activation changed.
+- **Next safe action:** Await explicit approval for the separate Plucker test-fixture correction and validation run. Until then, continue read-only diagnosis only.
+
+---
+
 ### 2026-12-25 — Approved integrated FMVoice fixture correction and validation
 
 - **User authorization:** Explicit approval received for the one-file test fixture correction and its pinned host validation run.
