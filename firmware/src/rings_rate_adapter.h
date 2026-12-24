@@ -104,6 +104,40 @@ static inline uint32_t ric_rate_mono_converter_push(ric_rate_mono_converter_t*s,
  s->phase-=l;
  return count;
 }
+/* Zero-input fast paths are valid only after the corresponding FIR history
+ * has been flushed to zero. They preserve phase and frame counters while
+ * avoiding multiply-accumulate work; the history write cursor may remain fixed
+ * because every stored sample is zero. */
+static inline uint32_t ric_rate_mono_up_converter_push_zero(
+    ric_rate_mono_up_converter_t *s, float out[2])
+{
+    uint32_t count = 0u;
+    if (!s || !out) return 0u;
+    while (s->phase < RIC_RATE_UP_L && count < 2u) {
+        out[count++] = 0.0f;
+        s->phase += RIC_RATE_UP_M;
+    }
+    s->phase -= RIC_RATE_UP_L;
+    return count;
+}
+static inline uint32_t ric_rate_converter_push_zero(
+    ric_rate_converter_t *s, float out_left[2], float out_right[2])
+{
+    uint32_t l, m, count = 0u;
+    if (!s || !out_left || !out_right) return 0u;
+    l = s->direction ? RIC_RATE_DOWN_L : RIC_RATE_UP_L;
+    m = s->direction ? RIC_RATE_DOWN_M : RIC_RATE_UP_M;
+    while (s->phase < l && count < 2u) {
+        out_left[count] = 0.0f;
+        out_right[count] = 0.0f;
+        ++count;
+        s->phase += m;
+    }
+    s->phase -= l;
+    ++s->input_frames;
+    s->output_frames += count;
+    return count;
+}
 static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left,float right,float out_left[2],float out_right[2]){
  uint32_t l,m,taps,start,count=0u,tap;if(!s||!out_left||!out_right)return 0u;
  l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;m=s->direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;taps=ric_rate_taps(s);

@@ -278,6 +278,8 @@ struct OwnerStream {
   uint8_t pending_strum_count;
   marbles_runtime_output_t marbles_output;
   uint8_t marbles_output_valid;
+  uint8_t exciter_silence_remaining;
+  uint8_t output_silence_remaining;
   uint8_t faulted;
 };
 
@@ -721,16 +723,28 @@ inline int32_t OwnerStreamProcess(
   ric_rings_voice_command_t* abi_scratch = workspace->abi_command_scratch;
   uint32_t converted = 0u, returned = 0u;
   float mono[2], left[2], right[2];
+  const bool strummer_input_present =
+      input != 0 || s->exciter_silence_remaining != 0u;
   for (uint32_t i = 0; i < input_frames; ++i) {
-    const uint32_t count =
-        ric_rate_mono_up_converter_push(&s->to_rings, input ? input[i] : 0.0f, mono);
+    const float sample = input ? input[i] : 0.0f;
+    uint32_t count;
+    if (sample != 0.0f) {
+      count = ric_rate_mono_up_converter_push(&s->to_rings, sample, mono);
+      s->exciter_silence_remaining = RIC_RATE_UP_TAPS;
+    } else if (s->exciter_silence_remaining) {
+      count = ric_rate_mono_up_converter_push(&s->to_rings, 0.0f, mono);
+      --s->exciter_silence_remaining;
+    } else {
+      count = ric_rate_mono_up_converter_push_zero(&s->to_rings, mono);
+    }
     for (uint32_t j = 0; j < count; ++j) {
       if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
       workspace->exciter[converted++] = mono[j];
     }
   }
   if (converted != expected_rings ||
-      ops->strummer(workspace->exciter, converted, performance) != 0)
+      ops->strummer(strummer_input_present ? workspace->exciter : 0,
+                    converted, performance) != 0)
     return -1;
 
   uint32_t offset = 0u;
@@ -895,8 +909,19 @@ inline int32_t OwnerStreamProcess(
   for (uint32_t i = 0; i < converted; ++i) {
     const float rings_left = workspace->rings_out[i];
     const float rings_right = workspace->rings_aux[i];
-    const uint32_t count = ric_rate_converter_push(
-        &s->to_fm, rings_left, rings_right, left, right);
+    const bool nonzero = rings_left != 0.0f || rings_right != 0.0f;
+    uint32_t count;
+    if (nonzero) {
+      s->output_silence_remaining = RIC_RATE_DOWN_TAPS;
+      count = ric_rate_converter_push(
+          &s->to_fm, rings_left, rings_right, left, right);
+    } else if (s->output_silence_remaining) {
+      count = ric_rate_converter_push(
+          &s->to_fm, 0.0f, 0.0f, left, right);
+      --s->output_silence_remaining;
+    } else {
+      count = ric_rate_converter_push_zero(&s->to_fm, left, right);
+    }
     for (uint32_t j = 0; j < count; ++j) {
       if (returned >= output_capacity || returned >= RIC_RINGS_OWNER_STREAM_MAX_OUTPUT ||
           returned > i)

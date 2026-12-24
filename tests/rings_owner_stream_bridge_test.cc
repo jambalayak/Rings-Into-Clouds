@@ -23,6 +23,7 @@ extern "C" int32_t ric_rings_voice_tail_drained(uint32_t voice,
 struct Probe {
   uint64_t frames;
   uint32_t strummer_calls;
+  uint32_t null_strummer_calls;
   uint32_t process_calls;
   uint32_t command_count;
   uint64_t command_frame[128];
@@ -41,9 +42,10 @@ static Probe probe = {};
 
 static int32_t validate(const ric_rings_performance_t*,
                         const ric_rings_patch_t*) { return 0; }
-static int32_t strummer(const float*, uint32_t,
+static int32_t strummer(const float* input, uint32_t,
                         ric_rings_performance_t* performance) {
   ++probe.strummer_calls;
+  if (!input) ++probe.null_strummer_calls;
   performance->strum = 1u;  // owner consumer must clear this before DSP dispatch.
   return 0;
 }
@@ -289,6 +291,11 @@ static void test_null_input_means_silence() {
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
   assert(returned == 32);
   assert(probe.strummer_calls == 1u);
+  assert(probe.null_strummer_calls == 1u);  // no external exciter: skip onset detector.
+  assert(stream.exciter_silence_remaining == 0u);
+  assert(stream.output_silence_remaining == 0u);
+  assert(stream.to_fm.input_frames == 35u);
+  assert(stream.to_fm.output_frames == 32u);
   assert(probe.process_calls == 0u);  // empty, drained stream skips Rings DSP.
   assert(!OwnerStreamHasActiveOutput(&stream));
   for (int32_t i = 0; i < returned; ++i) {

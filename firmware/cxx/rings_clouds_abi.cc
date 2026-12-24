@@ -499,7 +499,7 @@ static rings::Patch ric_rings_to_cpp(const ric_rings_patch_t& patch)
 extern "C" int32_t ric_rings_strummer_process(const float *exciter, uint32_t frames,
                                                 ric_rings_performance_t *performance_state)
 {
-    if (!ric_dsp_initialised || !exciter || !ric_rings_valid_performance(performance_state) ||
+    if (!ric_dsp_initialised || !ric_rings_valid_performance(performance_state) ||
         frames > rings::kMaxOnsetBlockSize)
         return -1;
     rings::PerformanceState state = ric_rings_to_cpp(*performance_state);

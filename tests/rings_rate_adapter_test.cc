@@ -10,7 +10,62 @@ static std::vector<float> convert(uint8_t dir,const std::vector<float>&in,const 
   pos+=n;}return out;
 }
 static double rms(const std::vector<float>&v,size_t skip){double p=0;size_t n=0;for(size_t i=skip;i<v.size();++i){p+=v[i]*v[i];++n;}return std::sqrt(p/n);}
+static void test_zero_fast_paths_match_full_fir() {
+ ric_rate_mono_up_converter_t up_ref = {}, up_fast = {};
+ ric_rate_mono_up_converter_init(&up_ref);
+ ric_rate_mono_up_converter_init(&up_fast);
+ uint8_t up_silence = 0u;
+ for(uint32_t i=0u;i<160u;++i){
+  const float sample = i == 0u ? 0.75f : 0.0f;
+  float a[2],b[2];
+  const uint32_t an = ric_rate_mono_up_converter_push(&up_ref,sample,a);
+  uint32_t bn;
+  if(sample != 0.0f){bn=ric_rate_mono_up_converter_push(&up_fast,sample,b);up_silence=RIC_RATE_UP_TAPS;}
+  else if(up_silence){bn=ric_rate_mono_up_converter_push(&up_fast,0.0f,b);--up_silence;}
+  else bn=ric_rate_mono_up_converter_push_zero(&up_fast,b);
+  assert(an==bn);
+  for(uint32_t j=0u;j<an;++j)assert(a[j]==b[j]);
+ }
+ assert(up_ref.phase==up_fast.phase&&up_ref.write==up_fast.write);
+ for(uint32_t i=0u;i<RIC_RATE_UP_TAPS;++i)assert(up_ref.history[i]==up_fast.history[i]);
+
+ ric_rate_converter_t down_ref = {}, down_fast = {};
+ ric_rate_converter_init(&down_ref,1u);ric_rate_converter_init(&down_fast,1u);
+ down_ref.phase=down_fast.phase=RIC_RATE_DOWN_M-1u;
+ uint8_t down_silence=0u;
+ for(uint32_t i=0u;i<200u;++i){
+  const float left=i==0u?0.5f:0.0f,right=i==0u?-0.25f:0.0f;
+  float ar[2],br[2],al[2],bl[2];
+  const uint32_t an=ric_rate_converter_push(&down_ref,left,right,ar,al);
+  uint32_t bn;
+  if(left!=0.0f||right!=0.0f){down_silence=RIC_RATE_DOWN_TAPS;bn=ric_rate_converter_push(&down_fast,left,right,br,bl);}
+  else if(down_silence){bn=ric_rate_converter_push(&down_fast,0.0f,0.0f,br,bl);--down_silence;}
+  else bn=ric_rate_converter_push_zero(&down_fast,br,bl);
+  assert(an==bn);
+  for(uint32_t j=0u;j<an;++j){assert(ar[j]==br[j]);assert(al[j]==bl[j]);}
+ }
+ assert(down_ref.phase==down_fast.phase&&down_ref.write==down_fast.write);
+ assert(down_ref.input_frames==down_fast.input_frames&&down_ref.output_frames==down_fast.output_frames);
+ for(uint32_t c=0u;c<2u;++c)for(uint32_t i=0u;i<RIC_RATE_HISTORY_TAPS;++i)
+  assert(down_ref.history[c][i]==down_fast.history[c][i]);
+
+ /* Starting from a clean zero history, skipping arbitrary silent time leaves
+  * the same future impulse response even though the ring cursor stays fixed. */
+ ric_rate_converter_init(&down_ref,1u);ric_rate_converter_init(&down_fast,1u);
+ down_ref.phase=down_fast.phase=RIC_RATE_DOWN_M-1u;
+ for(uint32_t i=0u;i<200u;++i){float ar[2],al[2],br[2],bl[2];
+  const uint32_t an=ric_rate_converter_push(&down_ref,0.0f,0.0f,ar,al);
+  const uint32_t bn=ric_rate_converter_push_zero(&down_fast,br,bl);
+  assert(an==bn);
+ }
+ {float ar[2],al[2],br[2],bl[2];
+  const uint32_t an=ric_rate_converter_push(&down_ref,0.5f,-0.25f,ar,al);
+  const uint32_t bn=ric_rate_converter_push(&down_fast,0.5f,-0.25f,br,bl);
+  assert(an==bn);for(uint32_t j=0u;j<an;++j){assert(ar[j]==br[j]);assert(al[j]==bl[j]);}
+ }
+}
 int main(){
+ test_zero_fast_paths_match_full_fir();
  ric_rate_mono_converter_t generic_up = {};
  ric_rate_mono_up_converter_t compact_up = {};
  ric_rate_mono_converter_init(&generic_up, 0u);
