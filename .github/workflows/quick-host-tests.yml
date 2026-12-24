@@ -88,6 +88,7 @@ on:
       - 'firmware/src/main.c'
       - 'firmware/src/ui.c'
       - 'tests/rings_project_runtime_gate_test.c'
+      - 'tests/project_test.c'
   workflow_dispatch:
 
 permissions:
@@ -155,6 +156,11 @@ jobs:
           mkdir -p build/host
           cc -std=c11 -O1 -Wall -Wextra -Ifirmware/src -o build/host/rings_project_runtime_gate_test tests/rings_project_runtime_gate_test.c
           build/host/rings_project_runtime_gate_test
+
+      - name: Run legacy project format migration regression
+        run: |
+          cc -std=c11 -O1 -w -Ibuild/gen -Ifirmware/src -o build/host/project_test tests/project_test.c -lm
+          build/host/project_test
 
       - name: Run Rings source note ownership regression
         run: |
