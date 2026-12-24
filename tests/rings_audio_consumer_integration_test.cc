@@ -64,9 +64,17 @@ int main(void) {
     assert(output_frames == 32u);
     assert(rings_active == 1u);
     assert(ric_audio_consumer_faulted() == 0u);
-    for (uint32_t i = 0u; i < output_frames; ++i) {
-        assert(rings_out[i] == rings_out[i]);
-        assert(rings_aux[i] == rings_aux[i]);
+    {
+        float peak = 0.0f;
+        for (uint32_t i = 0u; i < output_frames; ++i) {
+            const float out_abs = rings_out[i] < 0.0f ? -rings_out[i] : rings_out[i];
+            const float aux_abs = rings_aux[i] < 0.0f ? -rings_aux[i] : rings_aux[i];
+            assert(rings_out[i] == rings_out[i]);
+            assert(rings_aux[i] == rings_aux[i]);
+            if (out_abs > peak) peak = out_abs;
+            if (aux_abs > peak) peak = aux_abs;
+        }
+        assert(peak > 1.0e-7f);
     }
 
     /* The successful consumer has transitioned the transaction union into
