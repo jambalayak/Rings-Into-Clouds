@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * CPU1-only scratch reserved for the single Rings stereo render consumer.
- * Storage is allocated in POOL; this header does not connect the audio path.
+ * Storage is allocated in POOL and consumed only by the CPU1 Rings mixer branch.
  */
 #ifndef RIC_RINGS_STEREO_SCRATCH_H
 #define RIC_RINGS_STEREO_SCRATCH_H
