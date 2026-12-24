@@ -87,6 +87,13 @@ static void ric_ui_format_unit(char *out, float value)
     ric_ui_format_percent(out, pct);
 }
 
+static void ric_ui_append(char *out, uint32_t capacity, const char *suffix)
+{
+    uint32_t n = (uint32_t)strlen(out), i = 0u;
+    while (n + 1u < capacity && suffix[i]) out[n++] = suffix[i++];
+    if (capacity) out[n] = 0;
+}
+
 static void ric_ui_set_page(uint8_t page)
 {
     if (page >= RIC_UI_PAGE_COUNT) return;
@@ -321,10 +328,14 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             }
         }
     }
-    if (preset_delta && ric_ui.page == RIC_UI_RINGS &&
-        ric_ui.rings_model == 4u) {
-        ric_ui.performance.chord = ric_ui_chord_step(ric_ui.performance.chord, preset_delta);
-        ric_ui.rings_dirty = 1u;
+    if (preset_delta && ric_ui.page == RIC_UI_RINGS) {
+        if (ric_ui.rings_model == 4u) {
+            ric_ui.performance.chord = ric_ui_chord_step(ric_ui.performance.chord, preset_delta);
+            ric_ui.rings_dirty = 1u;
+        } else if (ric_ui.rings_model == 3u) {
+            ric_ui.patch.position = ric_ui_unit_step(ric_ui.patch.position, preset_delta);
+            ric_ui.rings_dirty = 1u;
+        }
     }
 
     for (id = 0; id < 4u; ++id) {
@@ -539,10 +550,18 @@ static void ric_ui_draw(void)
     if (!ric_ui.draw_dirty)
         return;
     ric_ui_display_values(labels, values);
-    if (ui.msg_t && ui.msg[0])
+    if (ui.msg_t && ui.msg[0]) {
         str_cpy(status, ui.msg, sizeof status);
-    else
+    } else {
         str_cpy(status, song.playing ? "PLAYING" : "STOPPED", sizeof status);
+        if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 3u) {
+            char feedback[8];
+            ric_ui_format_unit(feedback, ric_ui.patch.position);
+            str_cpy(status, song.playing ? "PLAY " : "STOP ", sizeof status);
+            ric_ui_append(status, sizeof status, "FB ");
+            ric_ui_append(status, sizeof status, feedback);
+        }
+    }
 
     cv_begin(240u, 124u, T_BG);
     cv_rect(0, 0, 240, 30, T_SURF);
@@ -575,10 +594,18 @@ static void ric_ui_draw(void)
                     "RUN OFF   REC: RUN   PLAY: TRANSPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_CLOUDS)
         cv_text_fit(9, 94, &AF_S, "ALGO: MODE   SELECT: BANK   REC: FREEZE", T_MID, T_BG, 222);
-    else if (ric_ui.page == RIC_UI_RINGS)
+    else if (ric_ui.page == RIC_UI_RINGS) {
+        const char *hint = ric_ui.rings_model == 4u ? "PRESETS: CHORD" :
+                           ric_ui.rings_model == 3u ? "PRESETS: FEEDBACK" : "ALGORITHM: MODEL";
         cv_text_fit(9, 94, &AF_S, ric_ui.performance.internal_strum ?
-                    "STRUM: ON    ALGORITHM: MODEL    PRESETS: CHORD" :
-                    "STRUM: OFF    ALGORITHM: MODEL    PRESETS: CHORD", T_MID, T_BG, 222);
+                    (ric_ui.rings_model == 4u ? "STRUM ON   ALGO MODEL   PRESETS CHORD" :
+                     ric_ui.rings_model == 3u ? "STRUM ON   ALGO MODEL   PRESETS FEEDBACK" :
+                     "STRUM ON   ALGORITHM MODEL") :
+                    (ric_ui.rings_model == 4u ? "STRUM OFF   ALGO MODEL   PRESETS CHORD" :
+                     ric_ui.rings_model == 3u ? "STRUM OFF   ALGO MODEL   PRESETS FEEDBACK" :
+                     "STRUM OFF   ALGORITHM MODEL"), T_MID, T_BG, 222);
+        (void)hint;
+    }
     else if (ric_ui.page == RIC_UI_EFFECTS)
         cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
                     "MASTER REVERB BYPASS: ON    REC: ENABLE" :
