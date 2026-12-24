@@ -159,7 +159,7 @@ jobs:
 
       - name: Run legacy project format migration regression
         run: |
-          cc -std=c11 -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/project_test tests/project_test.c -lm
+          cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/project_test tests/project_test.c -lm
           build/host/project_test
 
       - name: Run Rings source note ownership regression
