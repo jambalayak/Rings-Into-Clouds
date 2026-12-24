@@ -1,3 +1,15 @@
+### 2026-12-24 — Diagnose and correct invalid Harbour workflow YAML
+
+- **Coordination refresh:** Re-read protocol and all three handoffs. Chat 3 feature branch advanced to `50434655119ce0bbb20f541426f266c0206bfa5e`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected main/development unchanged.
+- **Root cause FOUND:** The Harbour workflow had an invalid unquoted YAML scalar in a step name: `Build diagnostic comparison: Rings + reverb, Clouds initially bypassed`. The colon followed by a space made the workflow YAML invalid. PyYAML reproduced a scanner error at that line. This explains the repeated zero-job failures; the repository Actions permission settings were not the cause.
+- **Fix committed on Chat 3 feature branch:** `50434655119ce0bbb20f541426f266c0206bfa5e` quotes that step name. No firmware source or build configuration changed in this fix.
+- **Scheduler isolation test:** Added temporary workflow `.github/workflows/ric-harbour-scheduler-smoke.yml` in commit `da30f87a9d7a2e21f9ba4453928b6e1595c1e8c3`. Run #1 / `51516888199` scheduled one job and completed **PASS**, confirming branch push scheduling works. This temporary workflow will be removed after the Harbour build run is resolved.
+- **Harbour workflow after fix:** Run #18 / `51516976073` now displays the correct workflow name and has scheduled `build-diagnostic-package` (queued). Previous #17 / `51516885942` on the malformed YAML still failed with zero jobs. Build #18 has not yet produced an artifact; do not ask user to load anything.
+- **Next safe action:** Monitor run #18, inspect job steps/logs, validate package + manifest SHA if build succeeds, then remove the temporary scheduler smoke workflow. No release/install/flash or production audio activation.
+- **Safety:** Only Chat 3 feature-branch workflow files changed (temporary smoke test plus one YAML quoting fix); no firmware source, Chat 1/2 feature branch, protected ref, merge, release, flash/install, diagnostic baseline or production activation changes.
+
+---
+
 ### 2026-12-24 — Actions permissions confirmed; Harbour workflow blocker narrowed
 
 - **Coordination refresh:** Re-read the coordination protocol and all three handoffs. Chat 3 feature HEAD remains `56dd8fc4ea28d3e9d8d8ad71d5a6c843937014ed`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` unchanged.
