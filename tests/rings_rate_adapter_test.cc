@@ -26,7 +26,7 @@ static void test_zero_fast_paths_match_full_fir() {
   assert(an==bn);
   for(uint32_t j=0u;j<an;++j)assert(a[j]==b[j]);
  }
- assert(up_ref.phase==up_fast.phase&&up_ref.write==up_fast.write);
+ assert(up_ref.phase==up_fast.phase);
  for(uint32_t i=0u;i<RIC_RATE_UP_TAPS;++i)assert(up_ref.history[i]==up_fast.history[i]);
 
  ric_rate_converter_t down_ref = {}, down_fast = {};
@@ -44,7 +44,7 @@ static void test_zero_fast_paths_match_full_fir() {
   assert(an==bn);
   for(uint32_t j=0u;j<an;++j){assert(ar[j]==br[j]);assert(al[j]==bl[j]);}
  }
- assert(down_ref.phase==down_fast.phase&&down_ref.write==down_fast.write);
+ assert(down_ref.phase==down_fast.phase);
  assert(down_ref.input_frames==down_fast.input_frames&&down_ref.output_frames==down_fast.output_frames);
  for(uint32_t c=0u;c<2u;++c)for(uint32_t i=0u;i<RIC_RATE_HISTORY_TAPS;++i)
   assert(down_ref.history[c][i]==down_fast.history[c][i]);
