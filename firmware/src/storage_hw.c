@@ -24,11 +24,8 @@ static void audio_silence(void)                 /* IRQs off: the DMA would loop 
     uint32_t i;
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     /* abuf is an array of real typed Q15 overlay objects in the RIC profile. */
-    {
-        int32_t *words = abuf[0].mix_words;
-        for (i = 0; i < sizeof abuf / sizeof(int32_t); i++)
-            words[i] = 0;
-    }
+    for (i = 0; i < 2u * HALF_WORDS; i++)
+        abuf.words[i] = 0;
 #else
     for (i = 0; i < sizeof abuf / sizeof abuf[0]; i++)
         abuf[i] = 0;
