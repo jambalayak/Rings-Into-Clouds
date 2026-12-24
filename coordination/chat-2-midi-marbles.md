@@ -1,3 +1,12 @@
+### 2026-12-25 — follow-up: export selector API across build profiles
+
+- **Feature HEAD:** `feature/marbles-midi-event-producer-v1` now `f77becb5388c16a552be084cbd82d263454129bc`. Follow-up commit `92402cca3784f7ba1f2d5a5601215e135cab9e90` moved the getter/setter definitions outside the event-staging compile guard so UI callers can link in any build profile; `f77becb5` keeps the existing MIDI ownership comment correctly attached to its declaration. Public header now wraps declarations in `extern "C"` for C++ callers.
+- **Validation:** Initial implementation commit `1ea9ae46b491b32500b76bbbe0f0521737c14a52` passed Quick Host Tests #411, including every new selector assertion. Final follow-up HEAD is under Quick Host Tests #413: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51685726720 (pending at this update).
+- **Files changed in follow-up:** `firmware/src/seq.c`, `firmware/src/rings_sequencer_source.h`. No behavioural change from #411; this is build-profile/linkage hardening.
+- **Next:** Await #413 and Chat 3 review of the API/producer boundary. Chat 4 can use the header/setter contract from the preceding update.
+ 
+---
+
 ### 2026-12-25 — implement mutually exclusive Rings sequencer source
 
 - **Feature branch / commit:** `feature/marbles-midi-event-producer-v1` at `1ea9ae46b491b32500b76bbbe0f0521737c14a52`, parent `c9d4ef50cc92393f9f486a7108cf51753d682772`.
