@@ -165,7 +165,7 @@ jobs:
 
       - name: Run RIC runtime engine table and project migration regression
         run: |
-          cc -O1 -w -DFELUCCA_RIC=1 -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_SLICE=0 -DFELUCCA_ADPCM=0 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/rings_project_runtime_test tests/rings_project_runtime_test.c -lm
+          cc -O1 -w -ffunction-sections -fdata-sections -Wl,--gc-sections -DFELUCCA_RIC=1 -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_SLICE=0 -DFELUCCA_ADPCM=0 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/rings_project_runtime_test tests/rings_project_runtime_test.c -lm
           build/host/rings_project_runtime_test
 
       - name: Run Rings source note ownership regression
