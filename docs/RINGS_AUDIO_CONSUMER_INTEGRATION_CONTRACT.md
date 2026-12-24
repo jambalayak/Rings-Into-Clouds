@@ -1,3 +1,17 @@
+## 2026-12-24 — User-approved Harbour Rings/Clouds runtime diagnostic package
+
+- User approved creating a diagnostic-only Rings-enabled `.fwsc` for Harbour testing. No hardware installation/flash, release, or merge was authorised.
+- **Package build:** workflow #5 / run `51482775910` **PASS** on feature commit `6d6994089af698ee94b4639e2894aa1d4031c2d9`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51482775910 . Artifact: `fm1-harbour-rings-clouds-runtime-diagnostic` (583,007-byte ZIP; expires 7 Jan 2027). It contains `felucca.fwsc` (610,286 B), the manifest, and build log.
+- **Package SHA-256:** `1cb12570b68e9e19f8a90734691b3b219d35c056a69d12c3846a7f714bca0c44`.
+- **Profile verified in manifest:** `FELUCCA_RIC=1`, `FELUCCA_RIC_RUNTIME=1`, `FELUCCA_CPU2=1`, `FELUCCA_SLICE=0`. The linked image contains `ric_audio_consumer_init`, `ric_audio_consumer_process`, `ric_dsp_init`, and `ric_stereo_reverb_init`; Rings remains CPU1-owned and the CPU2 exclusion guard is retained. This is the opt-in live Rings/Clouds/reverb route, not the old stock FM-1 diagnostic.
+- **Build-system correction:** initial package attempt #4 exposed stale exact target object-size expectations in `tools/build.py`. The measured combined target map reports Rings Part 61,804 B, Clouds large buffer 106,432 B, and Clouds small buffer 53,056 B. Updated the expected sizes to those observed target-link values and added a distinct `RIC_RUNTIME_PACKAGE` path: `FELUCCA_RIC=1` without runtime remains a memory-only link; the explicitly enabled `FELUCCA_RIC_RUNTIME=1` profile uses a normal enforcing link and may produce the diagnostic package. The runtime profile still must pass image-slot, RAM and POOL checks before packaging.
+- **Follow-up validation:** target link #518 / run `51482750372`, host harness #1206 / run `51482750341`, PI32v2 compile #491 / run `51482750466`, and standalone reverb target diagnostic #17 / run `51482750433` all **PASS** on build-system commit `cda91328`. Combined target memory remains image 551,628 B; RAM free 4,208 B; POOL free 8,256 B.
+- **Limit:** stack watermark instrumentation is deliberately disabled in this package. Existing target frame reports are static estimates only; this package does not claim a measured stack high-water or ISR deadline. Harbour exercise/listening remains pending user-side execution. Do not flash/install this package on hardware.
+- **Changed files/commits:** `tools/build.py` — `cda913280109af135d9fc05838f7d3d441f783a5`; `.github/workflows/ric-harbour-stack-diagnostic-package.yml` — `2c61d703f20a46a11cc9d89a9de6d99575927ab4` and `6d6994089af698ee94b4639e2894aa1d4031c2d9`. No firmware DSP/audio source was changed for packaging.
+- **Safety:** only Chat 3 feature branch build tooling/workflow and its documentation changed. Chat 1/2 feature refs and protected refs remain unchanged.
+
+---
+
 ## 2026-12-24 follow-up — target stack-region and frame report
 
 The target linker script reserves the supervisor/interrupt stack region from
