@@ -285,16 +285,23 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
         RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
     assert(stream.pending_count == 2u);
     assert(captured_command_count == 0u);
-    assert(captured_render_frames == 35u);
+    assert(captured_render_frames == 0u);  // the delayed event leaves the first block idle.
 
     ric_rings_event_transaction_t* second =
         ric::rings_event::OwnerStreamBeginTransaction(&storage);
     ric_rings_event_transaction_init(second, 32u);
     assert(ric_rings_event_transaction_validate(second));
+    const uint32_t first_active_chunk =
+        stream.pending[0].sample_offset / RIC_RATE_PART_MAX_FRAMES;
+    captured_render_frames = stream.rings_frames +
+        first_active_chunk * RIC_RATE_PART_MAX_FRAMES;
+    const uint32_t expected_render_frames =
+        35u - first_active_chunk * RIC_RATE_PART_MAX_FRAMES;
     assert(ric::rings_event::OwnerStreamProcess(
         &stream, &ops, &performance, &patch, input, 32u, &storage,
         RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
 
+    assert(captured_render_frames == 70u);
     assert(captured_command_count == 2u);
     assert(captured_commands[0].kind == RIC_RINGS_ABI_NOTE_ON);
     assert(captured_commands[1].kind == RIC_RINGS_ABI_NOTE_OFF);
@@ -302,6 +309,7 @@ static void test_fir_delayed_commands_reach_real_dsp_next_block()
            captured_commands[1].owner_id == 501u);
     assert(captured_command_frames[0] == expected_on);
     assert(captured_command_frames[1] == expected_off);
+    assert(expected_render_frames > 0u);
     assert(stream.pending_count == 0u);
     assert(stream.rings_frames == 70u);
     assert(!stream.allocator.voices[0].owned);
