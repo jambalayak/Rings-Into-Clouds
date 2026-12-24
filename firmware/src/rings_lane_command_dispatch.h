@@ -157,7 +157,7 @@ inline bool BuildLaneCommandSchedule(
 
   uint8_t global_write = 0u;
   for (size_t i = 0; i < command_count; ++i) {
-    const VoiceCommand& command = commands[i];
+    const VoiceCommand command = LaneCommandCopy(commands[i]);
     schedule->ordered[i] = command;
     if (command.kind == kVoiceCommandStrum) {
       schedule->global[global_write++] = command;
