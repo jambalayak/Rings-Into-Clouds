@@ -276,6 +276,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     uint32_t id, b;
     int32_t knobs[4], select_delta, algo_delta, preset_delta;
     (void)notes;
+    song.grid = (uint8_t)keys_mode();
     select_delta = panel_enc(EN_SELECT);
     algo_delta = panel_enc(EN_ALGO);
     preset_delta = panel_enc(EN_PRESET);
@@ -484,9 +485,9 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         break;
     }
     case RIC_UI_EFFECTS:
-        str_cpy(labels[0], "FEEDBACK", 12); ric_ui_format_percent(values[0], (uint32_t)ric_ui.reverb_feedback * 100u / RIC_REVERB_MAX_FEEDBACK_Q15);
-        str_cpy(labels[1], "DAMPING", 12); ric_ui_format_percent(values[1], (uint32_t)ric_ui.reverb_damping * 100u / 32767u);
-        str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32767u);
+        str_cpy(labels[0], "FEEDBACK", 12); ric_ui_format_percent(values[0], (uint32_t)ric_ui.reverb_feedback * 100u / 32768u);
+        str_cpy(labels[1], "DAMPING", 12); ric_ui_format_percent(values[1], (uint32_t)ric_ui.reverb_damping * 100u / 32768u);
+        str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32768u);
         str_cpy(labels[3], "BYPASS", 12); str_cpy(values[3], ric_ui.reverb_bypass ? "ON" : "OFF", 16);
         break;
     default:
