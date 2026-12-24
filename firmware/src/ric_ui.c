@@ -199,7 +199,12 @@ static void ric_ui_rings_knob(uint32_t knob, int32_t delta)
             (int32_t)ric_ui.performance.tonic, delta,
             RIC_RINGS_PARAMETER_PITCH_MIN, RIC_RINGS_PARAMETER_PITCH_MAX);
         break;
-    case 1: ric_ui.patch.structure = ric_ui_unit_step(ric_ui.patch.structure, delta); break;
+    case 1:
+        if (ric_ui.rings_model == 4u)
+            ric_ui.performance.chord = ric_ui_chord_step(ric_ui.performance.chord, delta);
+        else
+            ric_ui.patch.structure = ric_ui_unit_step(ric_ui.patch.structure, delta);
+        break;
     case 2: ric_ui.patch.brightness = ric_ui_unit_step(ric_ui.patch.brightness, delta); break;
     case 3: ric_ui.patch.damping = ric_ui_unit_step(ric_ui.patch.damping, delta); break;
     default: return;
@@ -276,6 +281,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     uint32_t id, b;
     int32_t knobs[4], select_delta, algo_delta, preset_delta;
     (void)notes;
+    song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
     song.grid = (uint8_t)keys_mode();
     select_delta = panel_enc(EN_SELECT);
     algo_delta = panel_enc(EN_ALGO);
@@ -529,12 +535,14 @@ static void ric_ui_draw(void)
     if (ric_ui.page == RIC_UI_SEQUENCER)
         cv_text_fit(9, 94, &AF_S, "SOURCE SELECTOR AWAITS PRODUCER IMPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
-        cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "REC: RUN / HOLD    PLAY: MASTER TRANSPORT" :
-                    "REC: ENABLE MARBLES    PLAY: MASTER TRANSPORT", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "MARBLES RUN: ON    REC: HOLD    PLAY: TRANSPORT" :
+                    "MARBLES RUN: OFF    REC: RUN    PLAY: TRANSPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_CLOUDS)
         cv_text_fit(9, 94, &AF_S, "ALGORITHM: MODE    SELECT: CONTROL BANK    OCT+: BYPASS", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_RINGS)
-        cv_text_fit(9, 94, &AF_S, "ALGORITHM: MODEL    PRESETS: CHORD    REC: STRUM", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, ric_ui.performance.internal_strum ?
+                    "STRUM: ON    ALGORITHM: MODEL    PRESETS: CHORD" :
+                    "STRUM: OFF    ALGORITHM: MODEL    PRESETS: CHORD", T_MID, T_BG, 222);
     else
         cv_text_fit(9, 94, &AF_S, "PLAY: TRANSPORT    HOME: PERFORMANCE", T_MID, T_BG, 222);
     cv_blit(0u, 124u);
