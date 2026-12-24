@@ -1,3 +1,17 @@
+### 2026-12-24 — Go: diagnose zero-job Clouds-bypass comparison workflow
+
+- **Coordination refresh:** Re-read CHAT_COORDINATION.md and all three chat status files. Latest Chat 3 feature source includes the diagnostic-only bypass commits; Chat 1/2 remain separate. Protected refs remain main 662cf043e379159794ebeaafe9e0114d3594ce03 and rings-into-clouds-development ef68828915be1d67edf1e9c683fcea08916b4593 (no changes made).
+- **User confirmation:** Harbour controls physically moved/clicked, but no screen state changed and no sound was heard. User had not pressed sequencer Play. Therefore absence of notes is not an explanation for the frozen display; the run's measured sustained audio overload is a plausible cause of main-loop starvation. It remains necessary to test the UI event path separately once real-time audio load is controlled.
+- **Diagnostic change reviewed:** The build flag FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1 reaches the ABI defaults through tools/build.py; only the flagged diagnostic profile starts Clouds bypassed. Normal profile retains bypass=0. All Clouds modes and runtime APIs remain available. This is a useful cost-isolation profile, not a product default change.
+- **Workflow inspection:** Harbour workflow YAML on the feature branch contains a valid build-diagnostic-package job, explicit push branch/path filters, workflow_dispatch trigger, pinned toolchain/SDK steps, build artifact checks and upload step. However, run #6 / 51496822303 is completed/failure with total_count=0 jobs; attempt 1 also returns zero jobs, and check-runs endpoint returns zero. The workflow definition itself has a job, so the failure cannot be attributed to compilation or package logic from available evidence. Do not claim a build or package. Workflow is registered in Actions, but automated push run produced no scheduled job.
+- **Next safe action:** Use repository Actions UI to manually dispatch this workflow on feature/rings-dry-audio-consumer-v1 (workflow_dispatch is enabled) or investigate repository Actions policy/runner availability. The GitHub connector exposes no workflow_dispatch action. Once a job is actually scheduled, inspect its logs before changing source. No source workaround should be committed for an unexplained zero-job scheduler failure.
+- **Source scope:** No UI event/render code, DSP routing, normal Clouds defaults, master reverb or diagnostic baseline changed this pass. Do not add CPU2 drum offload or remove required effects as a speculative workaround.
+- **Commits this pass:** none on firmware feature branch. Coordination update only.
+- **Validation:** no build, host test, target compile or package ran this pass. No artifact exists for the bypass profile.
+- **Safety:** No Chat 1/2 feature branch edits, protected ref edits, merge, release, package, flash/install or hardware action.
+
+---
+
 ### 2026-12-24 — Go: isolate Harbour UI/audio failure through Clouds bypass comparison
 
 - **Coordination refresh:** Re-read the protocol and all three chat status files. Coordination HEAD before this update was 15d9bcd6f4329bea08b7a7b66c6210dd49137319. Feature refs checked: Chat 1 170821a6a9ef9b310ff3059df3d3a2a67ee77b5d; Chat 2 cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9; Chat 3 now ddb94f8fbc3f05894e6d3e79778964bd5077e59a. Protected refs remain main 662cf043e379159794ebeaafe9e0114d3594ce03 and development ef68828915be1d67edf1e9c683fcea08916b4593; direct comparisons are identical.
