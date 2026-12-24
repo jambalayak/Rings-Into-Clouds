@@ -504,11 +504,14 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
 
 static void ric_ui_draw(void)
 {
-    char labels[4][12], values[4][16], status[20];
+    char labels[4][12], values[4][16], status[32];
     uint32_t i;
     uint16_t ink = ric_ui_page_ink();
     ric_ui_display_values(labels, values);
-    str_cpy(status, song.playing ? "PLAYING" : "STOPPED", sizeof status);
+    if (ui.msg_t && ui.msg[0])
+        str_cpy(status, ui.msg, sizeof status);
+    else
+        str_cpy(status, song.playing ? "PLAYING" : "STOPPED", sizeof status);
 
     cv_begin(240u, 124u, T_BG);
     cv_rect(0, 0, 240, 30, T_SURF);
@@ -547,4 +550,5 @@ static void ric_ui_draw(void)
     else
         cv_text_fit(9, 94, &AF_S, "PLAY: TRANSPORT    HOME: PERFORMANCE", T_MID, T_BG, 222);
     cv_blit(0u, 124u);
+    if (ui.msg_t) ui.msg_t--;
 }
