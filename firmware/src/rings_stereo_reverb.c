@@ -37,6 +37,7 @@ static void ric_reverb_clear_now(ric_stereo_reverb_t *s)
     s->damp_0 = s->damp_1 = s->damp_2 = s->damp_3 = 0;
     s->loud_count_0 = s->loud_count_1 = s->loud_count_2 = s->loud_count_3 = 0u;
     __atomic_store_n(&s->tail_active, 0u, __ATOMIC_RELEASE);
+    s->sleeping = 1u;
 }
 
 void ric_stereo_reverb_clear(ric_stereo_reverb_t *s)
@@ -132,6 +133,21 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
     if (__atomic_exchange_n(&s->clear_request, 0u, __ATOMIC_ACQ_REL))
         ric_reverb_clear_now(s);
 
+    /* The tail tracker already defines the inaudible boundary. Once the
+     * network is quiet, silent blocks need not advance four delay lines. */
+    if (frames && s->sleeping) {
+        uint32_t sample;
+        for (sample = 0u; sample < 2u * frames; ++sample)
+            if (input[sample] != 0) break;
+        if (sample == 2u * frames) {
+            if (input != output)
+                for (sample = 0u; sample < 2u * frames; ++sample)
+                    output[sample] = 0;
+            return 0;
+        }
+        s->sleeping = 0u;
+    }
+
     for (n = 0u; n < frames; ++n) {
         const int32_t in_l = input[2u * n];
         const int32_t in_r = input[2u * n + 1u];
@@ -196,11 +212,14 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
     /* The damping filters can retain energy after every delay-line
      * sample has fallen below the ring-buffer threshold. Keep reporting the
      * tail until those states are quiet too, or the mixer may gate it early. */
-    __atomic_store_n(&s->tail_active,
-        (s->loud_count_0 || s->loud_count_1 || s->loud_count_2 || s->loud_count_3 ||
-         ric_reverb_loud(s->damp_0) || ric_reverb_loud(s->damp_1) ||
-         ric_reverb_loud(s->damp_2) || ric_reverb_loud(s->damp_3)) ? 1u : 0u,
-        __ATOMIC_RELEASE);
+    {
+        const uint32_t active =
+            (s->loud_count_0 || s->loud_count_1 || s->loud_count_2 || s->loud_count_3 ||
+             ric_reverb_loud(s->damp_0) || ric_reverb_loud(s->damp_1) ||
+             ric_reverb_loud(s->damp_2) || ric_reverb_loud(s->damp_3)) ? 1u : 0u;
+        __atomic_store_n(&s->tail_active, active, __ATOMIC_RELEASE);
+        s->sleeping = active ? 0u : 1u;
+    }
     return 0;
 }
 

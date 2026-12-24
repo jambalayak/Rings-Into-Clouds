@@ -16,6 +16,39 @@ static void test_size_and_defaults(void)
     assert(!ric_stereo_reverb_tail_active(&r));
 }
 
+static void test_silent_idle_sleeps_and_wakes(void)
+{
+    ric_stereo_reverb_t r;
+    int16_t in[2u * 24u] = {0}, out[2u * 24u];
+    ric_stereo_reverb_init(&r);
+    for (uint32_t i = 0u; i < 48u; ++i) out[i] = 1234;
+    assert(r.sleeping == 1u);
+    assert(ric_stereo_reverb_process(&r, in, out, 24u) == 0);
+    assert(r.sleeping == 1u && !ric_stereo_reverb_tail_active(&r));
+    assert(r.write_0 == 0u && r.write_1 == 0u &&
+           r.write_2 == 0u && r.write_3 == 0u);
+    for (uint32_t i = 0u; i < 48u; ++i) assert(out[i] == 0);
+
+    in[0] = 16000;
+    assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
+    assert(r.sleeping == 0u && ric_stereo_reverb_tail_active(&r));
+    assert(r.write_0 == 1u);
+
+    ric_stereo_reverb_clear(&r);
+    memset(in, 0, sizeof in);
+    for (uint32_t i = 0u; i < 48u; ++i) out[i] = 1234;
+    assert(ric_stereo_reverb_process(&r, in, out, 24u) == 0);
+    assert(r.sleeping == 1u && !ric_stereo_reverb_tail_active(&r));
+    assert(r.write_0 == 0u && r.write_1 == 0u &&
+           r.write_2 == 0u && r.write_3 == 0u);
+    for (uint32_t i = 0u; i < 48u; ++i) assert(out[i] == 0);
+
+    in[1] = -12000;
+    assert(ric_stereo_reverb_process(&r, in, out, 1u) == 0);
+    assert(r.sleeping == 0u && ric_stereo_reverb_tail_active(&r));
+    assert(r.write_0 == 1u);
+}
+
 static void test_dry_and_bypass_keep_tails(void)
 {
     ric_stereo_reverb_t r;
@@ -129,6 +162,7 @@ static void test_clear_and_validation(void)
 int main(void)
 {
     test_size_and_defaults();
+    test_silent_idle_sleeps_and_wakes();
     test_dry_and_bypass_keep_tails();
     test_stereo_decay_is_bounded();
     test_zero_wet_mix_is_bit_exact_dry();

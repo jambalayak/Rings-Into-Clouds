@@ -38,6 +38,7 @@ typedef struct {
     volatile uint32_t tail_active;
     uint8_t bypass;
     uint8_t initialised;
+    uint8_t sleeping;
 } ric_stereo_reverb_t;
 
 void ric_stereo_reverb_init(ric_stereo_reverb_t *state);
