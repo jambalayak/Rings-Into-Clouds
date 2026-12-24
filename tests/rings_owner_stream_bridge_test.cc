@@ -544,6 +544,8 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
 
   /* Y is assignable: route it to damping and ensure brightness returns to
    * its base value while damping receives the same signed modulation. */
+  stream.marbles_output = marbles_runtime_output_t();
+  stream.marbles_output_valid = 0u;
   assert(marbles_routing_set_lane(&routing, MARBLES_LANE_Y,
       MARBLES_ROUTE_DAMPING, 16384u, MARBLES_POLARITY_BIPOLAR));
   event.sample_offset = 15u;
