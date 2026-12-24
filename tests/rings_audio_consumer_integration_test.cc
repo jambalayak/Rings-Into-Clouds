@@ -8,6 +8,8 @@
 #include "rings_parameter_adapter.h"
 #include "rings_event_transaction_storage.h"
 #include "rings_note_group_source.h"
+#include "marbles_rings_trigger_bridge.h"
+#include "marbles_routing.h"
 
 int main(void) {
     const float *rings_out = 0;
@@ -44,19 +46,21 @@ int main(void) {
      * including one owner-paired sample-positioned NOTE_ON/NOTE_OFF trigger. */
     ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
     {
-        const uint8_t notes[1] = {60u};
-        ric_rings_note_group_t note = {};
-        assert(ric_rings_note_group_build(
-            &note, 32u, 0u, RIC_RINGS_NOTE_ON,
-            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0x2345u, 100u, notes, 1u));
-        assert(ric_rings_event_push_sequencer(
-            &ric_rings_event_storage.transaction, &note));
-        note.kind = RIC_RINGS_NOTE_OFF;
-        note.velocity = 0u;
-        assert(ric_rings_event_push_sequencer(
-            &ric_rings_event_storage.transaction, &note));
-        assert(ric_rings_event_push_strum(
-            &ric_rings_event_storage.transaction, 0u, RIC_RINGS_STRUM_T1));
+        marbles_routing_t routing;
+        marbles_rings_trigger_plan_t plan;
+        ric_rings_owner_allocator_t owner_allocator;
+        marbles_routing_init(&routing);
+        ric_rings_owner_allocator_init(&owner_allocator);
+        assert(marbles_rings_trigger_plan_build(
+            &routing, 1u, 0u, 1u, 0u, 32u, &plan));
+        assert(marbles_rings_trigger_plan_append(
+            &plan, &routing, &owner_allocator, 60u, 0, 0,
+            12u, 100u, &ric_rings_event_storage.transaction));
+        assert(owner_allocator.last == 2u);
+        assert(ric_rings_event_storage.transaction.sequencer.count == 4u);
+        assert(ric_rings_event_storage.transaction.strum.count == 1u);
+        assert(ric_rings_event_storage.transaction.strum.events[0].trigger_mask ==
+            (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
     }
     assert(ric_rings_event_transaction_validate(
         &ric_rings_event_storage.transaction) == 1);
