@@ -70,7 +70,7 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: Build diagnostic comparison: Rings + reverb, Clouds initially bypassed
+      - name: "Build diagnostic comparison: Rings + reverb, Clouds initially bypassed"
         run: |
           set -euo pipefail
           mkdir -p build
