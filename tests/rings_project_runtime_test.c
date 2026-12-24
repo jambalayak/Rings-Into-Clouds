@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * RIC runtime engine-table and project compatibility regression.
  * Uses the real firmware engine table and project migration code. */
+#include <stdint.h>
 static volatile uint32_t ric_midi_in_ticks[64];
 static volatile uint32_t ric_audio_block_start_ticks;
 static uint32_t fm1_ticks(void) { return 0u; }
