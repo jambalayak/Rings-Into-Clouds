@@ -1,3 +1,14 @@
+### 2026-12-25 — Plucker cursor tests pass; next stale String event fixture found
+
+- **Run #1291 — FAIL:** Pinned host harness run ID `51689465876`, exact integration head `5857f61ddae157d7f733c20b222e0225eb3e2b6d`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689465876 .
+- **Approved correction validated:** FMVoice pitch-event test, all-five-model scratch test, one-voice FMVoice/Plucker test and Plucker sample-event cursor test all passed. The Plucker step 20 failure is resolved by the test-only fixture correction in commit `5857f61d`.
+- **Next failure:** Step 32, `Compile and run exact-sample String frequency-event tests`, fails at compile time in `tests/rings_string_frequency_event_test.cc` lines 43, 44, 96 and 129. GCC `-Werror=narrowing` reports float values being initialized into `uint16_t` fields. This appears to be another stale test fixture using the pre-compaction String frequency event aggregate order; confirm by comparing the current integration fixture against the current Chat 1 fixture before proposing a correction. The log does not indicate a runtime DSP test failure.
+- **Authorization boundary:** User approval covered only the Plucker one-file correction and its validation run. No String fixture edit is authorized. No further integration write or run will be made until the user separately approves any proposed correction.
+- **Safety:** No firmware/DSP source, workflow file, other feature branch, protected ref, merge, release, package, flash/install, diagnostic baseline or production activation changed.
+- **Next:** Inspect the Chat 1/integration String fixture difference, report the exact mismatch, and request approval before a separate one-file correction.
+
+---
+
 ### 2026-12-25 — approved Plucker compact-event fixture correction; validation running
 
 - **Coordination refresh:** Re-read the four-chat protocol and all four handoffs. Chat 1's current Plucker fixture is the validated compact-API reference; Chat 2 selector import remains pending and unrelated; Chat 4 UI shell remains focused-test validated with target/runtime and selector integration open.
