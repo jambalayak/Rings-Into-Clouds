@@ -438,7 +438,6 @@ static void test_cpu1_dispatch_discards_partial_output_and_closes_modulation() {
   PendingVoiceCommand overflow[64] = {};
   OwnerStream stream = {};
   assert(OwnerStreamInit(&stream, 4u, overflow));
-  stream.allocator.voices[0].owned = 1u;  // force the failure path through DSP.
   OwnerStreamOps failing_ops = {validate, strummer, fail_after_partial_render};
   Cpu1DispatchOps dispatch_ops = {
       cpu1_begin, cpu1_close_error, cpu1_consume};
@@ -447,7 +446,7 @@ static void test_cpu1_dispatch_discards_partial_output_and_closes_modulation() {
   ric_rings_patch_t patch = {};
   ric_rings_event_storage_t storage = {};
   make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
-                   RIC_RINGS_NOTE_ON, false);
+                   RIC_RINGS_NOTE_ON, true);
 
   assert(OwnerStreamDispatchCpu1Prototype(
       &stream, &failing_ops, &performance, &patch, 0, 32u, &storage,
