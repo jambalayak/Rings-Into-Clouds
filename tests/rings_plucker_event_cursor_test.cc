@@ -71,7 +71,7 @@ void run() {
   require(at_zero.ProcessWithTriggerEvents(aout,n,&zero,1,2.0f,0.48f),
           "offset-zero event rejected");
   stmlib::Random::Seed(0x10203040u);
-  pretriggered.Trigger(zero.frequency,min(zero.frequency * 2.0f,0.499f) * 8.0f,0.48f);
+  pretriggered.Trigger(zero.frequency,(zero.frequency * 2.0f < 0.499f ? zero.frequency * 2.0f : 0.499f) * 8.0f,0.48f);
   pretriggered.Process(bout,n);
   same(aout,bout,0,n,"offset-zero event differs from pre-block trigger");
 
@@ -94,7 +94,7 @@ void run() {
   rings::PluckerTriggerEvent bad={0.02f,64u,0u};
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1,0.5f,0.5f),"bad offset accepted");
   bad.sample_offset=2; bad.frequency=-1.0f;
-  require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1,0.5f),"bad frequency accepted");
+  require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1,0.5f,0.5f),"bad frequency accepted");
   bad.frequency=0.02f;
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1,std::numeric_limits<float>::quiet_NaN(),0.5f),"NaN cutoff ratio accepted");
   require(!invalid.ProcessWithTriggerEvents(bout,n,&bad,1,0.5f,1.1f),"bad position accepted");

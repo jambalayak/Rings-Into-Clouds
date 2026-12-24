@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compact the production Part event scratch while preserving per-event Plucker cutoffs."""
+"""Compact the production Part event scratch while deriving each Plucker cutoff from its event frequency."""
 from pathlib import Path
 import os
 ROOT=Path(__file__).resolve().parents[1]
@@ -12,7 +12,7 @@ s=s.replace(
 "  // Reuse one bounded event workspace across models and lanes. The largest\n"
 "  // event representation is at most 16 bytes, keeping stack use near 1 KiB.\n",
 "  // Reuse one bounded event workspace across models and lanes. Plucker events\n"
-"  // are twelve bytes; the other sample-positioned event records are eight.\n")
+"  // and all other sample-positioned event records are eight bytes.\n")
 old="""          const float event_filter_cutoff = min(
               event_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
               0.499f);
@@ -58,4 +58,4 @@ new_call="""        if (!plucker_[voice].ProcessWithTriggerEvents(
                 SemitonesToRatio((cutoff - 0.5f) * 96.0f), patch.position))"""
 if new_call not in s:s=once(s,old_call,new_call,"owner Plucker event call")
 p.write_text(s)
-print("Production Part uses twelve-byte Plucker events and eight-byte other event records.")
+print("Production Part uses eight-byte sample-positioned event records.")

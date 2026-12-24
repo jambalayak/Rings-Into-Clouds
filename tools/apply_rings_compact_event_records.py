@@ -174,6 +174,14 @@ b="""  bool ProcessWithTriggerEvents(float* out, size_t size,
 if b not in s:s=once(s,a,b,"Plucker event cursor")
 p.write_text(s)
 p=D/"part.cc"; s=p.read_text()
+old_helper="""        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].frequency = frequency;
+        events[i].cutoff = filter_cutoff * 8.0f;
+        events[i].position = patch.position;
+        events[i].reset = 0u;
+      }
+      plucker_[voice].ProcessWithTriggerEvents(
+          noise_burst_buffer_, size, events, trigger_event_count);"""
 new_helper="""        events[i].frequency = frequency;
         events[i].sample_offset = trigger_events[i].sample_offset;
         events[i].reset = 0u;
@@ -183,14 +191,8 @@ new_helper="""        events[i].frequency = frequency;
       plucker_[voice].ProcessWithTriggerEvents(
           noise_burst_buffer_, size, events, trigger_event_count,
           cutoff_ratio, patch.position);"""
-new_helper="""        events[i].frequency = frequency;
-        events[i].cutoff = filter_cutoff * 8.0f;
-        events[i].sample_offset = trigger_events[i].sample_offset;
-        events[i].reset = 0u;
-      }
-      plucker_[voice].ProcessWithTriggerEvents(
-          noise_burst_buffer_, size, events, trigger_event_count, patch.position);"""
-if "events[i].position = patch.position;" in s:s=once(s,old_helper,new_helper,"legacy Strummer helper")
+if "events[i].position = patch.position;" in s:
+    s=once(s,old_helper,new_helper,"legacy Strummer helper")
 p.write_text(s)
 p=D/"part.h"; s=p.read_text()
 a="namespace rings {"
