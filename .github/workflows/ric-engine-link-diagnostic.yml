@@ -138,6 +138,14 @@ jobs:
           # This is a distinct strict link. Do not inherit the combined diagnostic mode.
           b.RIC_LINK = False
           b.RIC_RINGS_ONLY_LINK = True
+          # Preserve the strict Rings-only ELF/map even when the diagnostic
+          # memory gate is short; b.check() below reports the exact shortfall.
+          original_tc = b.tc
+          def diagnostic_tc(tool, *args, allow_memory_overflow=False):
+              if tool == "pi32v2/bin/ld" and b.RIC_RINGS_ONLY_LINK:
+                  allow_memory_overflow = True
+              return original_tc(tool, *args, allow_memory_overflow=allow_memory_overflow)
+          b.tc = diagnostic_tc
           b.OUT.mkdir(parents=True, exist_ok=True)
           log = io.StringIO()
           with contextlib.redirect_stdout(log):
