@@ -169,6 +169,15 @@ inline bool BuildLaneCommandSchedule(
   return true;
 }
 
+// Preserve the original non-template entry point so legacy nullptr/zero-count
+// calls remain well-formed while ABI callers select the templated overload.
+inline bool BuildLaneCommandSchedule(
+    uint8_t polyphony, const VoiceCommand* commands, size_t command_count,
+    LaneCommandSchedule* schedule) {
+  return BuildLaneCommandSchedule<VoiceCommand>(
+      polyphony, commands, command_count, schedule);
+}
+
 }  // namespace rings_event
 }  // namespace ric
 
