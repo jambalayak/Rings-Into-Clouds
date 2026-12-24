@@ -34,7 +34,7 @@ void run() {
   bool changed=false;for(size_t i=17;i<n;++i)changed|=std::fabs(aout[i]-bout[i])>1.0e-7f;
   require(changed,"delayed event had no effect");
 
-  const size_t offsets[]={0u,17u,n-1u};const float ratio=2.4107142857f,position=0.58f;
+  const size_t offsets[]={0u,17u,n-1u};const float ratio=(0.27f/8.0f)/0.014f,position=0.58f;
   for(size_t oi=0;oi<3;++oi){
     rings::Plucker event_path,split_reference;event_path.Init();split_reference.Init();
     stmlib::Random::Seed(0x31415926u);event_path.Trigger(0.02f,0.12f,0.35f);
@@ -45,7 +45,8 @@ void run() {
     stmlib::Random::Seed(0x27182818u);
     if(offsets[oi]==0u){split_reference.Trigger(cursor.frequency,Cutoff(cursor.frequency,ratio),position);split_reference.Process(aout,n);}
     else{split_reference.Process(aout,offsets[oi]);split_reference.Trigger(cursor.frequency,Cutoff(cursor.frequency,ratio),position);split_reference.Process(aout+offsets[oi],n-offsets[oi]);}
-    same(aout,bout,0,n,"event cursor differs from legacy Process/Trigger split");
+    char message[96]; std::snprintf(message,sizeof(message),"event cursor differs at offset %lu",static_cast<unsigned long>(offsets[oi]));
+    same(aout,bout,0,n,message);
   }
 
   rings::Plucker at_zero,pretriggered;at_zero.Init();pretriggered.Init();
