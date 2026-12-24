@@ -11,6 +11,11 @@
 #include "rings_event_abi_adapter.h"
 #include "rings_rate_adapter.h"
 #include "rings_buffer_ranges.h"
+extern "C" {
+#include "marbles_runtime_outputs.h"
+#include "marbles_routing.h"
+#include "marbles_rings_pitch_config.h"
+}
 
 #define RIC_RINGS_OWNER_PENDING_MAX 128u
 #define RIC_RINGS_OWNER_PENDING_RAM_CAPACITY 64u
@@ -72,6 +77,60 @@ inline PendingVoiceCommand OwnerStreamPackPending(
   pending.batch_kind = command.batch_kind;
   return pending;
 }
+inline int16_t OwnerStreamUnitToQ15(float value) {
+  if (!(value > 0.0f)) return 0;
+  if (value >= 1.0f) return 32767;
+  return static_cast<int16_t>(value * 32767.0f + 0.5f);
+}
+inline float OwnerStreamQ15ToUnit(int32_t value) {
+  if (value < 0) value = 0;
+  if (value > 32767) value = 32767;
+  return static_cast<float>(value) / 32767.0f;
+}
+inline void OwnerStreamApplyMarbles(
+    const ric_rings_performance_t* base_performance,
+    const ric_rings_patch_t* base_patch,
+    const marbles_routing_t* routing,
+    const marbles_runtime_output_t* output,
+    uint8_t pitch_span,
+    ric_rings_performance_t* modulated_performance,
+    ric_rings_patch_t* modulated_patch) {
+  if (!base_performance || !base_patch || !routing || !output ||
+      !modulated_performance || !modulated_patch) return;
+  *modulated_performance = *base_performance;
+  *modulated_patch = *base_patch;
+  const int16_t sources[MARBLES_LANE_COUNT] = {
+      output->x1, output->x2, output->x3, output->y};
+  int32_t modulation[MARBLES_ROUTE_DEST_COUNT] = {};
+  for (uint32_t lane = 0u; lane < MARBLES_LANE_COUNT; ++lane) {
+    const uint8_t destination = routing->lane[lane].destination;
+    if (destination > MARBLES_ROUTE_PITCH &&
+        destination < MARBLES_ROUTE_DEST_COUNT)
+      modulation[destination] += marbles_routing_modulation(
+          &routing->lane[lane], sources[lane]);
+  }
+  modulated_patch->structure = OwnerStreamQ15ToUnit(
+      static_cast<int32_t>(OwnerStreamUnitToQ15(base_patch->structure)) +
+      modulation[MARBLES_ROUTE_STRUCTURE]);
+  modulated_patch->brightness = OwnerStreamQ15ToUnit(
+      static_cast<int32_t>(OwnerStreamUnitToQ15(base_patch->brightness)) +
+      modulation[MARBLES_ROUTE_BRIGHTNESS]);
+  modulated_patch->damping = OwnerStreamQ15ToUnit(
+      static_cast<int32_t>(OwnerStreamUnitToQ15(base_patch->damping)) +
+      modulation[MARBLES_ROUTE_DAMPING]);
+  modulated_patch->position = OwnerStreamQ15ToUnit(
+      static_cast<int32_t>(OwnerStreamUnitToQ15(base_patch->position)) +
+      modulation[MARBLES_ROUTE_POSITION]);
+  const int16_t pitch_q8 = marbles_routing_pitch_offset_q8_all(
+      routing, output->x1, output->x2, output->x3, output->y, pitch_span);
+  modulated_performance->tonic = base_performance->tonic +
+      static_cast<float>(pitch_q8) / 256.0f;
+  if (modulated_performance->tonic > 72.0f)
+    modulated_performance->tonic = 72.0f;
+  if (modulated_performance->tonic < -72.0f)
+    modulated_performance->tonic = -72.0f;
+}
+
 inline ric_rings_voice_command_t OwnerStreamExpandPending(
     const PendingVoiceCommand& pending) {
   ric_rings_voice_command_t command = {};
@@ -207,6 +266,8 @@ struct OwnerStream {
   uint64_t input_frames;
   uint64_t rings_frames;
   uint16_t pending_count;
+  marbles_runtime_output_t marbles_output;
+  uint8_t marbles_output_valid;
   uint8_t faulted;
 };
 
@@ -338,7 +399,10 @@ inline int32_t OwnerStreamProcess(
     OwnerStream* s, const OwnerStreamOps* ops,
     ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
     const float* input, uint32_t input_frames,
-    ric_rings_event_storage_t* storage, uint32_t output_capacity) {
+    ric_rings_event_storage_t* storage, uint32_t output_capacity,
+    volatile marbles_runtime_event_queue_t* marbles_queue = 0,
+    const marbles_routing_t* marbles_routing = 0,
+    uint8_t marbles_pitch_span = MARBLES_RINGS_PITCH_SPAN_DEFAULT) {
   if (!s || !s->pending_overflow || s->faulted || !ops || !ops->validate || !ops->strummer ||
       !ops->process || !performance || !patch || !storage || !input_frames ||
       input_frames > RIC_RATE_MAX_INPUT_BLOCK ||
@@ -520,6 +584,63 @@ inline int32_t OwnerStreamProcess(
     const uint32_t chunk_start = offset;
     const uint32_t chunk = ric_rate_part_chunk(converted - offset);
     const uint32_t chunk_end = chunk_start + chunk;
+    /* Marbles CV is control-rate: preserve each event's block-relative
+     * offset and apply it at the next bounded 24-frame Part chunk. */
+    if (marbles_queue) {
+      for (;;) {
+        marbles_runtime_event_t next_event = {};
+        const uint8_t peeked = marbles_runtime_event_queue_peek(
+            marbles_queue, &next_event);
+        if (peeked == 0u) break;
+        if (peeked == 2u) {
+          marbles_runtime_event_t discarded = {};
+          const uint8_t popped = marbles_runtime_event_queue_pop(
+              marbles_queue, &discarded);
+          if (popped == 2u) {
+            s->marbles_output = marbles_runtime_output_t();
+            s->marbles_output_valid = 1u;
+            continue;
+          }
+          if (popped == 0u) break;
+          next_event = discarded;
+        } else {
+          if (next_event.sample_offset >= input_frames) {
+            (void)marbles_runtime_event_queue_pop(marbles_queue, &next_event);
+            s->marbles_output = marbles_runtime_output_t();
+            s->marbles_output_valid = 1u;
+            continue;
+          }
+          const uint64_t absolute_event_frame = ric_rate_event_frame(
+              s->input_frames + next_event.sample_offset, 0u);
+          const uint64_t relative_event_frame =
+              absolute_event_frame >= s->rings_frames
+                  ? absolute_event_frame - s->rings_frames : 0u;
+          if (relative_event_frame > chunk_start) break;
+          const uint8_t popped = marbles_runtime_event_queue_pop(
+              marbles_queue, &next_event);
+          if (popped == 2u) {
+            s->marbles_output = marbles_runtime_output_t();
+            s->marbles_output_valid = 1u;
+            continue;
+          }
+          if (popped == 0u) break;
+        }
+        if (next_event.sample_offset >= input_frames) {
+          s->marbles_output = marbles_runtime_output_t();
+          s->marbles_output_valid = 1u;
+          continue;
+        }
+        s->marbles_output.sample_offset = next_event.sample_offset;
+        s->marbles_output.x1 = next_event.x1;
+        s->marbles_output.x2 = next_event.x2;
+        s->marbles_output.x3 = next_event.x3;
+        s->marbles_output.y = next_event.y;
+        s->marbles_output.t1 = next_event.t1;
+        s->marbles_output.t2 = next_event.t2;
+        s->marbles_output.t3 = next_event.t3;
+        s->marbles_output_valid = 1u;
+      }
+    }
     uint16_t command_count = 0u;
     while (command_count < s->pending_count &&
            OwnerStreamPendingAt(s, command_count)->sample_offset < chunk_end) {
@@ -532,7 +653,12 @@ inline int32_t OwnerStreamProcess(
     for (uint16_t i = 0u; i < command_count; ++i)
       abi_scratch[i] = OwnerStreamExpandPending(*OwnerStreamPendingAt(s, i));
     ric_rings_performance_t chunk_performance = *performance;
+    ric_rings_patch_t chunk_patch = *patch;
     chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
+    if (s->marbles_output_valid && marbles_routing)
+      OwnerStreamApplyMarbles(performance, patch, marbles_routing,
+          &s->marbles_output, marbles_pitch_span,
+          &chunk_performance, &chunk_patch);
     if (!command_count && !render_active) {
       /* No current owner, no tail, and no command in this chunk: write exact
        * silence while still advancing both rate converters and the block
@@ -542,7 +668,7 @@ inline int32_t OwnerStreamProcess(
         workspace->rings_aux[offset + i] = 0.0f;
       }
     } else {
-      if (ops->process(&chunk_performance, patch, workspace->exciter + offset,
+      if (ops->process(&chunk_performance, &chunk_patch, workspace->exciter + offset,
                        workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
                        command_count ? abi_scratch : 0, command_count) != 0)
         return -1;
@@ -552,6 +678,31 @@ inline int32_t OwnerStreamProcess(
     }
     if (command_count) OwnerStreamRemove(s, command_count);
     offset += chunk;
+  }
+
+  /* Drain the rest of this producer block so no relative offsets leak
+   * into the next block. Events in the final chunk become the held CV state
+   * for the next block; overflow/reset boundaries return to neutral CV. */
+  if (marbles_queue) {
+    for (;;) {
+      marbles_runtime_event_t event = {};
+      const uint8_t status = marbles_runtime_event_queue_pop(marbles_queue, &event);
+      if (status == 0u) break;
+      if (status == 2u || event.sample_offset >= input_frames) {
+        s->marbles_output = marbles_runtime_output_t();
+        s->marbles_output_valid = 1u;
+        continue;
+      }
+      s->marbles_output.sample_offset = event.sample_offset;
+      s->marbles_output.x1 = event.x1;
+      s->marbles_output.x2 = event.x2;
+      s->marbles_output.x3 = event.x3;
+      s->marbles_output.y = event.y;
+      s->marbles_output.t1 = event.t1;
+      s->marbles_output.t2 = event.t2;
+      s->marbles_output.t3 = event.t3;
+      s->marbles_output_valid = 1u;
+    }
   }
 
   for (uint16_t i = 0; i < s->pending_count; ++i) {

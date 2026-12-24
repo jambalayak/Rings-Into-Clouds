@@ -304,7 +304,9 @@ extern "C" int32_t ric_audio_consumer_process(
     const int32_t returned = ric::rings_event::OwnerStreamProcess(
         &ric_owner_stream_storage, &ric_audio_owner_ops,
         &ric_audio_performance, &ric_audio_patch, input, input_frames,
-        &ric_rings_event_storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
+        &ric_rings_event_storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT,
+        &marbles_runtime_event_queue, &marbles_rings_routing,
+        marbles_rings_pitch_span_get());
     if (returned < 0)
         return -1;
 

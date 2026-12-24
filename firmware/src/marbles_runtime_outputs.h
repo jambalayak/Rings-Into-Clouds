@@ -142,6 +142,34 @@ static inline uint8_t marbles_runtime_event_queue_push(
     return 1u;
 }
 
+/* Read the next event without consuming it. This lets the audio consumer
+ * preserve block-relative timing while dispatching controls at bounded DSP
+ * chunk boundaries. Returns 1 for a record, 0 when empty, 2 on overflow. */
+static inline uint8_t marbles_runtime_event_queue_peek(
+        volatile marbles_runtime_event_queue_t *queue,
+        marbles_runtime_event_t *event)
+{
+    uint32_t read_index, write_index;
+    const volatile marbles_runtime_event_t *slot;
+    if (!queue || !event) return 0u;
+    if (__atomic_load_n(&queue->overflow, __ATOMIC_ACQUIRE)) return 2u;
+    read_index = __atomic_load_n(&queue->read_index, __ATOMIC_RELAXED);
+    write_index = __atomic_load_n(&queue->write_index, __ATOMIC_ACQUIRE);
+    if (read_index == write_index) return 0u;
+    slot = &queue->entries[read_index & MARBLES_RUNTIME_EVENT_MASK];
+    event->sample_offset = __atomic_load_n(&slot->sample_offset, __ATOMIC_RELAXED);
+    event->sample_ticks = __atomic_load_n(&slot->sample_ticks, __ATOMIC_RELAXED);
+    event->note = __atomic_load_n(&slot->note, __ATOMIC_RELAXED);
+    event->x1 = __atomic_load_n(&slot->x1, __ATOMIC_RELAXED);
+    event->x2 = __atomic_load_n(&slot->x2, __ATOMIC_RELAXED);
+    event->x3 = __atomic_load_n(&slot->x3, __ATOMIC_RELAXED);
+    event->y = __atomic_load_n(&slot->y, __ATOMIC_RELAXED);
+    event->t1 = __atomic_load_n(&slot->t1, __ATOMIC_RELAXED);
+    event->t2 = __atomic_load_n(&slot->t2, __ATOMIC_RELAXED);
+    event->t3 = __atomic_load_n(&slot->t3, __ATOMIC_RELAXED);
+    return 1u;
+}
+
 /* Returns 1 for a record, 0 when empty, and 2 on overflow. Overflow is
  * fail-closed: the consumer discards the unread prefix and acknowledges it. */
 static inline uint8_t marbles_runtime_event_queue_pop(

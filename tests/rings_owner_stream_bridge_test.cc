@@ -29,6 +29,10 @@ struct Probe {
   uint8_t command_kind[128];
   uint8_t command_batch_index[128];
   uint8_t command_batch_count[128];
+  float process_tonic[64];
+  float process_structure[64];
+  float process_brightness[64];
+  float process_damping[64];
 };
 static Probe probe = {};
 
@@ -41,11 +45,16 @@ static int32_t strummer(const float*, uint32_t,
   return 0;
 }
 static int32_t process_owner(
-    const ric_rings_performance_t* performance, const ric_rings_patch_t*,
+    const ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
     const float* input, float* out, float* aux, uint32_t frames,
     const ric_rings_voice_command_t* commands, uint32_t command_count) {
   assert(performance && performance->strum == 0u);
   assert(input && out && aux && frames && frames <= 24u);
+  assert(probe.process_calls < 64u);
+  probe.process_tonic[probe.process_calls] = performance->tonic;
+  probe.process_structure[probe.process_calls] = patch->structure;
+  probe.process_brightness[probe.process_calls] = patch->brightness;
+  probe.process_damping[probe.process_calls] = patch->damping;
   ++probe.process_calls;
   for (uint32_t i = 0; i < command_count; ++i) {
     assert(commands && commands[i].sample_offset < frames);
@@ -495,6 +504,80 @@ static void test_cpu1_dispatch_discards_partial_output_and_closes_modulation() {
   assert(success_dispatch.error_close_calls == 0u);
 }
 
+static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_event_storage_t storage = {};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {0.5f, 0.5f, 0.5f, 0.5f};
+  float input[32] = {};
+  volatile marbles_runtime_event_queue_t queue = {};
+  marbles_runtime_event_queue_init(&queue);
+  marbles_routing_t routing = {};
+  marbles_routing_init(&routing);
+
+  /* Offset 22 maps to Rings frame 24: the first 24-frame chunk uses the
+   * base controls and the second chunk sees the new X1/X3/Y values. */
+  marbles_runtime_event_t event = {};
+  event.sample_offset = 22u;
+  event.x1 = 16384;
+  event.x3 = 16384;
+  event.y = 16384;
+  assert(marbles_runtime_event_queue_push(&queue, &event));
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
+                   RIC_RINGS_NOTE_ON, true);
+  probe = {};
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT, &queue, &routing, 12u) == 32);
+  assert(probe.process_calls >= 2u);
+  assert(fabsf(probe.process_tonic[0]) < 1.0e-4f);
+  assert(fabsf(probe.process_structure[0] - 0.5f) < 1.0e-4f);
+  assert(fabsf(probe.process_tonic[1] - 3.0f) < 0.02f);
+  assert(fabsf(probe.process_structure[1] - 0.75f) < 0.02f);
+  assert(fabsf(probe.process_brightness[1] - 0.75f) < 0.02f);
+  marbles_runtime_event_t empty = {};
+  assert(marbles_runtime_event_queue_pop(&queue, &empty) == 0u);
+
+  /* Y is assignable: route it to damping and ensure brightness returns to
+   * its base value while damping receives the same signed modulation. */
+  assert(marbles_routing_set_lane(&routing, MARBLES_LANE_Y,
+      MARBLES_ROUTE_DAMPING, 16384u, MARBLES_POLARITY_BIPOLAR));
+  event.sample_offset = 0u;
+  event.x1 = event.x3 = event.y = 0;
+  event.y = 16384;
+  assert(marbles_runtime_event_queue_push(&queue, &event));
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
+                   RIC_RINGS_NOTE_ON, false);
+  probe = {};
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT, &queue, &routing, 12u) == 32);
+  assert(probe.process_calls > 0u);
+  assert(fabsf(probe.process_brightness[0] - 0.5f) < 1.0e-4f);
+  assert(fabsf(probe.process_damping[0] - 0.75f) < 0.02f);
+
+  /* A queue overflow is acknowledged as a reset boundary and clears the
+   * held CV state instead of leaving an old pitch/parameter offset latched. */
+  marbles_runtime_event_queue_init(&queue);
+  for (uint32_t i = 0u; i < MARBLES_RUNTIME_EVENT_CAPACITY; ++i)
+    assert(marbles_runtime_event_queue_push(&queue, &event));
+  assert(!marbles_runtime_event_queue_push(&queue, &event));
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
+                   RIC_RINGS_NOTE_ON, false);
+  probe = {};
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT, &queue, &routing, 12u) == 32);
+  assert(stream.marbles_output_valid);
+  assert(stream.marbles_output.x1 == 0 && stream.marbles_output.x3 == 0 &&
+         stream.marbles_output.y == 0);
+  assert(probe.process_calls > 0u);
+  assert(fabsf(probe.process_tonic[0]) < 1.0e-4f);
+  assert(fabsf(probe.process_brightness[0] - 0.5f) < 1.0e-4f);
+}
+
 int main() {
   test_cpu1_dispatch_discards_partial_output_and_closes_modulation();
   ric::rings_event::PendingVoiceCommand stream_overflow[64] = {};
@@ -503,6 +586,7 @@ int main() {
   test_mono_exciter_converter_matches_duplicate_stereo();
   test_compact_pending_command_round_trip();
   test_owner_stream_active_output_predicate();
+  test_marbles_queue_modulates_rings_and_drains_overflow();
   test_null_input_means_silence();
   test_idle_skip_keeps_active_tail_processing();
   test_note_on_activates_remaining_chunks();

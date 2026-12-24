@@ -1972,7 +1972,7 @@ static int32_t click_beat_now(void)
 static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_outputs_t marbles_outputs;
-static marbles_routing_t marbles_rings_routing;
+marbles_routing_t marbles_rings_routing;
 static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
