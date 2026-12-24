@@ -1245,3 +1245,14 @@ This audit adds no audio-block call, buffer or lifecycle change. The post-master
 - Capacity alone does not establish a safe implementation. The int32 mixer output is a wider accumulator and can exceed signed-Q15 range; packing to int16 must define explicit saturating conversion and its clipping consequences. Re-expansion must sign-extend each Q15 sample and run backwards so it cannot overwrite unread packed samples. Also review C/C++ effective-type/strict-aliasing and object-lifetime rules before treating the int32 DMA storage as an int16 array; a raw pointer cast is not accepted as proof. A memcpy-based or explicitly union-backed representation may be safer, but must be measured and tested on the target compiler.
 - The compact path still needs focused tests for positive/negative saturation, exact endpoints, zero, odd/even sample positions, stereo ordering, round-trip sign extension, in-place Clouds/reverb aliasing, and untouched bytes outside the 128-byte packed region. Test the exact FM-1 CTL=32 boundary and reject larger blocks before calling Clouds.
 - No production code, buffers, tests, or workflows were changed by this audit. No target CPU timing, stack watermark, or fresh memory link is claimed.
+
+
+## Harbour overload isolation profile (24 December 2026)
+
+The first Rings+Clouds Harbour package booted but failed to sustain real time: 0.66–0.68x at 240 MHz (147–162% load), then 0.95–0.96x at 160 MHz (104% load), with 396,587 dropped frames. The user also observed that Harbour control gestures produced no visible screen changes and no sound.
+
+The source audit found that ric_audio_consumer_init() starts Granular Clouds with bypass disabled, and mix_part() advances the full Clouds processor on every successful Rings block, including silent Rings blocks. The firmware UI input/draw loop runs in the main loop while the audio ISR is overrunning its deadline. ISR overload is therefore a plausible common cause of both missing UI response and silence; the report does not prove the UI event path itself is disconnected.
+
+A diagnostic-only build flag, FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1, now makes the Harbour comparison package start with Clouds bypassed while retaining the Clouds processor, API and all four modes. The normal firmware default remains unchanged (flag absent means bypass off). This isolates Rings + master reverb from continuous Granular Clouds cost. It does not yet establish that the remaining path meets real-time deadlines.
+
+Commits: ee073ca9 (build flag passthrough), f6f24cb4 (diagnostic startup bypass), ddb94f8f (Harbour comparison workflow and manifest). Workflow run #6 / 51496822303 was created but reported failure with zero jobs; no build artifact was produced and no build/test pass is claimed. Investigate the workflow dispatch/check-run state before asking the user to load another package.
