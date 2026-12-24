@@ -91,7 +91,9 @@ static volatile uint8_t panic_req;       /* bit per track: release every soundin
 static volatile uint8_t clock_lost;      /* 1.8: an external clock (G_CLOCK 1 USB, 2 TRS) stopped coming: the play
                                           * stopped (the UI says so) */
 static volatile uint8_t midi_hint;       /* MIDI IN played track n - 1, which is not the selected one (the UI says so) */
-static volatile uint8_t midi_seen;
+static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI IN note-on played it since the UI last
+                                          * looked (ui_input.c midi_follow: the track's light, AUTO SELECT;
+                                          * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
 uint8_t ric_rings_sequencer_source_get(void)
 {
@@ -104,9 +106,7 @@ int ric_rings_sequencer_source_set(uint8_t source)
         return 0;
     __atomic_store_n(&ric_rings_sequencer_source_requested, source, __ATOMIC_RELEASE);
     return 1;
-}       /* 1.5.5 (#208): bit per track, a MIDI IN note-on played it since the UI last
-                                          * looked (ui_input.c midi_follow: the track's light, AUTO SELECT;
-                                          * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
+}
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 static int drum_track(const track_t *t);
