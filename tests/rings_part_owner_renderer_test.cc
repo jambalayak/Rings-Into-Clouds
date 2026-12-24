@@ -164,6 +164,8 @@ void TestCombinedOwnerStrumDispatch(
     Command(offset, 711u, ric::rings_event::kVoiceCommandNoteOn, 1u, 67u),
     Command(offset, 711u, ric::rings_event::kVoiceCommandNoteOff, 1u, 67u)
   };
+  for (size_t i = 0; i < 4u; ++i)
+    commands[i].source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
   LaneCommandSchedule schedule = Schedule(commands, 4u);
   const rings::StrumEvent strum = {offset, 3u};
   const rings::PerformanceState state = Performance();
@@ -224,6 +226,10 @@ void TestCombinedOwnerStrumDispatch(
               combined.get()->HostVoiceTailStateSumSquares(1) == lane1_before,
           "rejected Strummer event mutated resonator state");
 
+  Require(!combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
+              state, patch, input, combined_out, combined_aux, kSamples,
+              schedule, nullptr, 0u),
+          "one-shot owner pair without a Strummer event was accepted");
   rings::StrumEvent unmatched = {12u, 1u};
   Require(!combined.get()->ProcessWithVoiceCommandsAndStrumEvents(
               state, patch, input, combined_out, combined_aux, kSamples,
