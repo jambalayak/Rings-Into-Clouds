@@ -555,6 +555,53 @@ extern "C" int32_t ric_rings_process_voice_commands(
         ric_owner_schedule) ? 0 : -1;
 }
 
+extern "C" int32_t ric_rings_process_voice_commands_and_strum_events(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_voice_command_t *commands, uint32_t command_count,
+    const ric_rings_strum_event_t *events, uint32_t event_count)
+{
+    if (!ric_dsp_initialised ||
+        !ric_rings_valid_performance(performance_state) ||
+        !ric_rings_valid_patch(patch) || !input || !out || !aux ||
+        frames == 0u || frames > rings::kMaxBlockSize ||
+        command_count > ric::rings_event::kLaneDispatchMaxCommands ||
+        (command_count && !commands) || event_count > 2u ||
+        (event_count && !events))
+        return -1;
+
+    for (uint32_t i = 0; i < command_count; ++i) {
+        if (commands[i].reserved[0] || commands[i].reserved[1] ||
+            commands[i].trigger_mask ||
+            commands[i].kind < ric::rings_event::kVoiceCommandNoteOn ||
+            commands[i].kind > ric::rings_event::kVoiceCommandRetrigger)
+            return -1;
+    }
+    if (!ric::rings_event::BuildLaneCommandSchedule(
+            static_cast<uint8_t>(ric_rings_polyphony),
+            commands, command_count, &ric_owner_schedule) ||
+        ric_owner_schedule.global_count != 0u)
+        return -1;
+
+    rings::StrumEvent native_events[2] = {};
+    for (uint32_t i = 0; i < event_count; ++i) {
+        if (events[i].reserved || !events[i].source_mask ||
+            (events[i].source_mask & ~3u) ||
+            events[i].sample_offset >= frames ||
+            (i && events[i].sample_offset <= events[i - 1u].sample_offset))
+            return -1;
+        native_events[i].sample_offset = events[i].sample_offset;
+        native_events[i].source_mask = events[i].source_mask;
+    }
+    const rings::PerformanceState state =
+        ric_rings_to_cpp(*performance_state);
+    const rings::Patch product_patch = ric_rings_to_cpp(*patch);
+    return rings_part()->ProcessWithVoiceCommandsAndStrumEvents(
+        state, product_patch, input, out, aux, frames, ric_owner_schedule,
+        event_count ? native_events : NULL, event_count) ? 0 : -1;
+}
+
 extern "C" int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy)
 {
     if (!ric_dsp_initialised || !energy ||

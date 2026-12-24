@@ -37,6 +37,16 @@ header = once(header, "  inline bool bypass() const { return bypass_; }",
       const PerformanceState& performance_state, const Patch& patch,
       const float* in, float* out, float* aux, size_t size,
       const ric::rings_event::LaneCommandSchedule& schedule);
+  // Consume a coalesced, block-local T1/T3 Strummer timeline in the same
+  // Part pass as owner commands. Each strum edge must coincide with at least
+  // one same-sample owner NOTE_ON/NOTE_OFF one-shot pair. The NOTE_ON carries
+  // the lane/pitch and performs the model-specific excitation; this wrapper
+  // validates the physical trigger provenance then advances DSP exactly once.
+  bool ProcessWithVoiceCommandsAndStrumEvents(
+      const PerformanceState& performance_state, const Patch& patch,
+      const float* in, float* out, float* aux, size_t size,
+      const ric::rings_event::LaneCommandSchedule& schedule,
+      const StrumEvent* strum_events, size_t strum_event_count);
 #ifdef TEST
   void HostCopyOwnerVoiceOutput(int32_t voice, float* out, float* aux,
                                 size_t size) const {
@@ -642,6 +652,98 @@ bool Part::ProcessWithVoiceCommands(
   }
   limiter_.Process(out, aux, size, model_gains_[model_]);
   return true;
+}
+
+bool Part::ProcessWithVoiceCommandsAndStrumEvents(
+    const PerformanceState& performance_state,
+    const Patch& patch,
+    const float* in,
+    float* out,
+    float* aux,
+    size_t size,
+    const ric::rings_event::LaneCommandSchedule& schedule,
+    const StrumEvent* strum_events,
+    size_t strum_event_count) {
+  using namespace ric::rings_event;
+  // T1/T3 are represented as one physical trigger per sample. Coincident
+  // sources must already be coalesced into one mask (T1, T3, or T1|T3).
+  if (strum_event_count > 2u || (strum_event_count && !strum_events) ||
+      schedule.ordered_count > kLaneDispatchMaxCommands)
+    return false;
+  uint16_t previous_offset = 0u;
+  for (size_t event_index = 0; event_index < strum_event_count; ++event_index) {
+    const StrumEvent& event = strum_events[event_index];
+    if (event.sample_offset >= size || event.source_mask == 0u ||
+        (event.source_mask & ~0x03u) != 0u ||
+        (event_index && event.sample_offset <= previous_offset))
+      return false;
+    previous_offset = event.sample_offset;
+
+    // A physical strum excites the owner(s) allocated by the producer at
+    // this exact local sample. Accept one or more coincident owner one-shots
+    // (e.g. independently owned T1 and T3 events) but require each NOTE_ON
+    // to have its matching same-sample NOTE_OFF later in ordered chronology.
+    bool matched_one_shot = false;
+    for (uint8_t command_index = 0;
+         command_index < schedule.ordered_count; ++command_index) {
+      const VoiceCommand& note_on = schedule.ordered[command_index];
+      if (note_on.sample_offset != event.sample_offset ||
+          note_on.kind != kVoiceCommandNoteOn) continue;
+      for (uint8_t release_index =
+               static_cast<uint8_t>(command_index + 1u);
+           release_index < schedule.ordered_count; ++release_index) {
+        const VoiceCommand& note_off = schedule.ordered[release_index];
+        if (note_off.sample_offset == event.sample_offset &&
+            note_off.kind == kVoiceCommandNoteOff &&
+            note_off.owner_id == note_on.owner_id &&
+            note_off.source == note_on.source &&
+            note_off.voice == note_on.voice) {
+          matched_one_shot = true;
+          break;
+        }
+      }
+    }
+    if (!matched_one_shot) return false;
+  }
+
+  // A same-sample NOTE_ON/NOTE_OFF pair is the producer's one-shot T1/T3
+  // owner allocation. It is invalid without the matching StrumEvent; this
+  // prevents silently falling back to the old note-pair-only substitute.
+  for (uint8_t command_index = 0;
+       command_index < schedule.ordered_count; ++command_index) {
+    const VoiceCommand& note_on = schedule.ordered[command_index];
+    if (note_on.kind != kVoiceCommandNoteOn) continue;
+    bool has_same_sample_release = false;
+    for (uint8_t release_index =
+             static_cast<uint8_t>(command_index + 1u);
+         release_index < schedule.ordered_count; ++release_index) {
+      const VoiceCommand& note_off = schedule.ordered[release_index];
+      if (note_off.sample_offset == note_on.sample_offset &&
+          note_off.kind == kVoiceCommandNoteOff &&
+          note_off.owner_id == note_on.owner_id &&
+          note_off.source == note_on.source &&
+          note_off.voice == note_on.voice) {
+        has_same_sample_release = true;
+        break;
+      }
+    }
+    if (!has_same_sample_release) continue;
+    if (note_on.source != RIC_RINGS_NOTE_SOURCE_SEQUENCER) return false;
+    bool has_strum_event = false;
+    for (size_t event_index = 0; event_index < strum_event_count;
+         ++event_index) {
+      if (strum_events[event_index].sample_offset == note_on.sample_offset) {
+        has_strum_event = true;
+        break;
+      }
+    }
+    if (!has_strum_event) return false;
+  }
+
+  // The owner renderer owns the only DSP advance. Do not call legacy
+  // Process()/ProcessWithStrumEvents() before or after this dispatch.
+  return ProcessWithVoiceCommands(
+      performance_state, patch, in, out, aux, size, schedule);
 }
 
 """

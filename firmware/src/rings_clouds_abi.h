@@ -166,6 +166,12 @@ int32_t ric_rings_process_voice_commands(
     const ric_rings_patch_t *patch,
     const float *input, float *out, float *aux, uint32_t frames,
     const ric_rings_voice_command_t *commands, uint32_t command_count);
+int32_t ric_rings_process_voice_commands_and_strum_events(
+    const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch,
+    const float *input, float *out, float *aux, uint32_t frames,
+    const ric_rings_voice_command_t *commands, uint32_t command_count,
+    const ric_rings_strum_event_t *events, uint32_t event_count);
 int32_t ric_rings_voice_tail_energy(uint32_t voice, double *energy);
 int32_t ric_rings_voice_tail_drained(uint32_t voice, uint32_t *drained);
 int32_t ric_rings_process(const ric_rings_performance_t *performance_state,
