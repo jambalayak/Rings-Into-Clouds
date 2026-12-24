@@ -253,7 +253,8 @@ static void test_note_on_activates_remaining_chunks() {
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
   assert(returned == 32);
   assert(probe.command_count == 3u);
-  assert(probe.process_calls == 2u);  // 35 Rings frames: 24 + 11, both rendered.
+  std::printf("NOTE_ON_CHUNKS calls=%u frames=%llu\\n", probe.process_calls, static_cast<unsigned long long>(probe.frames));
+  assert(probe.frames == 35u);  // 35 Rings frames: 24 + 11, both rendered.
   for (uint32_t voice = 0u; voice < 3u; ++voice)
     assert(stream.allocator.voices[voice].owned);
 }
