@@ -1,3 +1,14 @@
+### 2026-12-24 — Idle Rings DSP optimisation host validation PASS
+
+- **Host validation passed:** Rings pinned host workflow run #1232 completed successfully: 95 steps, 0 failures. Link: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51521267852. This includes the owner-stream bridge tests (idle silence skip, active tail preservation, in-block note-on activation, delayed event scheduling) and the real Rings C ABI delayed-event test. Earlier target compile-only run #499 and target link diagnostic #526 passed for the source implementation.
+- **Test accounting updates:** `tests/rings_owner_stream_bridge_test.cc` and `tests/rings_stream_bridge_abi_test.cc` now seed their test probe's absolute frame cursor at the first active chunk when the idle fast path legitimately skips earlier chunks. These are test-harness changes; the production frame timeline and delayed command offsets remain continuous.
+- **Current Chat 3 feature HEAD:** `fc7932d62e25a6a6f258957d16648eed187aa634`. This includes the idle Rings DSP skip and passing regression coverage. No new Harbour package has been built; do not ask the user to retest yet.
+- **Still blocking a usable instrument:** The Rings UI engine slot is still hidden/reserved (ID 15 rejected by project validation, `ENG_RESERVED` in engine table); UI has no Rings-specific descriptors or live patch/performance mailbox. T1/T3 strum transactions are still rejected by the production owner-stream consumer even though the separate C ABI strum-event path exists. These are the next implementation targets.
+- **User runtime report remains FAILED:** Harbour package `d14b081fcc77d5059cd49819b7d356f9cf914a4b2156b149089b17a55b7486b1` had no visible UI response or sound; variable speed and cumulative dropped frames. User should not reload this package. UI starvation remains plausible but unproven; the successful host idle-skip tests are not runtime evidence.
+- **Boundaries:** Only Chat 3 feature branch changed. No Chat 1/2 feature changes, no main/development changes, no merge/release/flash/install, no diagnostic baseline change, no production live-audio activation.
+
+---
+
 ### 2026-12-24 — Idle Rings DSP optimisation and remaining product blockers
 
 - **User Harbour result:** The diagnostic package `d14b081fcc77d5059cd49819b7d356f9cf914a4b2156b149089b17a55b7486b1` is unusable: virtual controls accept gestures, but the display does not visibly change and no sound is heard. Latest report: Pixel 10 Pro / Android 17, 120 MHz auto/JIT, speed samples 1.40x down to 0.32x, cumulative 737,454 dropped frames, 0 AAudio xruns, 0 MIDI bytes dropped. Dropped count is cumulative across boots. User was told not to retest this package.
