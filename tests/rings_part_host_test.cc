@@ -1289,8 +1289,8 @@ void TestResonatorFrequencyEventContinuity() {
     frequency_parts[i]->set_damping(0.55f);
   }
   const rings::Resonator::FrequencyEvent frequency_events[2] = {
-      {offset - 8u, new_frequency},
-      {offset - 3u, 0.157f}
+      {new_frequency, static_cast<uint16_t>(offset - 8u), 0u},
+      {0.157f, static_cast<uint16_t>(offset - 3u), 0u}
   };
   Require(one_change.ProcessWithFrequencyEvent(
       input, old_out, old_aux, kSamples,
