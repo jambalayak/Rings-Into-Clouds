@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include "rings_owner_stream_bridge.h"
+#include "rings_cpu1_dispatch.h"
 #include "rings_effect_tail.h"
 
 
@@ -341,7 +342,91 @@ static void test_compact_pending_command_round_trip(void) {
   assert(expanded.reserved[0] == 0u && expanded.reserved[1] == 0u);
 }
 
+
+struct Cpu1DispatchProbe {
+  uint32_t begin_calls;
+  uint32_t error_close_calls;
+  uint32_t consume_calls;
+  uint32_t success_close_calls;
+  uint32_t frames;
+  bool active;
+};
+
+static void cpu1_begin(void* opaque) {
+  ++static_cast<Cpu1DispatchProbe*>(opaque)->begin_calls;
+}
+static void cpu1_close_error(void* opaque) {
+  ++static_cast<Cpu1DispatchProbe*>(opaque)->error_close_calls;
+}
+static void cpu1_consume(void* opaque, const float* out, const float* aux,
+                         uint32_t frames, bool active) {
+  Cpu1DispatchProbe* p = static_cast<Cpu1DispatchProbe*>(opaque);
+  assert(out && aux && frames > 0u);
+  ++p->consume_calls;
+  p->frames = frames;
+  p->active = active;
+  ++p->success_close_calls;  // models mix_rings_stereo_effects() closing mod_end().
+}
+static int32_t fail_after_partial_render(
+    const ric_rings_performance_t*, const ric_rings_patch_t*, const float* input,
+    float* out, float* aux, uint32_t frames,
+    const ric_rings_voice_command_t*, uint32_t) {
+  assert(input && out && aux && frames > 0u);
+  out[0] = 0.75f;
+  aux[0] = -0.5f;
+  return -1;  // DSP has advanced; the caller must discard the partial workspace.
+}
+
+static void test_cpu1_dispatch_discards_partial_output_and_closes_modulation() {
+  using namespace ric::rings_event;
+  PendingVoiceCommand overflow[64] = {};
+  OwnerStream stream = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps failing_ops = {validate, strummer, fail_after_partial_render};
+  Cpu1DispatchOps dispatch_ops = {
+      cpu1_begin, cpu1_close_error, cpu1_consume};
+  Cpu1DispatchProbe dispatch = {};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 0u,
+                   RIC_RINGS_NOTE_ON, false);
+
+  assert(OwnerStreamDispatchCpu1Prototype(
+      &stream, &failing_ops, &performance, &patch, 0, 32u, &storage,
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT, &dispatch_ops, &dispatch) == -1);
+  assert(stream.faulted == 1u);
+  assert(dispatch.begin_calls == 1u);
+  assert(dispatch.error_close_calls == 1u);
+  assert(dispatch.consume_calls == 0u);  // partial OUT/AUX never reach the mixer.
+  assert(dispatch.success_close_calls == 0u);
+  assert(storage.workspace.rings_out[0] == 0.75f);
+  assert(storage.workspace.rings_aux[0] == -0.5f);
+
+  /* A fresh, coordinated stream demonstrates the success-only consume path. */
+  PendingVoiceCommand success_overflow[64] = {};
+  OwnerStream success_stream = {};
+  assert(OwnerStreamInit(&success_stream, 4u, success_overflow));
+  OwnerStreamOps success_ops = {validate, strummer, process_owner};
+  Cpu1DispatchProbe success_dispatch = {};
+  ric_rings_event_storage_t success_storage = {};
+  make_transaction(OwnerStreamBeginTransaction(&success_storage), 32u, 0u,
+                   RIC_RINGS_NOTE_ON, false);
+  probe = {};
+  assert(OwnerStreamDispatchCpu1Prototype(
+      &success_stream, &success_ops, &performance, &patch, 0, 32u,
+      &success_storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT,
+      &dispatch_ops, &success_dispatch) == 32);
+  assert(success_dispatch.begin_calls == 1u);
+  assert(success_dispatch.consume_calls == 1u);
+  assert(success_dispatch.frames == 32u);
+  assert(!success_dispatch.active);
+  assert(success_dispatch.success_close_calls == 1u);
+  assert(success_dispatch.error_close_calls == 0u);
+}
+
 int main() {
+  test_cpu1_dispatch_discards_partial_output_and_closes_modulation();
   ric::rings_event::PendingVoiceCommand stream_overflow[64] = {};
   ric::rings_event::PendingVoiceCommand duplicate_overflow[64] = {};
   ric::rings_event::PendingVoiceCommand edge_overflow[64] = {};
