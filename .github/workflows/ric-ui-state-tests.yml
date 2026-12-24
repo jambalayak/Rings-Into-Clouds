@@ -30,6 +30,8 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - name: Generate host headers
         run: |
           python3 -m pip install Pillow fonttools
