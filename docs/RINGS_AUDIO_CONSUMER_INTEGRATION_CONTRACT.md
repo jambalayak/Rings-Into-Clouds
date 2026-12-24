@@ -35,12 +35,12 @@ records.
   coordinated reset/reboot. No unsafe in-ISR retry or partial output is used.
   Clouds is not advanced after that fault, so its tail is not recovered in the
   current implementation.
-- **Validation:** Host harness #1195 / run
+- **Validation:** Host harness #1192 / run
   `51475703528` passed, including the new real C ABI CPU1 consumer smoke test
   (init, empty 32-frame transaction, Clouds and master reverb calls):
   https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51475703528 .
-  PI32v2 compile-only #480 / run `51475434045` passed and the two-slot target
-  link #508 / run `51475434015` passed on functional source HEAD
+  PI32v2 compile-only #481 / run `51475434045` passed and the two-slot target
+  link #507 / run `51475434015` passed on functional source HEAD
   `b8b79353`:
   https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51475434045 ;
   https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51475434015 .
