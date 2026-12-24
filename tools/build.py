@@ -479,7 +479,9 @@ def check(img, syms, dis, rt):
             # target flags as rings_clouds_abi.cc (not upstream six-model sizes).
             expected = {
                 "Rings Part": 61804, "Rings Strummer": 1832, "Clouds processor": 8684,
-                "Clouds large buffer": 106432, "Clouds small buffer": 53056,
+                # Stereo Spectral/WSOLA-safe profile: two 51,904 B recording
+                # channels plus the pinned 53,376 B workspace in the large buffer.
+                "Clouds large buffer": 105280, "Clouds small buffer": 51904,
             }
             for name, size in expected.items():
                 if measured[name] != size:
