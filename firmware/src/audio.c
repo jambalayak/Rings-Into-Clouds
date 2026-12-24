@@ -18,9 +18,15 @@ _Static_assert(CTL == RIC_AUDIO_Q15_MAX_FRAMES,
 #endif
 
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
-static ric_audio_q15_overlay_t abuf[2u * HALF_FRAMES / CTL] __attribute__((aligned(4)));
+typedef union {
+    int32_t words[2u * HALF_WORDS];
+    ric_audio_q15_overlay_t blocks[2u * HALF_FRAMES / CTL];
+} ric_audio_dma_overlay_t;
+static ric_audio_dma_overlay_t abuf __attribute__((aligned(4)));
 _Static_assert(sizeof(ric_audio_q15_overlay_t) == 2u * CTL * sizeof(int32_t),
                "each DMA sub-block must be one typed Q15 overlay");
+_Static_assert(sizeof(ric_audio_dma_overlay_t) == 2u * HALF_WORDS * sizeof(int32_t),
+               "typed DMA overlay must preserve the original buffer size");
 _Static_assert((HALF_FRAMES % CTL) == 0u,
                "I2S half must contain whole effect sub-blocks");
 #else
@@ -189,7 +195,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
             kb_out_tick = t0 + (HALF_FRAMES + b) * DAC_TICKS;   /* when this block plays (seq.c kb_lat) */
 #endif
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
-            audio_block(&abuf[block_base + b / CTL], CTL);
+            audio_block(&abuf.blocks[block_base + b / CTL], CTL);
 #else
             audio_block(o + 2u * b, CTL);
 #endif
@@ -220,12 +226,9 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
 {
     uint32_t i;
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
-    {
-        int32_t *words = abuf[0].mix_words;
-        for (i = 0; i < 2u * HALF_WORDS; i++)
-            words[i] = 0;
-    }
-    fm1_audio_init(abuf[0].mix_words, HALF_WORDS, isr_alnk0, 3);
+    for (i = 0; i < 2u * HALF_WORDS; i++)
+        abuf.words[i] = 0;
+    fm1_audio_init(abuf.words, HALF_WORDS, isr_alnk0, 3);
 #else
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
