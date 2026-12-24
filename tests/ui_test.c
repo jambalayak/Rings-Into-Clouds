@@ -165,6 +165,7 @@ static void ric_ui_leds(void);
 #include "../firmware/src/ui_draw.c"
 #if defined(RIC_UI_SYNTAX_TEST)
 #undef FELUCCA_RIC_RUNTIME
+#define FELUCCA_RIC_RUNTIME 0
 #endif
 #include "../firmware/src/ui_menu.c"
 #if defined(RIC_UI_SYNTAX_TEST)
@@ -173,6 +174,7 @@ static void ric_ui_leds(void);
 #include "../firmware/src/ui_input.c"
 #if defined(RIC_UI_SYNTAX_TEST)
 #undef FELUCCA_RIC_RUNTIME
+#define FELUCCA_RIC_RUNTIME 0
 #endif
 #include "../firmware/src/ui_layer.c"
 #if defined(RIC_UI_SYNTAX_TEST)
