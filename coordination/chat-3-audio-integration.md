@@ -1,3 +1,14 @@
+### 2026-12-24 — Go: attempt package build via existing host workflow
+
+- **Coordination refresh:** Chat 3 feature HEAD is now `4643bf56876f2af5c3b732da8c791d26c6764490`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`; direct compare confirms no protected ref edits.
+- **Host-workflow fallback added:** Updated only `.github/workflows/rings-part-host.yml` on Chat 3's feature branch. Added a `harbour-diagnostic-package` job that reuses the pinned toolchain/SDK build and manifest/artifact checks from the dedicated workflow, with the Clouds-startup-bypass diagnostic flag. It is gated to push commits whose message contains `[harbour-diagnostic]`. The ordinary `rings-host` job was restored to its original unconditional behaviour after the first attempt.
+- **Workflow outcome:** On commit `9ead9e5b`, both the host workflow run `51503306733` and dedicated package workflow run `51503308324` failed with zero jobs. After making the job condition explicit in commit `4643bf56`, host workflow run `51503414926` and dedicated workflow run `51503413585` also failed with zero jobs. Both pairs expose zero job records and zero artifacts. No compiler logs or build output exist. This is a workflow-level/scheduling or validation failure, not a demonstrated source compile failure.
+- **Known-good baseline:** Host harness #1210 / run `51496944214` passed on the immediately preceding source/doc HEAD `9ab8c17c`. The new commit changes only the workflow definition, not firmware source.
+- **Current blocker:** Multiple distinct workflow files now produce zero-job failures for pushes on this branch, while the previous host run on `9ab8c17c` had a scheduled job. The connector cannot inspect repository Actions settings or dispatch a workflow. Do not add more speculative workflow edits or claim package success. User/repository-owner inspection of the Actions run details and repository Actions policy/approval is now required before another attempt.
+- **Safety:** No firmware source changes, no package artifact, no Harbour load request, no Chat 1/2 feature edits, no protected-ref changes, merge, release, flash/install, diagnostic-baseline change, or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Go: recheck Clouds-bypass Harbour package workflow
 
 - **Coordination refresh:** Re-read the protocol and all three chat handoffs. Current Chat 3 feature HEAD is `9ab8c17c14a792c360266a8519a8ea15ac216c4b`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`; direct comparisons show the Chat 3 branch is separate and no protected ref was modified.
