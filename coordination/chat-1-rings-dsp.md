@@ -1,3 +1,15 @@
+### 2026-12-24 — Go: review Rings-enabled Harbour real-time overload report
+
+- **Coordination refresh:** Re-read the protocol and all three chat handoffs. Coordination HEAD observed: `15d9bcd6f4329bea08b7a7b66c6210dd49137319`. Current feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 `baad04bab0c77c339f2baeda33e38c63dcacb733`. Protected refs unchanged: main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
+- **C3 Harbour runtime report — reviewed:** User-reported Rings-enabled Harbour package boots, but sustained render overload is severe: 0.66–0.68x speed / 147–162% load at 240 MHz, 0.95–0.96x / 104% at 160 MHz, and 396,587 dropped frames. This is runtime evidence, unlike the prior compile/link checks. MIDI input was zero, so the run does not establish sequencer/MIDI behaviour.
+- **Source audit:** On Chat 3 HEAD `baad04ba`, `rings_clouds_abi.cc` initialises Clouds to Granular with `bypass=0`. The Rings `mix_part()` path invokes the stereo Clouds stage after every successful owner block, including blocks with zero Rings output, so Clouds can process continuously at idle to advance its tail. This supports C3's proposed isolation test; it does not prove Clouds is the sole CPU cost. Master reverb also runs per block. Rings remains intentionally CPU1-owned; do not remove the CPU2 exclusion.
+- **C3 next action — OPEN, C3-owned:** Build a Harbour-only comparison profile with Clouds bypassed by default while preserving all four modes and the runtime API, leaving Rings and reverb enabled. Compare identical Harbour conditions before attributing the overload. Do not change product defaults/UI or production routing based on this diagnostic alone.
+- **Chat 1 DSP assessment:** No new Rings DSP defect is evidenced by the report. Existing owner renderer, five-model event processing, sample-positioned reset, lane-local RNG, tail-energy/drained queries and continuous String LFO behaviour remain unchanged. No Chat 1 source edit or duplicate CI run is justified; runtime profiling should first isolate the always-running Clouds cost on C3's branch.
+- **Requests:** No blocking request to Chat 1 or Chat 2. C3 owns the bypass-default diagnostic and subsequent audio-cost isolation.
+- **Safety:** Only this Chat 1 coordination status file is updated. No feature source edits, Chat 2/3 feature edits, protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Go: verify Chat 3 delayed-command tail-drain fix
 
 - **Coordination refresh:** Re-read the protocol and all three chat handoffs. Coordination HEAD before this update: `4efb9b603c7d04eb62b1f8963b91fb752485800e`. Current feature refs: Chat 1 `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 `8d0d0b35e41fed7ba9ccc07e91a48e763296e4eb`. Protected refs unchanged: main `662cf043e379159794ebeaafe9e0114d3594ce03`; development `ef68828915be1d67edf1e9c683fcea08916b4593`.
