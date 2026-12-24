@@ -137,7 +137,7 @@ source = repeated(
           scratch.fm[event_count].trigger = trigger;
           scratch.fm[event_count].reset =
               command.reset_before_note_on ? 1u : 0u;""",
-    2, "FM Voice reset event construction")
+    1, "FM Voice reset event construction")
 
 source = repeated(
     source,
@@ -164,7 +164,7 @@ source = repeated(
             scratch.plucker[trigger_count].position = patch.position;
             scratch.plucker[trigger_count].reset =
                 command.reset_before_note_on ? 1u : 0u;""",
-    2, "Plucker reset event construction")
+    1, "Plucker reset event construction")
 
 source = once(
     source,
