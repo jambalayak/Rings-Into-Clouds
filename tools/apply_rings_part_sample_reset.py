@@ -120,20 +120,18 @@ source = repeated(
     source,
     """          scratch.fm[event_count - 1].normalized_frequency = event_frequency;
           scratch.fm[event_count - 1].trigger |= trigger;
-          scratch.fm[event_count - 1].reset |=
-              command.reset_before_note_on ? 1u : 0u;
         } else {
           if (event_count >= kMaxBlockSize) return false;
           scratch.fm[event_count].sample_offset = command.sample_offset;
           scratch.fm[event_count].normalized_frequency = event_frequency;
           scratch.fm[event_count].trigger = trigger;
-          scratch.fm[event_count].reset =
-              command.reset_before_note_on ? 1u : 0u;""",
+          scratch.fm[event_count].reset = 0u;""",
     """          scratch.fm[event_count - 1].normalized_frequency = event_frequency;
           scratch.fm[event_count - 1].trigger |= trigger;
           scratch.fm[event_count - 1].reset |=
               command.reset_before_note_on ? 1u : 0u;
         } else {
+          if (event_count >= kMaxBlockSize) return false;
           scratch.fm[event_count].sample_offset = command.sample_offset;
           scratch.fm[event_count].normalized_frequency = event_frequency;
           scratch.fm[event_count].trigger = trigger;
@@ -144,8 +142,6 @@ source = repeated(
 source = repeated(
     source,
     """            scratch.plucker[trigger_count - 1].position = patch.position;
-            scratch.plucker[trigger_count - 1].reset |=
-                command.reset_before_note_on ? 1u : 0u;
           } else {
             if (trigger_count >= kMaxBlockSize) return false;
             scratch.plucker[trigger_count].sample_offset =
@@ -154,12 +150,12 @@ source = repeated(
             scratch.plucker[trigger_count].cutoff =
                 event_filter_cutoff * 8.0f;
             scratch.plucker[trigger_count].position = patch.position;
-            scratch.plucker[trigger_count].reset =
-                command.reset_before_note_on ? 1u : 0u;""",
+            scratch.plucker[trigger_count].reset = 0u;""",
     """            scratch.plucker[trigger_count - 1].position = patch.position;
             scratch.plucker[trigger_count - 1].reset |=
                 command.reset_before_note_on ? 1u : 0u;
           } else {
+            if (trigger_count >= kMaxBlockSize) return false;
             scratch.plucker[trigger_count].sample_offset =
                 command.sample_offset;
             scratch.plucker[trigger_count].frequency = event_frequency;
