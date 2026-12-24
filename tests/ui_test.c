@@ -147,6 +147,11 @@ static struct { uint32_t stage; } felucca_dbg;
 #ifndef FELUCCA_VERSION
 #define FELUCCA_VERSION "TEST"
 #endif
+#if defined(RIC_UI_SYNTAX_TEST) && FELUCCA_RIC_RUNTIME
+static void ric_ui_input(uint32_t pressed, uint32_t notes);
+static void ric_ui_draw(void);
+static void ric_ui_leds(void);
+#endif
 #include "../firmware/src/gfx.c"
 #include "../firmware/src/panel.c"
 #include "../firmware/src/ui.c"
@@ -157,6 +162,9 @@ static struct { uint32_t stage; } felucca_dbg;
 #include "../firmware/src/ui_menu.c"
 #include "../firmware/src/ui_input.c"
 #include "../firmware/src/ui_layer.c"
+#if defined(RIC_UI_SYNTAX_TEST) && FELUCCA_RIC_RUNTIME
+#include "../firmware/src/ric_ui.c"
+#endif
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
 
