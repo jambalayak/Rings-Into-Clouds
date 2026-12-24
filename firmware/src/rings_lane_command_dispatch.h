@@ -30,8 +30,30 @@ struct LaneCommandSchedule {
 // lane(s) receive it according to the selected model and upstream semantics.
 // Input commands must already be globally ordered by nondecreasing offset.
 // Equal-offset order is retained exactly. Failure leaves schedule unchanged.
+// Convert either the internal command type or the stable C ABI record into
+// one bounded native value. This lets the ISR schedule ABI commands directly
+// without staging a 64-command (approximately 1 KiB) temporary array on stack.
+template <typename SourceCommand>
+inline VoiceCommand LaneCommandCopy(const SourceCommand& source) {
+  VoiceCommand command = {};
+  command.sample_offset = source.sample_offset;
+  command.owner_id = source.owner_id;
+  command.kind = source.kind;
+  command.source = source.source;
+  command.voice = source.voice;
+  command.note = source.note;
+  command.velocity = source.velocity;
+  command.trigger_mask = source.trigger_mask;
+  command.batch_index = source.batch_index;
+  command.batch_count = source.batch_count;
+  command.batch_kind = source.batch_kind;
+  command.reset_before_note_on = source.reset_before_note_on;
+  return command;
+}
+
+template <typename SourceCommand>
 inline bool BuildLaneCommandSchedule(
-    uint8_t polyphony, const VoiceCommand* commands, size_t command_count,
+    uint8_t polyphony, const SourceCommand* commands, size_t command_count,
     LaneCommandSchedule* schedule) {
   if (!schedule || polyphony == 0u ||
       polyphony > kGroupAllocatorVoices ||
@@ -54,7 +76,7 @@ inline bool BuildLaneCommandSchedule(
   uint8_t batch_voice_mask = 0u;
 
   for (size_t i = 0; i < command_count; ++i) {
-    const VoiceCommand& command = commands[i];
+    const VoiceCommand command = LaneCommandCopy(commands[i]);
     if (i && command.sample_offset < previous_offset) return false;
     previous_offset = command.sample_offset;
 
