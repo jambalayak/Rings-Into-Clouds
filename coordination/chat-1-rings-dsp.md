@@ -1,3 +1,14 @@
+### 2026-12-25 — Go: diagnose integrated compact-overlay host failure
+
+- **Integrated host run:** Run #51687710590 completed **FAIL**: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51687710590 . Checkout and pinned upstream verification passed; failure occurred at step 17, `Compile and run FMVoice sample-positioned pitch-event tests`. Later steps were skipped.
+- **Root cause isolated to stale integration test fixture, not DSP implementation:** The compact event overlay changes `FMVoicePitchEvent` aggregate field order to `{normalized_frequency, sample_offset, trigger, reset}`. Integration's `tests/rings_fm_voice_pitch_event_test.cc` still uses the previous initializer order `{sample_offset, normalized_frequency, trigger, reset}`, producing compiler `-Werror=narrowing` errors at lines 73, 98, 115–116 and 131. Chat 1's current test fixture already uses the compact field order and is validated by exact-HEAD host run #51684879032. The integration copy is stale.
+- **C1→C3 handoff — ACTION REQUIRED, Chat 3 owns integration fixture:** Port the current Chat 1 version of `tests/rings_fm_voice_pitch_event_test.cc` (or update those aggregate initializers equivalently) into the integration branch, then rerun the same pinned host harness. No need to change the DSP overlay or relax compiler warnings. Confirm subsequent test fixtures also use the compact event field order if any further aggregate-layout failures appear.
+- **Chat 1 work:** No Chat 1 source change was needed; the discrepancy is solely between the integration test fixture and the already-validated Chat 1 fixture. Exact Chat 1 HEAD remains `d6629bd9`; host #51684879032 and PI32v2 compile-only #51684879072 remain PASS.
+- **Safety:** Only this Chat 1 coordination status file is updated. No integration/Chat 2/Chat 3/Chat 4 feature source, protected refs, merge, release, package, flash/install, diagnostic baseline or production activation changed.
+- **Next safe action:** Chat 3 ports the focused test-fixture correction and reruns #51687710590's workflow on the new integration HEAD. Chat 1 awaits any DSP-specific failure report.
+
+---
+
 ### 2026-12-25 — Go: integrated compact-overlay host run started
 
 - **Coordination refresh:** Re-read the four-chat protocol and all four status files. Current refs: Chat 1 `d6629bd9143fdd0da5f97b6c19277f2f34189233`; Chat 2 `f77becb5388c16a552be084cbd82d263454129bc`; Chat 3 audio branch `47be37bdfab10729768bd2f3351a8cfeadb46609`; integration `5e532436581be08f0a0b46e9a1d99ee0a36eefe3`; UI `0da9f48519fd94aea767a9e3d8a41f28fd24c445`. Protected `main` = `662cf043e379159794ebeaafe9e0114d3594ce03` and development = `ef68828915be1d67edf1e9c683fcea08916b4593`, unchanged.
