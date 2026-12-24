@@ -66,7 +66,7 @@ static void test_simultaneous_sources_are_not_silently_collapsed(void) {
     CHECK(plan.events[0].source_mask == MARBLES_TRIGGER_MASK_T1);
     CHECK(plan.events[1].sample_offset == 12u);
     CHECK(plan.events[1].source_mask == MARBLES_TRIGGER_MASK_T3);
-    CHECK(!(plan.flags & MARBLES_RINGS_TRIGGER_HAS_MULTIPLE_SOURCES));
+    CHECK(plan.flags & MARBLES_RINGS_TRIGGER_HAS_MULTIPLE_SOURCES);
     CHECK(plan.flags & MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART);
     CHECK(!(plan.flags & MARBLES_RINGS_TRIGGER_BLOCK_BOOLEAN_COMPATIBLE));
 }
@@ -155,7 +155,74 @@ static void test_plan_appends_distinct_owner_pairs(void) {
     CHECK(tx.sequencer.groups[0].owner_id != tx.sequencer.groups[2].owner_id);
     CHECK(tx.sequencer.groups[0].notes[0] == tx.sequencer.groups[2].notes[0]);
     CHECK(tx.sequencer.groups[0].notes[0] == 69u); /* +9 semitones from configured X1/X2 amounts */
+    CHECK(tx.strum.count == 1u);
+    CHECK(tx.strum.events[0].sample_offset == 12u);
+    CHECK(tx.strum.events[0].trigger_mask ==
+          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
+    CHECK(tx.strum.events[0].reserved == 0u);
     CHECK(allocator.last == 2u);
+    CHECK(ric_rings_event_transaction_validate(&tx));
+}
+
+
+static void test_distinct_offsets_append_distinct_strum_events(void) {
+    marbles_routing_t routing;
+    marbles_rings_trigger_plan_t plan;
+    ric_rings_event_transaction_t tx;
+    ric_rings_owner_allocator_t allocator;
+    marbles_routing_init(&routing);
+    ric_rings_owner_allocator_init(&allocator);
+    ric_rings_event_transaction_init(&tx, 32u);
+    CHECK(marbles_rings_trigger_plan_build(&routing, 1u, 23u, 1u, 5u, 32u, &plan));
+    CHECK(marbles_rings_trigger_plan_append(&plan, &routing, &allocator,
+        60u, 0, 0, 12u, 100u, &tx));
+    CHECK(tx.sequencer.count == 4u);
+    CHECK(tx.strum.count == 2u);
+    CHECK(tx.strum.events[0].sample_offset == 5u);
+    CHECK(tx.strum.events[0].trigger_mask == RIC_RINGS_STRUM_T3);
+    CHECK(tx.strum.events[1].sample_offset == 23u);
+    CHECK(tx.strum.events[1].trigger_mask == RIC_RINGS_STRUM_T1);
+    CHECK(ric_rings_event_transaction_validate(&tx));
+}
+
+static void test_strum_capacity_failure_is_atomic(void) {
+    marbles_routing_t routing;
+    marbles_rings_trigger_plan_t plan;
+    ric_rings_event_transaction_t tx;
+    ric_rings_owner_allocator_t allocator;
+    uint8_t i;
+    marbles_routing_init(&routing);
+    ric_rings_owner_allocator_init(&allocator);
+    ric_rings_event_transaction_init(&tx, 32u);
+    for (i = 0u; i < RIC_RINGS_STRUM_CAPACITY; ++i)
+        CHECK(ric_rings_event_push_strum(&tx, i, RIC_RINGS_STRUM_T1));
+    CHECK(ric_rings_event_transaction_validate(&tx));
+    CHECK(marbles_rings_trigger_plan_build(&routing, 1u, 12u, 0u, 0u, 32u, &plan));
+    CHECK(!marbles_rings_trigger_plan_append(&plan, &routing, &allocator,
+        60u, 0, 0, 12u, 100u, &tx));
+    CHECK(tx.sequencer.count == 0u);
+    CHECK(tx.strum.count == RIC_RINGS_STRUM_CAPACITY);
+    CHECK(allocator.last == 0u);
+    CHECK(ric_rings_event_transaction_validate(&tx));
+}
+
+static void test_preexisting_strum_is_coalesced_with_new_source(void) {
+    marbles_routing_t routing;
+    marbles_rings_trigger_plan_t plan;
+    ric_rings_event_transaction_t tx;
+    ric_rings_owner_allocator_t allocator;
+    marbles_routing_init(&routing);
+    ric_rings_owner_allocator_init(&allocator);
+    ric_rings_event_transaction_init(&tx, 32u);
+    CHECK(ric_rings_event_push_strum(&tx, 12u, RIC_RINGS_STRUM_T1));
+    CHECK(ric_rings_event_transaction_validate(&tx));
+    CHECK(marbles_rings_trigger_plan_build(&routing, 0u, 0u, 1u, 12u, 32u, &plan));
+    CHECK(marbles_rings_trigger_plan_append(&plan, &routing, &allocator,
+        60u, 0, 0, 12u, 100u, &tx));
+    CHECK(tx.strum.count == 1u);
+    CHECK(tx.strum.events[0].sample_offset == 12u);
+    CHECK(tx.strum.events[0].trigger_mask ==
+          (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
     CHECK(ric_rings_event_transaction_validate(&tx));
 }
 
@@ -169,6 +236,9 @@ int main(void) {
     test_capacity_preflight_fails_without_partial_append();
     test_invalid_offsets_and_disabled_routes();
     test_plan_appends_distinct_owner_pairs();
+    test_distinct_offsets_append_distinct_strum_events();
+    test_strum_capacity_failure_is_atomic();
+    test_preexisting_strum_is_coalesced_with_new_source();
     if (failures) return 1;
     puts("Marbles-Rings trigger bridge tests: all passed");
     return 0;
