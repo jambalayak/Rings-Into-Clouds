@@ -158,7 +158,6 @@ permissions:
 
 jobs:
   rings-host:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[harbour-diagnostic]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -819,7 +818,7 @@ jobs:
           /tmp/rings_stereo_mid_side_test
 
   harbour-diagnostic-package:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[harbour-diagnostic]')
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[harbour-diagnostic]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
