@@ -831,3 +831,5 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_stereo_mid_side_test.c -o /tmp/rings_stereo_mid_side_test
           /tmp/rings_stereo_mid_side_test
+
+# Trigger pinned host validation for compact String event fixture.
