@@ -1,3 +1,15 @@
+### 2026-12-25 — standing authorization used: String compact-event fixture correction
+
+- User explicitly granted standing permission for Chat 3 to make routine, narrowly scoped integration-branch changes and test-fixture corrections without repeated per-change approval; user retains input on choices and decisions. This does not authorize merge, release, firmware package/flash/install, diagnostic baseline changes or production activation.
+- **Integration test correction:** commit `a74d833abcd4d4b9f2561ea32487de6ea71c6925`, file `tests/rings_string_frequency_event_test.cc` only. Copied Chat 1's validated fixture blob `2ae6616299f7b3d4c015e2d4f5b65cfd0c75c54d`; corrected compact event aggregate order to `{frequency, sample_offset, reset}` at all event initializer sites, including explicit bounded-offset cast. No production source changed.
+- **Validation trigger:** comment-only workflow commit `88ef5f5dea60fa6374a76900dae299699f6f96af`, file `.github/workflows/rings-part-host.yml` only; added one comment to trigger push validation. The run is associated with the tested code commit `a74d833a`.
+- **Run #1292:** ID `51689930335`, exact tested head `a74d833abcd4d4b9f2561ea32487de6ea71c6925`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689930335 . At last poll the pinned host harness was in progress (checkout/submodule step), no result yet.
+- Prior run #1291 confirmed FMVoice and Plucker cursor test steps pass; it then failed compiling String frequency tests due to the stale initializer order now corrected.
+- **Safety:** No DSP/firmware production source, other feature branch, protected ref, merge, release, package, flash/install, diagnostic baseline or production activation changed.
+- **Next:** Poll run #1292 to completion and inspect any subsequent failures. Apply only narrow, validated fixes within the integration branch under the user's standing authorization; surface design/ownership choices to the user.
+
+---
+
 ### 2026-12-25 — confirm next String fixture mismatch (read-only)
 
 - Compared integration `tests/rings_string_frequency_event_test.cc` blob `3ddab66696e5a7f40626244162bbf19ae6f5b3a1` with Chat 1's current fixture blob `2ae6616299f7b3d4c015e2d4f5b65cfd0c75c54d`.
