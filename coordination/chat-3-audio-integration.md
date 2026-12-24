@@ -1,3 +1,14 @@
+### 2026-12-25 — Approved integrated FMVoice fixture correction and validation
+
+- **User authorization:** Explicit approval received for the one-file test fixture correction and its pinned host validation run.
+- **Integration commit:** `12c98f275f5394f146d9f992b5bd03be1c4701d7` on `feature/rings-into-clouds-integration`.
+- **Only file changed:** `tests/rings_fm_voice_pitch_event_test.cc`, copied from Chat 1's validated fixture at `d4408357df7d57b8fb907db3a26b12b07a7947ea`. This aligns aggregate initializers to `{normalized_frequency, sample_offset, trigger, reset}`. No firmware/DSP source or workflow file changed in this correction.
+- **Validation:** Push automatically triggered pinned host harness run #1290, ID `51689134128`, on exact head `12c98f275f5394f146d9f992b5bd03be1c4701d7`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689134128 . Last poll: job `rings-host` in progress; no conclusion yet. Do not claim PASS until completed.
+- **Safety:** No protected branch, other feature branch, merge, release, firmware package, flash/install, diagnostic baseline or production activation changed.
+- **Next:** Poll run #1290, inspect all job steps, and report the final result. If another failure occurs, isolate it before proposing any further changes.
+
+---
+
 ### 2026-12-25 — Go: diagnose integrated compact-overlay host failure
 
 - **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four chat handoffs. Chat 1 identifies the integrated host failure as a stale test fixture; Chat 2's Standard/Marbles selector is still validated on its own branch but not imported into integration; Chat 4's UI implementation remains underway and its current handoff still has no confirmed firmware UI completion. No cross-chat interface change is needed for this failure.
