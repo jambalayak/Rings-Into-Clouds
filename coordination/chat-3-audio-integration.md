@@ -1,3 +1,12 @@
+### 2026-12-24 — Target stack evidence review
+
+- **Current Chat 3 feature HEAD:** `c7baa9c9d6caf27e2e68243f539c4dae20b183ce`. Added only target stack evidence to `docs/RINGS_AUDIO_CONSUMER_INTEGRATION_CONTRACT.md` in commit `c7baa9c9`.
+- **Linker stack region:** `firmware/app.ld` reserves SSP from `0x01C7A100` to `0x01C7C000` (7,936 B). The final two-slot target link #517 / run `51476457740` generated per-function frame warnings: ISR 160 B; `mix_part` 304 B; consumer C ABI 48 B; `OwnerStreamProcess` 336 B; `OwnerStreamBuildPendingCommands` 348 B; `ConsumeNextAction` 312 B; `GroupAllocatorApplyGroup` 140 B; `ric_rings_process_voice_commands` 1,000 B; `Part::ProcessWithVoiceCommands` 904 B; `Part::ProcessInternal` 784 B; Granular Clouds Process 84 B; master reverb Process 112 B.
+- **Interpretation:** These are individual compiler frame reports, not a proven nested stack maximum. Reverb is called after `mix_block()`, so it is not nested under Rings voice rendering. No exact `.su` call-chain report or runtime stack watermark is available. The isolated PI32v2 `-fstack-usage` capability probe succeeds, but the full firmware translation units have not yet been compiled to `.su` files.
+- **Tests:** Host #1203 / run `51478345506` remains PASS on test commit `292d2677`. Source target compile #490 / run `51476457750` and link #517 / run `51476457740` remain PASS on `ebf34fdf`. No source code changed in the stack-evidence documentation commit.
+- **Next safe action:** No further static estimate can substitute for measured stack high-water and ISR deadline on a running Rings-enabled build. Current approval does not include creating/installing a firmware package or hardware/Harbour execution; stop at the evidence boundary and request explicit permission when those measurements are to be performed.
+- **Safety:** Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`. No protected/other-chat ref, package, flash/install, merge or release changed.
+
 ### 2026-12-24 — Producer-contract consumer regression and mix-order audit
 
 - **Current Chat 3 feature HEAD:** `b7071def8f177fa19ac67c23357caede75a2a258`. Runtime source is unchanged; test-only commit `292d2677674b6a718784569e912acb0479f1417b` adds a real owner-paired NOTE_ON/NOTE_OFF transaction to `tests/rings_audio_consumer_integration_test.cc`, after the existing empty-block case.
