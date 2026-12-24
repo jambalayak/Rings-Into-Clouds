@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Bounded owner-command audio consumer. This is host-tested and is not wired
- * into boot or the production mixer.
+ * Bounded owner-command audio consumer used by the CPU1 Rings runtime and
+ * exercised by the host regression suite.
  */
 #ifndef RIC_RINGS_OWNER_STREAM_BRIDGE_H
 #define RIC_RINGS_OWNER_STREAM_BRIDGE_H
@@ -27,13 +27,13 @@ struct OwnerStreamOps {
                      const ric_rings_voice_command_t*, uint32_t);
 };
 
-/* Internal delayed commands need no 16-bit sample offset, trigger mask,
- * or reserved bytes. Keep the public ABI unchanged and expand on dispatch. */
+/* Internal delayed commands keep the public ABI unchanged. Three kind bits
+ * preserve global STRUM; note sources are stored as source-1 in two bits.
+ * STRUM uses source=0, global voice=0xff and velocity=trigger_mask. */
 struct PendingVoiceCommand {
   uint16_t owner_id;
   uint8_t sample_offset;
-  /* kind: bits 0..1, source: bits 2..4, voice: bits 5..6,
-   * reset_before_note_on: bit 7. */
+  /* kind: bits 0..2, voice: bits 3..4, reset: bit 5, source-1: bits 6..7. */
   uint8_t flags;
   uint8_t note;
   uint8_t velocity;
@@ -45,28 +45,34 @@ typedef char pending_voice_command_size_check[
     sizeof(PendingVoiceCommand) == 10u ? 1 : -1];
 
 inline uint8_t OwnerStreamPendingKind(const PendingVoiceCommand& pending) {
-  return static_cast<uint8_t>(pending.flags & 0x03u);
+  return static_cast<uint8_t>(pending.flags & 0x07u);
 }
 inline uint8_t OwnerStreamPendingSource(const PendingVoiceCommand& pending) {
-  return static_cast<uint8_t>((pending.flags >> 2u) & 0x07u);
+  if (OwnerStreamPendingKind(pending) == kVoiceCommandStrum) return 0u;
+  return static_cast<uint8_t>(((pending.flags >> 6u) & 0x03u) + 1u);
 }
 inline uint8_t OwnerStreamPendingVoice(const PendingVoiceCommand& pending) {
-  return static_cast<uint8_t>((pending.flags >> 5u) & 0x03u);
+  if (OwnerStreamPendingKind(pending) == kVoiceCommandStrum)
+    return kGlobalCommandVoice;
+  return static_cast<uint8_t>((pending.flags >> 3u) & 0x03u);
 }
 inline uint8_t OwnerStreamPendingReset(const PendingVoiceCommand& pending) {
-  return static_cast<uint8_t>((pending.flags >> 7u) & 0x01u);
+  return static_cast<uint8_t>((pending.flags >> 5u) & 0x01u);
 }
 inline PendingVoiceCommand OwnerStreamPackPending(
     const ric_rings_voice_command_t& command, uint8_t offset) {
   PendingVoiceCommand pending = {};
   pending.owner_id = command.owner_id;
   pending.sample_offset = offset;
+  const uint8_t source_code = command.kind == kVoiceCommandStrum
+      ? 0u : static_cast<uint8_t>(command.source - 1u);
   pending.flags = static_cast<uint8_t>(
-      (command.kind & 0x03u) | ((command.source & 0x07u) << 2u) |
-      ((command.voice & 0x03u) << 5u) |
-      ((command.reset_before_note_on & 0x01u) << 7u));
+      (command.kind & 0x07u) | ((command.voice & 0x03u) << 3u) |
+      ((command.reset_before_note_on & 0x01u) << 5u) |
+      ((source_code & 0x03u) << 6u));
   pending.note = command.note;
-  pending.velocity = command.velocity;
+  pending.velocity = command.kind == kVoiceCommandStrum
+      ? command.trigger_mask : command.velocity;
   pending.batch_index = command.batch_index;
   pending.batch_count = command.batch_count;
   pending.batch_kind = command.batch_kind;
@@ -81,8 +87,8 @@ inline ric_rings_voice_command_t OwnerStreamExpandPending(
   command.source = OwnerStreamPendingSource(pending);
   command.voice = OwnerStreamPendingVoice(pending);
   command.note = pending.note;
-  command.velocity = pending.velocity;
-  command.trigger_mask = 0u;
+  command.velocity = command.kind == kVoiceCommandStrum ? 0u : pending.velocity;
+  command.trigger_mask = command.kind == kVoiceCommandStrum ? pending.velocity : 0u;
   command.batch_index = pending.batch_index;
   command.batch_count = pending.batch_count;
   command.batch_kind = pending.batch_kind;
@@ -114,14 +120,26 @@ inline bool OwnerStreamBuildPendingCommands(
     if (action_count > kLaneDispatchMaxCommands - required) return false;
     for (size_t i = 0u; i < action_count; ++i) {
       const VoiceCommand& command = action_commands[i];
-      if (command.kind == kVoiceCommandStrum ||
-          command.kind < kVoiceCommandNoteOn ||
-          command.kind > kVoiceCommandRetrigger ||
-          command.reset_before_note_on > 1u ||
-          (command.reset_before_note_on &&
-           (command.kind != kVoiceCommandNoteOn ||
-            command.voice >= check_allocator.polyphony)))
+      if (command.kind == kVoiceCommandStrum) {
+        if (command.voice != kGlobalCommandVoice || command.owner_id != 0u ||
+            command.source != 0u || !command.trigger_mask ||
+            (command.trigger_mask & (uint8_t)~0x03u) ||
+            command.note != 0u || command.velocity != 0u ||
+            command.batch_index != 0u || command.batch_count != 1u ||
+            command.batch_kind != kVoiceBatchStrum ||
+            command.reset_before_note_on != 0u)
+          return false;
+      } else if (command.kind < kVoiceCommandNoteOn ||
+                 command.kind > kVoiceCommandRetrigger ||
+                 command.voice >= check_allocator.polyphony ||
+                 command.owner_id == 0u || command.source == 0u ||
+                 command.source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
+                 command.trigger_mask != 0u ||
+                 command.reset_before_note_on > 1u ||
+                 (command.reset_before_note_on &&
+                  command.kind != kVoiceCommandNoteOn)) {
         return false;
+      }
     }
     required += action_count;
   }
@@ -151,6 +169,7 @@ inline bool OwnerStreamBuildPendingCommands(
       command.voice = source.voice;
       command.note = source.note;
       command.velocity = source.velocity;
+      command.trigger_mask = source.trigger_mask;
       command.batch_index = source.batch_index;
       command.batch_count = source.batch_count;
       command.batch_kind = source.batch_kind;
@@ -333,7 +352,8 @@ inline void OwnerStreamRemove(OwnerStream* s, uint16_t count) {
 /* Consume one validated transaction. Command offsets are in FM-1 input-block
  * frames; each is mapped once to the absolute Rings-rate frame, retained if
  * FIR group delay places it in a later block, then dispatched at chunk offset
- * zero. Global STRUM actions are rejected during compact expansion. */
+ * zero. Global T1/T3 STRUM actions retain their mask through compact storage
+ * and are dispatched with the note commands at their sample positions. */
 inline int32_t OwnerStreamProcess(
     OwnerStream* s, const OwnerStreamOps* ops,
     ric_rings_performance_t* performance, const ric_rings_patch_t* patch,

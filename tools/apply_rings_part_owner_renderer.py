@@ -138,7 +138,7 @@ bool Part::ProcessWithVoiceCommands(
   if (!in || !out || !aux || !size || size > kMaxBlockSize ||
       size > 0xffffu || bypass_ || schedule.polyphony != polyphony_ ||
       schedule.polyphony == 0u ||
-      schedule.polyphony > kMaxPolyphony || schedule.global_count != 0u ||
+      schedule.polyphony > kMaxPolyphony ||
       !(performance_state.tonic == performance_state.tonic) ||
       performance_state.tonic < -1000000.0f ||
       performance_state.tonic > 1000000.0f ||
@@ -208,13 +208,34 @@ bool Part::ProcessWithVoiceCommands(
   // The ordered stream and its lane indexes must describe exactly the same
   // commands. The renderer reads the lane indexes only after this check.
   uint8_t lane_index[kMaxPolyphony] = {};
+  uint8_t global_index = 0u;
   for (uint8_t i = 0; i < schedule.ordered_count; ++i) {
     const VoiceCommand& ordered = schedule.ordered[i];
-    if (ordered.kind == kVoiceCommandStrum ||
-        ordered.voice >= polyphony_ ||
-        lane_index[ordered.voice] >= schedule.lane_counts[ordered.voice]) {
-      return false;
+    if (ordered.kind == kVoiceCommandStrum) {
+      if (ordered.voice != kGlobalCommandVoice || ordered.owner_id != 0u ||
+          ordered.source != 0u || !ordered.trigger_mask ||
+          (ordered.trigger_mask & ~0x03u) ||
+          ordered.batch_kind != kVoiceBatchStrum ||
+          ordered.batch_index != 0u || ordered.batch_count != 1u ||
+          ordered.reset_before_note_on != 0u ||
+          global_index >= schedule.global_count)
+        return false;
+      const VoiceCommand& global = schedule.global[global_index++];
+      if (global.sample_offset != ordered.sample_offset ||
+          global.owner_id != ordered.owner_id || global.kind != ordered.kind ||
+          global.source != ordered.source || global.voice != ordered.voice ||
+          global.note != ordered.note || global.velocity != ordered.velocity ||
+          global.trigger_mask != ordered.trigger_mask ||
+          global.batch_index != ordered.batch_index ||
+          global.batch_count != ordered.batch_count ||
+          global.batch_kind != ordered.batch_kind ||
+          global.reset_before_note_on != ordered.reset_before_note_on)
+        return false;
+      continue;
     }
+    if (ordered.voice >= polyphony_ ||
+        lane_index[ordered.voice] >= schedule.lane_counts[ordered.voice])
+      return false;
     const VoiceCommand& lane =
         schedule.lanes[ordered.voice][lane_index[ordered.voice]++];
     if (lane.sample_offset != ordered.sample_offset ||
@@ -225,10 +246,10 @@ bool Part::ProcessWithVoiceCommands(
         lane.batch_index != ordered.batch_index ||
         lane.batch_count != ordered.batch_count ||
         lane.batch_kind != ordered.batch_kind ||
-        lane.reset_before_note_on != ordered.reset_before_note_on) {
+        lane.reset_before_note_on != ordered.reset_before_note_on)
       return false;
-    }
   }
+  if (global_index != schedule.global_count) return false;
   for (int32_t voice = 0; voice < kMaxPolyphony; ++voice) {
     if (schedule.lane_counts[voice] != lane_index[voice] ||
         (voice >= polyphony_ && schedule.lane_counts[voice] != 0u)) {
@@ -250,6 +271,7 @@ bool Part::ProcessWithVoiceCommands(
 
   for (uint8_t i = 0; i < schedule.ordered_count; ++i) {
     const VoiceCommand& command = schedule.ordered[i];
+    if (command.kind == kVoiceCommandStrum) continue;
     const uint8_t voice = command.voice;
     if (command.owner_id == 0u || command.note > 127u ||
         command.source < RIC_RINGS_NOTE_SOURCE_MIDI ||
@@ -408,19 +430,44 @@ bool Part::ProcessWithVoiceCommands(
     fill(&aux_buffer_[0], &aux_buffer_[size], 0.0f);
 
     if (model_ == RESONATOR_MODEL_MODAL) {
-      size_t event_count = 0;
-      for (size_t i = 0; i < lane_count; ++i) {
-        const VoiceCommand& command = lane_commands[i];
-        if (command.kind == kVoiceCommandNoteOff) continue;
-        const float event_note = static_cast<float>(command.note) +
+      size_t event_count = 0u;
+      bool event_active = owner_active_[voice] && !reset_lane[voice];
+      float event_note = note_[voice];
+      for (uint8_t i = 0; i < schedule.ordered_count; ++i) {
+        const VoiceCommand& command = schedule.ordered[i];
+        if (command.kind == kVoiceCommandStrum) {
+          if (performance_state.internal_strum &&
+              performance_state.internal_exciter && event_active) {
+            const float strum_note = event_note +
+                performance_state.tonic + performance_state.fm;
+            const float strum_frequency =
+                SemitonesToRatio(strum_note - 69.0f) * a3;
+            const float strum_cutoff = min(
+                strum_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
+                0.499f);
+            resonator_input_[command.sample_offset] +=
+                0.25f * SemitonesToRatio(strum_cutoff * strum_cutoff * 24.0f) /
+                strum_cutoff;
+          }
+          continue;
+        }
+        if (command.voice != voice) continue;
+        if (command.kind == kVoiceCommandNoteOff) {
+          event_active = false;
+          continue;
+        }
+        event_active = true;
+        event_note = static_cast<float>(command.note);
+        const float event_semitones = event_note +
             performance_state.tonic + performance_state.fm;
         const float event_frequency =
-            SemitonesToRatio(event_note - 69.0f) * a3;
+            SemitonesToRatio(event_semitones - 69.0f) * a3;
         if (event_count &&
             scratch.modal[event_count - 1].sample_offset ==
                 command.sample_offset) {
           scratch.modal[event_count - 1].frequency = event_frequency;
         } else {
+          if (event_count >= kMaxBlockSize) return false;
           scratch.modal[event_count].sample_offset = command.sample_offset;
           scratch.modal[event_count].frequency = event_frequency;
           scratch.modal[event_count].reset = 0u;
@@ -453,21 +500,51 @@ bool Part::ProcessWithVoiceCommands(
         resonator.Process(resonator_input_, out_buffer_, aux_buffer_, size);
       }
     } else if (model_ == RESONATOR_MODEL_FM_VOICE) {
-      size_t event_count = 0;
-      for (size_t i = 0; i < lane_count; ++i) {
-        const VoiceCommand& command = lane_commands[i];
-        if (command.kind == kVoiceCommandNoteOff) continue;
-        const float event_note = static_cast<float>(command.note) +
+      size_t event_count = 0u;
+      bool event_active = owner_active_[voice] && !reset_lane[voice];
+      float event_note = note_[voice];
+      for (uint8_t i = 0; i < schedule.ordered_count; ++i) {
+        const VoiceCommand& command = schedule.ordered[i];
+        if (command.kind == kVoiceCommandStrum) {
+          if (performance_state.internal_strum && event_active) {
+            const float strum_semitones = event_note +
+                performance_state.tonic + performance_state.fm;
+            const float event_frequency =
+                SemitonesToRatio(strum_semitones - 69.0f) * a3;
+            const uint8_t trigger = performance_state.internal_exciter ? 1u : 0u;
+            if (event_count && scratch.fm[event_count - 1].sample_offset ==
+                                   command.sample_offset) {
+              scratch.fm[event_count - 1].normalized_frequency = event_frequency;
+              scratch.fm[event_count - 1].trigger |= trigger;
+            } else {
+              if (event_count >= kMaxBlockSize) return false;
+              scratch.fm[event_count].sample_offset = command.sample_offset;
+              scratch.fm[event_count].normalized_frequency = event_frequency;
+              scratch.fm[event_count].trigger = trigger;
+              scratch.fm[event_count].reset = 0u;
+              ++event_count;
+            }
+          }
+          continue;
+        }
+        if (command.voice != voice) continue;
+        if (command.kind == kVoiceCommandNoteOff) {
+          event_active = false;
+          continue;
+        }
+        event_active = true;
+        event_note = static_cast<float>(command.note);
+        const float event_semitones = event_note +
             performance_state.tonic + performance_state.fm;
         const float event_frequency =
-            SemitonesToRatio(event_note - 69.0f) * a3;
+            SemitonesToRatio(event_semitones - 69.0f) * a3;
         const uint8_t trigger = performance_state.internal_exciter ? 1u : 0u;
-        if (event_count &&
-            scratch.fm[event_count - 1].sample_offset ==
-                command.sample_offset) {
+        if (event_count && scratch.fm[event_count - 1].sample_offset ==
+                               command.sample_offset) {
           scratch.fm[event_count - 1].normalized_frequency = event_frequency;
           scratch.fm[event_count - 1].trigger |= trigger;
         } else {
+          if (event_count >= kMaxBlockSize) return false;
           scratch.fm[event_count].sample_offset = command.sample_offset;
           scratch.fm[event_count].normalized_frequency = event_frequency;
           scratch.fm[event_count].trigger = trigger;
@@ -514,14 +591,50 @@ bool Part::ProcessWithVoiceCommands(
           resonator_input_, resonator_input_, size);
 
       if (performance_state.internal_exciter) {
-        size_t trigger_count = 0;
-        for (size_t i = 0; i < lane_count; ++i) {
-          const VoiceCommand& command = lane_commands[i];
-          if (command.kind == kVoiceCommandNoteOff) continue;
-          const float event_note = static_cast<float>(command.note) +
+        size_t trigger_count = 0u;
+        bool event_active = owner_active_[voice] && !reset_lane[voice];
+        float event_note = note_[voice];
+        for (uint8_t i = 0; i < schedule.ordered_count; ++i) {
+          const VoiceCommand& command = schedule.ordered[i];
+          if (command.kind == kVoiceCommandStrum) {
+            if (performance_state.internal_strum && event_active) {
+              const float strum_semitones = event_note +
+                  performance_state.tonic + performance_state.fm;
+              const float event_frequency =
+                  SemitonesToRatio(strum_semitones - 69.0f) * a3;
+              const float event_filter_cutoff = min(
+                  event_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
+                  0.499f);
+              if (trigger_count &&
+                  scratch.plucker[trigger_count - 1].sample_offset ==
+                      command.sample_offset) {
+                scratch.plucker[trigger_count - 1].frequency = event_frequency;
+                scratch.plucker[trigger_count - 1].cutoff =
+                    event_filter_cutoff * 8.0f;
+                scratch.plucker[trigger_count - 1].position = patch.position;
+              } else {
+                if (trigger_count >= kMaxBlockSize) return false;
+                scratch.plucker[trigger_count].sample_offset = command.sample_offset;
+                scratch.plucker[trigger_count].frequency = event_frequency;
+                scratch.plucker[trigger_count].cutoff = event_filter_cutoff * 8.0f;
+                scratch.plucker[trigger_count].position = patch.position;
+                scratch.plucker[trigger_count].reset = 0u;
+                ++trigger_count;
+              }
+            }
+            continue;
+          }
+          if (command.voice != voice) continue;
+          if (command.kind == kVoiceCommandNoteOff) {
+            event_active = false;
+            continue;
+          }
+          event_active = true;
+          event_note = static_cast<float>(command.note);
+          const float event_semitones = event_note +
               performance_state.tonic + performance_state.fm;
           const float event_frequency =
-              SemitonesToRatio(event_note - 69.0f) * a3;
+              SemitonesToRatio(event_semitones - 69.0f) * a3;
           const float event_filter_cutoff = min(
               event_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
               0.499f);
@@ -533,11 +646,10 @@ bool Part::ProcessWithVoiceCommands(
                 event_filter_cutoff * 8.0f;
             scratch.plucker[trigger_count - 1].position = patch.position;
           } else {
-            scratch.plucker[trigger_count].sample_offset =
-                command.sample_offset;
+            if (trigger_count >= kMaxBlockSize) return false;
+            scratch.plucker[trigger_count].sample_offset = command.sample_offset;
             scratch.plucker[trigger_count].frequency = event_frequency;
-            scratch.plucker[trigger_count].cutoff =
-                event_filter_cutoff * 8.0f;
+            scratch.plucker[trigger_count].cutoff = event_filter_cutoff * 8.0f;
             scratch.plucker[trigger_count].position = patch.position;
             scratch.plucker[trigger_count].reset = 0u;
             ++trigger_count;

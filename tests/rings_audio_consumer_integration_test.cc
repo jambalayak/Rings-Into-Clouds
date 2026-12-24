@@ -40,8 +40,8 @@ int main(void) {
     assert(ric_audio_consumer_faulted() == 0u);
     assert(ric_rings_get_model() == 3u);
 
-    /* Exercise a real producer transaction through the same consumer boundary,
-     * including one owner-paired sample-positioned NOTE_ON/NOTE_OFF trigger. */
+    /* Exercise note ownership and a global T1/T3 strum through the actual
+     * CPU1 consumer and Rings Part renderer. */
     ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
     {
         const uint8_t notes[1] = {60u};
@@ -51,8 +51,12 @@ int main(void) {
             RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0x2345u, 100u, notes, 1u));
         assert(ric_rings_event_push_sequencer(
             &ric_rings_event_storage.transaction, &note));
-        note.kind = RIC_RINGS_NOTE_OFF;
-        note.velocity = 0u;
+        assert(ric_rings_event_push_strum(
+            &ric_rings_event_storage.transaction, 16u,
+            RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
+        assert(ric_rings_note_group_build(
+            &note, 32u, 24u, RIC_RINGS_NOTE_OFF,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0x2345u, 0u, notes, 1u));
         assert(ric_rings_event_push_sequencer(
             &ric_rings_event_storage.transaction, &note));
     }
