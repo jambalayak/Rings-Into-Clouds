@@ -24,6 +24,9 @@
 #include "rings_cpu1_dispatch.h"  /* compile-only: disabled CPU1 caller contract; no live callsite */
 #include "rings_audio_q15_overlay.h"  /* compile-only: no-extra-storage post-mix Q15 view */
 #include "rings_clouds_stereo_stage.h"  /* compile-only: disabled Rings-only Clouds staging */
+#include "rings_parameter_adapter.h"
+#include "rings_rate_adapter.h"
+#include "rings_audio_consumer.h"
 #include "rings_stereo_scratch.h"
 
 /* Generated product configuration must not override the explicit strict
@@ -117,6 +120,11 @@ unsigned char ric_clouds_small_buffer[53056];
 }
 
 static uint8_t ric_dsp_constructed;
+static uint8_t ric_audio_consumer_ready;
+static ric_rings_performance_t ric_audio_performance;
+static ric_rings_patch_t ric_audio_patch;
+static ric::rings_event::OwnerStreamOps ric_audio_owner_ops;
+
 static uint8_t ric_dsp_initialised;
 static volatile uintptr_t ric_audio_consumer_storage_anchor;
 
@@ -226,6 +234,67 @@ extern "C" int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us
     ric_stereo_reverb_init(&ric_stereo_reverb_storage);
     ric_dsp_initialised = 1;
     return 0;
+}
+
+extern "C" int32_t ric_audio_consumer_init(void)
+{
+    if (ric_audio_consumer_ready)
+        return 0;
+    if (ric_dsp_init(RIC_RATE_RINGS_HZ, 0u) != 0 ||
+        ric_rings_set_model(0u) != 0 ||
+        ric_rings_set_polyphony(4u) != 0)
+        return -1;
+
+    ric_rings_parameter_defaults(&ric_audio_performance, &ric_audio_patch);
+    ric::rings_event::OwnerStreamBindAbi(&ric_audio_owner_ops);
+    if (!ric::rings_event::OwnerStreamInit(
+            &ric_owner_stream_storage, 4u, ric_owner_stream_pending_overflow))
+        return -1;
+
+#if !RIC_RINGS_ONLY
+    const ric_clouds_params_t clouds_defaults = {
+        0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f,
+        0.0f, 0.0f, 0u, RIC_CLOUDS_MODE_GRANULAR, 0u
+    };
+    if (ric_clouds_set_params(&clouds_defaults) != 0)
+        return -1;
+    ric_clouds_prepare(); /* main context only: mode/buffer preparation */
+#endif
+    ric_audio_consumer_ready = 1u;
+    return 0;
+}
+
+extern "C" int32_t ric_audio_consumer_process(
+    const float *input, uint32_t input_frames,
+    const float **rings_out, const float **rings_aux,
+    uint32_t *output_frames, uint32_t *rings_active)
+{
+    if (rings_out) *rings_out = 0;
+    if (rings_aux) *rings_aux = 0;
+    if (output_frames) *output_frames = 0u;
+    if (rings_active) *rings_active = 0u;
+    if (!ric_audio_consumer_ready || !rings_out || !rings_aux ||
+        !output_frames || !rings_active)
+        return -1;
+
+    const int32_t returned = ric::rings_event::OwnerStreamProcess(
+        &ric_owner_stream_storage, &ric_audio_owner_ops,
+        &ric_audio_performance, &ric_audio_patch, input, input_frames,
+        &ric_rings_event_storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
+    if (returned < 0)
+        return -1;
+
+    *rings_out = ric_rings_event_storage.workspace.rings_out;
+    *rings_aux = ric_rings_event_storage.workspace.rings_aux;
+    *output_frames = static_cast<uint32_t>(returned);
+    *rings_active = ric::rings_event::OwnerStreamHasActiveOutput(
+        &ric_owner_stream_storage) ? 1u : 0u;
+    return 0;
+}
+
+extern "C" uint32_t ric_audio_consumer_faulted(void)
+{
+    return ric_owner_stream_storage.faulted ? 1u : 0u;
 }
 
 extern "C" int32_t ric_rings_set_model(uint32_t model)
