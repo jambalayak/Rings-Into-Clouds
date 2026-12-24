@@ -1,3 +1,14 @@
+### 2026-12-25 — Go: diagnose integrated compact-overlay host failure
+
+- **Coordination refresh:** Re-read `CHAT_COORDINATION.md` and all four chat handoffs. Chat 1 identifies the integrated host failure as a stale test fixture; Chat 2's Standard/Marbles selector is still validated on its own branch but not imported into integration; Chat 4's UI implementation remains underway and its current handoff still has no confirmed firmware UI completion. No cross-chat interface change is needed for this failure.
+- **Integrated host run #51687710590 — FAIL, root cause confirmed:** Checkout, pinned upstream verification and compact event overlay steps passed. Step 17, `Compile and run FMVoice sample-positioned pitch-event tests`, failed because integration's `tests/rings_fm_voice_pitch_event_test.cc` retains the old aggregate initializer order `{sample_offset, normalized_frequency, trigger, reset}`. The compact event type now requires `{normalized_frequency, sample_offset, trigger, reset}`; GCC `-Werror=narrowing` reports failures at lines 73, 98, 115–116 and 131. All subsequent harness steps were skipped.
+- **Focused source comparison:** The integration fixture differs from Chat 1's already-validated fixture only in these aggregate initializer field positions. Chat 1's version uses the correct order and exact-HEAD host harness #51684879032 passes. No DSP overlay, compiler warning or production source change is indicated.
+- **C1→C3 — FIX PROPOSED, AWAITING USER AUTHORIZATION:** Replace only `tests/rings_fm_voice_pitch_event_test.cc` on `feature/rings-into-clouds-integration` with the current Chat 1 version (or equivalently reorder its five event initializers), then rerun the same pinned host harness. This is a single test-only file correction. No feature-branch write or new Actions run has been made in this pass pending explicit permission.
+- **Safety:** No firmware source, Chat 2/Chat 4 feature branch, protected ref, merge, release, package, flash/install, diagnostic baseline or production audio activation changed.
+- **Next safe action:** Obtain approval for the one-file test fixture correction and its host-harness validation; then inspect any subsequent failing step rather than broadening the change pre-emptively.
+
+---
+
 ### 2026-12-25 — Go: wire integrated compact overlays into pinned host harness
 
 - **Coordination refresh:** Re-read the four-chat protocol and all four handoffs. Chat 1's compact-overlay request remains open pending integrated host validation; Chat 2 confirms selector source import is still pending; Chat 4 still reports no UI firmware implementation. Protected refs remain unchanged.
