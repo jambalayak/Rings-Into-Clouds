@@ -114,6 +114,8 @@ on:
       - "firmware/src/rings_audio_q15_overlay.h"
       - "tests/rings_audio_q15_overlay_test.c"
       - "firmware/src/rings_clouds_stereo_stage.h"
+      - "firmware/src/rings_audio_consumer.h"
+      - "tests/rings_audio_consumer_integration_test.cc"
       - "tests/rings_clouds_stereo_stage_test.c"
       - "tests/rings_owner_stream_bridge_test.cc"
       - "tests/rings_event_abi_adapter_test.cc"
@@ -393,6 +395,25 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
             tests/rings_audio_q15_overlay_test.c firmware/src/rings_stereo_reverb.c -o /tmp/rings_audio_q15_overlay_test
           /tmp/rings_audio_q15_overlay_test
+      - name: Compile and run the CPU1 Rings consumer and effects integration smoke test
+        run: |
+          mapfile -t sources < <(
+            find third_party/eurorack/rings/dsp \
+                 third_party/eurorack/clouds/dsp \
+                 third_party/eurorack/stmlib/dsp \
+                 third_party/eurorack/stmlib/utils \
+                 -type f -name '*.cc' | sort
+          )
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra \
+            -Ithird_party/eurorack -Ithird_party/eurorack/stmlib \
+            -Ifirmware/src \
+            tests/rings_audio_consumer_integration_test.cc firmware/cxx/rings_clouds_abi.cc \
+            firmware/cxx/rings_event_transaction_storage.cc \
+            firmware/src/rings_stereo_reverb.c \
+            "${sources[@]}" third_party/eurorack/rings/resources.cc \
+            third_party/eurorack/clouds/resources.cc \
+            -o /tmp/rings_audio_consumer_integration_test
+          /tmp/rings_audio_consumer_integration_test
       - name: Compile and run owner-command transaction streaming bridge tests
         run: |
           c++ -std=c++11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
