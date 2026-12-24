@@ -233,6 +233,31 @@ static void test_idle_skip_keeps_active_tail_processing() {
   assert(stream.allocator.voices[0].tail_active == 1u);
 }
 
+
+static void test_note_on_activates_remaining_chunks() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  make_transaction(OwnerStreamBeginTransaction(&storage), 32u, 10u,
+                   RIC_RINGS_NOTE_ON, true);
+  probe = {};
+
+  const int32_t returned = OwnerStreamProcess(
+      &stream, &ops, &performance, &patch, 0, 32u, &storage,
+      RIC_RINGS_OWNER_STREAM_MAX_OUTPUT);
+  assert(returned == 32);
+  assert(probe.command_count == 3u);
+  assert(probe.process_calls == 2u);  // 35 Rings frames: 24 + 11, both rendered.
+  for (uint32_t voice = 0u; voice < 3u; ++voice)
+    assert(stream.allocator.voices[voice].owned);
+}
+
 static void test_split_pending_queue_crosses_pool_boundary(void) {
   ric::rings_event::OwnerStream stream = {};
   ric::rings_event::PendingVoiceCommand overflow[64] = {};
@@ -466,6 +491,7 @@ int main() {
   test_owner_stream_active_output_predicate();
   test_null_input_means_silence();
   test_idle_skip_keeps_active_tail_processing();
+  test_note_on_activates_remaining_chunks();
   test_split_pending_queue_crosses_pool_boundary();
   test_pending_merge_preserves_stable_equal_offset_order();
   test_transaction_storage_workspace_lifetime();
