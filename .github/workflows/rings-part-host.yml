@@ -9,6 +9,7 @@ on:
       - feature/marbles-complete-generator
       - feature/rings-audio-consumer
       - feature/rings-dry-audio-consumer-v1
+      - feature/rings-into-clouds-integration
     paths:
       - "tests/rings_part_host_test.cc"
       - "tests/rings_part_sample_event_test.cc"
