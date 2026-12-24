@@ -460,17 +460,11 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
             str_cpy(labels[1], "SIZE", 12); ric_ui_format_unit(values[1], ric_ui.clouds.size);
             str_cpy(labels[2], "PITCH", 12); ric_ui_format_i32(values[2], (int32_t)ric_ui.clouds.pitch);
             str_cpy(labels[3], "DENSITY", 12); ric_ui_format_unit(values[3], ric_ui.clouds.density);
-        } else if (ric_ui.clouds_bank == 1u) {
+        } else {
             str_cpy(labels[0], "TEXTURE", 12); ric_ui_format_unit(values[0], ric_ui.clouds.texture);
             str_cpy(labels[1], "BLEND", 12); ric_ui_format_unit(values[1], ric_ui.clouds.dry_wet);
             str_cpy(labels[2], "SPREAD", 12); ric_ui_format_unit(values[2], ric_ui.clouds.stereo_spread);
             str_cpy(labels[3], "FEEDBACK", 12); ric_ui_format_unit(values[3], ric_ui.clouds.feedback);
-        } else {
-            str_cpy(labels[0], "CLOUDS REV", 12); ric_ui_format_unit(values[0], ric_ui.clouds.reverb);
-            str_cpy(labels[1], "FREEZE", 12); str_cpy(values[1], ric_ui.clouds.freeze ? "ON" : "OFF", 16);
-            str_cpy(labels[2], "BYPASS", 12); str_cpy(values[2], ric_ui.clouds.bypass ? "ON" : "OFF", 16);
-            str_cpy(labels[3], "MODE", 12);
-        str_cpy(values[3], ric_ui_page_name() + 9, 16);
         }
         break;
     case RIC_UI_MARBLES:
