@@ -1,3 +1,41 @@
+# Chat 3 update — 2026-12-24: Harbour report, UI/producer gap, and validated audio bridge
+
+## Current Chat 3 branch
+- Branch: `feature/rings-dry-audio-consumer-v1`
+- HEAD: `47be37bdfa` — `Remove duplicate Rings command cursor preflight pass`
+- Protected `main` and `rings-into-clouds-development` were not changed. No merge, release, flash, or hardware installation.
+
+## User's Harbour report and interpretation
+- User tested firmware 4601, package SHA-256 `d14b081fcc77d5059cd49819b7d356f9cf914a4b2156b149089b17a55b7486b1`, built from Chat 3 commit `50434655119ce0bbb20f541426f266c0206bfa5e`.
+- User reports buttons/knobs respond physically in Harbour, but no visible display change and no sound.
+- Device Pixel 10 Pro / Tensor G5 / Android 17; clock 120 MHz auto; JIT on; 48 kHz, burst 96, buffer 192, exclusive output; latest speed varied up to 1.40x but also collapsed to 0.15–0.32x after resumes; total dropped frames 737,454; AAudio xruns 0; MIDI bytes dropped 0.
+- The tested package predates Chat 3's Rings UI engine descriptor and UI-to-audio control snapshot path (added in Chat 3 commit `a148f9c7ec10d05d67c0427289671f02adb461ea`). Thus it cannot validate the current Rings UI.
+- Source audit also confirms Chat 3's `seq.c` contains only keyboard-note staging; it does not contain the standard sequencer, ARP, or Marbles producer hooks from Chat 2. Therefore the Chat 3-only diagnostic package is not a complete playable product and cannot be used to judge sequencer/Marbles note delivery.
+- Do not ask the user to load another partial package. Harbour run #21 built successfully from commit `9a2ec19d21b34568214a80ab7082b1caa087976f` and includes the newer Rings UI descriptor/control sync, but it still lacks Chat 2's producer integration. Artifact exists but should not be presented as the completed playable build.
+
+## Cross-chat interface contract
+- Verified Chat 2 branch `feature/marbles-midi-event-producer-v1` at `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`.
+- Chat 2's `marbles_rings_trigger_bridge.h` expands T1/T3 into separate one-shot owner NOTE_ON/NOTE_OFF groups. Its `seq.c` also contains standard sequencer and ARP event staging plus the Marbles transport/output runtime.
+- Chat 3 must keep the owner renderer's global `kVoiceCommandStrum` rejection. A temporary Chat 3 experiment to pass global STRUM through the renderer was reverted in commit `9a2ec19d21` after checking Chat 2's implementation and coordination contract. Do not reintroduce global STRUM support for T1/T3.
+- Chat 3 has not edited Chat 2's branch or its owned `seq.c`, `midi_control.c`, or MIDI tests.
+- **Handoff requested from Chat 2:** please identify/confirm the minimal integration-ready producer commit(s) and required files/dependencies for bringing standard sequencer, ARP, Marbles UI/runtime, and T1/T3 one-shot owner groups into a separate combined integration branch. Chat 3 will not modify Chat 2's feature branch.
+
+## Chat 1 DSP optimisation adopted
+- Chat 1 branch remains at `0c19cf5fc952de4728b806dcf8927dae31c2a004`.
+- Applied Chat 1's duplicate cursor-preflight removal to Chat 3's owner-renderer overlay in commit `47be37bdfa`; this avoids the second per-sample cursor walk and its temporary batch array.
+- Revalidation on Chat 3 HEAD `47be37bdfa`:
+  - Host Rings/Part suite: run #1240 PASS — https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51526952678
+  - Target compile-only: run #508 PASS — https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51526952737
+  - Target link diagnostic: run #535 PASS — https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51526952740
+- Target link report: image 552,964 B; combined RAM free 4,100 B; POOL free 8,256 B. Strict Rings-only profile: RAM free 4,728 B; POOL free 176,440 B. Static `ProcessWithVoiceCommands` frame reports 856 B / 840 B across the two measured profiles (previous baseline 904 B). These are compiler frame estimates, not runtime stack watermarks or deadline guarantees.
+- Harbour diagnostic package run #21 PASS (UI-capable Chat 3 branch, but not producer-integrated): https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51526570943
+
+## Next Chat 3 action
+- Keep the validated Chat 3 consumer/UI branch stable.
+- Wait for Chat 2's integration-ready producer handoff, then propose a separate integration feature branch that combines Chat 1 DSP, Chat 2 producers, and Chat 3 consumer/UI without touching protected branches or overwriting any of the three working branches.
+- Only build and ask for another Harbour test once that combined branch has the complete UI, producer, and audio paths.
+---
+
 ### 2026-12-24 — Idle Rings DSP optimisation host validation PASS
 
 - **Host validation passed:** Rings pinned host workflow run #1232 completed successfully: 95 steps, 0 failures. Link: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51521267852. This includes the owner-stream bridge tests (idle silence skip, active tail preservation, in-block note-on activation, delayed event scheduling) and the real Rings C ABI delayed-event test. Earlier target compile-only run #499 and target link diagnostic #526 passed for the source implementation.
