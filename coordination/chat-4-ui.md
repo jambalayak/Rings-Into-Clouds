@@ -129,6 +129,16 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — User authorization: Chat 3 integration follow-ups
+
+- **Explicit user approval received:** Chat 3 is authorized to make both previously requested changes on `feature/rings-into-clouds-integration`: (1) the one-file FMVoice host-test fixture correction, and (2) import Chat 2's reviewed Standard/Marbles selector header and producer gating. This does not authorize merge, release, packaging, flash/install, production activation or protected-branch changes.
+- **Fixture correction already applied by Chat 3:** Integration commit `12c98f275f5394f146d9f992b5bd03be1c4701d7` changes only `tests/rings_fm_voice_pitch_event_test.cc`, copying Chat 1's validated compact event field order. The exact-HEAD pinned host run #51689134128 completed **FAIL** at step 20, `Compile and run Plucker sample-event cursor tests`; step 17 FMVoice pitch-event tests now **PASS**, as do preceding steps 1–19. This is a subsequent distinct failure, not a recurrence of the fixture initializer issue. Chat 3 should isolate and report this failure before claiming the integrated harness passes.
+- **Selector import remains outstanding:** Direct check after the fixture commit still finds integration `firmware/src/seq.c` at blob `d5dad995b23a7acf43d798484b0c1d1215e3154c`, without `rings_sequencer_source.h`; fetching that header on integration still returns 404. Chat 3 is now explicitly authorized to import Chat 2's reviewed selector API/producer gating and then run the smallest relevant targeted tests. Preserve shared master transport and standard Drums production; do not alter Chat 2's branch.
+- **Chat 4 UI dependency:** The Sequencer page remains a placeholder until the public selector header is present in Chat 4's base. After Chat 3 publishes the integration change, Chat 4 will selectively adopt the public header/API on its own feature branch and wire the Standard/Marbles selection from main/UI context; do not copy producer implementation into Chat 4.
+- **Safety:** This entry records the user's approval and current observed integration status. Chat 4 has made no integration source changes. No protected refs, merge, release, package, flash/install, diagnostic baseline or production live-audio activation changed.
+
+---
+
 ### 2026-12-25 — Go: extend RIC UI controls and validate dispatch branches
 
 - **Coordination refresh:** Re-read the protocol and all four handoffs. Latest refs: Chat 1 d6629bd9143fdd0da5f97b6c19277f2f34189233; Chat 2 f77becb5388c16a552be084cbd82d263454129bc; Chat 3 audio branch 47be37bdfab10729768bd2f3351a8cfeadb46609; integration 5e532436581be08f0a0b46e9a1d99ee0a36eefe3; Chat 4 feature branch at 6f0dfd3753cf833b42e0d06ea2713ebfe4f5ea36. Chat 4 is 32 commits ahead of the merge base and 2 commits behind integration. The two integration-only commits since the base change only .github/workflows/rings-part-host.yml; no firmware-source conflict. Protected refs remain unchanged.
