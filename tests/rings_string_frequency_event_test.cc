@@ -40,8 +40,8 @@ void TestExactSampleBoundaryAndContinuity() {
   Clear(reference_out, reference_aux);
 
   const rings::String::FrequencyEvent events[] = {
-    {73, 440.0f / 48000.0f, 0u},
-    {171, 330.0f / 48000.0f, 0u}
+    {440.0f / 48000.0f, 73u, 0u},
+    {330.0f / 48000.0f, 171u, 0u}
   };
   Require(event_string.ProcessWithFrequencyEvents(
               input, event_out, event_aux, kSamples, events, 2),
@@ -93,7 +93,7 @@ void TestInvalidTimelineIsAtomic() {
     reference_out[i] = reference_aux[i] = 0.0f;
   }
   const rings::String::FrequencyEvent invalid[] = {
-    {kSamples, 440.0f / 48000.0f, 0u}
+    {440.0f / 48000.0f, static_cast<uint16_t>(kSamples), 0u}
   };
   Require(!rejected.ProcessWithFrequencyEvents(
               input, rejected_out, rejected_aux, kSamples, invalid, 1),
@@ -126,7 +126,7 @@ void TestStringInstancesRemainIndependent() {
   Clear(b_out, b_aux);
   Clear(ref_out, ref_aux);
   const rings::String::FrequencyEvent event = {
-    91, 660.0f / 48000.0f, 0u
+    660.0f / 48000.0f, 91u, 0u
   };
   Require(event_string.ProcessWithFrequencyEvents(
               input, a_out, a_aux, kSamples, &event, 1),
