@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Disabled-gate Rings-only stereo-to-Clouds staging prototype.
+ * CPU1 Rings-only stereo-to-Clouds staging helper.
  *
- * The caller must invoke this while the Rings contribution is isolated from
- * the Drum accumulator. The 32-frame Q15 scratch is supplied by the already
- * transitioned owner-stream workspace; this helper allocates no storage.
+ * Called while the Rings contribution is isolated from the Drum accumulator.
+ * The 32-frame Q15 scratch comes from the transitioned owner-stream workspace;
+ * this helper allocates no storage.
  */
 #ifndef RIC_RINGS_CLOUDS_STEREO_STAGE_H
 #define RIC_RINGS_CLOUDS_STEREO_STAGE_H
