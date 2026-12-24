@@ -57,7 +57,9 @@ static inline int marbles_rings_trigger_plan_build(
 
     for (i = 0u; i < plan->event_count; ++i) {
         if (plan->events[i].source_mask ==
-            (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T3))
+            (MARBLES_TRIGGER_MASK_T1 | MARBLES_TRIGGER_MASK_T3) ||
+            (i && plan->events[i].sample_offset ==
+                  plan->events[i - 1u].sample_offset))
             plan->flags |= MARBLES_RINGS_TRIGGER_HAS_MULTIPLE_SOURCES;
     }
 
@@ -73,10 +75,11 @@ static inline int marbles_rings_trigger_plan_build(
         plan->flags |= MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART;
     return 1;
 }
-/* Append a complete Marbles trigger plan without copying the shared
- * transaction onto the audio-block stack. Preflight validates the existing
- * transaction, all plan entries, owner IDs and lane capacity before the first
- * write. Once preflight succeeds, the bounded sorted lane pushes cannot fail. */
+/* Append owner one-shot pairs and the coalesced physical Strummer events.
+ * Owner pairs remain separate for coincident T1/T3 edges; the Strummer lane
+ * carries one mask-3 event at that shared sample. All capacity, offset,
+ * provenance and allocator checks complete before either transaction lane is
+ * mutated. */
 static inline int marbles_rings_trigger_plan_append(
     const marbles_rings_trigger_plan_t *plan,
     const marbles_routing_t *routing,
@@ -87,20 +90,59 @@ static inline int marbles_rings_trigger_plan_append(
 {
     ric_rings_owner_allocator_t next_allocator;
     ric_rings_note_group_t staged[MARBLES_RINGS_TRIGGER_MAX_EVENTS * 2u];
-    uint8_t i, notes[1];
+    ric_rings_trigger_event_t staged_strums[RIC_RINGS_STRUM_CAPACITY] = {{0}};
+    uint8_t i, notes[1], strum_count = 0u;
     uint32_t needed;
     int32_t pitch_q8, semitone_delta, note;
     if (!plan || !routing || !allocator || !transaction ||
         !plan->block_samples || !velocity || velocity > 127u ||
         plan->event_count > MARBLES_RINGS_TRIGGER_MAX_EVENTS ||
         plan->block_samples != transaction->midi.block_samples ||
-        base_note > 127u || transaction->failed_closed ||
+        plan->block_samples > 65535u || base_note > 127u ||
+        transaction->failed_closed ||
         !ric_rings_event_transaction_validate(transaction))
         return 0;
+
     needed = (uint32_t)plan->event_count * 2u;
     if (transaction->sequencer.count > RIC_RINGS_SEQ_GROUP_CAPACITY ||
-        needed > RIC_RINGS_SEQ_GROUP_CAPACITY - transaction->sequencer.count)
+        needed > RIC_RINGS_SEQ_GROUP_CAPACITY - transaction->sequencer.count ||
+        transaction->strum.count > RIC_RINGS_STRUM_CAPACITY ||
+        transaction->strum.overflow)
         return 0;
+
+    /* Stage the existing Strummer lane first; merge only disjoint T1/T3 bits
+     * at a common sample. This also prevents a second producer from creating
+     * duplicate Part offsets or duplicate provenance bits. */
+    for (i = 0u; i < transaction->strum.count; ++i) {
+        const ric_rings_trigger_event_t *event = &transaction->strum.events[i];
+        uint8_t at;
+        if (event->sample_offset >= plan->block_samples ||
+            event->reserved != 0u || !event->trigger_mask ||
+            (event->trigger_mask & (uint8_t)~(RIC_RINGS_STRUM_T1 |
+                                               RIC_RINGS_STRUM_T3)))
+            return 0;
+        at = strum_count;
+        while (at && staged_strums[at - 1u].sample_offset > event->sample_offset) {
+            staged_strums[at] = staged_strums[at - 1u];
+            --at;
+        }
+        if (at && staged_strums[at - 1u].sample_offset == event->sample_offset) {
+            if (staged_strums[at - 1u].trigger_mask & event->trigger_mask)
+                return 0;
+            staged_strums[at - 1u].trigger_mask |= event->trigger_mask;
+        } else if (at < strum_count &&
+                   staged_strums[at].sample_offset == event->sample_offset) {
+            if (staged_strums[at].trigger_mask & event->trigger_mask)
+                return 0;
+            staged_strums[at].trigger_mask |= event->trigger_mask;
+        } else {
+            if (strum_count >= RIC_RINGS_STRUM_CAPACITY) return 0;
+            for (uint8_t j = strum_count; j > at; --j)
+                staged_strums[j] = staged_strums[j - 1u];
+            staged_strums[at] = *event;
+            ++strum_count;
+        }
+    }
 
     next_allocator = *allocator;
     pitch_q8 = marbles_routing_pitch_offset_q8(
@@ -113,14 +155,48 @@ static inline int marbles_rings_trigger_plan_append(
     if (note > 127) note = 127;
     notes[0] = (uint8_t)note;
 
-    /* Build every owner pair before mutating the shared transaction. */
+    /* Preserve separate logical owners for T1 and T3, even when coincident. */
     for (i = 0u; i < plan->event_count; ++i) {
         const marbles_strum_event_t *event = &plan->events[i];
+        uint8_t trigger = 0u, at;
         uint16_t owner_id;
         if ((event->source_mask != MARBLES_TRIGGER_MASK_T1 &&
              event->source_mask != MARBLES_TRIGGER_MASK_T3) ||
-            event->sample_offset >= plan->block_samples)
+            event->sample_offset >= plan->block_samples ||
+            (i && event->sample_offset < plan->events[i - 1u].sample_offset))
             return 0;
+        if (i && event->sample_offset == plan->events[i - 1u].sample_offset &&
+            event->source_mask == plan->events[i - 1u].source_mask)
+            return 0;
+        if (event->source_mask == MARBLES_TRIGGER_MASK_T1)
+            trigger = RIC_RINGS_STRUM_T1;
+        else
+            trigger = RIC_RINGS_STRUM_T3;
+
+        at = strum_count;
+        while (at && staged_strums[at - 1u].sample_offset > event->sample_offset) {
+            staged_strums[at] = staged_strums[at - 1u];
+            --at;
+        }
+        if (at && staged_strums[at - 1u].sample_offset == event->sample_offset) {
+            if (staged_strums[at - 1u].trigger_mask & trigger)
+                return 0;
+            staged_strums[at - 1u].trigger_mask |= trigger;
+        } else if (at < strum_count &&
+                   staged_strums[at].sample_offset == event->sample_offset) {
+            if (staged_strums[at].trigger_mask & trigger)
+                return 0;
+            staged_strums[at].trigger_mask |= trigger;
+        } else {
+            if (strum_count >= RIC_RINGS_STRUM_CAPACITY) return 0;
+            for (uint8_t j = strum_count; j > at; --j)
+                staged_strums[j] = staged_strums[j - 1u];
+            staged_strums[at].sample_offset = (uint16_t)event->sample_offset;
+            staged_strums[at].trigger_mask = trigger;
+            staged_strums[at].reserved = 0u;
+            ++strum_count;
+        }
+
         owner_id = ric_rings_owner_allocator_next(&next_allocator);
         if (!owner_id ||
             !ric_rings_note_group_build(&staged[2u * i], plan->block_samples,
@@ -134,13 +210,17 @@ static inline int marbles_rings_trigger_plan_append(
             return 0;
     }
 
+    /* Preflight above makes these bounded writes deterministic. */
     for (i = 0u; i < (uint8_t)needed; ++i) {
-        /* Capacity, source, offset and group validity were all preflighted. */
         if (!ric_rings_event_push_sequencer(transaction, &staged[i])) {
             ric_rings_event_transaction_fail_closed(transaction);
             return 0;
         }
     }
+    for (i = 0u; i < strum_count; ++i)
+        transaction->strum.events[i] = staged_strums[i];
+    transaction->strum.count = strum_count;
+    transaction->validated = 0u;
     if (!ric_rings_event_transaction_validate(transaction)) {
         ric_rings_event_transaction_fail_closed(transaction);
         (void)ric_rings_event_transaction_validate(transaction);
