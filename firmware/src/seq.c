@@ -91,7 +91,20 @@ static volatile uint8_t panic_req;       /* bit per track: release every soundin
 static volatile uint8_t clock_lost;      /* 1.8: an external clock (G_CLOCK 1 USB, 2 TRS) stopped coming: the play
                                           * stopped (the UI says so) */
 static volatile uint8_t midi_hint;       /* MIDI IN played track n - 1, which is not the selected one (the UI says so) */
-static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI IN note-on played it since the UI last
+static volatile uint8_t midi_seen;
+
+uint8_t ric_rings_sequencer_source_get(void)
+{
+    return __atomic_load_n(&ric_rings_sequencer_source_requested, __ATOMIC_ACQUIRE);
+}
+
+int ric_rings_sequencer_source_set(uint8_t source)
+{
+    if (source != RIC_RINGS_SEQUENCER_STANDARD && source != RIC_RINGS_SEQUENCER_MARBLES)
+        return 0;
+    __atomic_store_n(&ric_rings_sequencer_source_requested, source, __ATOMIC_RELEASE);
+    return 1;
+}       /* 1.5.5 (#208): bit per track, a MIDI IN note-on played it since the UI last
                                           * looked (ui_input.c midi_follow: the track's light, AUTO SELECT;
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
@@ -116,19 +129,6 @@ static uint8_t ric_seq_pending_count[NPART];
 static int ric_rings_target_track(const track_t *t)
 {
     return project_live_part(trk_index(t)) == LIVE_PART_RINGS && !drum_track(t);
-}
-
-uint8_t ric_rings_sequencer_source_get(void)
-{
-    return __atomic_load_n(&ric_rings_sequencer_source_requested, __ATOMIC_ACQUIRE);
-}
-
-int ric_rings_sequencer_source_set(uint8_t source)
-{
-    if (source != RIC_RINGS_SEQUENCER_STANDARD && source != RIC_RINGS_SEQUENCER_MARBLES)
-        return 0;
-    __atomic_store_n(&ric_rings_sequencer_source_requested, source, __ATOMIC_RELEASE);
-    return 1;
 }
 
 static int ric_rings_standard_producer_enabled(const track_t *t)
