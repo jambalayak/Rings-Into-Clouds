@@ -1,4 +1,4 @@
-name: RIC Harbour stack and audio timing diagnostic package
+name: RIC Harbour Rings and Clouds runtime diagnostic package
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ric-harbour-stack-diagnostic-package-${{ github.ref }}
+  group: ric-harbour-rings-clouds-diagnostic-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -21,8 +21,11 @@ jobs:
     timeout-minutes: 60
     env:
       JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
-      FELUCCA_STACK_WATERMARK_DIAG: "1"
+      FELUCCA_RIC: "1"
+      FELUCCA_RIC_RUNTIME: "1"
       FELUCCA_CPU2: "1"
+      FELUCCA_SLICE: "0"
+      FELUCCA_STACK_WATERMARK_DIAG: "0"
     steps:
       - name: Check out approved Chat 3 feature branch and pinned submodules
         uses: actions/checkout@v7
@@ -64,43 +67,54 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: Build normal FM-1 firmware with CPU0 stack watermark diagnostics
+      - name: Build opt-in Rings and Clouds CPU1 runtime diagnostic firmware
         run: |
           mkdir -p build
-          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-stack-diagnostic-build.log
+          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-rings-clouds-diagnostic-build.log
           test -s build/felucca.fwsc
+          test -s build/felucca.bin
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
 
           symbols = Path("build/felucca.symbols.txt").read_text(errors="replace")
-          if "felucca_stack_watermark_init" not in symbols:
-              raise SystemExit("CPU0 stack watermark init was not linked")
-          if "felucca.bin" not in symbols and not Path("build/felucca.bin").is_file():
-              raise SystemExit("Firmware image is missing")
+          required = (
+              "ric_audio_consumer_init",
+              "ric_audio_consumer_process",
+              "ric_dsp_init",
+              "ric_stereo_reverb_init",
+          )
+          missing = [name for name in required if name not in symbols]
+          if missing:
+              raise SystemExit("Rings runtime symbols missing from linked image: " + ", ".join(missing))
+
           package = Path("build/felucca.fwsc")
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
-              "FM-1 Harbour diagnostic package",
-              "Purpose: measure CPU0 supervisor-stack high-water and existing audio timing counters.",
-              "Build profile: normal FM-1 firmware; FELUCCA_STACK_WATERMARK_DIAG=1; FELUCCA_CPU2=1.",
-              "Rings/Clouds runtime link and live audio consumer are NOT enabled by this diagnostic.",
+              "FM-1 Harbour diagnostic package — Rings + Clouds runtime",
+              "Purpose: exercise the opt-in CPU1 Rings audio consumer, optional Clouds stage, and stereo master reverb in Harbour.",
+              "Source: feature/rings-dry-audio-consumer-v1 at the workflow triggering commit.",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0.",
+              "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
+              "Linked runtime symbols: " + ", ".join(required),
               "No release identity or release workflow was used.",
+              "Stack watermark instrumentation is not enabled in this package; target frame reports are static evidence only.",
+              "This artifact is for Harbour diagnostic testing only. Do not install or flash to hardware.",
               f"Package: {package.name}",
               f"Size: {package.stat().st_size} bytes",
               f"SHA256: {digest}",
           ]
-          Path("build/harbour-stack-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
+          Path("build/harbour-rings-clouds-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
           print("\n".join(manifest))
           PY
 
-      - name: Upload Harbour diagnostic package and manifest
+      - name: Upload Harbour Rings and Clouds diagnostic package
         uses: actions/upload-artifact@v4
         with:
-          name: fm1-harbour-stack-audio-diagnostic
+          name: fm1-harbour-rings-clouds-runtime-diagnostic
           path: |
             build/felucca.fwsc
-            build/harbour-stack-diagnostic-manifest.txt
-            build/harbour-stack-diagnostic-build.log
+            build/harbour-rings-clouds-diagnostic-manifest.txt
+            build/harbour-rings-clouds-diagnostic-build.log
           if-no-files-found: error
           retention-days: 14
