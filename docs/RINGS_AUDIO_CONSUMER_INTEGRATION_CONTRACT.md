@@ -49,6 +49,7 @@ records.
   471,392 B, RAM free 4,836 B, POOL free 176,440 B. The combined profile is
   only 112 B above the required RAM reserve and 64 B above the POOL reserve.
   Do not add persistent buffers or enlarge DSP histories without another link.
+- **DMA object-lifetime follow-up:** Commits `7041f523a2c8f19b441215a3213597090fe5788a` and `ebf34fdf94c2b92128fe3443e997738f02fef9ea` place the entire original DMA buffer and its typed 32-frame overlay views in one enclosing union, with the full-buffer `words[]` member used by DMA and silence operations. This avoids pointer arithmetic across separate per-block union objects while preserving the exact original buffer size. Final target link #517 / run `51476457740` **PASS** on exact feature HEAD `ebf34fdf`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51476457740 . Memory is unchanged: combined profile 4,208 B RAM free and 8,256 B POOL free; strict Rings-only profile 4,836 B RAM free and 176,440 B POOL free.
 - **CPU2:** The ownership mask still excludes Rings. The new Rings branch has
   not yet supplied a calibrated cost estimate to the legacy split scheduler;
   Drum offload to CPU2 is therefore not claimed or relied on in this pass.
