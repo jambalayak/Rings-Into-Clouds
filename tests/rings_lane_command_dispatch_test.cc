@@ -154,11 +154,11 @@ static void TestAbiCommandsScheduleWithoutNativeArray() {
                       sizeof(native_schedule)) == 0,
           "C ABI scheduling changed lane routing or command ordering");
 
-  abi[4].reserved[0] = 1u;
+  abi[4].kind = 99u;
   std::memset(&abi_schedule, 0x37, sizeof(abi_schedule));
   LaneCommandSchedule before = abi_schedule;
   Require(!BuildLaneCommandSchedule(4u, abi, 5u, &abi_schedule),
-          "invalid ABI command sequence unexpectedly accepted");
+          "invalid ABI command kind unexpectedly accepted");
   Require(std::memcmp(&abi_schedule, &before, sizeof(abi_schedule)) == 0,
           "invalid ABI schedule partially modified destination");
 }
