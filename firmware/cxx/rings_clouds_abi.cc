@@ -253,9 +253,16 @@ extern "C" int32_t ric_audio_consumer_init(void)
         return -1;
 
 #if !RIC_RINGS_ONLY
+#if defined(FELUCCA_RIC_CLOUDS_DIAG_BYPASS) && FELUCCA_RIC_CLOUDS_DIAG_BYPASS
+    /* Diagnostic-only isolation: preserve the Clouds processor and all modes,
+     * but start dry so Harbour can measure Rings + reverb without Granular cost. */
+    const uint32_t clouds_startup_bypass = 1u;
+#else
+    const uint32_t clouds_startup_bypass = 0u;
+#endif
     const ric_clouds_params_t clouds_defaults = {
         0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f,
-        0.0f, 0.0f, 0u, RIC_CLOUDS_MODE_GRANULAR, 0u
+        0.0f, 0.0f, 0u, RIC_CLOUDS_MODE_GRANULAR, clouds_startup_bypass
     };
     if (ric_clouds_set_params(&clouds_defaults) != 0)
         return -1;
