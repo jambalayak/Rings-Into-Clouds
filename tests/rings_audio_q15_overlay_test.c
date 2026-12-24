@@ -49,6 +49,7 @@ static void test_reverb_exact_in_place_on_overlay(void) {
 }
 
 int main(void) {
+    test_reverb_exact_in_place_on_overlay();
     ric_audio_q15_overlay_t block = {{0}};
     int32_t expected[RIC_AUDIO_Q15_OVERLAY_SAMPLES];
     for (uint32_t i = 0u; i < RIC_AUDIO_Q15_OVERLAY_SAMPLES; ++i) {
