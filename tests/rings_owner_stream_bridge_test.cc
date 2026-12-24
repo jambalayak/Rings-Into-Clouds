@@ -220,6 +220,7 @@ static void test_owner_stream_dispatches_strum_with_one_shot_pair() {
   assert(ric_rings_event_push_sequencer(tx, &on));
   assert(ric_rings_event_push_sequencer(tx, &off));
   assert(ric_rings_event_push_strum(tx, 10u, RIC_RINGS_STRUM_T1));
+  assert(ric_rings_event_push_strum(tx, 10u, RIC_RINGS_STRUM_T3));
   assert(ric_rings_event_transaction_validate(tx));
   float input[32] = {};
   probe = {};
@@ -227,12 +228,43 @@ static void test_owner_stream_dispatches_strum_with_one_shot_pair() {
       &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
   const uint64_t expected = ric_rate_event_frame(10u, 0u);
   assert(probe.strum_count == 1u && probe.strum_frame[0] == expected);
-  assert(probe.strum_mask[0] == RIC_RINGS_STRUM_T1);
+  assert(probe.strum_mask[0] ==
+         (RIC_RINGS_STRUM_T1 | RIC_RINGS_STRUM_T3));
   assert(probe.command_count == 2u);
   assert(probe.command_frame[0] == expected &&
          probe.command_kind[0] == RIC_RINGS_ABI_NOTE_ON);
   assert(probe.command_frame[1] == expected &&
          probe.command_kind[1] == RIC_RINGS_ABI_NOTE_OFF);
+}
+
+static void test_owner_stream_rejects_unpaired_one_shot_atomically() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  ric_rings_event_transaction_t* tx = OwnerStreamBeginTransaction(&storage);
+  ric_rings_event_transaction_init(tx, 32u);
+  ric_rings_note_group_t on = {};
+  on.sample_offset = 10u; on.owner_id = 402u; on.kind = RIC_RINGS_NOTE_ON;
+  on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER; on.note_count = 1u;
+  on.velocity = 100u; on.notes[0] = 60u;
+  ric_rings_note_group_t off = on;
+  off.kind = RIC_RINGS_NOTE_OFF; off.velocity = 0u;
+  assert(ric_rings_event_push_sequencer(tx, &on));
+  assert(ric_rings_event_push_sequencer(tx, &off));
+  assert(ric_rings_event_transaction_validate(tx));
+  float input[32] = {};
+  probe = {};
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == -1);
+  assert(stream.input_frames == 0u && stream.rings_frames == 0u);
+  assert(stream.pending_count == 0u && stream.pending_strum_count == 0u);
+  assert(!stream.faulted && probe.process_calls == 0u);
 }
 
 static void test_null_input_means_silence() {
@@ -645,6 +677,7 @@ int main() {
   test_owner_stream_active_output_predicate();
   test_marbles_queue_modulates_rings_and_drains_overflow();
   test_owner_stream_dispatches_strum_with_one_shot_pair();
+  test_owner_stream_rejects_unpaired_one_shot_atomically();
   test_null_input_means_silence();
   test_idle_skip_keeps_active_tail_processing();
   test_note_on_activates_remaining_chunks();

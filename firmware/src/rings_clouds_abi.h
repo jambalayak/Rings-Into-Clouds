@@ -160,7 +160,8 @@ int32_t ric_rings_process_events(const ric_rings_performance_t *performance_stat
                                  const ric_rings_strum_event_t *events,
                                  uint32_t event_count);
 /* Owner-addressed renderer: 1..24 frames, at most 64 ordered commands.
- * Global STRUM is rejected; producers expand T1/T3 to lane NOTE_ON/OFF. */
+ * The combined entry point also accepts up to two sample-positioned T1/T3
+ * StrumEvents; each must match the sequencer one-shot owner pair. */
 int32_t ric_rings_process_voice_commands(
     const ric_rings_performance_t *performance_state,
     const ric_rings_patch_t *patch,

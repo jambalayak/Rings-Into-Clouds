@@ -176,7 +176,6 @@ inline bool OwnerStreamBuildPendingCommands(
         action_commands, RIC_RINGS_NOTE_GROUP_MAX_NOTES, &action_count);
     if (result < 0) return false;
     if (result == 0) break;
-    if (action_count > kLaneDispatchMaxCommands - required) return false;
     for (size_t i = 0u; i < action_count; ++i) {
       const VoiceCommand& command = action_commands[i];
       if (command.kind == kVoiceCommandStrum) continue;
