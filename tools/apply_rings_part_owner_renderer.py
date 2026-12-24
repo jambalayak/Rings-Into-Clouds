@@ -174,33 +174,16 @@ bool Part::ProcessWithVoiceCommands(
 
   // Preflight the complete merged stream before touching allocator mirrors,
   // resonators, filters, outputs or reset state.
-  LaneCommandCursor cursor = {};
-  if (!InitLaneCommandCursor(&schedule, static_cast<uint16_t>(size), &cursor)) {
+  // InitLaneCommandCursor validates the complete ordered stream and
+  // every batch boundary/metadata field. Do not consume it a second time
+  // sample-by-sample here: the renderer below reads the already-validated
+  // immutable schedule directly, so a copied per-batch VoiceCommand array
+  // and duplicate cursor walk would add stack and ISR work without protection.
+  LaneCommandCursor validated_cursor = {};
+  if (!InitLaneCommandCursor(
+          &schedule, static_cast<uint16_t>(size), &validated_cursor)) {
 #ifdef TEST
     host_owner_renderer_error_ = 3u;
-#endif
-    return false;
-  }
-  for (uint16_t sample = 0; sample < size; ++sample) {
-    for (;;) {
-      VoiceCommand batch[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
-      uint8_t batch_count = 0u;
-      const LaneCommandCursorResult result =
-          ConsumeLaneCommandBatchAtSample(
-              &cursor, sample, batch, RIC_RINGS_NOTE_GROUP_MAX_NOTES,
-              &batch_count);
-      if (result == kLaneCursorInvalid) {
-#ifdef TEST
-        host_owner_renderer_error_ = 4u;
-#endif
-        return false;
-      }
-      if (result == kLaneCursorNoCommandAtSample) break;
-    }
-  }
-  if (!LaneCommandCursorComplete(&cursor)) {
-#ifdef TEST
-    host_owner_renderer_error_ = 5u;
 #endif
     return false;
   }
