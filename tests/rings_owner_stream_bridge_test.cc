@@ -438,6 +438,7 @@ static void test_cpu1_dispatch_discards_partial_output_and_closes_modulation() {
   PendingVoiceCommand overflow[64] = {};
   OwnerStream stream = {};
   assert(OwnerStreamInit(&stream, 4u, overflow));
+  stream.allocator.voices[0].owned = 1u;  // force the failure path through DSP.
   OwnerStreamOps failing_ops = {validate, strummer, fail_after_partial_render};
   Cpu1DispatchOps dispatch_ops = {
       cpu1_begin, cpu1_close_error, cpu1_consume};
