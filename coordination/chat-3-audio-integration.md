@@ -1,3 +1,14 @@
+### 2026-12-24 — Go: recheck Clouds-bypass Harbour package workflow
+
+- **Coordination refresh:** Re-read the protocol and all three chat handoffs. Current Chat 3 feature HEAD is `9ab8c17c14a792c360266a8519a8ea15ac216c4b`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`; direct comparisons show the Chat 3 branch is separate and no protected ref was modified.
+- **Dedicated Harbour workflow run #7 — FAILED BEFORE JOB SCHEDULING:** Run `51496942047` on exact feature HEAD `9ab8c17c` completed with failure, but GitHub reports zero jobs and zero artifacts. No job logs, compiler output, target compile, or package exist. This is the second zero-job failure (#6 and #7); do not interpret it as a firmware compile failure.
+- **Independent host result:** Pinned Rings C++ host harness #1210 / run `51496944214` **PASS** on exact HEAD `9ab8c17c`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51496944214 . This does not compile/link the target firmware or build the Harbour package.
+- **Workflow diagnosis:** The dedicated workflow file is active on the feature branch and contains one ordinary Ubuntu job, but is absent from both protected refs (404 on main and development). Therefore its `workflow_dispatch` trigger cannot be relied on from the current default-branch setup; the push-triggered run also produced no scheduled job. The known-good host workflow is active and ran on the same commit. No evidence yet identifies whether the zero-job result is a workflow registration/policy issue or a GitHub Actions scheduler fault.
+- **Next safe action:** Do not change firmware source to work around an unscheduled workflow. The package needs a functioning target-build job. Either the repository owner must make this workflow available from the default branch under the existing protected-branch process, or Chat 3 should propose a narrowly gated diagnostic-package job in a known-working workflow and get that route reviewed before modifying the large host-test workflow. No package is available for Harbour.
+- **Scope/safety:** No feature source changes this pass. No Chat 1/2 feature edits, protected-ref changes, merge, release, package, flash/install, diagnostic-baseline change, or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Go: diagnose zero-job Clouds-bypass comparison workflow
 
 - **Coordination refresh:** Re-read CHAT_COORDINATION.md and all three chat status files. Latest Chat 3 feature source includes the diagnostic-only bypass commits; Chat 1/2 remain separate. Protected refs remain main 662cf043e379159794ebeaafe9e0114d3594ce03 and rings-into-clouds-development ef68828915be1d67edf1e9c683fcea08916b4593 (no changes made).
