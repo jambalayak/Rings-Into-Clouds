@@ -29,6 +29,9 @@ struct Probe {
   uint8_t command_kind[128];
   uint8_t command_batch_index[128];
   uint8_t command_batch_count[128];
+  uint32_t strum_count;
+  uint64_t strum_frame[16];
+  uint8_t strum_mask[16];
   float process_tonic[64];
   float process_structure[64];
   float process_brightness[64];
@@ -47,7 +50,8 @@ static int32_t strummer(const float*, uint32_t,
 static int32_t process_owner(
     const ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
     const float* input, float* out, float* aux, uint32_t frames,
-    const ric_rings_voice_command_t* commands, uint32_t command_count) {
+    const ric_rings_voice_command_t* commands, uint32_t command_count,
+    const ric_rings_strum_event_t* strum_events, uint32_t strum_count) {
   assert(performance && performance->strum == 0u);
   assert(input && out && aux && frames && frames <= 24u);
   assert(probe.process_calls < 64u);
@@ -56,6 +60,13 @@ static int32_t process_owner(
   probe.process_brightness[probe.process_calls] = patch->brightness;
   probe.process_damping[probe.process_calls] = patch->damping;
   ++probe.process_calls;
+  for (uint32_t i = 0; i < strum_count; ++i) {
+    assert(strum_events && strum_events[i].sample_offset < frames);
+    assert(probe.strum_count < 16u);
+    const uint32_t at = probe.strum_count++;
+    probe.strum_frame[at] = probe.frames + strum_events[i].sample_offset;
+    probe.strum_mask[at] = strum_events[i].source_mask;
+  }
   for (uint32_t i = 0; i < command_count; ++i) {
     assert(commands && commands[i].sample_offset < frames);
     assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
@@ -181,6 +192,47 @@ static void test_owner_stream_active_output_predicate(void) {
   stream.allocator.voices[0].owned = 1u;
   stream.faulted = 1u;
   assert(!OwnerStreamHasActiveOutput(&stream));
+}
+
+static void test_owner_stream_dispatches_strum_with_one_shot_pair() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  ric_rings_event_transaction_t* tx = OwnerStreamBeginTransaction(&storage);
+  ric_rings_event_transaction_init(tx, 32u);
+  ric_rings_note_group_t on = {};
+  on.sample_offset = 10u;
+  on.owner_id = 401u;
+  on.kind = RIC_RINGS_NOTE_ON;
+  on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  on.note_count = 1u;
+  on.velocity = 100u;
+  on.notes[0] = 60u;
+  ric_rings_note_group_t off = on;
+  off.kind = RIC_RINGS_NOTE_OFF;
+  off.velocity = 0u;
+  assert(ric_rings_event_push_sequencer(tx, &on));
+  assert(ric_rings_event_push_sequencer(tx, &off));
+  assert(ric_rings_event_push_strum(tx, 10u, RIC_RINGS_STRUM_T1));
+  assert(ric_rings_event_transaction_validate(tx));
+  float input[32] = {};
+  probe = {};
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  const uint64_t expected = ric_rate_event_frame(10u, 0u);
+  assert(probe.strum_count == 1u && probe.strum_frame[0] == expected);
+  assert(probe.strum_mask[0] == RIC_RINGS_STRUM_T1);
+  assert(probe.command_count == 2u);
+  assert(probe.command_frame[0] == expected &&
+         probe.command_kind[0] == RIC_RINGS_ABI_NOTE_ON);
+  assert(probe.command_frame[1] == expected &&
+         probe.command_kind[1] == RIC_RINGS_ABI_NOTE_OFF);
 }
 
 static void test_null_input_means_silence() {
@@ -449,7 +501,8 @@ static void cpu1_consume(void* opaque, const float* out, const float* aux,
 static int32_t fail_after_partial_render(
     const ric_rings_performance_t*, const ric_rings_patch_t*, const float* input,
     float* out, float* aux, uint32_t frames,
-    const ric_rings_voice_command_t*, uint32_t) {
+    const ric_rings_voice_command_t*, uint32_t,
+    const ric_rings_strum_event_t*, uint32_t) {
   assert(input && out && aux && frames > 0u);
   out[0] = 0.75f;
   aux[0] = -0.5f;
@@ -591,6 +644,7 @@ int main() {
   test_compact_pending_command_round_trip();
   test_owner_stream_active_output_predicate();
   test_marbles_queue_modulates_rings_and_drains_overflow();
+  test_owner_stream_dispatches_strum_with_one_shot_pair();
   test_null_input_means_silence();
   test_idle_skip_keeps_active_tail_processing();
   test_note_on_activates_remaining_chunks();
