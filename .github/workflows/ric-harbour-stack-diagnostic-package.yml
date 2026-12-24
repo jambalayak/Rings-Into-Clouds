@@ -69,6 +69,7 @@ jobs:
 
       - name: Build opt-in Rings and Clouds CPU1 runtime diagnostic firmware
         run: |
+          set -euo pipefail
           mkdir -p build
           .venv/bin/python -m tools.build 2>&1 | tee build/harbour-rings-clouds-diagnostic-build.log
           test -s build/felucca.fwsc
