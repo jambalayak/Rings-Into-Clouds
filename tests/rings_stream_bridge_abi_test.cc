@@ -25,7 +25,8 @@ static uint32_t captured_command_count = 0u;
 static int32_t capture_process(
     const ric_rings_performance_t* performance, const ric_rings_patch_t* patch,
     const float* input, float* out, float* aux, uint32_t frames,
-    const ric_rings_voice_command_t* commands, uint32_t count)
+    const ric_rings_voice_command_t* commands, uint32_t count,
+    const ric_rings_strum_event_t* strum_events, uint32_t strum_count)
 {
     assert(captured_command_count + count <= 32u);
     for (uint32_t i = 0; i < count; ++i) {
@@ -34,8 +35,10 @@ static int32_t capture_process(
             captured_render_frames + commands[i].sample_offset;
         ++captured_command_count;
     }
-    const int32_t result = ric_rings_process_voice_commands(
-        performance, patch, input, out, aux, frames, commands, count);
+    const int32_t result =
+        ric_rings_process_voice_commands_and_strum_events(
+            performance, patch, input, out, aux, frames, commands, count,
+            strum_events, strum_count);
     captured_render_frames += frames;
     return result;
 }
