@@ -1,3 +1,69 @@
+## Current implementation status — 24 December 2026
+
+The opt-in CPU1 Rings audio path is now wired in source under
+`FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME`. This section supersedes the
+older design-only status notes below; those notes remain as historical audit
+records.
+
+- **Boot:** `ric_audio_consumer_init()` runs in main context after optional
+  CPU2 startup and before `audio_init()`. It constructs/initialises Rings,
+  Clouds and reverb, sets the Rings owner-stream allocator, and prepares the
+  default Granular Clouds mode before the ISR can run.
+- **Rings dispatch:** The live Track 1 / Rings branch in `mix_part()` consumes
+  the validated transaction produced by `events_block()`. It never calls the
+  legacy per-voice engine renderer. The owner stream returns complete FM-1-rate
+  OUT/AUX blocks; incomplete or failed blocks are not mixed.
+- **Clouds:** The Rings stereo contribution is processed through the typed Q15
+  workspace before the Drum contribution is summed. Clouds is still advanced
+  on successful silent Rings blocks so its own tail can drain. The strict
+  Rings-only diagnostic profile omits Clouds.
+- **Reverb:** The master output DMA storage is now an array of actual typed
+  32-frame Q15 overlay objects. After `mix_block()`, the output is packed
+  in-place, processed by the stereo reverb, and expanded before the USB tap.
+  The overlay does not add a second output buffer. The click remains after the
+  USB tap, as before.
+- **Startup defaults:** Model 0 (Modal), polyphony 4, the approved neutral
+  Rings performance defaults, 0.5 patch values, and Granular Clouds defaults
+  are used. The Rings-specific `P_E0..P_E7` descriptor/preset schema remains
+  unresolved: model/polyphony selection and live E2..E5 patch-slot updates are
+  not yet connected to the UI or stored track parameters. Do not infer these
+  meanings from the legacy reserved engine slots.
+- **Failure policy:** A transaction/preflight rejection produces no Rings mix
+  for that block and can be retried on the next complete transaction. If a
+  processing stage fails after DSP has advanced, `OwnerStreamProcess()`
+  latches the stream faulted; subsequent Rings blocks stay silent until a
+  coordinated reset/reboot. No unsafe in-ISR retry or partial output is used.
+  Clouds is not advanced after that fault, so its tail is not recovered in the
+  current implementation.
+- **Validation:** Host harness #1195 / run
+  `51475703528` passed, including the new real C ABI CPU1 consumer smoke test
+  (init, empty 32-frame transaction, Clouds and master reverb calls):
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51475703528 .
+  PI32v2 compile-only #480 / run `51475434045` passed and the two-slot target
+  link #508 / run `51475434015` passed on functional source HEAD
+  `b8b79353`:
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51475434045 ;
+  https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51475434015 .
+- **Target memory:** Combined Rings+Clouds profile: image 551,628 B, RAM free
+  4,208 B, POOL free 8,256 B. Strict Rings-only diagnostic link: image
+  471,392 B, RAM free 4,836 B, POOL free 176,440 B. The combined profile is
+  only 112 B above the required RAM reserve and 64 B above the POOL reserve.
+  Do not add persistent buffers or enlarge DSP histories without another link.
+- **CPU2:** The ownership mask still excludes Rings. The new Rings branch has
+  not yet supplied a calibrated cost estimate to the legacy split scheduler;
+  Drum offload to CPU2 is therefore not claimed or relied on in this pass.
+- **Still unvalidated:** No live hardware/Harbour execution, listening test,
+  ISR deadline measurement, or runtime stack high-water result exists. Target
+  stack reports show individual frames (for example `mix_part` 304 B,
+  `OwnerStreamProcess` 336 B, `OwnerStreamBuildPendingCommands` 348 B,
+  `ProcessWithVoiceCommands` 904 B, `ProcessInternal` 784 B); these are not
+  a nested call-chain total or runtime watermark.
+- **Safety:** No firmware package was created, no device was flashed or
+  installed, no merge/release occurred, and protected refs were not changed.
+  Those actions remain prohibited by the current approval.
+
+---
+
 ## FM-1 track-state mapping audit (23 December 2026)
 
 This audit is deliberately a contract boundary, not a guessed parameter conversion. The existing FM-1 `track_t` exposes the shared parameter array `p[P_COUNT]`, the selected engine and the normal effect state. The Rings slot (engine ID 15) is still `ENG_RESERVED` and has no Rings-specific `param_desc_t` table. Therefore the eight engine parameters `P_E0..P_E7` currently have no authoritative Rings labels, ranges, units, defaults or model/polyphony encoding. Mapping them to Rings fields by index would be speculative and could silently reinterpret saved presets.
