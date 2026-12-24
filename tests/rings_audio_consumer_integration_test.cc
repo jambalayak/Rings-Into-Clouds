@@ -28,7 +28,7 @@ int main(void) {
     assert(ric_audio_consumer_faulted() == 0u);
 
     /* Exercise a real producer transaction through the same consumer boundary,
-     * including one owned NOTE_ON and a sample-positioned T1 strum. */
+     * including one owner-paired sample-positioned NOTE_ON/NOTE_OFF trigger. */
     ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
     {
         const uint8_t notes[1] = {60u};
@@ -38,8 +38,10 @@ int main(void) {
             RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0x2345u, 100u, notes, 1u));
         assert(ric_rings_event_push_sequencer(
             &ric_rings_event_storage.transaction, &note));
-        assert(ric_rings_event_push_strum(
-            &ric_rings_event_storage.transaction, 1u, RIC_RINGS_STRUM_T1));
+        note.kind = RIC_RINGS_NOTE_OFF;
+        note.velocity = 0u;
+        assert(ric_rings_event_push_sequencer(
+            &ric_rings_event_storage.transaction, &note));
     }
     assert(ric_rings_event_transaction_validate(
         &ric_rings_event_storage.transaction) == 1);
@@ -64,6 +66,6 @@ int main(void) {
         ric_rings_event_storage.workspace.effects_q15.samples,
         ric_rings_event_storage.workspace.effects_q15.samples, 32u) == 0);
 
-    puts("CPU1 Rings consumer init, empty and note/strum dispatch, Clouds and master reverb passed.");
+    puts("CPU1 Rings consumer init, empty and owner-paired trigger dispatch, Clouds and master reverb passed.");
     return 0;
 }
