@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * RINGS INTO CLOUDS: stable C boundary for the pinned Mutable Instruments DSP.
- * DSP types remain private to the C++ implementation. No audio route is attached here. */
+ * DSP types remain private to the C++ implementation. The opt-in firmware
+ * runtime attaches the C entry points to the CPU1 audio path. */
 #ifndef RIC_RINGS_CLOUDS_ABI_H
 #define RIC_RINGS_CLOUDS_ABI_H
 
@@ -123,8 +124,8 @@ int32_t ric_reverb_process(const int16_t *input, int16_t *output, uint32_t frame
 void ric_reverb_clear(void);
 uint32_t ric_reverb_tail_active(void);
 
-/* Explicit lifecycle and processing entry points for the later audio-integration gate.
- * These are deliberately not called by the current firmware audio path. */
+/* Explicit lifecycle and processing entry points. The opt-in RIC runtime
+ * constructs/initialises them from main context before audio_init(). */
 int32_t ric_dsp_construct(void);
 int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us);
 /* Product selectors: five Rings models (0..4) and polyphony 1, 2 or 4 only.
