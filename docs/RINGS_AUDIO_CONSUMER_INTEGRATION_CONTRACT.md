@@ -1,3 +1,36 @@
+## 2026-12-24 follow-up — target stack-region and frame report
+
+The target linker script reserves the supervisor/interrupt stack region from
+`_sstack_lo = 0x01C7A100` to `_sstack_top = 0x01C7C000`, a total of 7,936
+bytes. The same target-link report emits per-function frame warnings including:
+
+| Function | Reported frame |
+|---|---:|
+| `fm1_alnk0_irq` | 160 B |
+| `mix_part` | 304 B |
+| `ric_audio_consumer_process` | 48 B |
+| `OwnerStreamProcess` | 336 B |
+| `OwnerStreamBuildPendingCommands` | 348 B |
+| `ConsumeNextAction` | 312 B |
+| `GroupAllocatorApplyGroup` | 140 B |
+| `ric_rings_process_voice_commands` | 1,000 B |
+| `rings::Part::ProcessWithVoiceCommands` | 904 B |
+| `rings::Part::ProcessInternal` | 784 B |
+| `clouds::GranularProcessor::Process` | 84 B |
+| `ric_stereo_reverb_process` | 112 B |
+
+These are compiler-reported individual frames, not a proven nested call-chain
+maximum. The build's `-Wframe-larger-than` report does not by itself establish
+which inlined frames overlap, ABI save areas, interrupt nesting, or actual
+runtime high-water. Reverb runs after `mix_block()`, so its 112-byte frame is
+not nested under the Rings voice-render call chain. The diagnostic stack
+watermark remains the required runtime check; no measured watermark is claimed.
+The PI32v2 compiler's isolated `-fstack-usage` capability probe is available,
+but a complete translation-unit `.su` call-chain report has not yet been
+generated.
+
+---
+
 ## 2026-12-24 follow-up — producer-contract integration test and mix-order audit
 
 - The consumer integration smoke test now exercises a real transaction after its empty-block case: one sequencer-owned NOTE_ON and matching NOTE_OFF at the same block-relative sample position. This is the actual T1/T3 producer representation. The consumer intentionally rejects `kVoiceCommandStrum` in `OwnerStreamBuildPendingCommands()`; Chat 2's contract requires T1/T3 to become separate owner-paired NOTE_ON/OFF groups and never exports global STRUM to the owner renderer.
