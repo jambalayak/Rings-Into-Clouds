@@ -6,6 +6,8 @@ on:
       - feature/rings-dry-audio-consumer-v1
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
+      - 'tools/build.py'
+      - 'firmware/cxx/rings_clouds_abi.cc'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +28,7 @@ jobs:
       FELUCCA_CPU2: "1"
       FELUCCA_SLICE: "0"
       FELUCCA_STACK_WATERMARK_DIAG: "0"
+      FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
     steps:
       - name: Check out approved Chat 3 feature branch and pinned submodules
         uses: actions/checkout@v7
@@ -67,7 +70,7 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: Build opt-in Rings and Clouds CPU1 runtime diagnostic firmware
+      - name: Build diagnostic comparison: Rings + reverb, Clouds initially bypassed
         run: |
           set -euo pipefail
           mkdir -p build
@@ -93,10 +96,11 @@ jobs:
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
               "FM-1 Harbour diagnostic package — Rings + Clouds runtime",
-              "Purpose: exercise the opt-in CPU1 Rings audio consumer, optional Clouds stage, and stereo master reverb in Harbour.",
+              "Purpose: isolate CPU1 Rings plus stereo master reverb cost in Harbour with Clouds retained but initially bypassed.",
               "Source: feature/rings-dry-audio-consumer-v1 at the workflow triggering commit.",
-              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0.",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
               "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
+              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
               "Linked runtime symbols: " + ", ".join(required),
               "No release identity or release workflow was used.",
               "Stack watermark instrumentation is not enabled in this package; target frame reports are static evidence only.",
