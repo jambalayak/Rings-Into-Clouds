@@ -1,3 +1,18 @@
+### 2026-12-24 — Integration target gates pass after producer-queue memory relocation
+
+- **Integration branch HEAD:** `6235be75b248f34e16efaf921dd728a098b6bed4`. Chat 1/2/3 feature refs remain untouched; protected main/development remain untouched.
+- **Memory correction:** `6235be75` places the four large producer buffers (`marbles_runtime_event_queue`, `marbles_due_queue`, `marbles_midi_timeline`, `ric_seq_pending`) in the linker `.pool` section. These are queue/work buffers initialized before use; `.pool` is the same SRAM, a separate budget region. Clouds retains all four modes and the pinned 53,376 B workspace; per-channel recording buffers were reduced from 53,056 B to 51,904 B (approx. 0.811 s/channel at 32 kHz, down from 0.829 s). No DSP algorithm or sample rate changed.
+- **Target link diagnostic — PASS:** run 51533623028 https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51533623028 . Two-slot profile image 564,580 B; free RAM **4,320 B**; free POOL **8,240 B**. Strict Rings-only profile free RAM **4,948 B**; free POOL **174,120 B**. Both exceed the 4,096 B RAM / 8,192 B POOL reserves.
+- **Target compile-only — PASS:** run 51533623015 https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51533623015 .
+- **Quick Host Tests — PASS:** run 51533623026 https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51533623026 .
+- **Pinned Rings C++ host harness — PASS:** run 51533623033 https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51533623033 .
+- **Renderer frame remeasurement:** integrated target link reports maximum `rings::Part::ProcessWithVoiceCommands` static frame **856 B** (some linked profile output reports 840 B), down from the 904 B pre-Chat-1 optimisation baseline. These are static compiler frame estimates, not runtime stack watermarks or deadline guarantees. This closes the requested C3→C1-001 remeasurement.
+- **Still blocking playable build:** Chat 2's T1/T3 bridge remains owner NOTE_ON/NOTE_OFF pairs, not true sample-positioned Strummer events. The live owner-stream renderer still has no combined owner-command + Strummer event DSP call. The Marbles runtime event queue is now memory-placed correctly but is still not drained/applied by the live audio consumer; X1/X2/X3/Y modulation remains unconnected. Requests C3→C1-002 and C3→C2-002 remain open. No Harbour package or user retest.
+- **Next C3 action:** Implement the audio-side Marbles event queue consumer and route CV values into Rings patch/performance state, preserving block-relative event order and overflow/reset-boundary semantics. Coordinate the true strum seam with Chat 1/2 before connecting T1/T3. Re-run focused host, target compile and link checks after those paths are complete.
+- **Safety:** Only the new integration branch and this Chat 3 coordination file have changed. No merge, release, Harbour package, flash/install, diagnostic baseline change or production activation.
+
+---
+
 ### 2026-12-24 — Selective three-chat integration and producer/DSP gaps
 
 - **Integration branch:** Created `feature/rings-into-clouds-integration` from the validated Chat 3 base `47be37bdfab10729768bd2f3351a8cfeadb46609`. Current integration HEAD: `3fa2734acaa52892949140bf0001af37b85d98dd`. Chat 1 `feature/rings-dsp-polyphony` remains `0c19cf5fc952de4728b806dcf8927dae31c2a004`; Chat 2 `feature/marbles-midi-event-producer-v1` remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`; Chat 3 `feature/rings-dry-audio-consumer-v1` remains `47be37bdfab10729768bd2f3351a8cfeadb46609`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` are unchanged.
