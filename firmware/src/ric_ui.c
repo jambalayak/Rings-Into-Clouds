@@ -225,15 +225,13 @@ static void ric_ui_clouds_knob(uint32_t knob, int32_t delta)
             break;
         case 3: ric_ui.clouds.density = ric_ui_unit_step(ric_ui.clouds.density, delta); break;
         }
-    } else if (ric_ui.clouds_bank == 1u) {
+    } else {
         switch (knob) {
         case 0: ric_ui.clouds.texture = ric_ui_unit_step(ric_ui.clouds.texture, delta); break;
         case 1: ric_ui.clouds.dry_wet = ric_ui_unit_step(ric_ui.clouds.dry_wet, delta); break;
         case 2: ric_ui.clouds.stereo_spread = ric_ui_unit_step(ric_ui.clouds.stereo_spread, delta); break;
         case 3: ric_ui.clouds.feedback = ric_ui_unit_step(ric_ui.clouds.feedback, delta); break;
         }
-    } else if (knob == 0u) {
-        ric_ui.clouds.reverb = ric_ui_unit_step(ric_ui.clouds.reverb, delta);
     }
     ric_ui.clouds_dirty = 1u;
     ric_ui_clouds_apply();
@@ -271,6 +269,11 @@ static void ric_ui_effects_knob(uint32_t knob, int32_t delta)
                 ric_ui.reverb_damping, delta, 32767u); break;
     case 2: ric_ui.reverb_mix = ric_ui_q15_step(
                 ric_ui.reverb_mix, delta, 32767u); break;
+    case 3:
+        ric_ui.clouds.reverb = ric_ui_unit_step(ric_ui.clouds.reverb, delta);
+        ric_ui.clouds_dirty = 1u;
+        ric_ui_clouds_apply();
+        return;
     default: return;
     }
     ric_ui_reverb_apply();
@@ -290,7 +293,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
 
     if (select_delta) {
         if (ric_ui.page == RIC_UI_CLOUDS) {
-            ric_ui.clouds_bank = (uint8_t)ric_ui_page_step(ric_ui.clouds_bank, select_delta) % 3u;
+            ric_ui.clouds_bank = (uint8_t)ric_ui_page_step(ric_ui.clouds_bank, select_delta) % 2u;
         } else if (ric_ui.page == RIC_UI_PERFORMANCE || ric_ui.page == RIC_UI_GLOBAL) {
             ric_ui.active_track = (uint8_t)(ric_ui.active_track ^ 1u);
             song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
@@ -494,7 +497,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[0], "FEEDBACK", 12); ric_ui_format_percent(values[0], (uint32_t)ric_ui.reverb_feedback * 100u / 32768u);
         str_cpy(labels[1], "DAMPING", 12); ric_ui_format_percent(values[1], (uint32_t)ric_ui.reverb_damping * 100u / 32768u);
         str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32768u);
-        str_cpy(labels[3], "BYPASS", 12); str_cpy(values[3], ric_ui.reverb_bypass ? "ON" : "OFF", 16);
+        str_cpy(labels[3], "CLOUDS REV", 12); ric_ui_format_unit(values[3], ric_ui.clouds.reverb);
         break;
     default:
         str_cpy(labels[0], "ACTIVE", 12); str_cpy(values[0], ric_ui.active_track ? "TRACK 2" : "TRACK 1", 16);
@@ -538,11 +541,15 @@ static void ric_ui_draw(void)
         cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "MARBLES RUN: ON    REC: HOLD    PLAY: TRANSPORT" :
                     "MARBLES RUN: OFF    REC: RUN    PLAY: TRANSPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_CLOUDS)
-        cv_text_fit(9, 94, &AF_S, "ALGORITHM: MODE    SELECT: CONTROL BANK    OCT+: BYPASS", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, "ALGORITHM: MODE    SELECT: BANK    REC: FREEZE    OCT+: BYPASS", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_RINGS)
         cv_text_fit(9, 94, &AF_S, ric_ui.performance.internal_strum ?
                     "STRUM: ON    ALGORITHM: MODEL    PRESETS: CHORD" :
                     "STRUM: OFF    ALGORITHM: MODEL    PRESETS: CHORD", T_MID, T_BG, 222);
+    else if (ric_ui.page == RIC_UI_EFFECTS)
+        cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
+                    "MASTER REVERB BYPASS: ON    REC: ENABLE" :
+                    "MASTER REVERB BYPASS: OFF    REC: BYPASS", T_MID, T_BG, 222);
     else
         cv_text_fit(9, 94, &AF_S, "PLAY: TRANSPORT    HOME: PERFORMANCE", T_MID, T_BG, 222);
     cv_blit(0u, 124u);
