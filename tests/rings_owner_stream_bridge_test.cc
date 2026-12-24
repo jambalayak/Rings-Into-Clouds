@@ -637,6 +637,11 @@ int main() {
   assert(edge.pending[0].sample_offset <= UINT8_MAX);
 
   make_transaction(ric::rings_event::OwnerStreamBeginTransaction(&storage), 32u, 0u, RIC_RINGS_NOTE_ON, false);
+  /* The first chunk(s) can be idle while the delayed last-sample event is
+   * still pending; seed the absolute frame cursor at its dispatch chunk. */
+  probe.frames = edge.rings_frames +
+      (edge.pending[0].sample_offset / RIC_RATE_PART_MAX_FRAMES) *
+      RIC_RATE_PART_MAX_FRAMES;
   assert(ric::rings_event::OwnerStreamProcess(
       &edge, &ops, &performance, &patch, input, 32u, &storage,
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) > 0);
