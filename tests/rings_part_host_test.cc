@@ -1319,7 +1319,7 @@ void TestResonatorFrequencyEventContinuity() {
   invalid_timeline.Init();
   invalid_timeline.set_frequency(old_frequency);
   const rings::Resonator::FrequencyEvent unordered[2] = {
-      {17u, new_frequency}, {16u, 0.157f}
+      {new_frequency, 17u, 0u}, {0.157f, 16u, 0u}
   };
   for (size_t i = 0; i < kSamples; ++i) {
     sentinel_out[i] = 17.0f;
