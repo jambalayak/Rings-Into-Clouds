@@ -226,6 +226,25 @@ if "ProcessWithTriggerEventsFixedCutoff(" not in s:
              "\n" + fixed_method + "\n\n private:\n  stmlib::Svf svf_;",
              "Plucker fixed-cutoff API")
 p.write_text(s)
+p = D / "part.cc"; s = p.read_text()
+old_helper = """        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].frequency = frequency;
+        events[i].cutoff = filter_cutoff * 8.0f;
+        events[i].position = patch.position;
+        events[i].reset = 0u;
+      }
+      plucker_[voice].ProcessWithTriggerEvents(
+          noise_burst_buffer_, size, events, trigger_event_count);"""
+new_helper = """        events[i].frequency = frequency;
+        events[i].sample_offset = trigger_events[i].sample_offset;
+        events[i].reset = 0u;
+      }
+      plucker_[voice].ProcessWithTriggerEventsFixedCutoff(
+          noise_burst_buffer_, size, events, trigger_event_count,
+          filter_cutoff * 8.0f, patch.position);"""
+if "events[i].cutoff" in s:
+    s = once(s, old_helper, new_helper, "legacy Strummer Plucker helper")
+p.write_text(s)
 p=D/"part.h"; s=p.read_text()
 a="namespace rings {"
 b="""namespace rings {
