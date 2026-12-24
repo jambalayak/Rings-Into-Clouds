@@ -348,12 +348,15 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case RIC_UI_MARBLES: ric_ui_marbles_knob(id, knobs[id]); break;
         case RIC_UI_DRUMS: ric_ui_drums_knob(id, knobs[id]); break;
         case RIC_UI_EFFECTS: ric_ui_effects_knob(id, knobs[id]); break;
-        case RIC_UI_PERFORMANCE:
         case RIC_UI_GLOBAL:
-            if (id == 0u) {
-                track_t *t = ric_ui_active_track();
-                t->p[P_LEVEL] = (int16_t)ric_ui_int_step(t->p[P_LEVEL], knobs[id], 0, 127);
+            switch (id) {
+            case 0: song.g[G_BPM] = ric_ui_int_step(song.g[G_BPM], knobs[id], 40, 240); break;
+            case 1: song.g[G_SWING] = ric_ui_int_step(song.g[G_SWING], knobs[id], 0, 100); break;
+            case 2: song.g[G_CLOCK] = ric_ui_int_step(song.g[G_CLOCK], knobs[id], 0, 2); break;
+            case 3: song.g[G_TUNE] = ric_ui_int_step(song.g[G_TUNE], knobs[id], -50, 50); break;
             }
+            break;
+        case RIC_UI_PERFORMANCE:
             break;
         default: break;
         }
@@ -419,7 +422,7 @@ static const char *ric_ui_page_name(void)
     };
     static const char *const clouds_modes[4] = {
         "CLOUDS / GRANULAR", "CLOUDS / STRETCH",
-        "CLOUDS / LOOP DELAY", "CLOUDS / SPECTRAL"
+        "CLOUDS / LOOPING DELAY", "CLOUDS / SPECTRAL"
     };
     if (ric_ui.page == RIC_UI_RINGS)
         return rings_models[ric_ui.rings_model < 5u ? ric_ui.rings_model : 0u];
@@ -467,7 +470,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[0], "TRACK 1", 12); str_cpy(values[0], "RINGS", 16);
         str_cpy(labels[1], "TRACK 2", 12); str_cpy(values[1], "DRUMS", 16);
         str_cpy(labels[2], "TRANSPORT", 12); str_cpy(values[2], song.playing ? "PLAY" : "STOP", 16);
-        str_cpy(labels[3], "ACTIVE", 12); str_cpy(values[3], ric_ui.active_track ? "TRACK 2" : "TRACK 1", 16);
+        str_cpy(labels[3], "MASTER", 12); ric_ui_format_percent(values[3], (uint32_t)song.master_q12 * 100u / 4095u);
         break;
     case RIC_UI_RINGS:
         str_cpy(labels[0], "PITCH", 12); ric_ui_format_i32(values[0], (int32_t)ric_ui.performance.tonic);
@@ -516,11 +519,17 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32768u);
         str_cpy(labels[3], "CLOUDS REV", 12); ric_ui_format_unit(values[3], ric_ui.clouds.reverb);
         break;
+    case RIC_UI_GLOBAL:
+        str_cpy(labels[0], "BPM", 12); ric_ui_format_i32(values[0], song.g[G_BPM]);
+        str_cpy(labels[1], "SWING", 12); ric_ui_format_percent(values[1], (uint32_t)song.g[G_SWING]);
+        str_cpy(labels[2], "CLOCK", 12); str_cpy(values[2], N_CLOCK[song.g[G_CLOCK] < 3 ? song.g[G_CLOCK] : 0], 16);
+        str_cpy(labels[3], "TUNE", 12); ric_ui_format_i32(values[3], song.g[G_TUNE]);
+        break;
     default:
         str_cpy(labels[0], "ACTIVE", 12); str_cpy(values[0], ric_ui.active_track ? "TRACK 2" : "TRACK 1", 16);
-        str_cpy(labels[1], "MASTER", 12); ric_ui_format_percent(values[1], (uint32_t)song.master_q12 * 100u / 4095u);
-        str_cpy(labels[2], "PLAY", 12); str_cpy(values[2], song.playing ? "ON" : "OFF", 16);
-        str_cpy(labels[3], "MARBLES", 12); str_cpy(values[3], marbles_ui.enabled ? "RUN" : "HOLD", 16);
+        str_cpy(labels[1], "PLAY", 12); str_cpy(values[1], song.playing ? "ON" : "OFF", 16);
+        str_cpy(labels[2], "MARBLES", 12); str_cpy(values[2], marbles_ui.enabled ? "RUN" : "HOLD", 16);
+        str_cpy(labels[3], "SOURCE", 12); str_cpy(values[3], "STANDARD", 16);
         break;
     }
 }
@@ -528,7 +537,6 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
 static void ric_ui_draw(void)
 {
     static uint8_t last_playing = 0xFFu;
-    static uint16_t last_master = 0xFFFFu;
     static char last_msg[32];
     char labels[4][12], values[4][16], status[32];
     uint32_t i;
@@ -536,10 +544,6 @@ static void ric_ui_draw(void)
     if (ui.force || last_playing != (uint8_t)song.playing) {
         ric_ui.draw_dirty = 1u;
         last_playing = (uint8_t)song.playing;
-    }
-    if (ric_ui.page == RIC_UI_GLOBAL && last_master != song.master_q12) {
-        ric_ui.draw_dirty = 1u;
-        last_master = song.master_q12;
     }
     if (ui.msg_t && strcmp(ui.msg, last_msg) != 0) {
         str_cpy(last_msg, ui.msg, sizeof last_msg);
@@ -571,11 +575,19 @@ static void ric_ui_draw(void)
     cv_rect(0, 29, 240, 1, ink);
     cv_text(10, 7, &AF_M, "RINGS INTO CLOUDS", T_TEXT);
     cv_text_r(230, 9, &AF_S, status, ink, T_SURF);
-    cv_text(10, 42, &AF_M, ric_ui_page_name(), T_THEME);
+    cv_text_fit(10, 42, &AF_M, ric_ui_page_name(), T_THEME, T_BG, 220);
     cv_text_r(230, 45, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
     if (ric_ui.page == RIC_UI_CLOUDS) {
         cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
         cv_text_r(230, 78, &AF_S, ric_ui.clouds.freeze ? "FREEZE ON" : "FREEZE OFF", ink, T_BG);
+    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 1u) {
+        cv_text(10, 78, &AF_S, "SYMPATHETIC STRING", T_MID);
+    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 2u) {
+        cv_text(10, 78, &AF_S, "INHARMONIC STRING", T_MID);
+    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 3u) {
+        cv_text(10, 78, &AF_S, "POSITION IS FEEDBACK", T_MID);
+    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 4u) {
+        cv_text(10, 78, &AF_S, "QUANTIZED SYMPATHETIC STRINGS", T_MID);
     } else {
         cv_text(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID);
     }
@@ -610,6 +622,8 @@ static void ric_ui_draw(void)
         cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
                     "MASTER REVERB BYPASS: ON    REC: ENABLE" :
                     "MASTER REVERB BYPASS: OFF    REC: BYPASS", T_MID, T_BG, 222);
+    else if (ric_ui.page == RIC_UI_GLOBAL)
+        cv_text_fit(9, 94, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
     else
         cv_text_fit(9, 94, &AF_S, "PLAY: TRANSPORT    HOME: PERFORMANCE", T_MID, T_BG, 222);
     cv_blit(0u, 124u);
