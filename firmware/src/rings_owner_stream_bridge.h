@@ -654,11 +654,11 @@ inline int32_t OwnerStreamProcess(
       abi_scratch[i] = OwnerStreamExpandPending(*OwnerStreamPendingAt(s, i));
     ric_rings_performance_t chunk_performance = *performance;
     ric_rings_patch_t chunk_patch = *patch;
-    chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
     if (s->marbles_output_valid && marbles_routing)
       OwnerStreamApplyMarbles(performance, patch, marbles_routing,
           &s->marbles_output, marbles_pitch_span,
           &chunk_performance, &chunk_patch);
+    chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
     if (!command_count && !render_active) {
       /* No current owner, no tail, and no command in this chunk: write exact
        * silence while still advancing both rate converters and the block
