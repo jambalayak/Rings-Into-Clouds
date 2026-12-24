@@ -1,3 +1,12 @@
+### 2026-12-24 — Follow-up: DMA overlay lifetime hardened and final target link passes
+
+- **Current Chat 3 feature HEAD:** `469d4c8c0fbbd8b823c6eabd8f8b700b4499abb3`. The typed DMA storage is now one enclosing union with a full `words[2 * HALF_WORDS]` member and an array of 32-frame overlay views. The audio ISR accesses each overlay as an actual union-array element; DMA initialisation and flash-silence operations access the complete `words[]` member. This preserves the original 2 KiB DMA buffer size and avoids pointer arithmetic across separate block-union subobjects.
+- **Commits:** `7041f523a2c8f19b441215a3213597090fe5788a` updates `firmware/src/audio.c`; `ebf34fdf94c2b92128fe3443e997738f02fef9ea` updates `firmware/src/storage_hw.c`; `469d4c8c0fbbd8b823c6eabd8f8b700b4499abb3` records final target evidence in the integration contract.
+- **Final target validation:** RIC two-slot link diagnostic #517 / run `51476457740` **PASS** on exact source HEAD `ebf34fdf`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51476457740 . Combined Rings+Clouds: image 551,628 B; RAM free 4,208 B; POOL free 8,256 B. Strict Rings-only: image 471,392 B; RAM free 4,836 B; POOL free 176,440 B. Memory unchanged by the union-lifetime correction.
+- **Host validation:** Host harness #1200 / run `51476248443` **PASS** on source/comment HEAD `41dabfd8`, including the CPU1 consumer/effects smoke test: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51476248443 . The full integration smoke test also passed in #1192 / run `51475703528` on its exact test HEAD.
+- **No functional routing change** from the previous entry. Runtime stack/timing and hardware/Harbour validation remain unproven. All earlier approval limits remain in force: no package, flash/install, merge or release.
+- **Safety:** Only Chat 3 feature files and this Chat 3 coordination status are changed. Chat 1/2 feature branches and protected refs remain unchanged.
+
 ### 2026-12-24 — User-approved CPU1 Rings/Clouds/reverb live-path wiring
 
 - **Approval:** User explicitly approved wiring and initialising the CPU1 Rings/Clouds/reverb path on Chat 3's feature branch. Packaging, flashing, installation, merge and release remain explicitly prohibited. No hardware or Harbour package/test was performed.
