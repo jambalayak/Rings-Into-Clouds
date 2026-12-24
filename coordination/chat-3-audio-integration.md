@@ -1,3 +1,11 @@
+### 2026-12-25 — confirm next String fixture mismatch (read-only)
+
+- Compared integration `tests/rings_string_frequency_event_test.cc` blob `3ddab66696e5a7f40626244162bbf19ae6f5b3a1` with Chat 1's current fixture blob `2ae6616299f7b3d4c015e2d4f5b65cfd0c75c54d`.
+- The only semantic difference is aggregate field order in `rings::String::FrequencyEvent`: integration still uses `{sample_offset, frequency, reset}`, while the compact event API requires `{frequency, sample_offset, reset}`. Four initializer sites are stale (including invalid-offset test). Chat 1's fixture uses the compact order and explicit `static_cast<uint16_t>(kSamples)` for the out-of-range offset.
+- This confirms a second test-only fixture/API mismatch. No integration file was changed after `5857f61d`; user approval is still required before correcting this String fixture and starting another host run.
+
+---
+
 ### 2026-12-25 — Plucker cursor tests pass; next stale String event fixture found
 
 - **Run #1291 — FAIL:** Pinned host harness run ID `51689465876`, exact integration head `5857f61ddae157d7f733c20b222e0225eb3e2b6d`: https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51689465876 .
