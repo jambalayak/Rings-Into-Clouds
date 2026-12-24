@@ -158,6 +158,7 @@ permissions:
 
 jobs:
   rings-host:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[harbour-diagnostic]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -816,3 +817,110 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -I. \
             tests/rings_stereo_mid_side_test.c -o /tmp/rings_stereo_mid_side_test
           /tmp/rings_stereo_mid_side_test
+
+  harbour-diagnostic-package:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[harbour-diagnostic]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
+      FELUCCA_RIC: "1"
+      FELUCCA_RIC_RUNTIME: "1"
+      FELUCCA_CPU2: "1"
+      FELUCCA_SLICE: "0"
+      FELUCCA_STACK_WATERMARK_DIAG: "0"
+      FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+    steps:
+      - name: Check out approved Chat 3 feature branch and pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Prepare Python build dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install Pillow fonttools
+
+      - name: Install JieLi PI32v2 toolchain
+        run: tools/get_toolchain.sh
+
+      - name: Install pinned AC79 SDK
+        run: |
+          SDK_DIR="${HOME}/fw-AC79_AIoT_SDK"
+          SDK_URL="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
+          SDK_TAG="AC79NN_SDK_V1.2.1_2023-12-13"
+          git config --global http.version HTTP/1.1
+          for attempt in 1 2 3; do
+            rm -rf "${SDK_DIR}"
+            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 clone \
+              --depth 1 --single-branch --branch "${SDK_TAG}" \
+              "${SDK_URL}" "${SDK_DIR}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "Unable to fetch pinned AC79 SDK after 3 attempts" >&2
+              exit 1
+            fi
+            echo "AC79 SDK fetch failed (attempt ${attempt}/3); retrying in 15 seconds"
+            sleep 15
+          done
+          test -d "${SDK_DIR}/.git"
+          echo "AC79_SDK=${SDK_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Apply pinned Rings onset block-size overlay
+        run: python3 tools/apply_rings_onset_block.py
+
+      - name: Build diagnostic comparison: Rings + reverb, Clouds initially bypassed
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-rings-clouds-diagnostic-build.log
+          test -s build/felucca.fwsc
+          test -s build/felucca.bin
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          symbols = Path("build/felucca.symbols.txt").read_text(errors="replace")
+          required = (
+              "ric_audio_consumer_init",
+              "ric_audio_consumer_process",
+              "ric_dsp_init",
+              "ric_stereo_reverb_init",
+          )
+          missing = [name for name in required if name not in symbols]
+          if missing:
+              raise SystemExit("Rings runtime symbols missing from linked image: " + ", ".join(missing))
+
+          package = Path("build/felucca.fwsc")
+          digest = hashlib.sha256(package.read_bytes()).hexdigest()
+          manifest = [
+              "FM-1 Harbour diagnostic package — Rings + Clouds runtime",
+              "Purpose: isolate CPU1 Rings plus stereo master reverb cost in Harbour with Clouds retained but initially bypassed.",
+              "Source: feature/rings-dry-audio-consumer-v1 at the workflow triggering commit.",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
+              "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
+              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
+              "Linked runtime symbols: " + ", ".join(required),
+              "No release identity or release workflow was used.",
+              "Stack watermark instrumentation is not enabled in this package; target frame reports are static evidence only.",
+              "This artifact is for Harbour diagnostic testing only. Do not install or flash to hardware.",
+              f"Package: {package.name}",
+              f"Size: {package.stat().st_size} bytes",
+              f"SHA256: {digest}",
+          ]
+          Path("build/harbour-rings-clouds-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
+          print("\n".join(manifest))
+          PY
+
+      - name: Upload Harbour Rings and Clouds diagnostic package
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-harbour-rings-clouds-runtime-diagnostic
+          path: |
+            build/felucca.fwsc
+            build/harbour-rings-clouds-diagnostic-manifest.txt
+            build/harbour-rings-clouds-diagnostic-build.log
+          if-no-files-found: error
+          retention-days: 14
