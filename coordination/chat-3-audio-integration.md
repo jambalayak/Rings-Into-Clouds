@@ -1,3 +1,14 @@
+### 2026-12-24 — Go: restore known-good host workflow and recheck Actions
+
+- **Coordination refresh:** Re-read the protocol and all three chat handoffs. Current Chat 3 feature HEAD is `d97e849210520f5781f4d5421e37162d7f3b577e`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2f67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`. Direct comparisons show the feature branch is separate; no protected ref was modified.
+- **Fallback reverted:** The experimental package job added to `.github/workflows/rings-part-host.yml` was not scheduled and the workflow run had zero jobs. Restored the host workflow byte-for-byte to its known-good content from `9ab8c17c14a792c360266a8519a8ea15ac216c4b` in commit `d97e849210520f5781f4d5421e37162d7f3b577e`. This removes only the unvalidated fallback job; it does not change firmware source or the diagnostic-only Clouds bypass.
+- **Latest Actions observation:** Push at `d97e8492` triggered the dedicated Harbour workflow `51504566287`, which again failed with zero jobs and zero artifacts. The restored host workflow did not appear in the latest run list for that push. GitHub API confirms the host workflow is active, but no job/log record or explanatory error is exposed. Therefore the precise Actions cause remains unproven; do not infer a compiler error, nor claim the host workflow was successfully revalidated on the restored commit.
+- **Known-good validation remains:** Host harness #1210 / run `51496944214` passed on prior HEAD `9ab8c17c`. It is not a validation of the restored commit `d97e8492` and does not produce a target firmware package.
+- **Blocker / next safe action:** Stop making workflow-definition edits. The diagnostic workflow has repeatedly failed before job scheduling, and the connector exposes no run logs or repository Actions policy/approval details. A repository owner must inspect the run's GitHub UI details and Actions settings or enable/approve a valid workflow-dispatch route. Once a job actually schedules, continue with target build and package checks. No user Harbour load is requested yet.
+- **Safety:** No firmware source changes this pass; no diagnostic package/artifact, no Harbour load request, no Chat 1/2 feature edits, no protected-ref changes, merge, release, flash/install, diagnostic-baseline change, or production live-audio activation.
+
+---
+
 ### 2026-12-24 — Go: attempt package build via existing host workflow
 
 - **Coordination refresh:** Chat 3 feature HEAD is now `4643bf56876f2af5c3b732da8c791d26c6764490`; Chat 1 remains `170821a6a9ef9b310ff3059df3d3a2a67ee77b5d`; Chat 2 remains `cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9`. Protected refs remain main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593`; direct compare confirms no protected ref edits.
