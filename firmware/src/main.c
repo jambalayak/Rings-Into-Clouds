@@ -11,7 +11,6 @@ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 #endif
 
 
-#include "core.h"
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
 #include "rings_audio_consumer.h"
 #include "rings_parameter_adapter.h"
