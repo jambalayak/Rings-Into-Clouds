@@ -11,6 +11,9 @@ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 #endif
 
 
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+#include "rings_audio_consumer.h"
+#endif
 #include "timer5.c"                         /* input/USB tick; host-tested with nested audio */
 extern void isr_timer5(void);
 
@@ -170,6 +173,12 @@ static void fm1_main(void)
 #if FELUCCA_STACK_WATERMARK_DIAG
     /* Main runs on USP: mark SSP while IRQs are masked; status scans it later outside the ISR. */
     felucca_stack_watermark_init();
+#endif
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    /* Construct and prepare Rings/Clouds after CPU2 startup but before the
+     * audio interrupt can observe the CPU1-only consumer state. */
+    if (ric_audio_consumer_init() != 0)
+        ui_message("RINGS AUDIO INIT FAILED");
 #endif
     audio_init();
     usb_start();
