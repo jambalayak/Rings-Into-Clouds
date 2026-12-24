@@ -11,8 +11,28 @@ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 #endif
 
 
+#include "core.h"
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
 #include "rings_audio_consumer.h"
+#include "rings_parameter_adapter.h"
+
+static void ric_rings_ui_sync(void)
+{
+    const track_t *t = &trk[PROJ_TRACK_RINGS];
+    uint32_t model;
+    ric_rings_performance_t performance;
+    ric_rings_patch_t patch;
+    ric_rings_parameter_defaults(&performance, &patch);
+    if (!ric_rings_parameter_model_from_slot((uint32_t)t->p[P_E0], &model) ||
+        !ric_rings_parameter_patch_from_slots(
+            &patch, (uint32_t)t->p[P_E2], (uint32_t)t->p[P_E3],
+            (uint32_t)t->p[P_E4], (uint32_t)t->p[P_E5]) ||
+        !ric_rings_parameter_performance_from_slots(
+            &performance, t->p[P_E1], (uint32_t)t->p[P_E6],
+            (uint32_t)t->p[P_E7]))
+        return;
+    (void)ric_rings_publish_controls(model, &performance, &patch);
+}
 #endif
 #include "timer5.c"                         /* input/USB tick; host-tested with nested audio */
 extern void isr_timer5(void);
@@ -296,6 +316,9 @@ static void fm1_main(void)
         felucca_dbg.home = ui.home;
         felucca_dbg.stage = 1;
         ui_input();
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+        ric_rings_ui_sync();
+#endif
         settings_poll();                              /* queued settings save: only while stopped */
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         felucca_dbg.stage = 2;

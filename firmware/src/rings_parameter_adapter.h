@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Pure, no-storage conversion for the approved provisional Rings base state.
- * Engine descriptors, migration, MODEL/POLY modulation and E6/E7 ranges remain
- * deliberately outside this adapter.
+ * Pure, no-storage conversion from the Rings UI slots to the CPU1 audio snapshot.
  */
 #ifndef RIC_RINGS_PARAMETER_ADAPTER_H
 #define RIC_RINGS_PARAMETER_ADAPTER_H
@@ -11,7 +9,9 @@
 
 #define RIC_RINGS_PARAMETER_SLOT_MAX 127u
 #define RIC_RINGS_PARAMETER_DEFAULT_SLOT 64u
-#define RIC_RINGS_PITCH_SPAN_DEFAULT_SEMITONES 12u
+#define RIC_RINGS_PARAMETER_MODEL_COUNT 5u
+#define RIC_RINGS_PARAMETER_PITCH_MIN (-24)
+#define RIC_RINGS_PARAMETER_PITCH_MAX 24
 
 /* Initialise exact neutral performance defaults and the approved 0.5 patch
  * defaults. Callers may then apply stored E2..E5 values using the converter
@@ -59,6 +59,32 @@ static inline int ric_rings_parameter_patch_from_slots(
     patch->brightness = (float)brightness / 127.0f;
     patch->damping = (float)damping / 127.0f;
     patch->position = (float)position / 127.0f;
+    return 1;
+}
+
+/* E0 selects one of the five retained Rings models. */
+static inline int ric_rings_parameter_model_from_slot(uint32_t slot, uint32_t *model)
+{
+    if (!model || slot >= RIC_RINGS_PARAMETER_MODEL_COUNT)
+        return 0;
+    *model = slot;
+    return 1;
+}
+
+/* E1/E6/E7: pitch is a semitone transpose, STRUM enables T1/T3 strumming,
+ * and FM is a normalised model performance control. */
+static inline int ric_rings_parameter_performance_from_slots(
+    ric_rings_performance_t *performance,
+    int32_t pitch_semitones, uint32_t strum_enabled, uint32_t fm)
+{
+    if (!performance ||
+        pitch_semitones < RIC_RINGS_PARAMETER_PITCH_MIN ||
+        pitch_semitones > RIC_RINGS_PARAMETER_PITCH_MAX ||
+        strum_enabled > 1u || fm > RIC_RINGS_PARAMETER_SLOT_MAX)
+        return 0;
+    performance->tonic = (float)pitch_semitones;
+    performance->internal_strum = (uint8_t)strum_enabled;
+    performance->fm = (float)fm / 127.0f;
     return 1;
 }
 

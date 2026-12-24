@@ -132,6 +132,13 @@ int32_t ric_dsp_init(uint32_t sample_rate_hz, uint32_t inter_onset_us);
  * Return 0 on acceptance, -1 before changing DSP state on invalid input. */
 int32_t ric_rings_set_model(uint32_t model);
 int32_t ric_rings_set_polyphony(uint32_t polyphony);
+/* Main-loop writer / audio-block reader. Patch and performance values apply at
+ * the next block; model changes wait until all owned voices, tails and pending
+ * owner commands have drained. */
+int32_t ric_rings_publish_controls(uint32_t model,
+                                   const ric_rings_performance_t *performance_state,
+                                   const ric_rings_patch_t *patch);
+uint32_t ric_rings_get_model(void);
 /* Strummer updates caller-owned performance state and accepts up to 141 converted
  * Rings-rate frames per call. Rings Part consumes that state in chunks of at most
  * 24 frames. Both reject invalid pointers/state/ranges/block sizes with -1. */

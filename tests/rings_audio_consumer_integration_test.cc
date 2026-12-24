@@ -19,6 +19,17 @@ int main(void) {
         &ric_rings_event_storage.transaction) == 1);
     assert(ric_audio_consumer_init() == 0);
     assert(ric_audio_consumer_faulted() == 0u);
+    {
+        ric_rings_performance_t performance = {};
+        ric_rings_patch_t patch = {};
+        uint32_t model = 0u;
+        ric_rings_parameter_defaults(&performance, &patch);
+        assert(ric_rings_parameter_model_from_slot(3u, &model));
+        assert(ric_rings_parameter_patch_from_slots(&patch, 0u, 127u, 64u, 32u));
+        assert(ric_rings_parameter_performance_from_slots(&performance, -12, 1u, 127u));
+        assert(ric_rings_publish_controls(model, &performance, &patch) == 0);
+        assert(ric_rings_get_model() == 0u);
+    }
 
     assert(ric_audio_consumer_process(0, 32u, &rings_out, &rings_aux,
                                       &output_frames, &rings_active) == 0);
@@ -26,6 +37,7 @@ int main(void) {
     assert(output_frames == 32u);
     assert(rings_active == 0u);
     assert(ric_audio_consumer_faulted() == 0u);
+    assert(ric_rings_get_model() == 3u);
 
     /* Exercise a real producer transaction through the same consumer boundary,
      * including one owner-paired sample-positioned NOTE_ON/NOTE_OFF trigger. */

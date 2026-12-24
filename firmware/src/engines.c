@@ -66,9 +66,7 @@ static const engine_t ENG_GRAIN = { .name = "RESERVED", .note_on = grain_silent_
 #include "eng_adpcm.c"           /* ADPCM: BRR waves and an FIR echo, its DSP ported from snes_spc (adpcm_dsp.c, LGPL-2.1+) */
 #endif
 
-/* Fixed descriptors keep optional engine IDs valid in every build profile.
- * The Rings slot is reserved here until its live audio adapter is installed; it is
- * deliberately absent from ENGINE_ORDER so it cannot be selected as a silent instrument. */
+/* Fixed descriptors keep optional engine IDs valid in every build profile. */
 static void reserved_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
 static void reserved_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 { (void)t; (void)v; (void)out; (void)n; (void)m; }
@@ -77,6 +75,30 @@ static const engine_t ENG_RESERVED = {
     .note_on = reserved_note_on, .render = reserved_render,
     .poly = 0, .mem = 0
 };
+#if FELUCCA_RIC_RUNTIME
+static const char *const RINGS_MODEL_NAMES[] = {
+    "MODAL", "SYMP STR", "INHARM", "FM VOICE", "QUANT SYM"
+};
+static const char *const RINGS_STRUM_NAMES[] = {"OFF", "ON"};
+static const engine_t ENG_RINGS = {
+    .name = "RINGS",
+    .page_title = {"RINGS", "RINGS"},
+    .edit = {
+        {"MODEL",  F_ENUM, 0, 4, 0, RINGS_MODEL_NAMES, 0},
+        {"PITCH",  F_SEMI, -24, 24, 0, 0, "st"},
+        {"STRUCT", F_PCT, 0, 127, 64, 0, 0},
+        {"BRIGHT", F_PCT, 0, 127, 64, 0, 0},
+        {"DAMP",   F_PCT, 0, 127, 64, 0, 0},
+        {"POS",    F_PCT, 0, 127, 64, 0, 0},
+        {"STRUM",  F_ENUM, 0, 1, 1, RINGS_STRUM_NAMES, 0},
+        {"FM",     F_PCT, 0, 127, 0, 0, 0}
+    },
+    .knob = {P_E2, P_E3, P_E4, P_E1},
+    .note_on = reserved_note_on,
+    .render = reserved_render,
+    .poly = 0, .mem = 0
+};
+#endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
@@ -107,7 +129,11 @@ static const engine_t *const ENGINES[NENGINES] = {
 #else
     &ENG_RESERVED,               /* 14: stable ADPCM ID, implementation not built */
 #endif
-    &ENG_RESERVED,               /* 15: ENGI_RINGS; hidden until the live Rings adapter is installed */
+#if FELUCCA_RIC_RUNTIME
+    &ENG_RINGS,                  /* 15: live Rings product engine */
+#else
+    &ENG_RESERVED,               /* 15: Rings is unavailable outside the live product runtime */
+#endif
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -159,41 +185,53 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
 }
 #endif
 
+/* The RIC runtime exposes exactly one engine per live track. Track 1 is
+ * Rings; Track 2 is Drums. Legacy builds retain the full engine browser. */
+#if FELUCCA_RIC_RUNTIME
+static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {ENGI_RINGS};
+static int eng_ok(uint32_t e)
+{
+    return e == (song.sel == PROJ_TRACK_DRUMS ? ENGI_DRUM : ENGI_RINGS);
+}
+static uint32_t eng_vis(uint32_t n)
+{
+    (void)n;
+    return song.sel == PROJ_TRACK_DRUMS ? ENGI_DRUM : ENGI_RINGS;
+}
+static uint32_t eng_rank(uint32_t e) { (void)e; return 0u; }
+static uint32_t eng_step(uint32_t e, int32_t dir)
+{
+    (void)e;
+    (void)dir;
+    return eng_vis(0u);
+}
+#else
 /* the order the engines are shown in (PRESETS browsing and its ENG knob, the EDIT layer's keys, the editor's list):
  * engine indices, never DIGITAL's reserved 1 (with FELUCCA_FM4 it follows FM6). The indices stay as they are (the
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
-    0,                           /* ANALOG */
-#if !FELUCCA_RIC_RUNTIME
-    12,                          /* FM6 */
+    0, 12,
+#if FELUCCA_FM4
+    1,
 #endif
-#if FELUCCA_FM4 && !FELUCCA_RIC_RUNTIME
-    1,                           /* DIGITAL */
-#endif
-#if FELUCCA_RIC_RUNTIME
-    2, 3, 5, 6, 7, 9,            /* PHASE LOFI VOICE TRIO WHEEL PHYS */
-#else
-    2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS */
-#endif
-    11,                          /* NOISE */
+    2, 3, 4, 5, 6, 7, 8, 9, 11,
 #if FELUCCA_SLICE
-    13,                          /* SLICE */
+    13,
 #endif
-    10,                          /* DRUM */
+    10,
 #if FELUCCA_ADPCM
-    14,                          /* ADPCM (1.8): last, so the EDIT layer's white keys keep the 13 above (ui_layer.c LY_ENG_KEYS) */
+    14,
 #endif
 };
 
-/* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
- * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
+/* The legacy engine browser retains its historical order and compatibility rules. */
 static int eng_ok(uint32_t e) { return project_engine_id_valid(e) && !project_engine_is_retired(e) && (FELUCCA_FM4 || e != ENGI_DIGITAL); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {
     uint32_t n;
     if (!eng_ok(e))
-        e = ENGI_FM6;                            /* (DIGITAL without FELUCCA_FM4: its sounds play as FM6) */
+        e = ENGI_FM6;
     for (n = 0; n < NENG_SHOWN && ENGINE_ORDER[n] != e; n++)
         ;
     return n < NENG_SHOWN ? n : 0u;
@@ -202,6 +240,7 @@ static uint32_t eng_step(uint32_t e, int32_t dir)
 {
     return eng_vis((eng_rank(e % NENGINES) + (dir > 0 ? 1u : NENG_SHOWN - 1u)) % NENG_SHOWN);
 }
+#endif
 
 /* factory sequence patterns: SAVE > PHRASES loads one into the selected track (ui.c pat_load); a preset
  * only suggests one with PAT(n), loading a sound never touches the steps. Absolute notes, loaded as they
@@ -249,7 +288,14 @@ static const struct {
 #undef T_
 #define NPATTERNS (sizeof PATTERNS / sizeof PATTERNS[0])
 
-/* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
-static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
-                                                                       * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */
+/* The serialized project remains four slots; only legacy Track 1 (Rings) and
+ * Track 4 (Drums) are live in the RIC runtime. */
+#if FELUCCA_RIC_RUNTIME
+static const uint8_t TRK_DEF[NPART][3] = {
+    {ENGI_RINGS, 0, 0}, {ENGI_RINGS, 0, 0},
+    {ENGI_RINGS, 0, 0}, {ENGI_DRUM, 0, 0}
+};
+#else
+static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}};
+#endif
 static uint32_t trk_def_engine(uint32_t i) { return TRK_DEF[i % NPART][0]; }

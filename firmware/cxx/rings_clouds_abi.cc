@@ -131,6 +131,15 @@ static volatile uintptr_t ric_audio_consumer_storage_anchor;
 
 /* Current configured lane count for the single Rings audio consumer. */
 static uint32_t ric_rings_polyphony = rings::kMaxPolyphony;
+static volatile uint32_t ric_rings_control_sequence;
+static volatile uint32_t ric_rings_control_words[10];
+static uint32_t ric_rings_control_seen_sequence;
+static uint32_t ric_rings_control_pending_model;
+static uint32_t ric_rings_current_model;
+static uint8_t ric_rings_control_pending_valid;
+static ric_rings_performance_t ric_rings_control_pending_performance;
+static ric_rings_patch_t ric_rings_control_pending_patch;
+static void ric_rings_apply_control_mailbox(void);
 
 #if !RIC_RINGS_ONLY
 static clouds::GranularProcessor *clouds_processor();
@@ -247,6 +256,10 @@ extern "C" int32_t ric_audio_consumer_init(void)
         return -1;
 
     ric_rings_parameter_defaults(&ric_audio_performance, &ric_audio_patch);
+    __atomic_store_n(&ric_rings_control_sequence, 0u, __ATOMIC_SEQ_CST);
+    ric_rings_control_seen_sequence = 0u;
+    ric_rings_control_pending_valid = 0u;
+    ric_rings_control_pending_model = 0u;
     ric::rings_event::OwnerStreamBindAbi(&ric_audio_owner_ops);
     if (!ric::rings_event::OwnerStreamInit(
             &ric_owner_stream_storage, 4u, ric_owner_stream_pending_overflow))
@@ -285,6 +298,7 @@ extern "C" int32_t ric_audio_consumer_process(
         !output_frames || !rings_active)
         return -1;
 
+    ric_rings_apply_control_mailbox();
     const int32_t returned = ric::rings_event::OwnerStreamProcess(
         &ric_owner_stream_storage, &ric_audio_owner_ops,
         &ric_audio_performance, &ric_audio_patch, input, input_frames,
@@ -310,7 +324,13 @@ extern "C" int32_t ric_rings_set_model(uint32_t model)
     if (!ric_dsp_initialised || !ric_rings_product_model_supported(model))
         return -1;
     rings_part()->set_model(static_cast<rings::ResonatorModel>(model));
+    ric_rings_current_model = model;
     return 0;
+}
+
+extern "C" uint32_t ric_rings_get_model(void)
+{
+    return ric_dsp_initialised ? ric_rings_current_model : UINT32_MAX;
 }
 
 extern "C" int32_t ric_rings_set_polyphony(uint32_t polyphony)
@@ -354,6 +374,88 @@ extern "C" int32_t ric_rings_validate_stream_inputs(
            ric_rings_valid_patch(patch) ? 0 : -1;
 }
 
+
+static uint32_t ric_rings_float_bits(float value)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+static float ric_rings_bits_float(uint32_t bits)
+{
+    float value;
+    __builtin_memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+extern "C" int32_t ric_rings_publish_controls(
+    uint32_t model, const ric_rings_performance_t *performance_state,
+    const ric_rings_patch_t *patch)
+{
+    if (!ric_audio_consumer_ready || !ric_rings_product_model_supported(model) ||
+        !ric_rings_valid_performance(performance_state) ||
+        !ric_rings_valid_patch(patch))
+        return -1;
+    uint32_t sequence = __atomic_load_n(&ric_rings_control_sequence, __ATOMIC_SEQ_CST);
+    if (sequence & 1u) ++sequence;
+    __atomic_store_n(&ric_rings_control_sequence, sequence + 1u, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&ric_rings_control_words[0], model, __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[1],
+        (performance_state->strum ? 1u : 0u) |
+        (performance_state->internal_exciter ? 2u : 0u) |
+        (performance_state->internal_strum ? 4u : 0u) |
+        (performance_state->internal_note ? 8u : 0u), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[2], ric_rings_float_bits(performance_state->tonic), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[3], ric_rings_float_bits(performance_state->note), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[4], ric_rings_float_bits(performance_state->fm), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[5], static_cast<uint32_t>(performance_state->chord), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[6], ric_rings_float_bits(patch->structure), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[7], ric_rings_float_bits(patch->brightness), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[8], ric_rings_float_bits(patch->damping), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_words[9], ric_rings_float_bits(patch->position), __ATOMIC_RELAXED);
+    __atomic_store_n(&ric_rings_control_sequence, sequence + 2u, __ATOMIC_SEQ_CST);
+    return 0;
+}
+static void ric_rings_apply_control_mailbox(void)
+{
+    const uint32_t before = __atomic_load_n(&ric_rings_control_sequence, __ATOMIC_SEQ_CST);
+    if (before & 1u) return;
+    if (before != ric_rings_control_seen_sequence) {
+        uint32_t words[10];
+        for (uint32_t i = 0u; i < 10u; ++i)
+            words[i] = __atomic_load_n(&ric_rings_control_words[i], __ATOMIC_RELAXED);
+        const uint32_t after = __atomic_load_n(&ric_rings_control_sequence, __ATOMIC_SEQ_CST);
+        if (before != after || (after & 1u)) return;
+        ric_rings_performance_t performance = {};
+        performance.strum = (words[1] & 1u) != 0u;
+        performance.internal_exciter = (words[1] & 2u) != 0u;
+        performance.internal_strum = (words[1] & 4u) != 0u;
+        performance.internal_note = (words[1] & 8u) != 0u;
+        performance.tonic = ric_rings_bits_float(words[2]);
+        performance.note = ric_rings_bits_float(words[3]);
+        performance.fm = ric_rings_bits_float(words[4]);
+        performance.chord = static_cast<int32_t>(words[5]);
+        ric_rings_patch_t patch = {};
+        patch.structure = ric_rings_bits_float(words[6]);
+        patch.brightness = ric_rings_bits_float(words[7]);
+        patch.damping = ric_rings_bits_float(words[8]);
+        patch.position = ric_rings_bits_float(words[9]);
+        if (!ric_rings_product_model_supported(words[0]) ||
+            !ric_rings_valid_performance(&performance) ||
+            !ric_rings_valid_patch(&patch)) return;
+        ric_rings_control_pending_model = words[0];
+        ric_rings_control_pending_performance = performance;
+        ric_rings_control_pending_patch = patch;
+        ric_rings_control_seen_sequence = after;
+        ric_rings_control_pending_valid = 1u;
+    }
+    if (!ric_rings_control_pending_valid) return;
+    ric_audio_performance = ric_rings_control_pending_performance;
+    ric_audio_patch = ric_rings_control_pending_patch;
+    if (ric_rings_control_pending_model != ric_rings_current_model &&
+        ric_owner_stream_storage.pending_count == 0u &&
+        !ric::rings_event::OwnerStreamHasActiveOutput(&ric_owner_stream_storage))
+        (void)ric_rings_set_model(ric_rings_control_pending_model);
+}
 static rings::PerformanceState ric_rings_to_cpp(const ric_rings_performance_t& state)
 {
     rings::PerformanceState result = {};
@@ -654,6 +756,8 @@ static ric_root_fn const volatile ric_dsp_code_roots[]
         reinterpret_cast<ric_root_fn>(&ric_dsp_init),
         reinterpret_cast<ric_root_fn>(&ric_rings_set_model),
         reinterpret_cast<ric_root_fn>(&ric_rings_set_polyphony),
+        reinterpret_cast<ric_root_fn>(&ric_rings_publish_controls),
+        reinterpret_cast<ric_root_fn>(&ric_rings_get_model),
         reinterpret_cast<ric_root_fn>(&ric_rings_strummer_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process),
         reinterpret_cast<ric_root_fn>(&ric_rings_process_events),
