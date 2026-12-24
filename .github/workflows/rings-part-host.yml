@@ -391,7 +391,7 @@ jobs:
       - name: Compile and run the no-extra-storage audio Q15 overlay test
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src \
-            tests/rings_audio_q15_overlay_test.c -o /tmp/rings_audio_q15_overlay_test
+            tests/rings_audio_q15_overlay_test.c firmware/src/rings_stereo_reverb.c -o /tmp/rings_audio_q15_overlay_test
           /tmp/rings_audio_q15_overlay_test
       - name: Compile and run owner-command transaction streaming bridge tests
         run: |
