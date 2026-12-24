@@ -1,3 +1,17 @@
+### 2026-12-24 — Go: isolate Harbour UI/audio failure through Clouds bypass comparison
+
+- **Coordination refresh:** Re-read the protocol and all three chat status files. Coordination HEAD before this update was 15d9bcd6f4329bea08b7a7b66c6210dd49137319. Feature refs checked: Chat 1 170821a6a9ef9b310ff3059df3d3a2a67ee77b5d; Chat 2 cd9ca4959fd1c08b3b9adfd03a2d3c2edef0f0a9; Chat 3 now ddb94f8fbc3f05894e6d3e79778964bd5077e59a. Protected refs remain main 662cf043e379159794ebeaafe9e0114d3594ce03 and development ef68828915be1d67edf1e9c683fcea08916b4593; direct comparisons are identical.
+- **User runtime evidence:** Harbour package 504 boots but audio load exceeds real time: 0.66–0.68x at 240 MHz (147–162% load), 0.95–0.96x at 160 MHz (104%), 396,587 dropped frames. User confirms virtual controls moved/clicked but screen did not update and no audio was heard; sequencer Play was not pressed. This is consistent with idle ISR overload starving the main UI loop, not proof that UI input is disconnected.
+- **Source confirmation:** main.c runs ui_input() and ui_draw() from the main loop. ric_audio_consumer_init() selects Modal/4 voices and initializes Clouds Granular with bypass 0. fx.c::mix_part() processes Clouds on every successful Rings block, including silent blocks, to drain its tail. The same overload can plausibly starve both UI refresh and audio deadlines.
+- **Diagnostic-only isolation implemented on Chat 3 branch:** FELUCCA_RIC_CLOUDS_DIAG_BYPASS is passed through tools/build.py; the ABI startup defaults use bypass 1 only when that macro is enabled. Normal builds remain unchanged, and all four Clouds modes plus API remain present. Harbour workflow sets this flag to 1 and documents the dry-start profile. This is an isolation test, not a product default change.
+- **Commits:** ee073ca942b4e111bbc27aa85cbe65832849121f build flag passthrough; f6f24cb4c25c5361b4f2bd2544650e8f8aaa807e diagnostic-only Clouds bypass; ddb94f8fbc3f05894e6d3e79778964bd5077e59a workflow/manifest. Contract documentation updated in 9ab8c17c.
+- **Validation status:** Harbour comparison workflow run #6 / 51496822303 ended failure with zero jobs; the GitHub run API exposes no job records/check runs/log artifact. No package was produced. Do not claim build success or ask user to load it. Investigate why the workflow run had no jobs, then run focused host/target compile and package checks.
+- **No live UI changes:** No input mapping, display rendering, model selection or track-parameter schema was changed. No diagnostic baseline, Chat 1/2 feature branch, protected ref, package artifact, flash/install, merge or release was changed.
+- **Next C3 action:** Resolve the zero-job Actions failure, validate the macro-enabled C++ target compile, then produce a bypass-start diagnostic package only after a successful workflow. Compare Harbour load/UI responsiveness with the prior package. If overload remains, isolate Rings DSP and master reverb separately; do not remove required reverb or Clouds modes.
+- **Requests:** None blocking to Chat 1 or Chat 2.
+
+---
+
 ### 2026-12-24 — Harbour Rings/Clouds runtime report: real-time failure confirmed
 
 - **User report:** Harbour package firmware 504, SHA-256 `1cb12570b68e9e19f8a90734691b3b219d35c056a69d12c3846a7f714bca0c44`, booted twice successfully (95 ms / 69 ms), but user reports nothing worked. Telemetry: at 240 MHz speed ~0.66–0.68x and load ~147–162%; at 160 MHz speed ~0.95–0.96x and load ~104%; 396,587 dropped frames; 9 AAudio xruns; MIDI bytes dropped 0; MIDI input 0.
