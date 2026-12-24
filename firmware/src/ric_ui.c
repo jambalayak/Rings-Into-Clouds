@@ -537,6 +537,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
 static void ric_ui_draw(void)
 {
     static uint8_t last_playing = 0xFFu;
+    static uint16_t last_master = 0xFFFFu;
     static char last_msg[32];
     char labels[4][12], values[4][16], status[32];
     uint32_t i;
@@ -544,6 +545,10 @@ static void ric_ui_draw(void)
     if (ui.force || last_playing != (uint8_t)song.playing) {
         ric_ui.draw_dirty = 1u;
         last_playing = (uint8_t)song.playing;
+    }
+    if (ric_ui.page == RIC_UI_PERFORMANCE && last_master != song.master_q12) {
+        ric_ui.draw_dirty = 1u;
+        last_master = song.master_q12;
     }
     if (ui.msg_t && strcmp(ui.msg, last_msg) != 0) {
         str_cpy(last_msg, ui.msg, sizeof last_msg);
