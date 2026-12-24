@@ -403,6 +403,10 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
  * glow first: an LED going from lit to dim never has a dark frame */
 static void ui_leds(void)
 {
+#if FELUCCA_RIC_RUNTIME
+    ric_ui_leds();
+    return;
+#endif
     uint8_t nl[FM1_NCOL] = {0}, nd[FM1_NCOL] = {0}, own[FM1_NCOL] = {0}, og[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
     uint8_t nm[FM1_NCOL] = {0}, sg[FM1_NCOL] = {0}, sm[FM1_NCOL] = {0}, iv[FM1_NCOL] = {0};
     uint32_t k, c, g, br, beat, sc, sr = 0;
