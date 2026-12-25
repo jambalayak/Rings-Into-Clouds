@@ -637,6 +637,7 @@ static uint8_t ric_ui_message_changed(const char *a, const char *b, uint32_t siz
 static void ric_ui_draw(void)
 {
     static uint8_t last_playing = 0xFFu;
+    static uint32_t last_pattern_sig = 0xffffffffu;
     static uint8_t last_source = 0xFFu;
     static uint16_t last_master = 0xFFFFu;
     static uint32_t last_sends = 0xffffffffu;
@@ -652,6 +653,15 @@ static void ric_ui_draw(void)
         uint8_t source = ric_routing_requested_get();
         if (last_source != source) {
             last_source = source;
+            ric_ui.draw_dirty = 1u;
+        }
+    }
+    if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit) {
+        uint32_t sig = steps_hash(TSEL) + (uint32_t)TSEL->p[P_SLEN] * 13u +
+            (song.playing ? TSEL->seq_idx : 255u) * 97u + ui.cursor * 3001u +
+            (uint32_t)song.rec * 7121u;
+        if (sig != last_pattern_sig) {
+            last_pattern_sig = sig;
             ric_ui.draw_dirty = 1u;
         }
     }
@@ -709,6 +719,8 @@ static void ric_ui_draw(void)
                 }
                 cv_rect(x, 82, 11, 16, fill);
                 if (step == ui.cursor) cv_rect(x, 100, 11, 3, T_TEXT);
+                if (song.playing && step == TSEL->seq_idx && step < (uint32_t)TSEL->p[P_SLEN])
+                    cv_rect(x, 77, 11, 3, ink);
             }
         } else cv_text_fit(10, 83, &AF_S, "K1 PITCH  K2 STRUM  K3 DRUMS", T_MID, T_BG, 220);
     } else if (ric_ui.page == RIC_UI_MARBLES) {
