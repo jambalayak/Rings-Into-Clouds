@@ -317,6 +317,8 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         if (ric_ui.page == RIC_UI_RINGS) {
             ric_ui.rings_model = (uint8_t)ric_ui_int_step(ric_ui.rings_model, algo_delta, 0, 4);
             ric_ui.rings_dirty = 1u;
+        } else if (ric_ui.page == RIC_UI_SEQUENCER) {
+            (void)ric_ui_sequencer_source_step(algo_delta);
         } else if (ric_ui.page == RIC_UI_CLOUDS) {
             uint32_t old_mode = ric_ui.clouds.playback_mode;
             ric_ui.clouds.playback_mode = (uint32_t)ric_ui_int_step(
@@ -500,7 +502,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[3], "STEPS", 12); ric_ui_format_i32(values[3], (int32_t)marbles_control_steps(&marbles_ui));
         break;
     case RIC_UI_SEQUENCER:
-        str_cpy(labels[0], "SOURCE", 12); str_cpy(values[0], "STANDARD", 16);
+        str_cpy(labels[0], "RINGS SRC", 12); str_cpy(values[0], ric_ui_sequencer_source_name(), 16);
         str_cpy(labels[1], "TRANSPORT", 12); str_cpy(values[1], song.playing ? "PLAY" : "STOP", 16);
         str_cpy(labels[2], "TRACK", 12); str_cpy(values[2], ric_ui.active_track ? "DRUMS" : "RINGS", 16);
         str_cpy(labels[3], "MARBLES", 12); str_cpy(values[3], marbles_ui.enabled ? "RUN" : "HOLD", 16);
@@ -529,7 +531,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[0], "ACTIVE", 12); str_cpy(values[0], ric_ui.active_track ? "TRACK 2" : "TRACK 1", 16);
         str_cpy(labels[1], "PLAY", 12); str_cpy(values[1], song.playing ? "ON" : "OFF", 16);
         str_cpy(labels[2], "MARBLES", 12); str_cpy(values[2], marbles_ui.enabled ? "RUN" : "HOLD", 16);
-        str_cpy(labels[3], "SOURCE", 12); str_cpy(values[3], "STANDARD", 16);
+        str_cpy(labels[3], "RINGS SRC", 12); str_cpy(values[3], ric_ui_sequencer_source_name(), 16);
         break;
     }
 }
@@ -537,6 +539,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
 static void ric_ui_draw(void)
 {
     static uint8_t last_playing = 0xFFu;
+    static uint8_t last_source = 0xFFu;
     static uint16_t last_master = 0xFFFFu;
     static char last_msg[32];
     char labels[4][12], values[4][16], status[32];
@@ -545,6 +548,13 @@ static void ric_ui_draw(void)
     if (ui.force || last_playing != (uint8_t)song.playing) {
         ric_ui.draw_dirty = 1u;
         last_playing = (uint8_t)song.playing;
+    }
+    if (ric_ui.page == RIC_UI_SEQUENCER || ric_ui.page == RIC_UI_MARBLES) {
+        uint8_t source = ric_rings_sequencer_source_get();
+        if (last_source != source) {
+            last_source = source;
+            ric_ui.draw_dirty = 1u;
+        }
     }
     if (ric_ui.page == RIC_UI_PERFORMANCE && last_master != song.master_q12) {
         ric_ui.draw_dirty = 1u;
@@ -581,10 +591,15 @@ static void ric_ui_draw(void)
     cv_text(10, 7, &AF_M, "RINGS INTO CLOUDS", T_TEXT);
     cv_text_r(230, 9, &AF_S, status, ink, T_SURF);
     cv_text_fit(10, 42, &AF_M, ric_ui_page_name(), T_THEME, T_BG, 220);
-    cv_text_r(230, 45, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
+    cv_text_r(230, 63, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
     if (ric_ui.page == RIC_UI_CLOUDS) {
         cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
         cv_text_r(230, 78, &AF_S, ric_ui.clouds.freeze ? "FREEZE ON" : "FREEZE OFF", ink, T_BG);
+    } else if (ric_ui.page == RIC_UI_SEQUENCER) {
+        cv_text_fit(10, 83, &AF_S, "DRUMS ALWAYS USE STANDARD", T_MID, T_BG, 220);
+    } else if (ric_ui.page == RIC_UI_MARBLES) {
+        cv_text(10, 83, &AF_S, "RINGS SOURCE:", T_MID);
+        cv_text_r(230, 83, &AF_S, ric_ui_sequencer_source_name(), ink, T_BG);
     } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 1u) {
         cv_text(10, 78, &AF_S, "SYMPATHETIC STRING", T_MID);
     } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 2u) {
@@ -608,7 +623,7 @@ static void ric_ui_draw(void)
         cv_rect(x + 5, 67, (int32_t)(i + 1u) * 7, 3, ink);
     }
     if (ric_ui.page == RIC_UI_SEQUENCER)
-        cv_text_fit(9, 94, &AF_S, "SOURCE SELECTOR AWAITS PRODUCER IMPORT", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, "ALGO: RINGS SOURCE   PLAY: TRANSPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
         cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "RUN ON   REC: HOLD   PLAY: TRANSPORT" :
                     "RUN OFF   REC: RUN   PLAY: TRANSPORT", T_MID, T_BG, 222);

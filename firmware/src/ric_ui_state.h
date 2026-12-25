@@ -4,6 +4,7 @@
 #ifndef RIC_UI_STATE_H
 #define RIC_UI_STATE_H
 #include <stdint.h>
+#include "rings_sequencer_source.h"
 
 enum {
     RIC_UI_PERFORMANCE = 0,
@@ -39,6 +40,22 @@ static inline int32_t ric_ui_int_step(int32_t value, int32_t detents,
     if (next < minimum) return minimum;
     if (next > maximum) return maximum;
     return (int32_t)next;
+}
+
+/* The producer owns this setting. Read it back rather than caching a UI copy.
+ * An Algorithm encoder change is bounded; no transport or Run state is touched. */
+static inline int ric_ui_sequencer_source_step(int32_t detents)
+{
+    uint8_t current = ric_rings_sequencer_source_get();
+    uint8_t next = (uint8_t)ric_ui_int_step(current, detents,
+        RIC_RINGS_SEQUENCER_STANDARD, RIC_RINGS_SEQUENCER_MARBLES);
+    return next != current && ric_rings_sequencer_source_set(next);
+}
+
+static inline const char *ric_ui_sequencer_source_name(void)
+{
+    return ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_MARBLES
+        ? "MARBLES" : "STANDARD";
 }
 
 static inline int32_t ric_ui_chord_step(int32_t chord, int32_t detents)

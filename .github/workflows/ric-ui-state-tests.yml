@@ -6,6 +6,9 @@ on:
       - feature/rings-into-clouds-ui
     paths:
       - 'firmware/src/ric_ui_state.h'
+      - 'firmware/src/rings_sequencer_source.h'
+      - 'firmware/src/seq.c'
+      - 'tests/midi_control_test.c'
       - 'tests/ric_ui_state_test.c'
       - 'tests/ui_test.c'
       - 'firmware/src/ric_ui.c'
@@ -41,6 +44,10 @@ jobs:
           mkdir -p build/host
           cc -std=c11 -O1 -Wall -Wextra -Werror -Ifirmware/src -o build/host/ric_ui_state_test tests/ric_ui_state_test.c
           build/host/ric_ui_state_test
+      - name: Run production MIDI and selector host regressions
+        run: |
+          cc -O1 -w -DFELUCCA_RIC_RINGS_ONLY=1 -DFELUCCA_RIC_EVENT_STAGING=1 -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src -Ibuild/gen -o build/host/midi_control_test tests/midi_control_test.c -lm
+          build/host/midi_control_test
       - name: Syntax-check the RIC firmware UI dispatch
         run: |
           cc -fsyntax-only -w -DRIC_UI_SYNTAX_TEST=1 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 tests/ui_test.c

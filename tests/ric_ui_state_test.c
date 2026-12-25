@@ -3,10 +3,45 @@
  */
 #include <assert.h>
 #include <stdint.h>
+#include <string.h>
+#include <limits.h>
 #include "ric_ui_state.h"
+
+/* Stand-in for the producer's validated getter/setter. Test the actual UI
+ * adapter and verify that boundary detents do not republish unchanged state. */
+static uint8_t source = RIC_RINGS_SEQUENCER_STANDARD;
+static unsigned writes;
+static int reject;
+uint8_t ric_rings_sequencer_source_get(void) { return source; }
+int ric_rings_sequencer_source_set(uint8_t next)
+{
+    ++writes;
+    if (reject) return 0;
+    source = next;
+    return 1;
+}
+
+static void test_sequencer_source(void)
+{
+    assert(strcmp(ric_ui_sequencer_source_name(), "STANDARD") == 0);
+    assert(!ric_ui_sequencer_source_step(0) && writes == 0);
+    assert(!ric_ui_sequencer_source_step(-1) && writes == 0);
+    assert(ric_ui_sequencer_source_step(1) && writes == 1);
+    assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
+    assert(!ric_ui_sequencer_source_step(INT32_MAX) && writes == 1);
+    reject = 1;
+    assert(!ric_ui_sequencer_source_step(-1) && writes == 2);
+    assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
+    reject = 0;
+    assert(ric_ui_sequencer_source_step(INT32_MIN) && writes == 3);
+    assert(strcmp(ric_ui_sequencer_source_name(), "STANDARD") == 0);
+    source = RIC_RINGS_SEQUENCER_MARBLES; /* external producer readback */
+    assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
+}
 
 int main(void)
 {
+    test_sequencer_source();
     assert(ric_ui_page_step(RIC_UI_PERFORMANCE, -1) == RIC_UI_GLOBAL);
     assert(ric_ui_page_step(RIC_UI_GLOBAL, 1) == RIC_UI_PERFORMANCE);
     assert(ric_ui_page_step(250u, 0) == RIC_UI_PERFORMANCE);

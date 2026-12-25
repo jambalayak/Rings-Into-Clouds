@@ -43,6 +43,7 @@ static uint8_t ric_rings_keyboard_staged[27];
 #endif
 #include "rings_midi_clock_sample_phase.h"
 #include "rings_midi_grid_timeline.h"
+#include "rings_sequencer_source.h"
 
 /* Shared CPU1 staging queue. Rings consumes this only after the source adapters
  * have populated and validated the complete block. */
@@ -82,6 +83,9 @@ static int8_t held_dt[NTRK][16];
 static volatile uint8_t kb_asleep;       /* MENU > SCREEN OFF (ui.c): the screen dark or waking, a key pressed now only
                                           * wakes it (silent, no layer, its release nothing) */
 static uint8_t last_note = 60;
+static volatile uint8_t ric_rings_sequencer_source_requested = RIC_RINGS_SEQUENCER_STANDARD;
+static uint8_t ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_STANDARD;
+static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
 static volatile uint8_t step_record_mask; /* transient per-track STEP REC; never live-write at the playhead */
 static volatile uint8_t panic_req;       /* bit per track: release every sounding note (preset / engine change) */
@@ -91,6 +95,19 @@ static volatile uint8_t midi_hint;       /* MIDI IN played track n - 1, which is
 static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI IN note-on played it since the UI last
                                           * looked (ui_input.c midi_follow: the track's light, AUTO SELECT;
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
+
+uint8_t ric_rings_sequencer_source_get(void)
+{
+    return __atomic_load_n(&ric_rings_sequencer_source_requested, __ATOMIC_ACQUIRE);
+}
+
+int ric_rings_sequencer_source_set(uint8_t source)
+{
+    if (source != RIC_RINGS_SEQUENCER_STANDARD && source != RIC_RINGS_SEQUENCER_MARBLES)
+        return 0;
+    __atomic_store_n(&ric_rings_sequencer_source_requested, source, __ATOMIC_RELEASE);
+    return 1;
+}
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 static int drum_track(const track_t *t);
@@ -113,6 +130,11 @@ static uint8_t ric_seq_pending_count[NPART];
 static int ric_rings_target_track(const track_t *t)
 {
     return project_live_part(trk_index(t)) == LIVE_PART_RINGS && !drum_track(t);
+}
+
+static int ric_rings_standard_producer_enabled(const track_t *t)
+{
+    return !ric_rings_target_track(t) || ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_STANDARD;
 }
 
 static void ric_rings_event_fail_closed(void)
@@ -2084,7 +2106,8 @@ static void marbles_emit_pending_event(uint32_t sample_offset, uint32_t block_sa
     marbles_event_gate = marbles_pending_event.gate;
     marbles_event_pulse = marbles_pending_event.pulse;
     marbles_event_step = marbles_pending_event.step;
-    marbles_stage_control_event(sample_offset, block_samples);
+    if (ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_MARBLES)
+        marbles_stage_control_event(sample_offset, block_samples);
     marbles_pending_event = marbles_engine_next(
         &marbles_engine, &marbles_ui, div_samples(2u));
     marbles_interval_samples = marbles_pending_event.interval_samples;
@@ -2150,15 +2173,17 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
         track_t *t = &trk[live_project_track(i)];
         uint32_t div = (uint32_t)t->p[P_SDIV];
         uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
-        if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
-                &midi_seq_grid[trk_index(t)].remainder, grid_n,
-                beat_samples(), denominator, sample_before, sample_after,
-                block_samples, include_segment_end))
-            seq_tick_phase(t, midi_seq_segment[trk_index(t)].phase_advance,
-                &midi_seq_segment[trk_index(t)]);
-        else
-            seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
-                (uint32_t)t->p[P_SDIV]), NULL); /* malformed metadata: preserve phase, omit offset snapshot */
+        if (ric_rings_standard_producer_enabled(t)) {
+            if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
+                    &midi_seq_grid[trk_index(t)].remainder, grid_n,
+                    beat_samples(), denominator, sample_before, sample_after,
+                    block_samples, include_segment_end))
+                seq_tick_phase(t, midi_seq_segment[trk_index(t)].phase_advance,
+                    &midi_seq_segment[trk_index(t)]);
+            else
+                seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
+                    (uint32_t)t->p[P_SDIV]), NULL);
+        }
     }
 #else
     for (i = 0; i < NTRK; i++) {
@@ -2194,8 +2219,9 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
                 arp_n = midi_arp_segment[p].phase_advance;
             else
                 arp_n = midi_grid_advance(&midi_arp_grid[p], grid_n, div);
-            arp_step(t, arp_n, song.playing ? arp_n : gate_samples,
-                have_arp_segment ? &midi_arp_segment[p] : 0);
+            if (ric_rings_standard_producer_enabled(t))
+                arp_step(t, arp_n, song.playing ? arp_n : gate_samples,
+                    have_arp_segment ? &midi_arp_segment[p] : 0);
         }
     }
 #else
@@ -2232,7 +2258,28 @@ static void events_block(uint32_t n)
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
     ric_rings_staging_active = 1u;
+    ric_rings_sequencer_source_block = ric_rings_sequencer_source_get();
+    if (ric_rings_sequencer_source_block != ric_rings_sequencer_source_applied &&
+        ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_MARBLES) {
+        uint32_t rings_track = live_project_track(0u);
+        ric_seq_pending_count[rings_track] = 0u;
+        ric_seq_event_offset[rings_track] = 0u;
+    }
     ric_seq_pending_flush();
+    if (ric_rings_sequencer_source_block != ric_rings_sequencer_source_applied) {
+        if (ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_MARBLES) {
+            uint32_t rings_track = live_project_track(0u);
+            track_t *rings = &trk[rings_track];
+            ric_seq_event_offset[rings_track] = 0u;
+            ric_arp_event_offset[rings_track] = 0u;
+            if (rings->seq_n || ric_seq_owner[rings_track].owner.owner_id)
+                seq_release(rings);
+            if (rings->arp_note || ric_arp_owner[rings_track].owner_id)
+                arp_silence(rings);
+        }
+        marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
+        ric_rings_sequencer_source_applied = ric_rings_sequencer_source_block;
+    }
     for (i = 0u; i < NPART; ++i) {
         ric_seq_event_offset[i] = 0u;
         ric_arp_event_offset[i] = 0u;
@@ -2538,8 +2585,11 @@ static void events_block(uint32_t n)
     if (!clock_mode) {
         chain_tick(seq_n);
 #if FELUCCA_RIC_RUNTIME
-        for (i = 0; i < NPART_LIVE; i++)
-            seq_tick(&trk[live_project_track(i)], seq_n);
+        for (i = 0; i < NPART_LIVE; i++) {
+            track_t *t = &trk[live_project_track(i)];
+            if (ric_rings_standard_producer_enabled(t))
+                seq_tick(t, seq_n);
+        }
 #else
         for (i = 0; i < NTRK; i++)
             seq_tick(&trk[i], seq_n);
@@ -2555,7 +2605,8 @@ static void events_block(uint32_t n)
                 (void)ric_arp_timing_observe(&ric_arp_timing[p],
                     (uint32_t)trk[p].p[P_ARATE], (uint32_t)trk[p].p[P_ASWING],
                     &trk[p].arp_pos, &midi_arp_grid[p].remainder);
-                arp_step(&trk[p], n, n, 0);
+                if (ric_rings_standard_producer_enabled(&trk[p]))
+                    arp_step(&trk[p], n, n, 0);
             }
         }
 #else
