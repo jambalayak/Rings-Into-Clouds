@@ -27,6 +27,10 @@ Every Go authorizes continued work within existing scoped permissions. Refresh t
 - Never fabricate commits, tool actions or test results.
 - Existing branch protection, ownership, authorization and testing safeguards remain unchanged, including all restrictions on merging, releasing, packaging, flashing and production activation.
 
+## Quick-response buttons (all four chats)
+
+End project replies with three clickable quick-response buttons whenever supported by the chat interface: first `Go` (continue the assigned work under the mandatory Go protocol), followed by two context-specific useful alternatives. Use the native message composer for custom replies; do not add a separate text input box. Buttons must submit the corresponding user message. If interactive buttons are unavailable, provide three concise text choices instead. This presentation preference does not replace action-first execution or existing safeguards.
+
 ## Ownership
 
 - Chat 1 owns Rings DSP, models, voice ownership and polyphony; status: `chat-1-rings-dsp.md`.
