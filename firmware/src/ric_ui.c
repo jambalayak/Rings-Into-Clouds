@@ -842,9 +842,9 @@ static void ric_ui_draw(void)
 #if FELUCCA_RIC_PANEL_DRY_DIAG
     if (ric_ui.page == RIC_UI_PERFORMANCE) {
         char value[16];
-        const char *names[] = {"KEY", "EVT", "BAD", "ACT", "MIX"};
+        const char *names[] = {"KEY", "EVT", "BAD", "VPK", "DAC"};
         uint32_t vals[] = {ric_dry_key_edges, ric_dry_events, ric_dry_invalid,
-                           ric_dry_active, ric_dry_peak};
+                           ric_dry_active_peak, ric_dry_dac_peak >> OUT_SHIFT};
         const char *entry_names[] = {"INIT", "IRQ", "PEND", "HALF", "ENTRY"};
         uint32_t entry_vals[] = {ric_dry_audio_init_stage, ric_dry_irq_entries,
                                  ric_dry_pending_seen, ric_dry_half_entries, ric_dry_audio_entries};
