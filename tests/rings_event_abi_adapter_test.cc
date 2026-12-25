@@ -196,7 +196,49 @@ static void test_pitch_group_to_public_abi(void) {
   CHECK(allocator.voices[0].note == 67u && !allocator.voices[1].owned);
 }
 
+static void test_mixed_slide_to_public_abi(void) {
+  using namespace ric::rings_event;
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx,64u);
+  GroupAllocatorState allocator = {};
+  CHECK(GroupAllocatorInit(&allocator,4u));
+  const uint8_t initial[]={60u,64u}, expanded[]={64u,67u,71u}, reduced[]={69u};
+  ric_rings_note_group_t group = {};
+  CHECK(ric_rings_note_group_build(&group,64u,1u,RIC_RINGS_NOTE_ON,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER,42u,100u,initial,2u));
+  CHECK(ric_rings_event_push_sequencer(&tx,&group));
+  CHECK(ric_rings_note_group_build(&group,64u,10u,RIC_RINGS_NOTE_CHORD_SLIDE,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER,42u,100u,expanded,3u));
+  CHECK(ric_rings_event_push_sequencer(&tx,&group));
+  CHECK(ric_rings_note_group_build(&group,64u,20u,RIC_RINGS_NOTE_CHORD_SLIDE,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER,42u,100u,reduced,1u));
+  CHECK(ric_rings_event_push_sequencer(&tx,&group));
+  CHECK(ric_rings_event_transaction_validate(&tx));
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx,&cursor);
+  TransactionAbiScratch scratch = {};
+  size_t count=0u;
+  CHECK(BuildAbiCommandsFromTransaction(tx,&cursor,&allocator,&scratch,&count));
+  CHECK(count==7u);
+  if(count!=7u) return;
+  unsigned pitches=0,onsets=0,releases=0;
+  for(unsigned i=2;i<7;++i) {
+    const auto& cmd=scratch.abi[i];
+    CHECK(cmd.owner_id==42u && cmd.sample_offset==(i<4?10u:20u));
+    CHECK(cmd.batch_count==(i<4?2u:3u) && cmd.batch_index==(i<4?i-2u:i-4u));
+    if(cmd.kind==RIC_RINGS_ABI_PITCH) {
+      ++pitches; CHECK(cmd.velocity==0u && !cmd.reset_before_note_on);
+    } else if(cmd.kind==RIC_RINGS_ABI_NOTE_ON) {
+      ++onsets; CHECK(i<4 && cmd.velocity==100u);
+    } else if(cmd.kind==RIC_RINGS_ABI_NOTE_OFF) {
+      ++releases; CHECK(i>=4 && cmd.velocity==0u);
+    }
+  }
+  CHECK(pitches==2u && onsets==1u && releases==2u);
+}
+
 int main(void) {
+  test_mixed_slide_to_public_abi();
   test_pitch_group_to_public_abi();
   test_note_group_to_public_abi();
   test_off_uses_saved_owner_voice_mapping();
