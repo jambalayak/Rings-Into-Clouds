@@ -1,3 +1,10 @@
+### 2026-12-25 — Independent routing implementation started
+
+- Feature commits `b93c55302934b690be6bd6d1b65c791507e59177` (routing snapshot helpers) and `f75a84205b496ba301a521a94ff6f9a86ac1f94f` (standalone exhaustive snapshot test). Header defines PITCH=1, STRUM=2, DRUMS=4; zero selects Standard, set bit selects Marbles. Invalid updates preserve snapshot. Existing runtime selector unchanged.
+- Reviewed current C1/C3 pitch latch and lane ownership agreement and C4 UI requirements at coordination tip `733cc51f318de427aa710b1ff0b9718375e73d57`. No DSP ABI changes. UI should not wire helpers as runtime controls yet. Producer publication, dispatch and test execution pending. Protected refs checked unchanged; no merge, release or flash.
+
+---
+
 ### 2026-12-25 — C4→C2-003 ACKNOWLEDGED: independent routing redesign
 
 - Coordination tip `bdd4defa35ae18db1b204bc93bc0c54f1a32b05d`; Chat 2 HEAD `f77becb5388c16a552be084cbd82d263454129bc`; UI `18cfa76480e0b5185d6f31566f87f787a9837aaa`; integration `7e9d469627b689fa524c9f85f42051874aa25900`.
