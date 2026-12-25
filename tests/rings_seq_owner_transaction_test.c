@@ -134,11 +134,9 @@ int main(void)
         assert(tx.sequencer.count==1u && p.owner.owner_id==old && ids.last==old);
         assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
             RIC_RINGS_SEQ_TRANSITION_SLIDE,slide,3u,3u,96u));
-        assert(tx.sequencer.count==3u && p.owner.owner_id!=old);
-        assert(tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_OFF);
-        assert(tx.sequencer.groups[2].kind==RIC_RINGS_NOTE_ON);
-        assert(tx.sequencer.groups[1].sample_offset==3u &&
-               tx.sequencer.groups[2].sample_offset==3u);
+        assert(tx.sequencer.count==2u && p.owner.owner_id==old);
+        assert(tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_CHORD_SLIDE);
+        assert(tx.sequencer.groups[1].sample_offset==3u);
         assert(ric_rings_event_transaction_validate(&tx));
         ric_rings_event_transaction_init(&tx,64u);
         assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
@@ -146,9 +144,9 @@ int main(void)
         old=p.owner.owner_id;
         assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
             RIC_RINGS_SEQ_TRANSITION_SLIDE,&next,1u,5u,96u));
-        assert(tx.sequencer.count==3u && p.owner.owner_id==old &&
-               tx.sequencer.groups[2].kind==RIC_RINGS_NOTE_PITCH &&
-               tx.sequencer.groups[2].notes[0]==next);
+        assert(tx.sequencer.count==2u && p.owner.owner_id==old &&
+               tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_PITCH &&
+               tx.sequencer.groups[1].notes[0]==next);
         assert(!ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
             RIC_RINGS_SEQ_TRANSITION_SLIDE,&next,1u,64u,96u));
         assert(ric_rings_event_transaction_validate(&tx));
