@@ -1,3 +1,9 @@
+### 2026-12-25 — Protect manually held drum notes
+
+- Host #51718457540 passed on 7cbf9550. Producer 80102fc33711de87e310cc9dedfba55897f8b51a skips Marbles drum hits when the pitch is already owned by MIDI, keyboard or ARP, preventing rearticulation of those held notes. Provisional collision policy: manual owner wins. New host validation pending; sample timing and real drum audio remain unverified. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Drum release ownership regression
 
 - Host #51718152494 passed on 33848638. Producer 7cbf95501503a09c626bcff0c37b58bbb99d80c1 adds focused overlapping drum ARP ownership predicate assertion for sequencer release. Actual drum audio and manual MIDI overlap remain unverified; new host run pending. Protected refs unchanged.
