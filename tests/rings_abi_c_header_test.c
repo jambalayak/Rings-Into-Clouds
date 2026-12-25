@@ -1,6 +1,9 @@
 /* C compilation check for the stable Rings part-level ABI. */
 #include "rings_clouds_abi.h"
 
+_Static_assert(RIC_RINGS_ABI_PITCH == 5u, "native PITCH encoding");
+_Static_assert(sizeof(ric_rings_voice_command_t) == 16u, "owner command ABI layout");
+
 int main(void)
 {
     ric_rings_performance_t performance = {0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4};

@@ -40,6 +40,11 @@ typedef struct {
  * The Part renderer preserves pre-event audio, then resets only that lane's
  * model-specific DSP histories at the exact sample_offset before the new note.
  * Only one reset marker per lane is accepted per render chunk.
+ * PITCH=5 retunes one existing active sequencer owner at sample_offset, with
+ * zero velocity, trigger_mask and reset, and a single NOTE_GROUP member.
+ * It neither excites nor reallocates the lane. At coincident offsets PITCH
+ * precedes NOTE_ON/RETRIGGER on that lane; released/manual owners are invalid.
+ * Native kind 4 is STRUM, not the producer group's reserved PITCH=4.
  * Reserved bytes must be zero. This entry point rejects global STRUM commands:
  * producers expand each T1/T3 gesture to lane NOTE_ON then same-sample NOTE_OFF.
  * Struct is 16 bytes with explicit tail padding; no C++ DSP types cross the ABI. */
@@ -47,6 +52,7 @@ enum {
     RIC_RINGS_ABI_NOTE_ON = 1u,
     RIC_RINGS_ABI_NOTE_OFF = 2u,
     RIC_RINGS_ABI_RETRIGGER = 3u,
+    RIC_RINGS_ABI_PITCH = 5u,
     RIC_RINGS_ABI_SOURCE_MIDI = 1u,
     RIC_RINGS_ABI_SOURCE_KEYBOARD = 2u,
     RIC_RINGS_ABI_SOURCE_SEQUENCER = 3u,
