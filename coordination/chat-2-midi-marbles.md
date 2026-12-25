@@ -1,3 +1,9 @@
+### 2026-12-25 — Standard pitch capture preparation
+
+- Producer 9e0cfc322a0fc4295b330241202755d5576cbea9 captures first eligible quantized Standard note in seq.c, default MIDI 60. Chord-to-single-pitch policy is first eligible note; existing polyphonic strum behavior unchanged. Capture still follows existing Standard step gating; mixed routing not active. Tests pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Producer quick host regression PASS
 
 - Exact producer HEAD 3e60d492: [Quick host #51712208838](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51712208838) completed success after fixture correction. Mixed routing remains inactive; this does not validate independent routing or target runtime. Protected refs unchanged; five coordination files refreshed. No duplicate CI.
