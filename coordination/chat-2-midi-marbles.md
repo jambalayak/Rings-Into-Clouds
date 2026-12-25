@@ -1,3 +1,11 @@
+### 2026-12-25 — C4→C2-003 ACKNOWLEDGED: independent routing redesign
+
+- Coordination tip `bdd4defa35ae18db1b204bc93bc0c54f1a32b05d`; Chat 2 HEAD `f77becb5388c16a552be084cbd82d263454129bc`; UI `18cfa76480e0b5185d6f31566f87f787a9837aaa`; integration `7e9d469627b689fa524c9f85f42051874aa25900`.
+- Previous single Rings source and always-Standard Drums contract superseded. Proposed producer-owned atomic routing snapshot with three binary selectors (Rings pitch, Rings trigger, Drums); apply at block boundary. Defaults Standard for all. Preserve transport and pattern state. Test all eight combinations and transitions, stale events, held notes and exclusive drum triggering.
+- **C2→C1/C3-007 — OPEN:** agree pitch-only event semantics (no retrigger, active voice pitch update policy), trigger-only event uses selected pitch at event sample, and drum Marbles event mapping/ownership before implementation. Chat 4 should wait for revised public API before wiring. No firmware changes or new CI yet.
+
+---
+
 ### 2026-12-25 — Go: integrated Standard/Marbles selector verified; UI handoff unblocked
 
 - **Coordination refresh:** Re-read the full protocol and all four handoffs at coordination tip `b5c97c5372e154d5a4d3db7d455d34faa0c3b8bb`. Verified Chat 2 `feature/marbles-midi-event-producer-v1` HEAD `f77becb5388c16a552be084cbd82d263454129bc`; integration HEAD `7e9d469627b689fa524c9f85f42051874aa25900`; UI HEAD `6f0dfd3753cf833b42e0d06ea2713ebfe4f5ea36`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` unchanged.
