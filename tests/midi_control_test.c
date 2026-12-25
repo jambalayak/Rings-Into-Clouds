@@ -2796,9 +2796,35 @@ static int ric_standard_recording_test(void)
 #endif
 }
 
+static int ric_drum_grid_test(void)
+{
+    int bad = 0;
+    midi_test_reset();
+    track_t *t = &trk[PROJ_TRACK_DRUMS];
+    step_clear(&t->step[0]);
+    step_clear(&t->step[1]);
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        grid_hit(t, 0, lane, 1);
+        bad += check("Drum grid adds only selected lane",
+            step_lanes(&t->step[0]) == ((1u << (lane + 1u)) - 1u));
+        bad += check("Drum grid leaves adjacent step unchanged",
+            !step_lanes(&t->step[1]));
+    }
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        grid_acc(t, 0, lane, 1);
+        grid_hit(t, 0, lane, 0);
+        bad += check("Drum grid removes only selected hit and its accent",
+            step_lanes(&t->step[0]) == (255u & ~((1u << (lane + 1u)) - 1u)) &&
+            !(step_accents(&t->step[0]) & (1u << lane)));
+    }
+    bad += check("Drum grid last removed hit restores rest", t->step[0].time == ST_REST);
+    midi_test_reset();
+    return bad;
+}
+
 int main(void)
 {
-    int bad = ric_standard_recording_test() + rings_sequencer_source_selector_test() + independent_routing_dispatch_matrix_test() + standard_singleton_legato_pitch_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
+    int bad = ric_drum_grid_test() + ric_standard_recording_test() + rings_sequencer_source_selector_test() + independent_routing_dispatch_matrix_test() + standard_singleton_legato_pitch_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
               arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + reverse_mixed_strum_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
