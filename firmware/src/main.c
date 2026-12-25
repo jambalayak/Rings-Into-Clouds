@@ -37,9 +37,35 @@ static void ric_rings_ui_sync(void)
 #include "timer5.c"                         /* input/USB tick; host-tested with nested audio */
 extern void isr_timer5(void);
 
+#ifndef FELUCCA_RIC_PANEL_POLL_DIAG
+#define FELUCCA_RIC_PANEL_POLL_DIAG 0
+#endif
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+#if !FELUCCA_RIC_PANEL_DIAG || !FELUCCA_RIC_RUNTIME
+#error "Polled panel diagnostic requires silent RIC panel mode"
+#endif
+/* Main-context diagnostic: at most one scan per 100 us, never replay a
+ * burst of late columns. TIMER5 IRQ is masked, so the poll owns the scan.
+ * Mask CPU IRQs during the service just as for the normal ISR, then resume. */
+static void panel_poll_diag(void)
+{
+    static uint32_t last;
+    uint32_t now = fm1_ticks();
+    if ((uint32_t)(now - last) < 100u * FM1_TICKS_PER_US)
+        return;
+    last = now;
+    fm1_irq_off();
+    fm1_timer5_irq();
+    fm1_irq_on();
+}
+#endif
+
 static void timer5_start(void)                 /* OSC /4 = 6 MHz, PRD 600 -> 10 kHz */
 {
     fm1_timer5_start(isr_timer5, 4);   /* above ALNK0 (3): the scan nests into the render (see fm1_timer5_irq) */
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+    fm1_irq_mask(FM1_IRQ_TIMER5); /* hardware scan source cannot race main-context service */
+#endif
 }
 
 static void hexs(char *b, uint32_t v)
@@ -226,6 +252,10 @@ static void fm1_main(void)
     scrn.idle = fm1_ms;                        /* (MENU > SCREEN OFF: from here) */
 
     for (;;) {
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+        uint32_t frame_ticks = fm1_ticks();
+        panel_poll_diag();
+#endif
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
 #ifdef KT_ROWKEYS
@@ -327,7 +357,13 @@ static void fm1_main(void)
         ui_leds();
         ui_draw();
         felucca_dbg.stage = 9;
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+        /* Independent timebase: even a stalled fm1_ms will not trap the UI. */
+        while ((uint32_t)(fm1_ticks() - frame_ticks) < 15000u * FM1_TICKS_PER_US) {
+            panel_poll_diag();
+#else
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
+#endif
             ui_input();
 #if FELUCCA_OTA
             ed_service();                       /* editor replies without waiting for the next frame */
