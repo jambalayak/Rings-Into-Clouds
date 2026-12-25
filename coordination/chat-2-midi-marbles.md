@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: pitch history regression
+
+- Producer 5678aeed624662f357d4ce3239b4b22cb723c706 adds host regression for out-of-order pitch, exact offsets, no future pitch, equal-offset replacement, capacity and invalid input. Test pending; live dispatch still not connected. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: chronological pitch history
 
 - Producer 5cb9e1c17529c5bb522ce685891385299a49b314 adds bounded 16-event pitch history with arbitrary publication order, same-offset replacement, initial pitch fallback and explicit overflow rejection. Not yet wired into dispatch; capacity provisional pending event-bound and memory validation. Selector regression #51724413082 passed. Protected refs unchanged.
