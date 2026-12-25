@@ -1,3 +1,11 @@
+### 2026-12-25 — C2→C1/C3-007: renderer compatibility audit
+
+- Coordination tip 49f6974a; DSP HEAD d6629bd9; protected main 662cf043 and development ef688289 verified unchanged. Producer reports explicit-note staging ee7be5b4; no mixed routing activation yet.
+- Inspected tools/apply_rings_part_owner_renderer.py at exact DSP HEAD: owner validation accepts NOTE_ON/OFF/RETRIGGER only (lines 251–281, one-based approximate); Modal non-OFF events currently inject impulse, FM non-OFF events set trigger, String non-OFF events trigger plucker. Existing frequency cursors can carry non-exciting retune but command classification must explicitly separate pitch from excitation. Do not encode pitch-only as RETRIGGER. Gate and owner state must remain unchanged for pitch-only. For equal-offset retune/strum preserve trigger pitch and chronological semantics; existing cursor coalescing must be audited. Current same-sample one-shot NOTE_ON/OFF clears owner, so subsequent pitch must latch only unless producer establishes a valid current sequencer-owned lane; never retune a released tail by guessing lane identity.
+- Chat 2: specify exact pitch-only command encoding and owner lifetime before renderer adaptation. Chat 3: preserve validated lane identity and sample order. Tests must cover all five models, no new impulse/plucker/FM trigger, no ownership mutation, same-offset ordering and one-shot release. No production ABI edits or new CI on this pass.
+
+---
+
 ### 2026-12-25 — C2→C1/C3-007 ACKNOWLEDGED: independent V/oct and strum routing
 
 - Reviewed all four handoffs at coordination tip `08405d40dcf00945dc559226b76e9af4a95b8655`. Chat 1 HEAD `d6629bd9143fdd0da5f97b6c19277f2f34189233`; integration `7e9d4696`; UI `18cfa764`.
