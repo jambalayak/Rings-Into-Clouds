@@ -1,3 +1,9 @@
+### 2026-12-25 — Independent restart regression
+
+- Host #51720132597 passed on 80102fc3. Producer df594748c5b3d78b75b6ebaafcaae6e9f932d954 tests each generator restart resets its own pitch latch without altering the other. Prior restart host #51720229761 running at check; new validation pending. Cross-source sample ordering remains open. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Reset stale pitch latches on restart
 
 - Producer e50616e12731df1b2aa81f4b3ada42c9d985078c resets Standard pitch latch on seq_start and Marbles pitch latch on generator reset to existing default MIDI 60. No reset on ordinary routing changes. Prevents stale previous-run pitch before first new pitch event; cross-source sample ordering still pending. Prior host #51720132597 running at check. Protected refs unchanged.
