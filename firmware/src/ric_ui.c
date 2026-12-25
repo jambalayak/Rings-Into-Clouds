@@ -803,9 +803,17 @@ static void ric_ui_draw(void)
     for (i = 0; i < 4u; ++i) {
         int32_t x = 5 + (int32_t)i * 59;
         if (!labels[i][0]) continue;
+        #if FELUCCA_RIC_PANEL_DRY_DIAG
+        cv_rrect(x, 4, 55, ric_ui.page == RIC_UI_PERFORMANCE ? 42 : 78, 6, T_SURF, T_BG);
+#else
         cv_rrect(x, 4, 55, 78, 6, T_SURF, T_BG);
+#endif
         cv_text_fit(x + 5, 13, &AF_S, labels[i], ink, T_SURF, 46);
+        #if FELUCCA_RIC_PANEL_DRY_DIAG
+        cv_text_fit(x + 5, ric_ui.page == RIC_UI_PERFORMANCE ? 25 : 37, &AF_M, values[i], T_TEXT, T_SURF, 46);
+#else
         cv_text_fit(x + 5, 37, &AF_M, values[i], T_TEXT, T_SURF, 46);
+#endif
 
     }
 #if FELUCCA_RIC_PANEL_DRY_DIAG
@@ -814,6 +822,15 @@ static void ric_ui_draw(void)
         const char *names[] = {"KEY", "EVT", "BAD", "ACT", "MIX"};
         uint32_t vals[] = {ric_dry_key_edges, ric_dry_events, ric_dry_invalid,
                            ric_dry_active, ric_dry_peak};
+        const char *entry_names[] = {"INIT", "IRQ", "PEND", "HALF", "ENTRY"};
+        uint32_t entry_vals[] = {ric_dry_audio_init_stage, ric_dry_irq_entries,
+                                 ric_dry_pending_seen, ric_dry_half_entries, ric_dry_audio_entries};
+        for (uint32_t j = 0; j < 5u; ++j) {
+            int32_t x = 5 + (int32_t)j * 47;
+            cv_text(x, 48, &AF_S, entry_names[j], T_MID);
+            ric_ui_format_i32(value, (int32_t)entry_vals[j]);
+            cv_text_fit(x, 63, &AF_S, value, T_TEXT, T_BG, 45);
+        }
         for (uint32_t j = 0; j < 5u; ++j) {
             int32_t x = 5 + (int32_t)j * 47;
             cv_text(x, 84, &AF_S, names[j], T_MID);
