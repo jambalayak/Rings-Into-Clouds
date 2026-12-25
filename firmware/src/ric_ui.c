@@ -578,6 +578,7 @@ static void ric_ui_project_draw(void)
     cv_begin(240u, 116u, T_BG);
     project_cur_name(name);
     int changed = proj_changed();
+    int discard = pending == RIC_PROJECT_LOAD && (changed || ric_ui.project_pending_dirty);
     cv_text(10, 4, &AF_S, changed ? "CURRENT / UNSAVED" : "CURRENT", T_MID);
     cv_text_fit(10, 20, &AF_M, name[0] ? name : "UNTITLED", T_TEXT, T_BG, 220);
     if (pending != RIC_PROJECT_IDLE) {
@@ -587,9 +588,9 @@ static void ric_ui_project_draw(void)
         ric_ui_append(heading, sizeof heading, slot_text);
         cv_rrect(6, 48, 228, 43, 5, T_SURF, T_BG);
         cv_text_fit(12, 53, &AF_M, heading, ink, T_SURF, 216);
-        cv_text_fit(12, 73, &AF_S, pending == RIC_PROJECT_LOAD && changed ?
+        cv_text_fit(12, 73, &AF_S, discard ?
             "UNSAVED CHANGES WILL BE LOST" : "OCT+ CONFIRM   OCT- CANCEL", T_TEXT, T_SURF, 216);
-        if (pending == RIC_PROJECT_LOAD && changed)
+        if (discard)
             cv_text_fit(10, 97, &AF_S, "OCT+ CONFIRM   OCT- CANCEL", ink, T_BG, 220);
         else cv_text_fit(10, 97, &AF_S, "HOME: EXIT", T_MID, T_BG, 220);
     } else {
