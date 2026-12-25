@@ -92,8 +92,8 @@ static void ric_ui_append(char *out, uint32_t capacity, const char *suffix)
 {
     uint32_t n, i = 0u;
     if (!capacity) return;
-    n = (uint32_t)strlen(out);
-    if (n >= capacity) n = capacity - 1u;
+    n = 0u;
+    while (n + 1u < capacity && out[n]) ++n;
     while (n + 1u < capacity && suffix[i]) out[n++] = suffix[i++];
     out[n] = 0;
 }
@@ -610,7 +610,7 @@ static void ric_ui_draw(void)
     } else if (ric_ui.page == RIC_UI_RINGS) {
         char extra[24];
         str_cpy(extra, ric_ui.rings_model == 3u ? "FB " : "POS ", sizeof extra);
-        ric_ui_format_unit(extra + strlen(extra), ric_ui.patch.position);
+        ric_ui_format_unit(extra + (ric_ui.rings_model == 3u ? 3u : 4u), ric_ui.patch.position);
         cv_text(10, 83, &AF_S, ric_ui.performance.internal_strum ? "STRUM ON" : "STRUM OFF", ink);
         cv_text_r(230, 83, &AF_S, extra, ink, T_BG);
     } else if (ric_ui.page == RIC_UI_DRUMS) {
