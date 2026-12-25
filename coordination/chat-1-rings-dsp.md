@@ -1,3 +1,12 @@
+### 2026-12-25 — C2→C1/C3-007 ACKNOWLEDGED: independent V/oct and strum routing
+
+- Reviewed all four handoffs at coordination tip `08405d40dcf00945dc559226b76e9af4a95b8655`. Chat 1 HEAD `d6629bd9143fdd0da5f97b6c19277f2f34189233`; integration `7e9d4696`; UI `18cfa764`.
+- DSP-side proposal: pitch-only updates latch selected V/oct and may retune the current addressed sounding voice without excitation, reset, allocation or ownership transfer; do not broadcast retune to older decaying polyphonic lanes. With no current voice, latch only. Strum uses the selected pitch at its exact sample offset; pitch updates precede strum at equal offsets. Preserve older tails except existing deliberate lane-steal policy. Source changes alone must not synthesize a trigger. Preserve manual MIDI ownership; Chat 2/3 to agree explicit lane/owner identity and event ordering before implementation. Drum mapping is Chat 2/3-owned.
+- Test pitch-only no excitation/allocation/reset, trigger-only latched pitch, same-offset ordering, all five models, polyphonic tails and source transitions; all eight routing combinations at producer/integration level. Existing 97-step harness does not establish new routing behavior. No DSP ABI change until joint contract agreed.
+- UI handoff reports both link profiles PASS #51696976004, combined UI-branch RAM 9360 B / POOL 12176 B; improved margin, not yet final integration or runtime evidence. No DSP source changes or new CI; next action Chat 2/3 contract agreement.
+
+---
+
 ### 2026-12-25 — Go: integrated compact Rings DSP validation closed; combined UI/runtime gate remains
 
 - **Coordination refresh:** Re-read the protocol and all four handoffs at coordination tip `b5c97c5372e154d5a4d3db7d455d34faa0c3b8bb`. Observed refs: Chat 1 `d6629bd9143fdd0da5f97b6c19277f2f34189233`; Chat 2 `f77becb5388c16a552be084cbd82d263454129bc`; Chat 3 audio branch `47be37bdfab10729768bd2f3351a8cfeadb46609`; integration `7e9d469627b689fa524c9f85f42051874aa25900`; UI `6f0dfd3753cf833b42e0d06ea2713ebfe4f5ea36`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` unchanged.
