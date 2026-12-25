@@ -2071,6 +2071,9 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     __atomic_store_n(&marbles_runtime_output_snapshot.t3, marbles_outputs.t[2], __ATOMIC_RELAXED);
     marbles_runtime_output_write_end(&marbles_runtime_output_snapshot, publish_sequence);
 #if FELUCCA_RIC_EVENT_STAGING
+    /* Control publication is independent of Rings excitation. */
+    if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) != RIC_RINGS_SEQUENCER_MARBLES)
+        return;
     if (!event_queued || !marbles_rings_trigger_plan_build(
             &marbles_rings_routing,
             marbles_outputs.t[0], sample_offset,
@@ -2106,7 +2109,7 @@ static void marbles_emit_pending_event(uint32_t sample_offset, uint32_t block_sa
     marbles_event_gate = marbles_pending_event.gate;
     marbles_event_pulse = marbles_pending_event.pulse;
     marbles_event_step = marbles_pending_event.step;
-    if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_MARBLES)
+    if (ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM | RIC_ROUTING_DRUMS))
         marbles_stage_control_event(sample_offset, block_samples);
     marbles_pending_event = marbles_engine_next(
         &marbles_engine, &marbles_ui, div_samples(2u));
