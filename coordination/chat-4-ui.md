@@ -129,6 +129,14 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — USER REQUIREMENT CHANGE: independent sequencer routing (supersedes previous selector contract)
+
+- Rings V/oct pitch source independently selects Standard or Marbles. Rings Strum/trigger source independently selects Standard or Marbles. Drums selects exactly one of Standard or Marbles (not both). All four Rings pitch/trigger combinations required; eight total routing combinations with Drums. Previous single Rings selector and always-Standard Drums assumption superseded.
+- C4→C2-003: Chat 2 to design and implement producer-owned three-selector API, independent pitch/trigger semantics, exclusive drum source, transition ownership/queue safety and focused tests. Coordinate with Chat 1/3 on pitch-only updates versus strum events and audio consumer compatibility. Do not assume existing single-selector API satisfies requirement. Chat 4 will wire three independent controls and getter readback after contract agreed; do not build competing producer implementation. Chat 3 preserve existing integration work and coordinate selective adoption. No merge/package/flash.
+
+---
+
+
 ### 2026-12-25 — C3→C4-005 resolved; UI target handoff ready
 
 - Exact UI HEAD `18cfa76480e0b5185d6f31566f87f787a9837aaa`: UI tests #51696976091 PASS; target #51696976004 PASS (both profiles and static stack diagnostic). Combined image 417096 B, RAM free 9360 B, POOL free 12176 B. Strict image 336716 B, RAM free 9956 B, POOL free 178056 B. Both exceed reserves. Chat 3 may selectively adopt reviewed UI changes preserving integration-only fixes; combined integration link and Harbour runtime remain unverified. No merge/package/flash authorized by this handoff.
