@@ -455,9 +455,48 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   std::printf("PASS: %s owner-addressed lanes, release tails, retrigger, steal and atomic rejection\n",
               name);
 }
+void TestMixedSlideRender(rings::ResonatorModel model) {
+  using namespace ric::rings_event;
+  Fixture fixture;
+  rings::Part* part=fixture.get();
+  part->set_model(model);
+  float input[kSamples],out[kSamples],aux[kSamples];
+  FillInput(input);
+  VoiceCommand initial=Command(0u,42u,kVoiceCommandNoteOn,0u,60u);
+  initial.source=RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  Render(part,Schedule(&initial,1u),input,out,aux);
+  VoiceCommand expand[]={
+    Command(4u,42u,kVoiceCommandPitch,0u,62u),
+    Command(4u,42u,kVoiceCommandNoteOn,1u,67u)
+  };
+  expand[0].velocity=0u;
+  for(unsigned i=0;i<2;++i) {
+    expand[i].source=RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    expand[i].batch_count=2u; expand[i].batch_index=i;
+  }
+  const unsigned resets=part->HostOwnerResetCount(0);
+  Render(part,Schedule(expand,2u),input,out,aux);
+  Require(part->HostOwnerActive(0) && part->HostOwnerActive(1) &&
+          part->HostOwnerId(0)==42u && part->HostOwnerId(1)==42u &&
+          part->HostOwnerNote(0)==62.0f && part->HostOwnerNote(1)==67.0f &&
+          part->HostOwnerResetCount(0)==resets,"mixed expansion owner state");
+  VoiceCommand shrink[]={expand[0],expand[1]};
+  shrink[0].note=65u;
+  shrink[1].kind=kVoiceCommandNoteOff; shrink[1].velocity=0u;
+  Render(part,Schedule(shrink,2u),input,out,aux);
+  Require(part->HostOwnerActive(0) && !part->HostOwnerActive(1) &&
+          part->HostOwnerNote(0)==65.0f && part->HostOwnerId(0)==42u &&
+          part->HostOwnerResetCount(0)==resets &&
+          !part->VoiceTailDrained(1),"mixed contraction preserves released tail");
+}
 }  // namespace
 
 int main() {
+  TestMixedSlideRender(rings::RESONATOR_MODEL_MODAL);
+  TestMixedSlideRender(rings::RESONATOR_MODEL_FM_VOICE);
+  TestMixedSlideRender(rings::RESONATOR_MODEL_STRING);
+  TestMixedSlideRender(rings::RESONATOR_MODEL_SYMPATHETIC_STRING);
+  TestMixedSlideRender(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED);
   TestModel(rings::RESONATOR_MODEL_MODAL, "Modal");
   TestModel(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
   TestModel(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
