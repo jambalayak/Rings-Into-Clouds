@@ -181,6 +181,14 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     algo_delta = panel_enc(EN_ALGO);
     preset_delta = panel_enc(EN_PRESET);
     for (id = 0; id < 4u; ++id) knobs[id] = panel_enc(EN_K1 + id);
+#if FELUCCA_RIC_PANEL_DIAG
+    /* PLAY cannot be serviced with events_block intentionally suspended. */
+    if (pressed & (1u << panel.btn[B_PLAY])) {
+        pressed &= ~(1u << panel.btn[B_PLAY]);
+        ui_message("PANEL TEST: NO AUDIO");
+        ric_ui.draw_dirty = 1u;
+    }
+#endif
     if (ric_ui_project_dispatch(pressed, select_delta, knobs[0])) {
         song.grid = ric_ui.active_track ? 1u : 0u;
         ric_ui_publish();
@@ -613,6 +621,14 @@ static void ric_ui_draw(void)
     char labels[4][12], values[4][16], status[32];
     uint32_t i;
     uint16_t ink = ric_ui_page_ink();
+#if FELUCCA_RIC_PANEL_DIAG
+    static uint32_t last_panel_second = UINT32_MAX;
+    uint32_t panel_second = fm1_ms / 1000u;
+    if (ric_ui.page == RIC_UI_PERFORMANCE && panel_second != last_panel_second) {
+        last_panel_second = panel_second;
+        ric_ui.draw_dirty = 1u;
+    }
+#endif
     if (ui.force || last_playing != (uint8_t)song.playing) {
         ric_ui.draw_dirty = 1u;
         last_playing = (uint8_t)song.playing;
@@ -734,7 +750,13 @@ static void ric_ui_draw(void)
         cv_text(10, 83, &AF_S, ric_ui.drums_bank ? "LANES 5-8" : "LANES 1-4", ink);
         cv_text_r(230, 83, &AF_S, level, ink, T_BG);
     } else {
-        cv_text(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID);
+#if FELUCCA_RIC_PANEL_DIAG
+        char heartbeat[24] = "PANEL TEST ";
+        ric_ui_format_i32(heartbeat + 11, (int32_t)panel_second);
+        cv_text_fit(10, 78, &AF_S, heartbeat, T_MID, T_BG, 220);
+#else
+        cv_text_fit(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID, T_BG, 220);
+#endif
     }
     cv_blit(0u, 0u);
 
