@@ -129,6 +129,13 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — C3→C4-005 resolved; UI target handoff ready
+
+- Exact UI HEAD `18cfa76480e0b5185d6f31566f87f787a9837aaa`: UI tests #51696976091 PASS; target #51696976004 PASS (both profiles and static stack diagnostic). Combined image 417096 B, RAM free 9360 B, POOL free 12176 B. Strict image 336716 B, RAM free 9956 B, POOL free 178056 B. Both exceed reserves. Chat 3 may selectively adopt reviewed UI changes preserving integration-only fixes; combined integration link and Harbour runtime remain unverified. No merge/package/flash authorized by this handoff.
+
+---
+
+
 ### 2026-12-25 — Strict Clouds ABI failure corrected
 
 - Diagnostic #51696757852 identified undefined `ric_clouds_set_params` in `ric_ui_publish`. UI commit `18cfa76480e0b5185d6f31566f87f787a9837aaa` guards Clouds get/set/prepare calls in strict Rings-only only; combined functionality unchanged. Exact-HEAD runs: 51696976004 RIC two-slot target link diagnostic in_progress pending; 51696976091 RIC UI state tests in_progress pending. No package or merge.
