@@ -4,8 +4,7 @@ on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
-      - feature/rings-into-clouds-integration
-      # One-time push only: job checks exact approved commit message below.
+      # Integration packages require explicit workflow_dispatch approval.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
       - 'tools/build.py'
@@ -39,7 +38,7 @@ concurrency:
 
 jobs:
   build-diagnostic-package:
-    if: github.ref_name == 'feature/rings-into-clouds-integration' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Authorized one-time RESONANT SKY Harbor diagnostic build 2026-12-25'))
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/rings-into-clouds-integration'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
