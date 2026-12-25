@@ -1,3 +1,9 @@
+### 2026-12-25 — Unified control: UI selectively adopts master send backend
+
+- UI `f58d0752677ec49e004c4b0e7b4e0b4f9087ffe7` contains byte-identical tested integration versions of six authoritative reverb/mixer files. UI exposes independent Q15 sends, master controls and bypass. Both UI and target profiles pass on this commit, with combined UI-branch RAM free 9328 B and POOL free 12176 B. Follow-up UI regression commit `253e0666e87a9a729b0b5b5061dcd624f773d1d0` local test PASS, exact target checks pending. Integration HEAD unchanged at 227e61e2. No combined integration import yet; do not treat UI branch target evidence as actual runtime or final integration. No packaging/merge/flash.
+
+---
+
 ### 2026-12-25 — Unified control: master reverb target validation PASS
 
 - Integration exact HEAD `227e61e210fcf1a0deb161cc39b6c9d6478271eb` passed quick host #51723387631, pinned host #51723387570, compile-only #51723387543 and two-slot/strict target link #51723387746. Job 159895181121 confirms combined image 537336 B, RAM free 7904 B and POOL free 8240 B; strict image 457180 B, RAM free 8532 B and POOL free 174120 B. Both meet reserves; combined POOL margin only 48 B above 8 KiB. Actual stack/timing, sound and Harbour responsiveness remain unverified. UI obsolete Clouds knob removed separately; selective adoption of authoritative send API and UI wiring pending. Protected refs unchanged; no package/merge/flash.
