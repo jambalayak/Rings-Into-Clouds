@@ -1,11 +1,10 @@
-name: RESONANT SKY silent panel Harbor diagnostic package
+name: RIC Harbour Rings and Clouds runtime diagnostic package
 
 on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
-      - feature/rings-into-clouds-integration
-      # One-time exact commit-message approval below.
+      # Integration packages require explicit workflow_dispatch approval.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
       - 'tools/build.py'
@@ -34,12 +33,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ric-resonant-sky-panel-diagnostic-${{ github.ref }}
+  group: ric-harbour-rings-clouds-diagnostic-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-diagnostic-package:
-    if: github.event_name == 'push' && github.ref_name == 'feature/rings-into-clouds-integration' && github.event.head_commit.message == 'Authorized one-time RESONANT SKY silent panel Harbor diagnostic 2026-12-25'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/rings-into-clouds-integration'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -50,7 +49,6 @@ jobs:
       FELUCCA_SLICE: "0"
       FELUCCA_STACK_WATERMARK_DIAG: "0"
       FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
-      FELUCCA_RIC_PANEL_DIAG: "1"
     steps:
       - name: Check out approved Chat 3 feature branch and pinned submodules
         uses: actions/checkout@v7
@@ -66,7 +64,6 @@ jobs:
           test "${FELUCCA_CPU2}" = 1
           test "${FELUCCA_SLICE}" = 0
           test "${FELUCCA_RIC_CLOUDS_DIAG_BYPASS}" = 1
-          test "${FELUCCA_RIC_PANEL_DIAG}" = 1
 
       - name: Prepare Python build dependencies
         run: |
@@ -103,11 +100,11 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: "Build silent panel isolation diagnostic"
+      - name: "Build diagnostic comparison: Rings + reverb, Clouds initially bypassed"
         run: |
           set -euo pipefail
           mkdir -p build
-          .venv/bin/python -m tools.build 2>&1 | tee build/resonant-sky-panel-diagnostic-build.log
+          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-rings-clouds-diagnostic-build.log
           test -s build/felucca.fwsc
           test -s build/felucca.bin
           python3 - <<'PY'
@@ -137,26 +134,22 @@ jobs:
               "SAVE: WRITE    OCT+: LOAD",
               "UNSAVED CHANGES WILL BE LOST",
               "OCT+ CONFIRM   OCT- CANCEL",
-              "PANEL TEST: NO AUDIO",
           )
           missing_ui = [marker for marker in ui_markers if marker.encode("ascii") + b"\0" not in app]
           if missing_ui:
               raise SystemExit("RESONANT SKY UI strings missing from linked image: " + ", ".join(missing_ui))
 
-          if b"PANEL TEST " not in app:
-              raise SystemExit("Missing panel heartbeat marker")
-
           package = Path("build/felucca.fwsc")
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
-              "RESONANT SKY — silent panel Harbor diagnostic package",
+              "RESONANT SKY — FM-1 Harbour diagnostic package",
               "Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.",
-              "Purpose: isolate the production panel scanner, main loop heartbeat and UI from audio render load. Audio and transport are intentionally disabled.",
+              "Purpose: test the complete integrated Rings/Marbles/Drums/Clouds/reverb runtime in Harbour; Clouds starts bypassed for the first controlled audio/UI check.",
               "Source branch: " + __import__("os").environ.get("GITHUB_REF_NAME", "unknown"),
               "Source commit: " + __import__("os").environ.get("GITHUB_SHA", "unknown"),
-              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1; FELUCCA_RIC_PANEL_DIAG=1.",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
               "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
-              "DSP symbols are retained, but diagnostic audio blocks output zeros before sequencing/rendering. PANEL TEST heartbeat should advance.",
+              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
               "Linked runtime symbols: " + ", ".join(required),
               "Linked UI string markers: " + " | ".join(ui_markers),
               "UI string markers are static evidence only, not a rendered-screen or physical-control test.",
@@ -167,17 +160,17 @@ jobs:
               f"Size: {package.stat().st_size} bytes",
               f"SHA256: {digest}",
           ]
-          Path("build/resonant-sky-panel-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
+          Path("build/harbour-rings-clouds-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
           print("\n".join(manifest))
           PY
 
-      - name: Upload silent RESONANT SKY panel diagnostic package
+      - name: Upload Harbour Rings and Clouds diagnostic package
         uses: actions/upload-artifact@v4
         with:
-          name: resonant-sky-silent-panel-harbor-diagnostic
+          name: fm1-harbour-rings-clouds-runtime-diagnostic
           path: |
             build/felucca.fwsc
-            build/resonant-sky-panel-diagnostic-manifest.txt
-            build/resonant-sky-panel-diagnostic-build.log
+            build/harbour-rings-clouds-diagnostic-manifest.txt
+            build/harbour-rings-clouds-diagnostic-build.log
           if-no-files-found: error
           retention-days: 14
