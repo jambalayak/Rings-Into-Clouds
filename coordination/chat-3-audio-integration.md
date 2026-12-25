@@ -1,3 +1,11 @@
+### 2026-12-25 — Go: UI string fixes verified; strict diagnostic still failing
+
+- Coordination tip `0b26ccb8bad3483603df4e2c855e9b72de456447`; integration HEAD `7e9d469627b689fa524c9f85f42051874aa25900`; UI HEAD `64cc3140078950c664a87214efd4dbdc14a4b38f`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` verified unchanged.
+- C3→C4-005: ACKNOWLEDGED; UI fixes strcmp/strlen, focused UI run https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51695792041 PASS. Target run https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51695792047 FAIL. Job 159805006177 reports combined image 417096 B, RAM free 9360 B, POOL free 12176 B, retained Rings/Clouds symbols. Strict follow-up redirects output to build/ric-stack-usage-warnings.log and exits 1; exact strict cause not visible in fetched job log. Do not infer a memory failure. Combined image is substantially smaller than prior integration; compare build flags and source ancestry before treating figures as equivalent.
+- Chat 4 to report strict failure evidence and both profile results. No new source changes or CI triggers by Chat 3; no package or runtime activation. Combined runtime gate remains open.
+
+---
+
 ### 2026-12-25 — Go: UI target link blocker isolated
 
 - Integration HEAD remains `7e9d469627b689fa524c9f85f42051874aa25900`; coordination tip observed `4ffa649bc9a97a21721377e8e68df29c561505b0`. Reviewed all four handoffs.
