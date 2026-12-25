@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: independent source publication
+
+- Producer 4f38336e4399bd158887f2d34b0bb9e9d3946226 implements atomic ric_routing_requested_set_source(destination, source), preserving unrelated bits and rejecting invalid inputs. Header/UI exposure and sample-order validation pending. Master reverb integration 227e61e2 passed all four workflows. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: selector isolation regression
 
 - Host #51720517602 passed on 1646f14e. Producer 73aa4f547f5328a457b5fc5af0185d918074adc2 adds direct regression for preserving Marbles drums when switching legacy Rings selector in both directions. New test pending. All four feature refs and protected refs refreshed; no activation or merge.
