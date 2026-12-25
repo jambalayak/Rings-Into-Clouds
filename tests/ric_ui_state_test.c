@@ -42,6 +42,19 @@ static void test_sequencer_source(void)
 int main(void)
 {
     test_sequencer_source();
+    assert(ric_ui_two_bank_step(0, -1) == 1);
+    assert(ric_ui_two_bank_step(1, 1) == 0);
+    assert(ric_ui_two_bank_step(1, 2) == 1);
+    assert(ric_ui_two_bank_step(0, INT32_MIN) == 0);
+    assert(ric_ui_two_bank_step(0, INT32_MAX) == 1);
+    for (uint8_t bank = 0; bank < 2; ++bank)
+        for (uint8_t knob = 0; knob < 4; ++knob)
+            assert(ric_ui_drum_lane(bank, knob) == bank * 4 + knob);
+    assert(ric_ui_drum_lane(2, 0) == 8);
+    assert(ric_ui_drum_lane(0, 4) == 8);
+    assert(strcmp(ric_ui_chord_name(0), "OCT") == 0);
+    assert(strcmp(ric_ui_chord_name(6), "MIN11") == 0);
+    assert(strcmp(ric_ui_chord_name(10), "MAJ") == 0);
     assert(ric_ui_page_step(RIC_UI_PERFORMANCE, -1) == RIC_UI_GLOBAL);
     assert(ric_ui_page_step(RIC_UI_GLOBAL, 1) == RIC_UI_PERFORMANCE);
     assert(ric_ui_page_step(250u, 0) == RIC_UI_PERFORMANCE);

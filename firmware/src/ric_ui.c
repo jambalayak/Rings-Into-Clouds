@@ -20,6 +20,7 @@ typedef struct {
     uint8_t page;
     uint8_t active_track;
     uint8_t clouds_bank;
+    uint8_t drums_bank;
     uint8_t rings_model;
     uint8_t rings_dirty;
     uint8_t clouds_dirty;
@@ -177,6 +178,7 @@ static void ric_ui_init(void)
     ric_ui.draw_dirty = 1u;
     ric_ui.active_track = 0u;
     ric_ui.clouds_bank = 0u;
+    ric_ui.drums_bank = 0u;
     ric_ui_rings_load_track();
     marbles_ui_init();
     if (ric_clouds_get_params(&ric_ui.clouds) != 0) {
@@ -261,16 +263,10 @@ static void ric_ui_marbles_knob(uint32_t knob, int32_t delta)
 static void ric_ui_drums_knob(uint32_t knob, int32_t delta)
 {
     track_t *t = ric_ui_drums_track();
-    int32_t value;
-    if (!delta) return;
-    if (knob == 0u) {
-        value = ric_ui_int_step(t->p[P_LEVEL], delta, 0, 127);
-        t->p[P_LEVEL] = (int16_t)value;
-    } else {
-        uint32_t p = P_LN0 + knob - 1u;
-        value = ric_ui_int_step(t->p[p], delta, 0, 127);
-        t->p[p] = (int16_t)value;
-    }
+    uint32_t lane = ric_ui_drum_lane(ric_ui.drums_bank, (uint8_t)knob);
+    uint32_t p = P_LN0 + lane;
+    if (!delta || lane >= 8u) return;
+    t->p[p] = (int16_t)ric_ui_int_step(t->p[p], delta, 0, 127);
 }
 
 static void ric_ui_effects_knob(uint32_t knob, int32_t delta)
@@ -307,7 +303,9 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
 
     if (select_delta) {
         if (ric_ui.page == RIC_UI_CLOUDS) {
-            ric_ui.clouds_bank = (uint8_t)ric_ui_page_step(ric_ui.clouds_bank, select_delta) % 2u;
+            ric_ui.clouds_bank = ric_ui_two_bank_step(ric_ui.clouds_bank, select_delta);
+        } else if (ric_ui.page == RIC_UI_DRUMS) {
+            ric_ui.drums_bank = ric_ui_two_bank_step(ric_ui.drums_bank, select_delta);
         } else if (ric_ui.page == RIC_UI_PERFORMANCE || ric_ui.page == RIC_UI_GLOBAL) {
             ric_ui.active_track = (uint8_t)(ric_ui.active_track ^ 1u);
             song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
@@ -334,13 +332,13 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         }
     }
     if (preset_delta && ric_ui.page == RIC_UI_RINGS) {
-        if (ric_ui.rings_model == 4u) {
-            ric_ui.performance.chord = ric_ui_chord_step(ric_ui.performance.chord, preset_delta);
-            ric_ui.rings_dirty = 1u;
-        } else if (ric_ui.rings_model == 3u) {
-            ric_ui.patch.position = ric_ui_unit_step(ric_ui.patch.position, preset_delta);
-            ric_ui.rings_dirty = 1u;
-        }
+        /* K2 is the discrete chord control on QSS; PRESETS adjusts Position
+         * on every model (Feedback on FM Voice). */
+        ric_ui.patch.position = ric_ui_unit_step(ric_ui.patch.position, preset_delta);
+        ric_ui.rings_dirty = 1u;
+    } else if (preset_delta && ric_ui.page == RIC_UI_DRUMS) {
+        track_t *t = ric_ui_drums_track();
+        t->p[P_LEVEL] = (int16_t)ric_ui_int_step(t->p[P_LEVEL], preset_delta, 0, 127);
     }
 
     for (id = 0; id < 4u; ++id) {
@@ -477,7 +475,8 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
     case RIC_UI_RINGS:
         str_cpy(labels[0], "PITCH", 12); ric_ui_format_i32(values[0], (int32_t)ric_ui.performance.tonic);
         str_cpy(labels[1], ric_ui.rings_model == 4u ? "CHORD" : "STRUCT", 12);
-        if (ric_ui.rings_model == 4u) ric_ui_format_i32(values[1], ric_ui.performance.chord);
+        if (ric_ui.rings_model == 4u)
+            str_cpy(values[1], ric_ui_chord_name(ric_ui.performance.chord), 16);
         else ric_ui_format_unit(values[1], ric_ui.patch.structure);
         str_cpy(labels[2], "BRIGHT", 12); ric_ui_format_unit(values[2], ric_ui.patch.brightness);
         str_cpy(labels[3], "DAMP", 12); ric_ui_format_unit(values[3], ric_ui.patch.damping);
@@ -509,10 +508,15 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         break;
     case RIC_UI_DRUMS: {
         track_t *t = ric_ui_drums_track();
-        str_cpy(labels[0], "LEVEL", 12); ric_ui_format_percent(values[0], (uint32_t)t->p[P_LEVEL] * 100u / 127u);
-        str_cpy(labels[1], "KICK", 12); ric_ui_format_percent(values[1], (uint32_t)t->p[P_LN0] * 100u / 127u);
-        str_cpy(labels[2], "SNARE", 12); ric_ui_format_percent(values[2], (uint32_t)t->p[P_LN0 + 1u] * 100u / 127u);
-        str_cpy(labels[3], "CLAP", 12); ric_ui_format_percent(values[3], (uint32_t)t->p[P_LN0 + 2u] * 100u / 127u);
+        static const char *const lanes[8] = {
+            "KICK", "SNARE", "CLAP", "HAT CL", "HAT OP", "TOM", "RIM", "BELL"
+        };
+        for (i = 0; i < 4u; ++i) {
+            uint8_t lane = ric_ui_drum_lane(ric_ui.drums_bank, (uint8_t)i);
+            if (lane >= 8u) continue;
+            str_cpy(labels[i], lanes[lane], 12);
+            ric_ui_format_percent(values[i], ((uint32_t)t->p[P_LN0 + lane] * 100u + 63u) / 127u);
+        }
         break;
     }
     case RIC_UI_EFFECTS:
@@ -576,13 +580,7 @@ static void ric_ui_draw(void)
         str_cpy(status, ui.msg, sizeof status);
     } else {
         str_cpy(status, song.playing ? "PLAYING" : "STOPPED", sizeof status);
-        if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 3u) {
-            char feedback[8];
-            ric_ui_format_unit(feedback, ric_ui.patch.position);
-            str_cpy(status, song.playing ? "PLAY " : "STOP ", sizeof status);
-            ric_ui_append(status, sizeof status, "FB ");
-            ric_ui_append(status, sizeof status, feedback);
-        }
+
     }
 
     cv_begin(240u, 124u, T_BG);
@@ -600,14 +598,20 @@ static void ric_ui_draw(void)
     } else if (ric_ui.page == RIC_UI_MARBLES) {
         cv_text(10, 83, &AF_S, "RINGS SOURCE:", T_MID);
         cv_text_r(230, 83, &AF_S, ric_ui_sequencer_source_name(), ink, T_BG);
-    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 1u) {
-        cv_text(10, 78, &AF_S, "SYMPATHETIC STRING", T_MID);
-    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 2u) {
-        cv_text(10, 78, &AF_S, "INHARMONIC STRING", T_MID);
-    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 3u) {
-        cv_text(10, 78, &AF_S, "POSITION IS FEEDBACK", T_MID);
-    } else if (ric_ui.page == RIC_UI_RINGS && ric_ui.rings_model == 4u) {
-        cv_text(10, 78, &AF_S, "QUANTIZED SYMPATHETIC STRINGS", T_MID);
+    } else if (ric_ui.page == RIC_UI_RINGS) {
+        char extra[24];
+        str_cpy(extra, ric_ui.rings_model == 3u ? "FB " : "POS ", sizeof extra);
+        ric_ui_format_unit(extra + strlen(extra), ric_ui.patch.position);
+        cv_text(10, 83, &AF_S, ric_ui.performance.internal_strum ? "STRUM ON" : "STRUM OFF", ink);
+        cv_text_r(230, 83, &AF_S, extra, ink, T_BG);
+    } else if (ric_ui.page == RIC_UI_DRUMS) {
+        char level[16];
+        const char *unit;
+        track_t *t = ric_ui_drums_track();
+        param_format(&TP[P_LEVEL], t->p[P_LEVEL], level, &unit);
+        ric_ui_append(level, sizeof level, unit);
+        cv_text(10, 83, &AF_S, ric_ui.drums_bank ? "LANES 5-8" : "LANES 1-4", ink);
+        cv_text_r(230, 83, &AF_S, level, ink, T_BG);
     } else {
         cv_text(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID);
     }
@@ -619,8 +623,7 @@ static void ric_ui_draw(void)
         cv_rrect(x, 4, 55, 78, 6, T_SURF, T_BG);
         cv_text_fit(x + 5, 13, &AF_S, labels[i], ink, T_SURF, 46);
         cv_text_fit(x + 5, 37, &AF_M, values[i], T_TEXT, T_SURF, 46);
-        cv_rect(x + 5, 67, 45, 3, T_LINE);
-        cv_rect(x + 5, 67, (int32_t)(i + 1u) * 7, 3, ink);
+
     }
     if (ric_ui.page == RIC_UI_SEQUENCER)
         cv_text_fit(9, 94, &AF_S, "ALGO: RINGS SOURCE   PLAY: TRANSPORT", T_MID, T_BG, 222);
@@ -630,14 +633,12 @@ static void ric_ui_draw(void)
     else if (ric_ui.page == RIC_UI_CLOUDS)
         cv_text_fit(9, 94, &AF_S, "ALGO: MODE   SELECT: BANK   REC: FREEZE", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_RINGS) {
-        cv_text_fit(9, 94, &AF_S, ric_ui.performance.internal_strum ?
-                    (ric_ui.rings_model == 4u ? "STRUM ON   ALGO MODEL   PRESETS CHORD" :
-                     ric_ui.rings_model == 3u ? "STRUM ON   ALGO MODEL   PRESETS FEEDBACK" :
-                     "STRUM ON   ALGORITHM MODEL") :
-                    (ric_ui.rings_model == 4u ? "STRUM OFF   ALGO MODEL   PRESETS CHORD" :
-                     ric_ui.rings_model == 3u ? "STRUM OFF   ALGO MODEL   PRESETS FEEDBACK" :
-                     "STRUM OFF   ALGORITHM MODEL"), T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, ric_ui.rings_model == 3u ?
+                    "ALGO: MODEL  REC: STRUM  PRESET: FB" :
+                    "ALGO: MODEL  REC: STRUM  PRESET: POS", T_MID, T_BG, 222);
     }
+    else if (ric_ui.page == RIC_UI_DRUMS)
+        cv_text_fit(9, 94, &AF_S, "SELECT: BANK   PRESET: TRACK LEVEL", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_EFFECTS)
         cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
                     "MASTER REVERB BYPASS: ON    REC: ENABLE" :
