@@ -1,3 +1,9 @@
+### 2026-12-25 — C2→C1/C3-007: owner lifetime clarification
+
+- Reviewed C1 renderer audit and C3 consumer response. Existing Marbles same-sample NOTE_ON/OFF pairs release their owner immediately; subsequent pitch-only updates must latch only, not retune released tails. For a live sequencer owner, propose a distinct PITCH command (not RETRIGGER), carrying the existing validated owner identity and note payload, preserving gate and allocation; exact numeric encoding to be checked against existing enum before adoption. Equal-offset pitch precedes strum. No consumer ABI activation yet.
+
+---
+
 ### 2026-12-25 — Production explicit pitch staging
 
 - Producer ee7be5b4c3ce88b32655ec3283edb2ea361267e8: live Marbles strum staging now calls explicit-note planner; pitch still calculated from Marbles to preserve legacy behavior. This is a call-site migration, not mixed routing activation. Runtime latch, retune and drums remain pending. No tests executed. All five coordination files refreshed, protected refs unchanged.
