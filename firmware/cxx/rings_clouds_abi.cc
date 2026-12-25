@@ -775,6 +775,20 @@ extern "C" int32_t ric_reverb_process_wet(const int16_t *input, int16_t *output,
     return ric_stereo_reverb_process_wet(&ric_stereo_reverb_storage, input, output, frames);
 }
 
+/* One word avoids torn cross-track send snapshots. Default sends off. */
+static uint32_t ric_reverb_send_pair;
+extern "C" int32_t ric_reverb_set_sends(uint32_t rings_q15, uint32_t drums_q15)
+{
+    if (rings_q15 > 32767u || drums_q15 > 32767u)
+        return -1;
+    __atomic_store_n(&ric_reverb_send_pair, rings_q15 | (drums_q15 << 16), __ATOMIC_RELEASE);
+    return 0;
+}
+extern "C" uint32_t ric_reverb_get_sends(void)
+{
+    return __atomic_load_n(&ric_reverb_send_pair, __ATOMIC_ACQUIRE);
+}
+
 extern "C" void ric_reverb_clear(void)
 {
     if (ric_dsp_initialised)
