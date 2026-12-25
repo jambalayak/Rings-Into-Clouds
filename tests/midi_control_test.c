@@ -2347,6 +2347,27 @@ static int rings_sequencer_source_selector_test(void)
     marbles_generator_reset();
     bad += check("Marbles restart resets only its own pitch latch",
         marbles_pitch_latched == 60u && ric_standard_pitch_latched == 67u);
+    /* An offset-zero restart must not expose the previous run's pitch.
+     * Standard MIDI Start must retain the old pitch before its offset. */
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_rings_staging_active = 1u;
+    ric_routing_block = RIC_ROUTING_PITCH;
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 48u);
+    marbles_generator_reset_block_start();
+    bad += check("Marbles block-start restart publishes reset pitch at zero",
+        ric_pitch_history_at(&ric_marbles_pitch_history, 0u) == 60u &&
+        ric_pitch_history_at(&ric_marbles_pitch_history, 63u) == 60u);
+    ric_routing_block = RIC_ROUTING_STRUM;
+    ric_pitch_history_begin(&ric_standard_pitch_history, 72u);
+    ric_midi_event_sample_active = 1u;
+    ric_midi_event_sample_offset = 11u;
+    seq_start();
+    bad += check("Standard MIDI Start publishes reset pitch at exact sample",
+        ric_pitch_history_at(&ric_standard_pitch_history, 10u) == 72u &&
+        ric_pitch_history_at(&ric_standard_pitch_history, 11u) == 60u);
+    ric_midi_event_sample_active = 0u;
+    ric_rings_staging_active = 0u;
+    ric_routing_block = 0u;
     midi_test_reset();
     __atomic_store_n(&ric_routing_requested, RIC_ROUTING_DRUMS, __ATOMIC_RELEASE);
     bad += check("Legacy Rings selector preserves Marbles drums in both directions",

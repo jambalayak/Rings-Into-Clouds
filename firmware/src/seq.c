@@ -1483,6 +1483,13 @@ static void seq_start(void)
     uint32_t i;
 #if FELUCCA_RIC_EVENT_STAGING
     ric_standard_pitch_latched = 60u;
+    if (ric_rings_staging_active &&
+        (ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) == RIC_ROUTING_STRUM) {
+        uint32_t offset = ric_midi_event_sample_active ? ric_midi_event_sample_offset : 0u;
+        if (offset < ric_rings_event_transaction_storage.sequencer.block_samples &&
+            !ric_pitch_history_add(&ric_standard_pitch_history, offset, ric_standard_pitch_latched))
+            ric_rings_event_fail_closed();
+    }
 #endif
     midi_grid_reset();
     motion_begin();
@@ -2270,6 +2277,19 @@ static void marbles_generator_reset(void)
     marbles_interval_samples = marbles_pending_event.interval_samples;
 }
 
+/* UI starts and internal restarts reset pitch before any block event.
+ * A MIDI timeline reset is different and must retain its actual offset. */
+static void marbles_generator_reset_block_start(void)
+{
+    marbles_generator_reset();
+#if FELUCCA_RIC_EVENT_STAGING
+    if (ric_rings_staging_active &&
+        (ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) == RIC_ROUTING_PITCH &&
+        !ric_pitch_history_add(&ric_marbles_pitch_history, 0u, marbles_pitch_latched))
+        ric_rings_event_fail_closed();
+#endif
+}
+
 /* Consume one generated event at its actual scheduled sample. Advancing the
  * generator here (rather than once per audio block) keeps random state,
  * jittered intervals, and X/Y/T outputs aligned with every timestamp. */
@@ -2709,14 +2729,14 @@ static void events_block(uint32_t n)
             marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_generator_reset();
+            marbles_generator_reset_block_start();
             marbles_runtime_playing = 1u;
         } else if (!marbles_runtime_playing && song.playing && !timeline_starts &&
                    !marbles_midi_timeline.overflow) {
             /* Marbles may be enabled while the song is already running. */
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_generator_reset();
+            marbles_generator_reset_block_start();
             marbles_runtime_playing = 1u;
         }
         timeline_flags = marbles_transport_replay_midi_timeline(
@@ -2763,7 +2783,7 @@ static void events_block(uint32_t n)
                 marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
             marbles_transport_start(&marbles_transport);
             marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_generator_reset();
+            marbles_generator_reset_block_start();
             marbles_runtime_playing = 1u;
         }
         marbles_advance_internal_block(n);

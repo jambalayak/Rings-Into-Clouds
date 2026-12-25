@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - feature/marbles-midi-event-producer-v1
       - feature/rings-dry-audio-consumer-v1
     paths:
       - '.github/workflows/ric-engine-link-diagnostic.yml'
