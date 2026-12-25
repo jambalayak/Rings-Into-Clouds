@@ -2079,10 +2079,12 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
             marbles_outputs.t[0], sample_offset,
             marbles_outputs.t[2], sample_offset,
             block_samples, &plan) ||
-        !marbles_rings_trigger_plan_append(
-            &plan, &marbles_rings_routing, &rings_sequencer_owner_allocator,
-            marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
-            marbles_rings_pitch_span_get(), 100u, &ric_rings_event_transaction_storage)) {
+        !marbles_rings_trigger_plan_append_note(
+            &plan, &rings_sequencer_owner_allocator,
+            marbles_rings_pitch_note(&marbles_rings_routing,
+                marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
+                marbles_rings_pitch_span_get()),
+            100u, &ric_rings_event_transaction_storage)) {
         ric_rings_event_transaction_fail_closed(
             &ric_rings_event_transaction_storage);
     }
