@@ -1647,6 +1647,12 @@ static void ui_draw(void)
     static uint8_t counting;
     style_apply();
     ui.frame++;
+#if FELUCCA_RIC_RUNTIME
+    if (!scr_frame()) return;
+    ric_ui_draw();
+    scr_shown();
+    return;
+#endif
     if (counting != (uint8_t)seq_counting()) {          /* a count-in began or ended: the page drawn again after it */
         counting = (uint8_t)seq_counting();
         ui.force = 1;

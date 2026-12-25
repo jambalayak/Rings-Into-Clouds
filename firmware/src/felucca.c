@@ -150,10 +150,21 @@ static void usb_poll(void)
 #include "menu_items.c"          /* MENU's rows and settings (ui_menu.c, editor_menu.c) */
 #include "icons.c"               /* parameter icons (FELUCCA_ICONS), used by ui_draw.c */
 #include "ui_graph.c"
+#if FELUCCA_RIC_RUNTIME
+static void ric_ui_input(uint32_t pressed, uint32_t notes);
+static void ric_ui_draw(void);
+static void ric_ui_leds(void);
+static void ric_ui_init(void);
+static void ric_ui_publish(void);
+#endif
 #include "ui_draw.c"
 #include "ui_menu.c"
 #include "ui_input.c"
 #include "ui_layer.c"              /* the quick layers (FX GLO SCL EDIT REC held; SEQ TOOLS: ui_tools.c) */
+
+#if FELUCCA_RIC_RUNTIME
+#include "ric_ui.c"
+#endif
 
 /* --------------------------------------------- storage, update, editor --- */
 #if FELUCCA_FLASH
