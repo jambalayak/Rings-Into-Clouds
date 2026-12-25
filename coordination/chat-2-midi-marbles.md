@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: routing API and exhaustive setter regression
+
+- Producer 38368f4b80797ecc5370d47c4c6ed496229fee57 declares independent setter; 43bd7517860d0407b53bba0064587df684e1dacd exercises all eight snapshots, three destinations, two sources and invalid arguments. Validation pending; UI activation and chronological mixed routing remain open. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: independent source publication
 
 - Producer 4f38336e4399bd158887f2d34b0bb9e9d3946226 implements atomic ric_routing_requested_set_source(destination, source), preserving unrelated bits and rejecting invalid inputs. Header/UI exposure and sample-order validation pending. Master reverb integration 227e61e2 passed all four workflows. Protected refs unchanged.
