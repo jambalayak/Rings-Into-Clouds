@@ -18,6 +18,9 @@ typedef struct {
     uint8_t drums_bank;
     uint8_t effects_bank;
     uint8_t sequencer_edit;
+    uint8_t project_pending;
+    uint8_t project_pending_slot;
+    uint8_t project_pending_used;
     uint8_t rings_model;
     uint8_t rings_dirty;
     uint8_t clouds_dirty;
@@ -202,6 +205,7 @@ static void ric_ui_init(void)
     ric_ui.clouds_bank = 0u;
     ric_ui.drums_bank = 0u;
     ric_ui.effects_bank = 0u;
+    ric_ui.project_pending = 0u;
     marbles_ui_init();
     ric_ui_rings_load_track();
 #if FELUCCA_RIC_RINGS_ONLY
