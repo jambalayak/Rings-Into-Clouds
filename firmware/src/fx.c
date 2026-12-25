@@ -797,9 +797,20 @@ static void mix_block(int32_t *out, uint32_t n)
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     /* Restore the dry sum after both drum execution paths have joined.
      * At this boundary out holds Rings and mix_l/r holds only Drums. */
-    for (i = 0; i < n; ++i) {
-        mix_l[i] += out[2u * i];
-        mix_r[i] += out[2u * i + 1u];
+    {
+        int16_t send[2u * CTL];
+        uint32_t sends = ric_reverb_get_sends();
+        for (i = 0; i < n; ++i) {
+            send[2u * i] = ric_mix_send_sample(out[2u * i], mix_l[i], sends);
+            send[2u * i + 1u] = ric_mix_send_sample(out[2u * i + 1u], mix_r[i], sends);
+            mix_l[i] += out[2u * i];
+            mix_r[i] += out[2u * i + 1u];
+        }
+        if (ric_reverb_process_wet(send, send, n) == 0)
+            for (i = 0; i < n; ++i) {
+                mix_l[i] += send[2u * i];
+                mix_r[i] += send[2u * i + 1u];
+            }
     }
 #endif
     if (scope_mix)
