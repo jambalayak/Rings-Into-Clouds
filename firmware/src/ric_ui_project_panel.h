@@ -97,6 +97,10 @@ static int ric_ui_project_dispatch(uint32_t pressed, int32_t select_delta, int32
             ui_message("SLOT CHANGED");
             return 1;
         }
+        if (op == RIC_PROJECT_LOAD && !ric_ui.project_pending_dirty && proj_changed()) {
+            ui_message("CHANGES MADE");
+            return 1;
+        }
         if (op == RIC_PROJECT_SAVE)
             (void)project_save(slot);
         else if (op == RIC_PROJECT_LOAD && project_used(slot))
@@ -113,6 +117,7 @@ static int ric_ui_project_dispatch(uint32_t pressed, int32_t select_delta, int32
     ric_ui.project_pending = pressed == save ? RIC_PROJECT_SAVE : RIC_PROJECT_LOAD;
     ric_ui.project_pending_slot = slot;
     ric_ui.project_pending_used = used;
+    ric_ui.project_pending_dirty = (uint8_t)!!proj_changed();
     return 1;
 }
 #endif
