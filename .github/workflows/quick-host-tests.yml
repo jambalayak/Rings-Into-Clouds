@@ -90,6 +90,11 @@ on:
       - 'tests/rings_project_runtime_gate_test.c'
       - 'tests/project_test.c'
       - 'tests/rings_project_runtime_test.c'
+      - 'tests/ric_project_persistence_test.c'
+      - 'tests/ric_ui_state_test.c'
+      - 'firmware/src/ric_ui_project_state.h'
+      - 'firmware/src/ric_effects_project_codec.h'
+      - 'firmware/src/ric_ui.c'
   workflow_dispatch:
 
 permissions:
@@ -167,6 +172,13 @@ jobs:
         run: |
           cc -O1 -w -ffunction-sections -fdata-sections -Wl,--gc-sections -DFELUCCA_RIC=1 -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_SLICE=0 -DFELUCCA_ADPCM=0 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/rings_project_runtime_test tests/rings_project_runtime_test.c -lm
           build/host/rings_project_runtime_test
+
+      - name: Run production RIC project persistence and effects codec regressions
+        run: |
+          cc -O1 -w -ffunction-sections -fdata-sections -Wl,--gc-sections -DFELUCCA_RIC=1 -DFELUCCA_RIC_RUNTIME=1 -DFELUCCA_RIC_RINGS_ONLY=0 -DFELUCCA_SLICE=0 -DFELUCCA_ADPCM=0 -Ibuild/gen -Ifirmware/src -Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -o build/host/ric_project_persistence_test tests/ric_project_persistence_test.c -lm
+          build/host/ric_project_persistence_test
+          cc -std=c11 -O2 -Wall -Wextra -Ifirmware/src -o build/host/ric_ui_state_test tests/ric_ui_state_test.c
+          build/host/ric_ui_state_test
 
       - name: Run Rings source note ownership regression
         run: |
