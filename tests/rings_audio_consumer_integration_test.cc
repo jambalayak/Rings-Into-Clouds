@@ -42,6 +42,21 @@ int main(void) {
     assert(ric_audio_consumer_faulted() == 0u);
     assert(ric_rings_get_model() == 3u);
 
+    /* A rejected producer block must not permanently silence the CPU1
+     * consumer. The next complete transaction must render normally. */
+    ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
+    ric_rings_event_transaction_fail_closed(&ric_rings_event_storage.transaction);
+    assert(ric_audio_consumer_process(0, 32u, &rings_out, &rings_aux,
+                                      &output_frames, &rings_active) != 0);
+    assert(!rings_out && !rings_aux && output_frames == 0u && rings_active == 0u);
+    assert(ric_audio_consumer_faulted() == 0u);
+    ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
+    assert(ric_rings_event_transaction_validate(&ric_rings_event_storage.transaction));
+    assert(ric_audio_consumer_process(0, 16u, &rings_out, &rings_aux,
+                                      &output_frames, &rings_active) != 0);
+    assert(!rings_out && !rings_aux && output_frames == 0u && rings_active == 0u);
+    assert(ric_audio_consumer_faulted() == 0u);
+
     /* Exercise a real producer transaction through the same consumer boundary,
      * including one owner-paired sample-positioned NOTE_ON/NOTE_OFF trigger. */
     ric_rings_event_transaction_init(&ric_rings_event_storage.transaction, 32u);
