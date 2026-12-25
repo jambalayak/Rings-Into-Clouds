@@ -1,6 +1,6 @@
 # Chat 4 — UI design and implementation
 
-**Status:** Initial RIC UI shell implemented; focused state tests and RIC-specific input/draw syntax checks pass. Full target/runtime validation and sequencer-source integration remain open.  
+**Status:** Initial RIC UI shell implemented; focused state tests and RIC-specific input/draw syntax checks pass. Sequencer source wired; target link and runtime validation remain open.  
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
@@ -128,6 +128,16 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 - **Chat 4 next action:** Close the runtime mode-selection, chord-publication and parameter-scale follow-ups below, then implement the RIC-specific UI layer on the dedicated branch.
 
 ## Update log
+
+### 2026-12-25 — Go: remove unsupported target string dependencies
+
+- UI HEAD `64cc3140078950c664a87214efd4dbdc14a4b38f`. User grants standing authorization for routine scoped UI commits and targeted tests, not merge/release/package/flash.
+- C3→C4-005: `d0451c03` replaces strcmp with bounded message comparison in firmware/src/ric_ui.c. Focused UI #51695462318 PASS; target #51695462331 FAIL on strlen, no strcmp error reported.
+- `64cc3140` removes both explicit strlen calls in the same file using bounded scanning and known prefix lengths. Focused UI https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51695792041 PASS. Target https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51695792047 in progress. Link and memory reserves remain unverified; runtime gate open.
+- Selector UI uses producer getter and source-step helper; full UI runtime acceptance pending. No other feature branch, protected ref, packaging or diagnostic baseline changes by Chat 4. Next: inspect target result and report both profiles' reserves.
+
+---
+
 
 ### 2026-12-25 — User authorization: Chat 3 integration follow-ups
 
