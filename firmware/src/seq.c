@@ -92,6 +92,7 @@ static uint8_t marbles_pitch_latched = 60u;
 #if FELUCCA_RIC_EVENT_STAGING
 static uint8_t ric_standard_pitch_latched = 60u;
 static ric_pitch_history_t ric_marbles_pitch_history;
+static ric_pitch_history_t ric_standard_pitch_history;
 #endif
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
@@ -1593,8 +1594,15 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         for (i = 0u; i < note_m; ++i)
             if (!((sk >> i) & 1u))
                 owner_notes[owner_note_count++] = nn[i];
-        if (owner_note_count)
+        if (owner_note_count) {
+            uint32_t offset = ric_seq_event_offset[trk_index(t)];
             ric_standard_pitch_latched = owner_notes[0];
+            /* Deferred boundary pitch becomes the next block's initial pitch. */
+            if (ric_rings_staging_active && !ric_seq_suppress_staging &&
+                offset != RIC_SEQ_EVENT_DEFERRED &&
+                !ric_pitch_history_add(&ric_standard_pitch_history, offset, owner_notes[0]))
+                ric_rings_event_fail_closed();
+        }
     }
 #endif
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2333,6 +2341,7 @@ static void events_block(uint32_t n)
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
     ric_pitch_history_begin(&ric_marbles_pitch_history, marbles_pitch_latched);
+    ric_pitch_history_begin(&ric_standard_pitch_history, ric_standard_pitch_latched);
     ric_rings_staging_active = 1u;
     uint8_t previous_routing = ric_routing_block;
     ric_routing_block = ric_routing_requested_get();
