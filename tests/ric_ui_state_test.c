@@ -9,34 +9,35 @@
 
 /* Stand-in for the producer's validated getter/setter. Test the actual UI
  * adapter and verify that boundary detents do not republish unchanged state. */
-static uint8_t source = RIC_RINGS_SEQUENCER_STANDARD;
+static uint8_t routing;
 static unsigned writes;
 static int reject;
-uint8_t ric_rings_sequencer_source_get(void) { return source; }
-int ric_rings_sequencer_source_set(uint8_t next)
+uint8_t ric_routing_requested_get(void) { return routing; }
+int ric_routing_requested_set_source(uint8_t dest, uint8_t next)
 {
     ++writes;
     if (reject) return 0;
-    source = next;
+    routing = ric_routing_with_source(routing, dest, next);
     return 1;
 }
 
 static void test_sequencer_source(void)
 {
-    assert(strcmp(ric_ui_sequencer_source_name(), "STANDARD") == 0);
-    assert(!ric_ui_sequencer_source_step(0) && writes == 0);
-    assert(!ric_ui_sequencer_source_step(-1) && writes == 0);
-    assert(ric_ui_sequencer_source_step(1) && writes == 1);
-    assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
-    assert(!ric_ui_sequencer_source_step(INT32_MAX) && writes == 1);
-    reject = 1;
-    assert(!ric_ui_sequencer_source_step(-1) && writes == 2);
-    assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
-    reject = 0;
-    assert(ric_ui_sequencer_source_step(INT32_MIN) && writes == 3);
-    assert(strcmp(ric_ui_sequencer_source_name(), "STANDARD") == 0);
-    source = RIC_RINGS_SEQUENCER_MARBLES; /* external producer readback */
-    assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
+    for (uint8_t initial = 0; initial < 8u; ++initial)
+        for (uint32_t knob = 0; knob < 3u; ++knob) {
+            uint8_t bit = (uint8_t)(1u << knob);
+            routing = initial; writes = 0;
+            assert(!ric_ui_routing_step(knob, 0) && writes == 0);
+            assert(!ric_ui_routing_step(knob, (initial & bit) ? INT32_MAX : INT32_MIN));
+            assert(writes == 0 && routing == initial);
+            reject = 1;
+            assert(!ric_ui_routing_step(knob, (initial & bit) ? -1 : 1));
+            assert(routing == initial && writes == 1);
+            reject = 0;
+            assert(ric_ui_routing_step(knob, (initial & bit) ? -1 : 1));
+            assert(routing == (initial ^ bit) && writes == 2);
+            assert(!ric_ui_routing_step(3u, 1) && writes == 2);
+        }
 }
 
 static uint32_t send_pair;
