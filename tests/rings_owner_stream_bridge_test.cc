@@ -570,7 +570,7 @@ static void test_cpu1_dispatch_discards_partial_output_and_closes_modulation() {
   assert(OwnerStreamDispatchCpu1Prototype(
       &stream, &failing_ops, &performance, &patch, 0, 32u, &storage,
       RIC_RINGS_OWNER_STREAM_MAX_OUTPUT, &dispatch_ops, &dispatch) == -1);
-  assert(stream.faulted == 1u);
+  assert(stream.faulted == kOwnerFaultRender);
   assert(dispatch.begin_calls == 1u);
   assert(dispatch.error_close_calls == 1u);
   assert(dispatch.consume_calls == 0u);  // partial OUT/AUX never reach the mixer.
