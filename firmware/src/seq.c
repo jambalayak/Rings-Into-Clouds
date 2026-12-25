@@ -93,7 +93,8 @@ static uint8_t marbles_pitch_latched = 60u;
 static uint8_t ric_standard_pitch_latched = 60u;
 static ric_pitch_history_t ric_marbles_pitch_history;
 static ric_pitch_history_t ric_standard_pitch_history;
-static marbles_rings_trigger_plan_t ric_mixed_strums[RIC_PITCH_HISTORY_CAPACITY];
+static uint16_t ric_mixed_strum_offsets[RIC_PITCH_HISTORY_CAPACITY];
+static uint8_t ric_mixed_strum_masks[RIC_PITCH_HISTORY_CAPACITY];
 static uint8_t ric_mixed_strum_count;
 #endif
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
@@ -2172,8 +2173,13 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
         if (plan.event_count) {
             if (ric_mixed_strum_count >= RIC_PITCH_HISTORY_CAPACITY)
                 ric_rings_event_fail_closed();
-            else
-                ric_mixed_strums[ric_mixed_strum_count++] = plan;
+            else {
+                uint8_t mask = 0u, j;
+                for (j = 0u; j < plan.event_count; ++j)
+                    mask |= plan.events[j].source_mask;
+                ric_mixed_strum_offsets[ric_mixed_strum_count] = (uint16_t)sample_offset;
+                ric_mixed_strum_masks[ric_mixed_strum_count++] = mask;
+            }
         }
     } else if (!marbles_rings_trigger_plan_append_note(
             &plan, &rings_sequencer_owner_allocator, marbles_pitch_latched,
@@ -2739,9 +2745,20 @@ static void events_block(uint32_t n)
     }
 #if FELUCCA_RIC_EVENT_STAGING
     for (i = 0u; i < ric_mixed_strum_count && !ric_rings_event_transaction_storage.failed_closed; ++i) {
-        const marbles_rings_trigger_plan_t *plan = &ric_mixed_strums[i];
-        if (!marbles_rings_trigger_plan_append_note(plan, &rings_sequencer_owner_allocator,
-                ric_pitch_history_at(&ric_standard_pitch_history, plan->events[0].sample_offset),
+        marbles_rings_trigger_plan_t plan = {0};
+        uint16_t offset = ric_mixed_strum_offsets[i];
+        uint8_t mask = ric_mixed_strum_masks[i];
+        plan.block_samples = n;
+        if (mask & MARBLES_TRIGGER_MASK_T1) {
+            plan.events[plan.event_count].sample_offset = offset;
+            plan.events[plan.event_count++].source_mask = MARBLES_TRIGGER_MASK_T1;
+        }
+        if (mask & MARBLES_TRIGGER_MASK_T3) {
+            plan.events[plan.event_count].sample_offset = offset;
+            plan.events[plan.event_count++].source_mask = MARBLES_TRIGGER_MASK_T3;
+        }
+        if (!marbles_rings_trigger_plan_append_note(&plan, &rings_sequencer_owner_allocator,
+                ric_pitch_history_at(&ric_standard_pitch_history, offset),
                 100u, &ric_rings_event_transaction_storage))
             ric_rings_event_fail_closed();
     }
