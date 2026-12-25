@@ -6,6 +6,7 @@
 #include <string.h>
 #include <limits.h>
 #include "ric_ui_state.h"
+#include "ric_effects_project_codec.h"
 
 /* Stand-in for the producer's validated getter/setter. Test the actual UI
  * adapter and verify that boundary detents do not republish unchanged state. */
@@ -76,8 +77,39 @@ static void test_reverb_sends(void)
     assert(send_pair == 1000u);
 }
 
+static void test_effects_codec(void)
+{
+    uint8_t record[128] = {0};
+    uint16_t in[16], out[16], defaults[16];
+    for (unsigned i=0;i<16;++i) defaults[i]=(uint16_t)(i*101u);
+    memcpy(out, defaults, sizeof out);
+    assert(!ric_effects_project_decode(record,out));
+    assert(!memcmp(out,defaults,sizeof out));
+    memset(record,127,sizeof record);
+    assert(!ric_effects_project_decode(record,out));
+    assert(!memcmp(out,defaults,sizeof out));
+    for (unsigned value=0;value<=65535u;++value) {
+        for (unsigned i=0;i<16;++i) in[i]=(uint16_t)(value+i*4093u);
+        ric_effects_project_encode(record,in);
+        for (unsigned i=0;i<RIC_EFFECTS_PROJECT_BYTES;++i) assert(record[i]<=127u);
+        assert(record[RIC_EFFECTS_PROJECT_BYTES]==127u);
+        assert(ric_effects_project_decode(record,out));
+        assert(!memcmp(in,out,sizeof in));
+    }
+    memcpy(out,defaults,sizeof out);
+    record[5]=2;
+    assert(!ric_effects_project_decode(record,out));
+    assert(!memcmp(out,defaults,sizeof out));
+    ric_effects_project_encode(record,in);
+    record[RIC_EFFECTS_PROJECT_BYTES-1]=4;
+    assert(!ric_effects_project_decode(record,out));
+    assert(!memcmp(out,defaults,sizeof out));
+}
 int main(void)
 {
+    test_effects_codec();
+    assert(ric_ui_int_step(100, INT32_MAX, 1, 127)==127);
+    assert(ric_ui_int_step(100, INT32_MIN, 1, 127)==1);
     test_sequencer_source();
     test_reverb_sends();
     assert(ric_ui_two_bank_step(0, -1) == 1);
