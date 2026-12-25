@@ -2098,6 +2098,17 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     marbles_pitch_latched = marbles_rings_pitch_note(&marbles_rings_routing,
         marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
         marbles_rings_pitch_span_get());
+    /* Drum triggers use the existing drum lane notes and audio dispatch. */
+    if (ric_routing_block & RIC_ROUTING_DRUMS) {
+        track_t *drums = &trk[live_project_track(1u)];
+        uint32_t lane;
+        for (lane = 0u; lane < 3u && lane < NLANE; ++lane) {
+            if (marbles_outputs.t[lane]) {
+                trk_note_on(drums, DRUM_LANE_NOTE[lane], 100u);
+                trk_note_off_owned(drums, DRUM_LANE_NOTE[lane], NOTE_OWNER_SEQ);
+            }
+        }
+    }
     /* Control publication is independent of Rings excitation. */
     if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) != RIC_RINGS_SEQUENCER_MARBLES)
         return;
