@@ -780,6 +780,15 @@ static void ric_ui_draw(void)
         ric_ui_format_i32(heartbeat + 9, (int32_t)panel_second);
 #endif
         char dry_value[16];
+        ric_dry_audio_snapshot();
+        const char *cfg_names[] = {"CFG", "RAW", "LEN", "CLK"};
+        uint32_t cfg_vals[] = {ric_dry_audio_cfg, ric_dry_audio_raw, ric_dry_audio_dma, ric_dry_audio_clock};
+        for (uint32_t j = 0; j < 4u; ++j) {
+            int32_t x = 5 + (int32_t)j * 59;
+            cv_text(x, 38, &AF_S, cfg_names[j], T_MID);
+            ric_ui_format_i32(dry_value, (int32_t)cfg_vals[j]);
+            cv_text_fit(x, 50, &AF_S, dry_value, T_TEXT, T_BG, 57);
+        }
         cv_text(10, 65, &AF_S, "BLOCK", T_MID);
         ric_ui_format_i32(dry_value, (int32_t)ric_dry_blocks);
         cv_text(47, 65, &AF_S, dry_value, T_MID);
