@@ -1,3 +1,11 @@
+### 2026-12-25 — Integrated excitation separation regression PASS
+
+- All five coordination files and seven refs refreshed at `54697c43`; integration `1d49fbeb`, DSP `8603ad6f`, producer `e39ad391`, UI `18cfa764`, protected refs unchanged.
+- Exact integration HEAD: pinned host #51710525005, compile-only #51710525035 and two-slot/strict target #51710524939 all completed success. Job 159853345711 logs: combined image 536920 B, RAM free 7904 B, POOL free 8240 B; strict image 456748 B, RAM free 8532 B, POOL free 174120 B. Both reserves met; combined POOL margin remains only 48 B above 8 KiB. Static stack diagnostics not runtime proof.
+- No additional CI or production activation. Exact PITCH ABI and independent producer dispatch still pending. No new firmware edits on this validation pass.
+
+---
+
 ### 2026-12-25 — Adopt tested excitation separation
 
 - Refreshed five coordination files at `78115fca`; DSP `8603ad6f`, producer `e39ad391`, UI `18cfa764`; protected refs `662cf043` and `ef688289` unchanged.
