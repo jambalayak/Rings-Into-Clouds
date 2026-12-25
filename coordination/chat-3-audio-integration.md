@@ -1,3 +1,9 @@
+### 2026-12-25 — Unified control: master reverb target validation PASS
+
+- Integration exact HEAD `227e61e210fcf1a0deb161cc39b6c9d6478271eb` passed quick host #51723387631, pinned host #51723387570, compile-only #51723387543 and two-slot/strict target link #51723387746. Job 159895181121 confirms combined image 537336 B, RAM free 7904 B and POOL free 8240 B; strict image 457180 B, RAM free 8532 B and POOL free 174120 B. Both meet reserves; combined POOL margin only 48 B above 8 KiB. Actual stack/timing, sound and Harbour responsiveness remain unverified. UI obsolete Clouds knob removed separately; selective adoption of authoritative send API and UI wiring pending. Protected refs unchanged; no package/merge/flash.
+
+---
+
 ### 2026-12-25 — Unified control: master reverb connected
 
 - Integration commits edaaca398f02a6326550b7a2164e779f33bb4828 and 227e61e210fcf1a0deb161cc39b6c9d6478271eb remove legacy full-mix reverb and connect independent post-Clouds Rings/Drums sends to one wet-only return before master gain. Sequential commits used because connector omits base tree metadata; intermediate commit dry only. 2*CTL int16 stack scratch, target stack/timing and runtime validation pending. Prior isolated taps passed all four workflows. Protected refs unchanged.
