@@ -2277,17 +2277,39 @@ static void marbles_generator_reset(void)
     marbles_interval_samples = marbles_pending_event.interval_samples;
 }
 
-/* UI starts and internal restarts reset pitch before any block event.
- * A MIDI timeline reset is different and must retain its actual offset. */
-static void marbles_generator_reset_block_start(void)
+/* Reset at the actual point in the block, never retrospectively retune
+ * a Standard strum from before the transport reset. */
+static void marbles_generator_reset_at(uint32_t offset)
 {
     marbles_generator_reset();
 #if FELUCCA_RIC_EVENT_STAGING
     if (ric_rings_staging_active &&
         (ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) == RIC_ROUTING_PITCH &&
-        !ric_pitch_history_add(&ric_marbles_pitch_history, 0u, marbles_pitch_latched))
+        (offset >= ric_rings_event_transaction_storage.sequencer.block_samples ||
+         !ric_pitch_history_add(&ric_marbles_pitch_history, offset, marbles_pitch_latched)))
         ric_rings_event_fail_closed();
+#else
+    (void)offset;
 #endif
+}
+
+static void marbles_generator_reset_block_start(void)
+{
+    marbles_generator_reset_at(0u);
+}
+
+static void marbles_replay_external_timeline(uint32_t block_samples)
+{
+    uint32_t reset_offset;
+    uint8_t flags = marbles_transport_replay_midi_timeline_at(
+        &marbles_transport, &marbles_due_queue, &marbles_midi_timeline,
+        block_samples, &reset_offset);
+    if (flags & MARBLES_TIMELINE_RESET_GENERATOR) {
+        marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
+        /* An invalid replay has no trustworthy offset. UINT32_MAX causes
+         * the reverse mixed transaction to fail closed. */
+        marbles_generator_reset_at(reset_offset);
+    }
 }
 
 /* Consume one generated event at its actual scheduled sample. Advancing the
@@ -2717,7 +2739,7 @@ static void events_block(uint32_t n)
             marbles_runtime_playing = 0u;
         }
     } else if (clock_mode) {
-        uint8_t timeline_starts = 0u, timeline_flags;
+        uint8_t timeline_starts = 0u;
         for (i = 0u; i < marbles_midi_timeline.count; ++i) {
             uint8_t kind = marbles_midi_timeline.events[i].kind;
             if (kind == RIC_MIDI_TRANSPORT_START || kind == RIC_MIDI_TRANSPORT_CONTINUE)
@@ -2739,12 +2761,7 @@ static void events_block(uint32_t n)
             marbles_generator_reset_block_start();
             marbles_runtime_playing = 1u;
         }
-        timeline_flags = marbles_transport_replay_midi_timeline(
-            &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, n);
-        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR) {
-            marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
-            marbles_generator_reset();
-        }
+        marbles_replay_external_timeline(n);
         if (!song.playing) {
             /* Includes a Stop at the end of this block and external-clock loss. */
             marbles_transport_stop(&marbles_transport);

@@ -2357,6 +2357,28 @@ static int rings_sequencer_source_selector_test(void)
     bad += check("Marbles block-start restart publishes reset pitch at zero",
         ric_pitch_history_at(&ric_marbles_pitch_history, 0u) == 60u &&
         ric_pitch_history_at(&ric_marbles_pitch_history, 63u) == 60u);
+    /* External replay and strum stages must agree on the reset offset:
+     * earlier strums retain old pitch, equal-offset strums use neutral. */
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 48u);
+    marbles_transport_init(&marbles_transport);
+    marbles_transport_set_external(&marbles_transport, 1u);
+    marbles_transport_start(&marbles_transport);
+    marbles_timed_event_queue_init(&marbles_due_queue);
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
+    bad += check("Marbles external Start enters timeline at sample eleven",
+        ric_midi_transport_timeline_push(&marbles_midi_timeline, 11u, 64u,
+            RIC_MIDI_TRANSPORT_START));
+    marbles_replay_external_timeline(64u);
+    bad += check("Marbles external reset preserves pre-reset pitch",
+        ric_pitch_history_at(&ric_marbles_pitch_history, 10u) == 48u &&
+        ric_pitch_history_at(&ric_marbles_pitch_history, 11u) == 60u &&
+        !ric_rings_event_transaction_storage.failed_closed);
+    marbles_midi_timeline.overflow = 1u;
+    marbles_replay_external_timeline(64u);
+    bad += check("Unpositioned external reset fails closed in mixed route",
+        ric_rings_event_transaction_storage.failed_closed);
+    ric_midi_transport_timeline_init(&marbles_midi_timeline);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
     ric_routing_block = RIC_ROUTING_STRUM;
     ric_pitch_history_begin(&ric_standard_pitch_history, 72u);
     ric_midi_event_sample_active = 1u;
