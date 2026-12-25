@@ -1,3 +1,10 @@
+### 2026-12-25 — Unified control: reverse mixed strum replay and restart pitch history
+
+- Producer `2e3882c876d60c038dd31a92b94861d8265a2260` changes only seq.c and tests/midi_control_test.c. Reverse mixed route (Marbles V/oct + Standard strum) defers Standard owner intents, including releases and next-block pending events, in a stable sample-offset ordered 16-entry 4-byte queue. Resolve pitch and ratchet/slide owner classification after Marbles publication, not against the prior latch; no new UI activation. Direct live staging/transaction regression checks out-of-order capture, equal-offset pitch, ratchet identity and changed-pitch reallocation, release, boundary and overflow. Exact quick host #51742817522 PASS (25 steps). Prior compact queue host #51730677628 PASS.
+- Producer `32a24259ab836452da489346bd1d3370d5601be6` adds Standard Start sample-positioned reset capture, Marbles block-start restart capture and regression checks; enables existing producer-branch two-slot diagnostic via one branch trigger line only (no build flags, thresholds, package or baseline changes). Exact quick host #51743015262 and target #51743015286 queued. External Marbles timeline reset offset and ARP mixed semantics remain open; end-to-end PITCH ABI and full routing integration still pending. No production activation, merge, package or flash. All five coordination files and eight refs refreshed; protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Unified control: compact mixed strum queue
 
 - Producer bf301fcf5f7f470a77fa1de3a026cce578456b73 replaces 16 full plans with 48 bytes of offset/mask arrays, reconstructing coincident T1/T3 plans at dispatch. Host and target validation pending; external reverse clock still open. Protected refs unchanged.
