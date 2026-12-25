@@ -97,6 +97,12 @@ class DrySignalPath(unittest.TestCase):
         self.assertNotIn("fm1_alnk0_irq(", poll)
         self.assertNotIn("++ric_dry_irq_entries", poll)
         self.assertIn("ric_dry_poll_late", poll)
+        guard = "if (fm1_audio_free_half() != half)"
+        self.assertEqual(poll.count(guard), 2)
+        self.assertLess(poll.index(guard), poll.index("audio_block("))
+        self.assertLess(poll.index("audio_block("), poll.rindex(guard))
+        self.assertLess(poll.rindex(guard), poll.index("fm1_audio_ack_half()"))
+        self.assertEqual(poll.count("++ric_dry_poll_late;"), 2)
         init = audio[audio.index("static void audio_init(void)"):]
         self.assertLess(init.rindex("fm1_audio_init("), init.index("fm1_irq_mask(FM1_IRQ_ALNK0)"))
         main = (SRC / "main.c").read_text()
@@ -106,6 +112,15 @@ class DrySignalPath(unittest.TestCase):
         self.assertIn('"POLL AUDIO "', ui)
         self.assertIn('"LATE"', ui)
         self.assertIn("ric_dry_poll_late", ui)
+
+    def test_peak_telemetry(self):
+        fx = (SRC / "fx.c").read_text()
+        audio = (SRC / "audio.c").read_text()
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn("if (active > ric_dry_active_peak) ric_dry_active_peak = active;", fx)
+        self.assertIn("if (!ric_dry_dac_probe)", audio)
+        self.assertIn("if (magnitude > ric_dry_dac_peak)", audio)
+        self.assertIn("ric_dry_dac_peak >> OUT_SHIFT", ui)
 
 if __name__ == "__main__":
     unittest.main()
