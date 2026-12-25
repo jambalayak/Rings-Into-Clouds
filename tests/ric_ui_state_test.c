@@ -125,8 +125,9 @@ int main(void)
     assert(strcmp(ric_ui_chord_name(0), "OCT") == 0);
     assert(strcmp(ric_ui_chord_name(6), "MIN11") == 0);
     assert(strcmp(ric_ui_chord_name(10), "MAJ") == 0);
-    assert(ric_ui_page_step(RIC_UI_PERFORMANCE, -1) == RIC_UI_GLOBAL);
-    assert(ric_ui_page_step(RIC_UI_GLOBAL, 1) == RIC_UI_PERFORMANCE);
+    assert(ric_ui_page_step(RIC_UI_PERFORMANCE, -1) == RIC_UI_PROJECT);
+    assert(ric_ui_page_step(RIC_UI_GLOBAL, 1) == RIC_UI_PROJECT);
+    assert(ric_ui_page_step(RIC_UI_PROJECT, 1) == RIC_UI_PERFORMANCE);
     assert(ric_ui_page_step(250u, 0) == RIC_UI_PERFORMANCE);
     assert(ric_ui_unit_step(0.50f, 10) > 0.599f);
     assert(ric_ui_unit_step(0.50f, -10) < 0.401f);
