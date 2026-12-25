@@ -237,7 +237,39 @@ static void test_mixed_slide_to_public_abi(void) {
   CHECK(pitches==2u && onsets==1u && releases==2u);
 }
 
+static void test_slide_capacity_failure_is_atomic(void) {
+  using namespace ric::rings_event;
+  GroupAllocatorState allocator = {};
+  CHECK(GroupAllocatorInit(&allocator,2u));
+  ric_rings_note_group_t group = {};
+  GroupAllocation allocation = {};
+  const uint8_t held[]={60u}, other[]={72u}, expanded[]={62u,67u};
+  CHECK(ric_rings_note_group_build(&group,64u,0u,RIC_RINGS_NOTE_ON,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER,42u,100u,held,1u));
+  CHECK(GroupAllocatorApplyGroup(&allocator,group,64u,&allocation));
+  CHECK(ric_rings_note_group_build(&group,64u,0u,RIC_RINGS_NOTE_ON,
+      RIC_RINGS_NOTE_SOURCE_MIDI,43u,100u,other,1u));
+  CHECK(GroupAllocatorApplyGroup(&allocator,group,64u,&allocation));
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx,64u);
+  CHECK(ric_rings_note_group_build(&group,64u,10u,RIC_RINGS_NOTE_CHORD_SLIDE,
+      RIC_RINGS_NOTE_SOURCE_SEQUENCER,42u,100u,expanded,2u));
+  CHECK(ric_rings_event_push_sequencer(&tx,&group));
+  CHECK(ric_rings_event_transaction_validate(&tx));
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx,&cursor);
+  const auto before=allocator;
+  const auto cursor_before=cursor;
+  TransactionAbiScratch scratch = {};
+  size_t count=77u;
+  CHECK(!BuildAbiCommandsFromTransaction(tx,&cursor,&allocator,&scratch,&count));
+  CHECK(count==77u);
+  CHECK(memcmp(&allocator,&before,sizeof(allocator))==0);
+  CHECK(memcmp(&cursor,&cursor_before,sizeof(cursor))==0);
+}
+
 int main(void) {
+  test_slide_capacity_failure_is_atomic();
   test_mixed_slide_to_public_abi();
   test_pitch_group_to_public_abi();
   test_note_group_to_public_abi();
