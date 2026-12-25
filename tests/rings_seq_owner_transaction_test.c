@@ -85,6 +85,45 @@ int main(void)
     assert(!ric_rings_seq_owner_stage_plan(&tx,0u,&plan,100u));
     assert(tx.sequencer.count==0u);
 
+    /* The largest canonical plan contains eight lane operations but only
+     * two groups. A malformed third group or legacy partial release must
+     * be rejected before touching the destination transaction. */
+    {
+        ric_rings_seq_owner_state_t held;
+        const uint8_t old_four[]={48u,52u,55u,59u};
+        const uint8_t new_four[]={60u,64u,67u,71u};
+        ric_rings_seq_owner_state_init(&held);
+        ric_rings_event_transaction_init(&tx,32u);
+        assert(ric_rings_seq_owner_transition_stage(&tx,&held,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,8u,old_four,4u,1u,96u));
+        assert(ric_rings_seq_owner_plan(&held,RIC_RINGS_SEQ_TRANSITION_NOTE,
+            9u,new_four,4u,&plan)==RIC_RINGS_SEQ_OWNER_OK);
+        assert(plan.count==8u);
+        assert(ric_rings_seq_owner_stage_plan(&tx,2u,&plan,100u));
+        assert(tx.sequencer.count==3u &&
+            tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_OFF &&
+            tx.sequencer.groups[1].note_count==4u &&
+            tx.sequencer.groups[2].kind==RIC_RINGS_NOTE_ON &&
+            tx.sequencer.groups[2].note_count==4u);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        plan.count=3u;
+        plan.ops[0]=(ric_rings_seq_owner_op_t){8u,RIC_RINGS_SEQ_OWNER_OFF,48u};
+        plan.ops[1]=(ric_rings_seq_owner_op_t){9u,RIC_RINGS_SEQ_OWNER_ON,60u};
+        plan.ops[2]=(ric_rings_seq_owner_op_t){10u,RIC_RINGS_SEQ_OWNER_ON,72u};
+        assert(!ric_rings_seq_owner_stage_plan(&tx,3u,&plan,100u));
+        assert(tx.sequencer.count==3u && tx.validated && !tx.failed_closed);
+        plan.count=2u;
+        plan.ops[0]=(ric_rings_seq_owner_op_t){8u,RIC_RINGS_SEQ_OWNER_ON,60u};
+        plan.ops[1]=(ric_rings_seq_owner_op_t){8u,RIC_RINGS_SEQ_OWNER_OFF,48u};
+        assert(!ric_rings_seq_owner_stage_plan(&tx,3u,&plan,100u));
+        assert(tx.sequencer.count==3u && tx.validated && !tx.failed_closed);
+        plan.ops[0].kind=RIC_RINGS_SEQ_OWNER_OFF;
+        plan.ops[1].kind=RIC_RINGS_SEQ_OWNER_ON;
+        assert(!ric_rings_seq_owner_stage_plan(&tx,3u,&plan,100u));
+        assert(tx.sequencer.count==3u && tx.validated && !tx.failed_closed);
+    }
+
     /* Ordinary new NOTE: complete OFF then fresh ON
      * at the same sample, with no duplicate live owner acquisition. */
     {

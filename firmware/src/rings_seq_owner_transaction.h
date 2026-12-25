@@ -16,7 +16,9 @@ static inline int ric_rings_seq_owner_stage_plan(
     ric_rings_event_transaction_t *tx, uint32_t sample_offset,
     const ric_rings_seq_owner_plan_t *plan, uint8_t velocity)
 {
-    ric_rings_note_group_t groups[RIC_RINGS_SEQ_OWNER_MAX_OPS];
+    /* A canonical transition emits zero/one group, or OFF + fresh ON.
+     * Eight lane operations do not imply eight independent groups. */
+    ric_rings_note_group_t groups[2];
     uint32_t i, group_count = 0u;
     if (!tx || !plan || plan->count > RIC_RINGS_SEQ_OWNER_MAX_OPS ||
         tx->failed_closed || tx->sequencer.overflow ||
@@ -31,7 +33,7 @@ static inline int ric_rings_seq_owner_stage_plan(
         uint8_t group_kind;
         uint16_t owner_id = plan->ops[i].owner_id;
         uint8_t op_kind = plan->ops[i].kind;
-        if (!owner_id) return 0;
+        if (!owner_id || group_count >= 2u) return 0;
         switch (op_kind) {
         case RIC_RINGS_SEQ_OWNER_OFF: group_kind=RIC_RINGS_NOTE_OFF; break;
         case RIC_RINGS_SEQ_OWNER_ON: group_kind=RIC_RINGS_NOTE_ON; break;
@@ -59,6 +61,13 @@ static inline int ric_rings_seq_owner_stage_plan(
         i = j;
     }
 
+    /* Reject impossible multi-group plans before publishing anything,
+     * including the historical same-owner ON + partial OFF slide. */
+    if (group_count == 2u &&
+        (groups[0].kind != RIC_RINGS_NOTE_OFF ||
+         groups[1].kind != RIC_RINGS_NOTE_ON ||
+         groups[0].owner_id == groups[1].owner_id))
+        return 0;
     if ((uint32_t)tx->sequencer.count + group_count >
         RIC_RINGS_SEQ_GROUP_CAPACITY) {
         ric_rings_event_transaction_fail_closed(tx);
