@@ -1626,7 +1626,13 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         uint8_t transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
         if (owner_note_count) {
             if (ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_MARBLES) {
-                owner_notes[0] = marbles_pitch_latched;
+                uint32_t offset = ric_seq_event_offset[trk_index(t)];
+                /* Internal Marbles pass precedes the internal Standard clock.
+                 * External clock ordering still requires deferred resolution. */
+                owner_notes[0] = (!song.g[G_CLOCK] && ric_rings_staging_active &&
+                    offset != RIC_SEQ_EVENT_DEFERRED)
+                    ? ric_pitch_history_at(&ric_marbles_pitch_history, offset)
+                    : marbles_pitch_latched;
                 owner_note_count = 1u;
             }
             if (skip & SEQ_REP) {
