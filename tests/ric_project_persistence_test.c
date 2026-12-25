@@ -82,6 +82,7 @@ int32_t ric_reverb_set_params(uint16_t f, uint16_t d, uint16_t m, uint32_t b)
 int32_t ric_reverb_set_sends(uint32_t r, uint32_t d) { sends = r | (d << 16); return 0; }
 uint32_t ric_reverb_get_sends(void) { return sends; }
 #include "../firmware/src/ric_ui_project_state.h"
+#include "../firmware/src/ric_ui_project_panel.h"
 #include "../firmware/src/project.c"
 
 
@@ -487,6 +488,118 @@ static void rings_project_test(void)
     puts("RIC Rings: busy save refusal, torn manual-save recovery and RAM-only fallback");
 }
 
+static uint32_t button_edge(unsigned role)
+{
+    return 1u << panel.btn[role];
+}
+
+static void project_panel_test(void)
+{
+    char name[13];
+    memset(nor, 0xff, sizeof nor);
+    erases = as_erases = 0;
+    power_on();
+    assert(!project_boot_session(1));
+    /* Use a learned button map to prove dispatch follows physical roles. */
+    uint8_t tmp = panel.btn[B_SAVE];
+    panel.btn[B_SAVE] = panel.btn[B_ARP];
+    panel.btn[B_ARP] = tmp;
+    uint32_t save = button_edge(B_SAVE), confirm = button_edge(B_OCTUP);
+    uint32_t cancel = button_edge(B_OCTDN), home = button_edge(B_HOME);
+    uint32_t play = button_edge(B_PLAY);
+    ric_ui.page = RIC_UI_RINGS;
+    assert(!ric_ui_project_dispatch(button_edge(B_ARP), 0, 0));
+    assert(ric_ui_project_dispatch(save | confirm, 0, 0));
+    assert(ric_ui.page == RIC_UI_PROJECT && ric_ui.project_pending == RIC_PROJECT_IDLE);
+    assert(!erases && !proj_changed());
+    assert(ric_ui_project_dispatch(confirm, 0, 0)); /* empty cannot load */
+    assert(ric_ui.project_pending == RIC_PROJECT_IDLE && !erases);
+    /* All four slots, a discrete slot move cannot write or load. */
+    for (unsigned slot = 0; slot < 4; ++slot) {
+        assert(ric_ui_project_slot() == slot);
+        assert(!project_name(slot, name));
+        song.g[G_BPM] = (int16_t)(101 + slot);
+        assert(ric_ui_project_dispatch(save, 0, 0));
+        assert(ric_ui.project_pending == RIC_PROJECT_SAVE && !project_used(slot));
+        uint32_t before = erases;
+        assert(ric_ui_project_dispatch(0, 0, 0)); /* no repeated edge while held */
+        assert(erases == before && ric_ui.project_pending == RIC_PROJECT_SAVE);
+        assert(ric_ui_project_dispatch(confirm, 0, 0));
+        assert(ric_ui.project_pending == RIC_PROJECT_IDLE && erases == before + 1);
+        assert(project_used(slot) && project_name(slot, name) && !proj_changed());
+        if (slot != 3) assert(ric_ui_project_dispatch(0, 1, 0));
+    }
+    assert(ric_ui_project_dispatch(0, INT32_MAX, 0) && ric_ui_project_slot() == 3);
+    assert(!proj_changed());
+    /* Overwrite confirmation and navigation cancellation. */
+    song.g[G_BPM] = 160;
+    uint32_t before = erases;
+    assert(ric_ui_project_dispatch(save, 0, 0));
+    assert(ric_ui.project_pending == RIC_PROJECT_SAVE && ric_ui.project_pending_used);
+    assert(ric_ui_project_dispatch(cancel, 0, 0) && !ric_ui.project_pending && erases == before);
+    assert(ric_ui_project_dispatch(save, 0, 0));
+    assert(ric_ui_project_dispatch(confirm, -1, 0)); /* moving + confirmation cannot write */
+    assert(!ric_ui.project_pending && ric_ui_project_slot() == 2 && erases == before);
+    assert(ric_ui_project_dispatch(save, 0, 0));
+    assert(ric_ui_project_dispatch(save | confirm, 0, 0));
+    assert(!ric_ui.project_pending && erases == before);
+    assert(ric_ui_project_dispatch(save, 0, 0));
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(erases == before + 1 && !proj_changed());
+    /* Dirty-load cancellation: confirm only on a separate physical edge. */
+    song.g[G_BPM] = 180;
+    assert(ric_ui_project_dispatch(0, -2, 0) && ric_ui_project_slot() == 0);
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(ric_ui.project_pending == RIC_PROJECT_LOAD && song.g[G_BPM] == 180 && proj_changed());
+    assert(ric_ui_project_dispatch(cancel, 0, 0));
+    assert(song.g[G_BPM] == 180 && proj_changed());
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(song.g[G_BPM] == 101 && !proj_changed());
+    assert(ric_ui_project_dispatch(0, 0, 1) && ric_ui_project_slot() == 1);
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(ric_ui_project_dispatch(home, 0, 0)); /* HOME exits and cancels */
+    assert(ric_ui.page == RIC_UI_PERFORMANCE && song.g[G_BPM] == 101);
+    assert(ric_ui_project_dispatch(save, 0, 0));
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    transport_req = 1; /* even a queued start blocks a confirmed operation */
+    before = erases;
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(!ric_ui.project_pending && song.g[G_BPM] == 101 && erases == before);
+    transport_req = 0;
+    song.playing = 1;
+    assert(ric_ui_project_dispatch(save, 0, 0) && !ric_ui.project_pending);
+    assert(ric_ui_project_dispatch(confirm, 0, 0) && !ric_ui.project_pending);
+    assert(ric_ui_project_dispatch(play, 0, 0) && transport_req == 2);
+    song.playing = 0;
+    transport_req = 0;
+    fm1_in.notes = 1;
+    assert(ric_ui_project_dispatch(save, 0, 0) && !ric_ui.project_pending);
+    fm1_in.notes = 0;
+    /* Recheck the current slot on confirm if an external editor changed selection. */
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    song.g[G_SLOT] = 3;
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(!ric_ui.project_pending && song.g[G_BPM] == 101);
+    /* Force flash error; prior slot survives and backend reports failure. */
+    song.g[G_BPM] = 166;
+    assert(ric_ui_project_dispatch(save, 0, 0));
+    fail_after = 2;
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    fail_after = -1;
+    assert(str_eq(ui.msg, "SAVE ERROR") && proj_changed());
+    memset(proj_slot, 0, sizeof proj_slot);
+    for (unsigned slot = 0; slot < 4; ++slot) proj_fetch(slot);
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(song.g[G_BPM] == 160 && !proj_changed());
+    assert(ric_ui_project_dispatch(0, 1, 0));
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(song.g[G_BPM] == 104);
+    puts("RIC Project panel: physical SAVE, four slots, explicit confirmation, cancellation, transport and failed-write guards");
+}
+
 int main(void)
 {
     static const uint16_t defaults[16] = {
@@ -591,5 +704,6 @@ int main(void)
     drum_project_test();
     marbles_project_test();
     rings_project_test();
+    project_panel_test();
     return 0;
 }
