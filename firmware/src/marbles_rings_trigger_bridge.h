@@ -74,17 +74,30 @@ static inline int marbles_rings_trigger_plan_build(
         plan->flags |= MARBLES_RINGS_TRIGGER_NEEDS_OFFSET_AWARE_PART;
     return 1;
 }
+/* Shared pitch conversion for pitch-only and strum paths. No owner allocation. */
+static inline uint8_t marbles_rings_pitch_note(
+    const marbles_routing_t *routing, uint8_t base_note,
+    int16_t x1, int16_t x2, uint8_t pitch_span_semitones)
+{
+    int32_t pitch_q8 = marbles_routing_pitch_offset_q8(
+        routing, x1, x2, pitch_span_semitones);
+    int32_t delta = pitch_q8 >= 0 ? (pitch_q8 + 128) / 256
+                                  : (pitch_q8 - 128) / 256;
+    int32_t note = (int32_t)base_note + delta;
+    if (note < 0) note = 0;
+    if (note > 127) note = 127;
+    return (uint8_t)note;
+}
+
 /* Append owner one-shot pairs and the coalesced physical Strummer events.
  * Owner pairs remain separate for coincident T1/T3 edges; the Strummer lane
  * carries one mask-3 event at that shared sample. All capacity, offset,
  * provenance and allocator checks complete before either transaction lane is
  * mutated. */
-static inline int marbles_rings_trigger_plan_append(
+static inline int marbles_rings_trigger_plan_append_note(
     const marbles_rings_trigger_plan_t *plan,
-    const marbles_routing_t *routing,
     ric_rings_owner_allocator_t *allocator,
-    uint8_t base_note, int16_t x1, int16_t x2,
-    uint8_t pitch_span_semitones, uint8_t velocity,
+    uint8_t selected_note, uint8_t velocity,
     ric_rings_event_transaction_t *transaction)
 {
     ric_rings_owner_allocator_t next_allocator;
@@ -92,12 +105,11 @@ static inline int marbles_rings_trigger_plan_append(
     ric_rings_trigger_event_t staged_strums[RIC_RINGS_STRUM_CAPACITY] = {{0}};
     uint8_t i, notes[1], strum_count = 0u;
     uint32_t needed;
-    int32_t pitch_q8, semitone_delta, note;
-    if (!plan || !routing || !allocator || !transaction ||
+    if (!plan || !allocator || !transaction ||
         !plan->block_samples || !velocity || velocity > 127u ||
         plan->event_count > MARBLES_RINGS_TRIGGER_MAX_EVENTS ||
         plan->block_samples != transaction->midi.block_samples ||
-        plan->block_samples > 65535u || base_note > 127u ||
+        plan->block_samples > 65535u || selected_note > 127u ||
         transaction->failed_closed ||
         !ric_rings_event_transaction_validate(transaction))
         return 0;
@@ -144,15 +156,7 @@ static inline int marbles_rings_trigger_plan_append(
     }
 
     next_allocator = *allocator;
-    pitch_q8 = marbles_routing_pitch_offset_q8(
-        routing, x1, x2, pitch_span_semitones);
-    semitone_delta = pitch_q8 >= 0
-        ? ((int32_t)pitch_q8 + 128) / 256
-        : ((int32_t)pitch_q8 - 128) / 256;
-    note = (int32_t)base_note + semitone_delta;
-    if (note < 0) note = 0;
-    if (note > 127) note = 127;
-    notes[0] = (uint8_t)note;
+    notes[0] = selected_note;
 
     /* Preserve separate logical owners for T1 and T3, even when coincident. */
     for (i = 0u; i < plan->event_count; ++i) {
@@ -227,5 +231,19 @@ static inline int marbles_rings_trigger_plan_append(
     }
     *allocator = next_allocator;
     return 1;
+}
+/* Compatibility path: compute Marbles pitch before staging strums. */
+static inline int marbles_rings_trigger_plan_append(
+    const marbles_rings_trigger_plan_t *plan,
+    const marbles_routing_t *routing,
+    ric_rings_owner_allocator_t *allocator,
+    uint8_t base_note, int16_t x1, int16_t x2,
+    uint8_t pitch_span_semitones, uint8_t velocity,
+    ric_rings_event_transaction_t *transaction)
+{
+    if (!routing || base_note > 127u) return 0;
+    return marbles_rings_trigger_plan_append_note(plan, allocator,
+        marbles_rings_pitch_note(routing, base_note, x1, x2, pitch_span_semitones),
+        velocity, transaction);
 }
 #endif

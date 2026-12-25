@@ -54,6 +54,34 @@ static inline int ric_rings_seq_event_producer_stage_shared(
     return 1;
 }
 
+/* Retune the current singleton sequencer owner without acquiring an ID,
+ * retriggering, or altering gate lifetime. An ownerless pitch update latches
+ * in the caller only; a polyphonic owner is ambiguous and rejected.
+ * The caller supplies chronologically merged pitch before coincident strum. */
+static inline int ric_rings_seq_event_producer_stage_pitch(
+    ric_rings_event_transaction_t *tx,
+    ric_rings_seq_event_producer_t *producer,
+    uint8_t note, uint32_t sample_offset)
+{
+    ric_rings_note_group_t group;
+    if (!tx || !producer || tx->failed_closed || tx->sequencer.overflow ||
+        !tx->sequencer.block_samples || sample_offset >= tx->sequencer.block_samples ||
+        note > 127u || producer->owner.count > 1u ||
+        ((producer->owner.count == 0u) != (producer->owner.owner_id == 0u)) ||
+        !ric_rings_seq_owner_notes_valid(producer->owner.notes, producer->owner.count))
+        return 0;
+    if (!producer->owner.count || producer->owner.notes[0] == note) return 1;
+    if (!ric_rings_note_group_build(&group, tx->sequencer.block_samples,
+            sample_offset, RIC_RINGS_NOTE_PITCH, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+            producer->owner.owner_id, 0u, &note, 1u)) return 0;
+    if (!ric_rings_event_push_sequencer(tx, &group)) {
+        ric_rings_event_transaction_fail_closed(tx);
+        return 0;
+    }
+    producer->owner.notes[0] = note;
+    return 1;
+}
+
 /* Standalone compatibility wrapper for isolated producers and host tests. */
 static inline int ric_rings_seq_event_producer_stage(
     ric_rings_event_transaction_t *tx,

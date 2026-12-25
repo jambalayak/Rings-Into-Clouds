@@ -129,14 +129,11 @@ inline void OwnerStreamApplyMarbles(
   modulated_patch->position = OwnerStreamQ15ToUnit(
       static_cast<int32_t>(OwnerStreamUnitToQ15(base_patch->position)) +
       modulation[MARBLES_ROUTE_POSITION]);
-  const int16_t pitch_q8 = marbles_routing_pitch_offset_q8_all(
-      routing, output->x1, output->x2, output->x3, output->y, pitch_span);
-  modulated_performance->tonic = base_performance->tonic +
-      static_cast<float>(pitch_q8) / 256.0f;
-  if (modulated_performance->tonic > 72.0f)
-    modulated_performance->tonic = 72.0f;
-  if (modulated_performance->tonic < -72.0f)
-    modulated_performance->tonic = -72.0f;
+  // Pitch belongs to the producer's selected V/oct source and is carried
+  // by owner-addressed NOTE_ON/PITCH records. Applying CV again to global
+  // tonic would double Marbles pitch and retune manual owners/release tails.
+  // Keep the argument for the existing caller ABI; only patch CVs apply here.
+  (void)pitch_span;
 }
 
 inline ric_rings_voice_command_t OwnerStreamExpandPending(

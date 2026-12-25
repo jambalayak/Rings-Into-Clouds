@@ -304,6 +304,41 @@ int main(void)
         CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 1u && at == 9u);
     }
 
+    /* The production pitch latch needs the first reset boundary, not the
+     * final reset or block start. A malformed replay cannot publish one. */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        ric_midi_transport_timeline_t tl;
+        uint32_t reset_at = 0u, at;
+        uint8_t flags;
+        marbles_transport_init(&mt);
+        marbles_transport_set_external(&mt, 1u);
+        marbles_transport_start(&mt);
+        marbles_timed_event_queue_init(&tq);
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 3u, 32u, RIC_MIDI_TRANSPORT_CONTINUE));
+        flags = marbles_transport_replay_midi_timeline_at(&mt, &tq, &tl, 32u, &reset_at);
+        CHECK(flags == 0u && reset_at == UINT32_MAX);
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 5u, 32u, RIC_MIDI_TRANSPORT_START));
+        CHECK(ric_midi_transport_timeline_push(&tl, 9u, 32u, RIC_MIDI_TRANSPORT_STOP));
+        CHECK(ric_midi_transport_timeline_push(&tl, 11u, 32u, RIC_MIDI_TRANSPORT_CONTINUE));
+        for (uint32_t i = 0u; i < 6u; ++i)
+            CHECK(ric_midi_transport_timeline_push(&tl, 12u + i, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        flags = marbles_transport_replay_midi_timeline_at(&mt, &tq, &tl, 32u, &reset_at);
+        CHECK((flags & MARBLES_TIMELINE_RESET_GENERATOR) != 0u && reset_at == 5u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) && at == 17u);
+
+        ric_midi_transport_timeline_init(&tl);
+        CHECK(ric_midi_transport_timeline_push(&tl, 4u, 32u, RIC_MIDI_TRANSPORT_START));
+        CHECK(ric_midi_transport_timeline_push(&tl, 5u, 32u, RIC_MIDI_TRANSPORT_CLOCK));
+        tl.events[1].sample_offset = 32u;
+        flags = marbles_transport_replay_midi_timeline_at(&mt, &tq, &tl, 32u, &reset_at);
+        CHECK((flags & MARBLES_TIMELINE_OVERFLOW) != 0u && reset_at == UINT32_MAX);
+        CHECK(!mt.running && tq.count == 0u);
+    }
+
     /* Stop discards due work; Continue restarts from phase zero, while a
      * Continue received during RUN preserves the existing subdivision. */
     {

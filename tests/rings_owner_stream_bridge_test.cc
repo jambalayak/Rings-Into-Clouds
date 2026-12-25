@@ -632,7 +632,8 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
   assert(probe.process_calls >= 2u);
   assert(fabsf(probe.process_tonic[0]) < 1.0e-4f);
   assert(fabsf(probe.process_structure[0] - 0.5f) < 1.0e-4f);
-  assert(fabsf(probe.process_tonic[1] - 3.0f) < 0.02f);
+  // X1 pitch is already in owner commands, never a global tonic shift.
+  assert(fabsf(probe.process_tonic[1]) < 1.0e-4f);
   assert(fabsf(probe.process_structure[1] - 0.75f) < 0.02f);
   assert(fabsf(probe.process_brightness[1] - 0.75f) < 0.02f);
   marbles_runtime_event_t empty = {};

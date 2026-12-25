@@ -389,11 +389,16 @@ static inline uint8_t marbles_timed_event_queue_take(
  * Return flags tell the caller when the random generator must be restarted. */
 #define MARBLES_TIMELINE_RESET_GENERATOR 0x01u
 #define MARBLES_TIMELINE_OVERFLOW       0x02u
-static inline uint8_t marbles_transport_replay_midi_timeline(
+/* The first retained reset marks the pitch-history epoch. Earlier due
+ * events are discarded by replay; all subsequent resets have the same
+ * neutral pitch until the surviving generated events are emitted. */
+static inline uint8_t marbles_transport_replay_midi_timeline_at(
     marbles_transport_t *t, marbles_timed_event_queue_t *q,
-    const ric_midi_transport_timeline_t *timeline, uint32_t block_samples)
+    const ric_midi_transport_timeline_t *timeline, uint32_t block_samples,
+    uint32_t *first_reset_offset)
 {
     uint8_t i, flags = 0u, drop_events = 0u;
+    if (first_reset_offset) *first_reset_offset = UINT32_MAX;
     if (!t || !q || !timeline || !block_samples)
         return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
     if (!marbles_timed_event_queue_valid(q)) {
@@ -412,6 +417,7 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
             e->kind > RIC_MIDI_TRANSPORT_STOP) {
             marbles_transport_stop(t);
             marbles_timed_event_queue_init(q);
+            if (first_reset_offset) *first_reset_offset = UINT32_MAX;
             return MARBLES_TIMELINE_OVERFLOW | MARBLES_TIMELINE_RESET_GENERATOR;
         }
         if (e->kind == RIC_MIDI_TRANSPORT_CLOCK) {
@@ -428,6 +434,8 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
                     q->overflow = 1u;
                     marbles_transport_reset_external_phase(t);
                     drop_events = 1u;
+                    if (first_reset_offset && *first_reset_offset == UINT32_MAX)
+                        *first_reset_offset = e->sample_offset;
                     flags |= MARBLES_TIMELINE_RESET_GENERATOR;
                 } else if (!drop_events) {
                     tail = (uint8_t)((q->head + q->count) %
@@ -443,22 +451,36 @@ static inline uint8_t marbles_transport_replay_midi_timeline(
             marbles_transport_start(t);
             marbles_timed_event_queue_init(q);
             drop_events = 0u;
+            if (first_reset_offset && *first_reset_offset == UINT32_MAX)
+                *first_reset_offset = e->sample_offset;
             flags |= MARBLES_TIMELINE_RESET_GENERATOR;
         } else if (e->kind == RIC_MIDI_TRANSPORT_CONTINUE) {
             if (!t->running) {
                 marbles_transport_start(t);
                 marbles_timed_event_queue_init(q);
                 drop_events = 0u;
+                if (first_reset_offset && *first_reset_offset == UINT32_MAX)
+                    *first_reset_offset = e->sample_offset;
                 flags |= MARBLES_TIMELINE_RESET_GENERATOR;
             }
         } else {
             marbles_transport_stop(t);
             marbles_timed_event_queue_init(q);
             drop_events = 0u;
+            if (first_reset_offset && *first_reset_offset == UINT32_MAX)
+                *first_reset_offset = e->sample_offset;
             flags |= MARBLES_TIMELINE_RESET_GENERATOR;
         }
     }
     return flags;
+}
+
+/* Preserve callers that do not need the reset position. */
+static inline uint8_t marbles_transport_replay_midi_timeline(
+    marbles_transport_t *t, marbles_timed_event_queue_t *q,
+    const ric_midi_transport_timeline_t *timeline, uint32_t block_samples)
+{
+    return marbles_transport_replay_midi_timeline_at(t, q, timeline, block_samples, 0);
 }
 
 #endif
