@@ -117,6 +117,13 @@ int main(void) {
     assert(ric_clouds_set_params(&saved) == 0);
     ric_clouds_prepare();
 
+    /* Independent send controls publish a coherent pair. */
+    assert(ric_reverb_get_sends() == 0u);
+    assert(ric_reverb_set_sends(32767u, 0u) == 0);
+    assert(ric_reverb_get_sends() == 32767u);
+    assert(ric_reverb_set_sends(0u, 32767u) == 0);
+    assert(ric_reverb_get_sends() == (32767u << 16));
+    assert(ric_reverb_set_sends(0u, 0u) == 0);
     /* A send bus must never leak its dry input into the wet return. */
     {
         int16_t send[64] = {};
