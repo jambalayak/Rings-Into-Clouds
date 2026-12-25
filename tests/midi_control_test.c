@@ -2572,9 +2572,128 @@ static int rings_sequencer_source_selector_test(void)
 #endif
 }
 
+static int independent_routing_dispatch_matrix_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    for (uint8_t routing = 0u; routing <= RIC_ROUTING_MASK; ++routing) {
+        __atomic_store_n(&ric_routing_requested, 0u, __ATOMIC_RELEASE);
+        midi_test_reset();
+        track_t *rings = &trk[live_project_track(0u)];
+        track_t *drums = &trk[live_project_track(1u)];
+        uint32_t p = trk_index(rings);
+        const uint8_t pitch_m = !!(routing & RIC_ROUTING_PITCH);
+        const uint8_t strum_m = !!(routing & RIC_ROUTING_STRUM);
+        const uint8_t drums_m = !!(routing & RIC_ROUTING_DRUMS);
+        ric_routing_block = routing;
+        ric_rings_seq_event_producer_init(&ric_seq_owner[p]);
+        ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+        ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+        ric_pitch_history_begin(&ric_standard_pitch_history, 48u);
+        ric_pitch_history_begin(&ric_marbles_pitch_history, 48u);
+        ric_mixed_strum_count = ric_reverse_strum_count = 0u;
+        ric_seq_pending_count[p] = 0u;
+        ric_rings_staging_active = 1u;
+        song.playing = 1u;
+        rings->p[P_AMODE] = AM_OFF;
+        rings->p[P_QUANT] = 0;
+        rings->p[P_SLEN] = 16;
+        rings->p[P_SGATE] = 128;
+        rings->seq_n = rings->seq_hold = 0u;
+        rings->step[0].time = ST_NOTE;
+        rings->step[0].n = 1u;
+        rings->step[0].note[0] = 72u;
+        rings->step[0].hit = rings->step[0].flags = 0u;
+        rings->step[0].vel = 96u;
+        rings->step[1].time = ST_REST;
+        ric_seq_event_offset[p] = 10u;
+        bad += check("Routing matrix: independent Standard clock and producer gates",
+            !!ric_rings_standard_clock_enabled(rings) == !(pitch_m && strum_m) &&
+            !!ric_rings_standard_producer_enabled(rings) == !strum_m &&
+            !!ric_rings_standard_clock_enabled(drums) == !drums_m &&
+            !!ric_rings_standard_producer_enabled(drums) == !drums_m);
+        /* The target scheduler invokes these same dispatchers. Standard
+         * pitch/strum first, then Marbles at the identical sample. */
+        if (ric_rings_standard_clock_enabled(rings))
+            seq_step(rings, &rings->step[0], 0u,
+                div_samples((uint32_t)rings->p[P_SDIV]), SEQ_ROLLED);
+        marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
+        marbles_outputs_init(&marbles_outputs, 0x4D415242u);
+        marbles_outputs.t_probability[0] = 65535u;
+        marbles_outputs.t_probability[1] = 65535u;
+        marbles_routing_init(&marbles_rings_routing);
+        marbles_pending_event.note = 60u;
+        marbles_emit_pending_event(10u, 64u);
+        ric_reverse_strum_flush();
+        ric_forward_strum_flush(64u);
+        uint8_t expected_pitch = pitch_m ? marbles_pitch_latched : 72u;
+        uint32_t expected_count = strum_m ? 4u : 1u;
+        ric_rings_note_group_t *g = ric_rings_event_transaction_storage.sequencer.groups;
+        bad += check("Routing matrix: selected strum source emits only its expected groups",
+            ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+            ric_rings_event_transaction_storage.sequencer.count == expected_count);
+        if (ric_rings_event_transaction_storage.sequencer.count == expected_count) {
+            for (uint32_t j = 0u; j < expected_count; ++j)
+                bad += check("Routing matrix: equal-offset strum uses selected pitch",
+                    g[j].note_count == 1u && g[j].notes[0] == expected_pitch &&
+                    g[j].sample_offset == 10u &&
+                    g[j].kind == ((j & 1u) ? RIC_RINGS_NOTE_OFF : RIC_RINGS_NOTE_ON));
+            if (strum_m)
+                bad += check("Routing matrix: T1/T3 use independent owners; T2 stays out of Rings",
+                    g[0].owner_id != g[2].owner_id &&
+                    g[0].owner_id == g[1].owner_id && g[2].owner_id == g[3].owner_id);
+        }
+        ric_rings_staging_active = 0u;
+        song.playing = 0u;
+        ric_routing_block = 0u;
+    }
+    return bad;
+#else
+    return 0;
+#endif
+}
+
+static int standard_singleton_legato_pitch_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    midi_test_reset();
+    track_t *t = &trk[live_project_track(0u)];
+    uint32_t p = trk_index(t);
+    const uint8_t first = 60u, second = 67u;
+    ric_routing_block = 0u;
+    ric_rings_seq_event_producer_init(&ric_seq_owner[p]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[p] = 2u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, &first, 1u, 96u);
+    uint16_t owner = ric_seq_owner[p].owner.owner_id;
+    ric_seq_event_offset[p] = 11u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_SLIDE, &second, 1u, 96u);
+    ric_seq_event_offset[p] = 12u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_SLIDE, &second, 1u, 96u);
+    ric_seq_event_offset[p] = 23u;
+    ric_seq_stage_release(t);
+    ric_rings_note_group_t *g = ric_rings_event_transaction_storage.sequencer.groups;
+    bad += check("Standard singleton legato emits one onset, one PITCH and one release",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 3u &&
+        g[0].kind == RIC_RINGS_NOTE_ON && g[0].notes[0] == first && g[0].sample_offset == 2u &&
+        g[1].kind == RIC_RINGS_NOTE_PITCH && g[1].notes[0] == second && g[1].sample_offset == 11u &&
+        g[2].kind == RIC_RINGS_NOTE_OFF && g[2].notes[0] == second && g[2].sample_offset == 23u &&
+        owner && g[0].owner_id == owner && g[1].owner_id == owner && g[2].owner_id == owner &&
+        rings_sequencer_owner_allocator.last == owner && !ric_seq_owner[p].owner.count);
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 int main(void)
 {
-    int bad = rings_sequencer_source_selector_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
+    int bad = rings_sequencer_source_selector_test() + independent_routing_dispatch_matrix_test() + standard_singleton_legato_pitch_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
               arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + reverse_mixed_strum_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;

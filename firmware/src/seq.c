@@ -206,6 +206,17 @@ static int ric_seq_stage_now(uint32_t p, uint8_t transition,
     const uint8_t *notes, uint32_t note_count, uint8_t velocity,
     uint32_t sample_offset)
 {
+    /* A singleton legato slide is a pitch command, not a second onset.
+     * The owner-aware consumer rejects duplicate NOTE_ON for a live owner. */
+    if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE &&
+        ric_seq_owner[p].owner.count == 1u && note_count == 1u && notes) {
+        if (ric_rings_seq_event_producer_stage_pitch(
+                &ric_rings_event_transaction_storage, &ric_seq_owner[p],
+                notes[0], sample_offset))
+            return 1;
+        ric_rings_event_fail_closed();
+        return 0;
+    }
     if (!ric_rings_seq_event_producer_stage_shared(
             &ric_rings_event_transaction_storage, &ric_seq_owner[p],
             &rings_sequencer_owner_allocator, transition, notes, note_count,
@@ -322,6 +333,30 @@ static void ric_reverse_strum_flush(void)
             break;
     }
     ric_reverse_strum_count = 0u;
+}
+
+static void ric_forward_strum_flush(uint32_t n)
+{
+    uint32_t i;
+    for (i = 0u; i < ric_mixed_strum_count && !ric_rings_event_transaction_storage.failed_closed; ++i) {
+        marbles_rings_trigger_plan_t plan = {0};
+        uint16_t offset = ric_mixed_strum_offsets[i];
+        uint8_t mask = ric_mixed_strum_masks[i];
+        plan.block_samples = n;
+        if (mask & MARBLES_TRIGGER_MASK_T1) {
+            plan.events[plan.event_count].sample_offset = offset;
+            plan.events[plan.event_count++].source_mask = MARBLES_TRIGGER_MASK_T1;
+        }
+        if (mask & MARBLES_TRIGGER_MASK_T3) {
+            plan.events[plan.event_count].sample_offset = offset;
+            plan.events[plan.event_count++].source_mask = MARBLES_TRIGGER_MASK_T3;
+        }
+        if (!marbles_rings_trigger_plan_append_note(&plan, &rings_sequencer_owner_allocator,
+                ric_pitch_history_at(&ric_standard_pitch_history, offset),
+                100u, &ric_rings_event_transaction_storage))
+            ric_rings_event_fail_closed();
+    }
+    ric_mixed_strum_count = 0u;
 }
 
 static void ric_seq_stage_transition(track_t *t, uint8_t transition,
@@ -2908,24 +2943,7 @@ static void events_block(uint32_t n)
     }
 #if FELUCCA_RIC_EVENT_STAGING
     ric_reverse_strum_flush();
-    for (i = 0u; i < ric_mixed_strum_count && !ric_rings_event_transaction_storage.failed_closed; ++i) {
-        marbles_rings_trigger_plan_t plan = {0};
-        uint16_t offset = ric_mixed_strum_offsets[i];
-        uint8_t mask = ric_mixed_strum_masks[i];
-        plan.block_samples = n;
-        if (mask & MARBLES_TRIGGER_MASK_T1) {
-            plan.events[plan.event_count].sample_offset = offset;
-            plan.events[plan.event_count++].source_mask = MARBLES_TRIGGER_MASK_T1;
-        }
-        if (mask & MARBLES_TRIGGER_MASK_T3) {
-            plan.events[plan.event_count].sample_offset = offset;
-            plan.events[plan.event_count++].source_mask = MARBLES_TRIGGER_MASK_T3;
-        }
-        if (!marbles_rings_trigger_plan_append_note(&plan, &rings_sequencer_owner_allocator,
-                ric_pitch_history_at(&ric_standard_pitch_history, offset),
-                100u, &ric_rings_event_transaction_storage))
-            ric_rings_event_fail_closed();
-    }
+    ric_forward_strum_flush(n);
     /* Never expose a partial producer block: overflow/malformed staging becomes
      * one release-only transaction for the downstream audio consumer. */
     if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {
