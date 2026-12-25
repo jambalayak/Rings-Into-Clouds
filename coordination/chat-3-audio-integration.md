@@ -1,3 +1,9 @@
+### 2026-12-25 — Unified control: bounded master send summation
+
+- Host #51721295408 passed. Integration c6d729b76df3ceffc9b6779e9311eb71d25810fb adds bounded Q15 per-channel send summation helper in fx.c, not yet called. Next isolate track accumulators in CPU2 and fallback paths and route wet-only return once. New validation pending; no live activation. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Unified control: master send API regression
 
 - Integration 8751c055f41943a2da53b9367b849a1d9904286e adds host assertions for zero default and independent full-scale Rings/Drums send publication. Producer selector regression #51721122421 passed. New host validation pending; live mixer wiring still open. Protected refs unchanged.
