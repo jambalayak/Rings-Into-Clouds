@@ -157,6 +157,43 @@ static void ric_ui_effects_restore(const uint8_t *src)
 #endif
 }
 
+/* Marbles project settings, never its transient generated sequence or transport.
+ * Restore all destinations in one main-context IRQ guard so the audio block
+ * cannot observe only part of the loaded routing/control snapshot. */
+_Static_assert(MARBLES_PARAM_COUNT + 2u == RIC_MARBLES_PROJECT_WORDS, "Marbles project schema");
+static void ric_ui_marbles_capture(uint8_t *dst)
+{
+    uint16_t w[RIC_MARBLES_PROJECT_WORDS];
+    marbles_ui_init();
+    for (unsigned i = 0; i < MARBLES_PARAM_COUNT; ++i)
+        w[i] = marbles_ui.value[i];
+    w[MARBLES_PARAM_COUNT] = !!marbles_ui.enabled;
+    w[MARBLES_PARAM_COUNT + 1u] = ric_routing_requested_get();
+    ric_marbles_project_encode(dst, w);
+}
+
+static void ric_ui_marbles_restore(const uint8_t *src)
+{
+    uint16_t w[RIC_MARBLES_PROJECT_WORDS];
+    marbles_control_t next;
+    uint8_t routing = 0u;
+    marbles_ui_init();
+    marbles_control_init(&next);
+    if (ric_marbles_project_decode(src, w) &&
+        w[MARBLES_PARAM_COUNT] <= 1u && w[MARBLES_PARAM_COUNT + 1u] <= RIC_ROUTING_MASK) {
+        for (unsigned i = 0; i < MARBLES_PARAM_COUNT; ++i)
+            next.value[i] = w[i];
+        next.enabled = (uint8_t)w[MARBLES_PARAM_COUNT];
+        routing = (uint8_t)w[MARBLES_PARAM_COUNT + 1u];
+    }
+    uint32_t f = motion_guard();
+    next.bank = marbles_ui.bank; /* navigation is not project state */
+    marbles_ui = next;
+    for (uint8_t dest = 1u; dest <= RIC_ROUTING_DRUMS; dest <<= 1)
+        (void)ric_routing_requested_set_source(dest, ric_routing_source(routing, dest));
+    motion_unguard(f);
+}
+
 static void ric_ui_init(void)
 {
     ric_ui.page = RIC_UI_PERFORMANCE;
