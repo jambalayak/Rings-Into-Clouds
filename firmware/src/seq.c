@@ -152,6 +152,12 @@ static int ric_rings_standard_producer_enabled(const track_t *t)
     return !ric_rings_target_track(t) || ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_STANDARD;
 }
 
+static int ric_rings_standard_clock_enabled(const track_t *t)
+{
+    return ric_rings_standard_producer_enabled(t) ||
+        ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_STANDARD;
+}
+
 static void ric_rings_event_fail_closed(void)
 {
     ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
@@ -176,7 +182,7 @@ static void ric_seq_stage_transition(track_t *t, uint8_t transition,
 {
     uint32_t p = trk_index(t), i;
     if (!ric_rings_staging_active || ric_seq_suppress_staging ||
-        !ric_rings_target_track(t))
+        !ric_rings_target_track(t) || !ric_rings_standard_producer_enabled(t))
         return;
     if (ric_seq_event_offset[p] != RIC_SEQ_EVENT_DEFERRED) {
         (void)ric_seq_stage_now(p, transition, notes, note_count, velocity,
@@ -1560,6 +1566,10 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
             ric_standard_pitch_latched = owner_notes[0];
     }
 #endif
+#if FELUCCA_RIC_EVENT_STAGING
+    if (song.playing && ric_rings_target_track(t) && !ric_rings_standard_producer_enabled(t))
+        return; /* pitch-only step: no legacy note or owner excitation */
+#endif
     if (!slide_in) {
 #if FELUCCA_RIC_EVENT_STAGING
         if ((skip & SEQ_REP) && owner_note_count)
@@ -2190,7 +2200,7 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
         track_t *t = &trk[live_project_track(i)];
         uint32_t div = (uint32_t)t->p[P_SDIV];
         uint32_t denominator = div < 6u ? DIV_DEN[div] : 0u;
-        if (ric_rings_standard_producer_enabled(t)) {
+        if (ric_rings_standard_clock_enabled(t)) {
             if (ric_midi_grid_segment_capture(&midi_seq_segment[trk_index(t)],
                     &midi_seq_grid[trk_index(t)].remainder, grid_n,
                     beat_samples(), denominator, sample_before, sample_after,
@@ -2604,7 +2614,7 @@ static void events_block(uint32_t n)
 #if FELUCCA_RIC_RUNTIME
         for (i = 0; i < NPART_LIVE; i++) {
             track_t *t = &trk[live_project_track(i)];
-            if (ric_rings_standard_producer_enabled(t))
+            if (ric_rings_standard_clock_enabled(t))
                 seq_tick(t, seq_n);
         }
 #else
