@@ -1,3 +1,7 @@
+### 2026-12-25 — TIMER4-polled panel diagnostic target PASS
+
+- Exact `4c927936cd31d8979d3d51209c098c33d66fd669` [target link #51787006343](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51787006343) PASS including unchanged combined 432648 B (RAM 9104/POOL 11664 free), strict 352332 B, silent 432924 B, polled 433372 B (RAM 9088/POOL 11664 free). All reserves satisfied, polled UI marker and no-package check passed. Quick host #51787001934 PASS, arena compile #51787004272 PASS, pinned host #51787004342 success. No new package or runtime claim. Await explicit Harbor-only polling package authorization.
+
 ### 2026-12-25 — Silent panel still frozen; isolate TIMER5 scan delivery
 
 - User loaded exact silent panel SHA `b0da38da529b78d2e36e008570e483051ecb92f0ae85aced1b76a89b3f413e59`; boot #2 23:39:55.719, running 77 ms. Screenshot 23:41 shows actual PERFORMANCE page with PANEL TEST 0, master 4%, external virtual knobs moved, no page change shown. Confirms first draw but no heartbeat advancement visible; does not prove input events or show every attempted gesture. At 240 MHz silent profile speed 0.68–0.70x/load 142–146%, 200 MHz ~0.78–0.82x, 160 MHz ~0.95–0.96x, final summary 1.23/1.13/1.25x. Cumulative 436604 dropped frames includes full-audio boot #1/background pause; 1 xrun, zero MIDI drops. Therefore removing sequencing/DSP alone did not visibly restore panel heartbeat; do not use cumulative total as isolated benchmark. Exact cause not established.
