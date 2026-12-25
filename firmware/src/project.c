@@ -1390,8 +1390,17 @@ static uint32_t autosave_sig(void)
         h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
         h = as_mix(h, t->step, sizeof t->step);
+#if !FELUCCA_RIC_RUNTIME
         h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
+#endif
     }
+#if FELUCCA_RIC_RUNTIME
+    {
+        uint8_t effects[RIC_EFFECTS_PROJECT_BYTES];
+        ric_ui_effects_capture(effects);
+        h = as_mix(h, effects, sizeof effects);
+    }
+#endif
     for (i = 0; i < G_COUNT; i++)
         if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
             h = as_mix(h, &song.g[i], sizeof song.g[i]);
