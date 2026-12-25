@@ -2289,7 +2289,17 @@ static void events_block(uint32_t n)
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
     ric_rings_staging_active = 1u;
+    uint8_t previous_routing = ric_routing_block;
     ric_routing_block = ric_routing_requested_get();
+    if (!(previous_routing & RIC_ROUTING_DRUMS) && (ric_routing_block & RIC_ROUTING_DRUMS)) {
+        track_t *drums = &trk[live_project_track(1u)];
+        seq_release(drums);
+        if (drums->arp_note)
+            arp_silence(drums);
+        drums->rat_left = 0u;
+        drums->nd_late = drums->nd_early = ND_NONE;
+        drums->nd_fired = 0u;
+    }
     if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) != ric_rings_sequencer_source_applied &&
         ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_MARBLES) {
         uint32_t rings_track = live_project_track(0u);
