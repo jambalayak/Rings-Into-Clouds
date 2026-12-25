@@ -183,10 +183,13 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     for (id = 0; id < 4u; ++id) knobs[id] = panel_enc(EN_K1 + id);
 #if FELUCCA_RIC_PANEL_DIAG
     /* PLAY cannot be serviced with events_block intentionally suspended. */
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    ric_dry_dac_probe = (fm1_in.buttons & (1u << panel.btn[B_PLAY])) != 0u;
+#endif
     if (pressed & (1u << panel.btn[B_PLAY])) {
         pressed &= ~(1u << panel.btn[B_PLAY]);
 #if FELUCCA_RIC_PANEL_DRY_DIAG
-        ui_message("DRY TEST: KEYS ONLY");
+        ui_message("DAC TEST: HOLD PLAY");
 #else
         ui_message("PANEL TEST: NO AUDIO");
 #endif
