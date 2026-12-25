@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: live Marbles pitch capture
+
+- Producer bedb080b4818c79eb9d4788ff6cfd49a9c70539c initializes Marbles pitch history at audio block start and records actual event sample offsets, failing closed on overflow. Lookup dispatch and Standard capture still pending; no mixed UI activation. History regression #51725650271 passed. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: pitch history regression
 
 - Producer 5678aeed624662f357d4ce3239b4b22cb723c706 adds host regression for out-of-order pitch, exact offsets, no future pitch, equal-offset replacement, capacity and invalid input. Test pending; live dispatch still not connected. Protected refs unchanged.
