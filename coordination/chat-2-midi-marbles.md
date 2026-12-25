@@ -1,3 +1,9 @@
+### 2026-12-25 — Production explicit pitch staging
+
+- Producer ee7be5b4c3ce88b32655ec3283edb2ea361267e8: live Marbles strum staging now calls explicit-note planner; pitch still calculated from Marbles to preserve legacy behavior. This is a call-site migration, not mixed routing activation. Runtime latch, retune and drums remain pending. No tests executed. All five coordination files refreshed, protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Explicit selected pitch in Marbles strum planner
 
 - Producer commit `e60e06292e57bfd2d649b3f0eec60b379d7d82d0`: `marbles_rings_trigger_plan_append_note()` accepts a selected MIDI note independently of Marbles pitch generation; existing append API delegates to it. No event ABI change. Runtime latch, sample ordering, retune, drum dispatch and independent writes still pending. No tests executed. All five coordination files reviewed; protected branches not modified.
