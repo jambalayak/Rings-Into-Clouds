@@ -1,0 +1,235 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+/* RIC production UI state, project and flash autosave paths. DSP mailbox endpoints are test doubles. */
+#include <stdint.h>
+#include <assert.h>
+static volatile uint32_t ric_midi_in_ticks[64];
+static volatile uint32_t ric_audio_block_start_ticks;
+static uint32_t fm1_ticks(void) { return 0u; }
+#define main hostsim_main
+#include "hostsim.c"
+#undef main
+
+static int32_t fm1_enc_take(uint32_t e) { (void)e; return 0; }
+static uint32_t irq_start_race, irq_races;
+static void fm1_irq_off(void)
+{
+    if (irq_start_race) {                         /* audio serviced PLAY immediately before main masks it */
+        irq_start_race = 0;
+        events_block(CTL);
+        irq_races++;
+    }
+}
+static void fm1_irq_on(void) {}
+static void lcd_sync(void) {}
+static void lcd_power(uint32_t s) { (void)s; }   /* (MENU > SCREEN OFF: lcd.c) */
+static void lcd_wake_now(void) {}
+static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *p)
+{ (void)x; (void)y; (void)w; (void)h; (void)p; }
+#define FELUCCA_FLASH 1
+#include "../firmware/src/gfx.c"
+#include "../firmware/src/panel.c"
+#include "../firmware/src/ui.c"
+#include "../firmware/src/menu_items.c"
+static void panel_setup(void) {}
+
+static uint8_t nor[0x100000], flash_ok = 1;
+static int erase_error, fail_after = -1;
+static uint32_t erases, as_erases;               /* (as_erases: the autosave's two sectors, 0xE5000 / 0xE6000) */
+static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
+static int st_erase(uint32_t off)
+{
+    erases++;
+    as_erases += off >= 0xE5000u && off < 0xE7000u;
+    if (erase_error) return -8;
+    memset(nor + off, 0xFF, 4096);
+    return 0;
+}
+static int st_prog(uint32_t off, const void *src, uint32_t n)
+{
+    const uint8_t *s = src;
+    uint32_t i;
+    if (fail_after == 0) return -9;
+    if (fail_after > 0) fail_after--;
+    for (i = 0; i < n; i++) nor[off + i] &= s[i];
+    return 0;
+}
+static uint32_t irq_save(void) { return 0; }
+static void irq_restore(uint32_t f) { (void)f; }
+static uint32_t fl_jedec_ram(void) { return 0; }
+static void fl_plain_window_init(void) {}
+#define FL_FAR(fn) (fn)
+#include "../firmware/src/storage.c"
+#include "../firmware/src/upreset.c"
+#include "../firmware/src/rings_clouds_abi.h"
+static ric_clouds_params_t published_clouds;
+static uint32_t sends, prepares, published_chord;
+static uint16_t reverb[3];
+static uint32_t reverb_bypass;
+int32_t ric_clouds_get_params(ric_clouds_params_t *p) { (void)p; return -1; }
+int32_t ric_clouds_set_params(const ric_clouds_params_t *p) { published_clouds = *p; return 0; }
+void ric_clouds_prepare(void) { prepares++; }
+int32_t ric_rings_publish_controls(uint32_t model, const ric_rings_performance_t *p,
+                                   const ric_rings_patch_t *patch)
+{ (void)model; (void)patch; published_chord = (uint32_t)p->chord; return 0; }
+int32_t ric_reverb_set_params(uint16_t f, uint16_t d, uint16_t m, uint32_t b)
+{ reverb[0] = f; reverb[1] = d; reverb[2] = m; reverb_bypass = b; return 0; }
+int32_t ric_reverb_set_sends(uint32_t r, uint32_t d) { sends = r | (d << 16); return 0; }
+uint32_t ric_reverb_get_sends(void) { return sends; }
+#include "../firmware/src/ric_ui_project_state.h"
+#include "../firmware/src/project.c"
+
+
+static void power_on(void)
+{
+    memset(&song, 0, sizeof song);
+    memset(trk, 0, sizeof trk);
+    memset(&motion, 0, sizeof motion);
+    memset(motion_active, 0, sizeof motion_active);
+    memset(&chain, 0, sizeof chain);
+    memset(&as, 0, sizeof as);
+    memset(&ui, 0, sizeof ui);
+    memset(&ric_ui, 0, sizeof ric_ui);
+    memset(&published_clouds, 0, sizeof published_clouds);
+    memset(proj_slot, 0, sizeof proj_slot);
+    memset(proj_name, 0, sizeof proj_name);
+    sends = prepares = published_chord = 0;
+    chain_defaults(&chain_config);
+    host_tracks_init();
+    for (uint32_t k = 0; k < NTRK; k++) {
+        trk[k].eng_req = trk[k].engine = TRK_DEF[k][0];
+        for (uint32_t i = 0; i < P_COUNT; i++)
+            trk[k].p[i] = param_desc_of(trk[k].eng_req, i)->def;
+    }
+    transport_req = panic_req = 0;
+    fm1_in.notes = fm1_in.buttons = 0;
+    fm1_ms = 0;
+    ui_prefs = 0;
+    panel = PANEL_DEFAULT;
+}
+
+static void run_ms(uint32_t ms)
+{
+    uint32_t end = fm1_ms + ms;
+    while (fm1_ms < end) {
+        fm1_ms += AS_POLL_MS;
+        autosave_poll();
+    }
+}
+
+static void capture(uint16_t *out)
+{
+    uint8_t bytes[RIC_EFFECTS_PROJECT_BYTES];
+    ric_ui_effects_capture(bytes);
+    assert(ric_effects_project_decode(bytes, out));
+}
+
+static void restore(const uint16_t *words)
+{
+    uint8_t bytes[RIC_EFFECTS_PROJECT_BYTES];
+    ric_effects_project_encode(bytes, words);
+    ric_ui_effects_restore(bytes);
+}
+
+static void expect(const uint16_t *words)
+{
+    uint16_t actual[RIC_EFFECTS_PROJECT_WORDS];
+    capture(actual);
+    assert(!memcmp(actual, words, sizeof actual));
+}
+
+int main(void)
+{
+    static const uint16_t defaults[16] = {
+        32768,32768,32768,32768,32768,32768,0,48,8,24576,12000,8192,0,0,0,0
+    };
+    static const uint16_t edited[16] = {
+        1,65535,1337,45678,12345,54321,32001,25,7,18000,21000,1234,1,1111,22222,9
+    };
+    static project_t p;
+    static project_store_t raw;
+    uint16_t single[16];
+    memset(nor, 0xFF, sizeof nor);
+    power_on();
+    assert(!project_boot_session(1));
+    expect(defaults);
+    assert(!proj_changed());
+    run_ms(120000);
+    assert(as.writes == 0 && erases == 0);
+    puts("RIC persistence: clean boot defaults stay clean");
+
+    /* Every encoded field alone must make the real signature dirty. */
+    for (unsigned i = 0; i < 16; ++i) {
+        memcpy(single, defaults, sizeof single);
+        single[i] = edited[i];
+        restore(single);
+        assert(proj_changed() && autosave_sig() != as.saved);
+        restore(defaults);
+        assert(!proj_changed() && autosave_sig() == as.saved);
+    }
+    ric_ui.page = RIC_UI_EFFECTS;
+    ric_ui.effects_bank = 1;
+    song.sel = PROJ_TRACK_DRUMS;
+    assert(!proj_changed());
+    restore(edited);
+    expect(edited);
+    assert(project_save_as(1, "FX TEST") == 0);
+    assert(!proj_changed());
+    assert(st_load(OBJ_PROJECT0 + 1, &raw, sizeof raw) == sizeof raw);
+    assert(proj_import(&p, &raw, sizeof raw));
+    for (unsigned i = 0; i < sizeof p.fm6; i++)
+        assert(((uint8_t *)p.fm6)[i] <= 127);
+    assert(ric_effects_project_decode(p.fm6[0], single));
+    assert(!memcmp(single, edited, sizeof single));
+    restore(defaults);
+    memset(proj_slot, 0, sizeof proj_slot); /* force flash load */
+    project_load(1);
+    expect(edited);
+    assert(!proj_changed() && song.sel == PROJ_TRACK_DRUMS && ric_ui.active_track);
+    assert(published_clouds.playback_mode == 3 && published_clouds.freeze && !published_clouds.bypass);
+    assert(published_clouds.reverb == 0.0f && published_chord == 9 && prepares != 0);
+    assert(sends == (1111u | (22222u << 16)) && reverb[0] == 18000 && reverb[1] == 21000 &&
+           reverb[2] == 1234 && reverb_bypass == 1);
+    puts("RIC persistence: all 16 fields, FUN10 flash save/load, backend publication");
+
+    /* A project with no tagged extension (legacy or malformed) restores defaults. */
+    memset(p.fm6, 0, sizeof p.fm6);
+    p.sum = proj_sum(&p);
+    assert(proj_pack(&raw, &p) && proj_import(&p, &raw, sizeof raw));
+    assert(!project_restore_runtime(&p));
+    expect(defaults);
+    assert(!proj_changed());
+
+    /* Autosave an effects-only change, but never while transport is busy. */
+    restore(edited);
+    song.playing = 1;
+    run_ms(20000);
+    assert(as.writes == 0);
+    song.playing = 0;
+    run_ms(9000);
+    assert(as.writes == 0);
+    run_ms(1500);
+    assert(as.writes == 1 && as_erases == 1);
+    run_ms(120000);
+    assert(as.writes == 1);
+    power_on();
+    assert(project_boot_session(1) == 1);
+    expect(edited);
+    assert(!proj_changed() && as.saved == autosave_sig());
+    run_ms(120000);
+    assert(as.writes == 0 && as_erases == 1);
+    power_on();
+    assert(!project_boot_session(0)); /* unsafe last boot */
+    expect(defaults);
+    run_ms(120000);
+    assert(!as.writes && as_erases == 1);
+    power_on();
+    ui_prefs |= PREF_RESTORE_OFF;
+    assert(!project_boot_session(1));
+    expect(defaults);
+    restore(edited);
+    run_ms(120000);
+    assert(!as.writes && as_erases == 1);
+    puts("RIC persistence: effects-only autosave, restored baseline, crash and opt-out");
+    return 0;
+}
