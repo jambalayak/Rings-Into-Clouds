@@ -149,13 +149,16 @@ static int ric_rings_target_track(const track_t *t)
 
 static int ric_rings_standard_producer_enabled(const track_t *t)
 {
+    if (drum_track(t))
+        return ric_routing_source(ric_routing_block, RIC_ROUTING_DRUMS) == RIC_RINGS_SEQUENCER_STANDARD;
     return !ric_rings_target_track(t) || ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_STANDARD;
 }
 
 static int ric_rings_standard_clock_enabled(const track_t *t)
 {
     return ric_rings_standard_producer_enabled(t) ||
-        ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_STANDARD;
+        (ric_rings_target_track(t) &&
+        ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_STANDARD);
 }
 
 static void ric_rings_event_fail_closed(void)
