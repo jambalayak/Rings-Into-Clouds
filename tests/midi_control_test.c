@@ -735,20 +735,15 @@ static int seq_production_tie_slide_transaction_test(void)
     ric_rings_staging_active = 0u;
     bad += check("production sequencer SLIDE validates as same-owner chord transition",
         ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
-        ric_rings_event_transaction_storage.sequencer.count == 2u);
-    if (ric_rings_event_transaction_storage.sequencer.count == 2u) {
+        ric_rings_event_transaction_storage.sequencer.count == 1u);
+    if (ric_rings_event_transaction_storage.sequencer.count == 1u) {
         group = &ric_rings_event_transaction_storage.sequencer.groups[0];
-        bad += check("sequencer SLIDE stages same-owner NOTE_ON for overlapping and new pitches",
-            group->kind == RIC_RINGS_NOTE_ON && group->owner_id == owner &&
+        bad += check("sequencer SLIDE stages complete destination chord under existing owner",
+            group->kind == RIC_RINGS_NOTE_CHORD_SLIDE && group->owner_id == owner &&
             group->sample_offset == 3u && group->note_count == 2u &&
             group->notes[0] == 64u && group->notes[1] == 67u);
-        group = &ric_rings_event_transaction_storage.sequencer.groups[1];
-        bad += check("sequencer SLIDE stages NOTE_OFF only for the old-only pitch",
-            group->kind == RIC_RINGS_NOTE_OFF && group->owner_id == owner &&
-            group->sample_offset == 3u && group->note_count == 1u &&
-            group->notes[0] == 60u);
     } else {
-        bad += check("sequencer SLIDE emits expected two groups", 0);
+        bad += check("sequencer SLIDE emits exactly one group", 0);
     }
     bad += check("sequencer SLIDE retains owner identity and updates chord snapshot",
         ric_seq_owner[0].owner.owner_id == owner &&
