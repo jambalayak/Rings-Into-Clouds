@@ -1573,6 +1573,10 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     if (song.playing && ric_rings_target_track(t)) {
         uint8_t transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
         if (owner_note_count) {
+            if (ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_MARBLES) {
+                owner_notes[0] = marbles_pitch_latched;
+                owner_note_count = 1u;
+            }
             if (skip & SEQ_REP) {
                 const ric_rings_seq_owner_state_t *owner = &ric_seq_owner[trk_index(t)].owner;
                 uint32_t k;
