@@ -111,10 +111,10 @@ int32_t ric_stereo_reverb_set_params(ric_stereo_reverb_t *s,
     return 0;
 }
 
-int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
+static int32_t ric_stereo_reverb_process_impl(ric_stereo_reverb_t *s,
                                   const int16_t *input,
                                   int16_t *output,
-                                  uint32_t frames)
+                                  uint32_t frames, uint32_t wet_only)
 {
     uint32_t n;
     if (!s || !s->initialised || !input || !output ||
@@ -206,6 +206,10 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
         y_r = s->bypass ? in_r :
             ric_reverb_mul_q15(in_r, 32768u - s->mix_q15) +
             ric_reverb_mul_q15(wet_r, s->mix_q15);
+        if (wet_only) {
+            y_l = s->bypass ? 0 : ric_reverb_mul_q15(wet_l, s->mix_q15);
+            y_r = s->bypass ? 0 : ric_reverb_mul_q15(wet_r, s->mix_q15);
+        }
         output[2u * n] = ric_reverb_sat16(y_l);
         output[2u * n + 1u] = ric_reverb_sat16(y_r);
     }
@@ -221,6 +225,23 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
         s->sleeping = active ? 0u : 1u;
     }
     return 0;
+}
+
+int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *s,
+                                  const int16_t *input,
+                                  int16_t *output,
+                                  uint32_t frames)
+{
+    return ric_stereo_reverb_process_impl(s, input, output, frames, 0u);
+}
+
+/* Shared send-bus return: never include the send input in the output. */
+int32_t ric_stereo_reverb_process_wet(ric_stereo_reverb_t *s,
+                                     const int16_t *input,
+                                     int16_t *output,
+                                     uint32_t frames)
+{
+    return ric_stereo_reverb_process_impl(s, input, output, frames, 1u);
 }
 
 uint32_t ric_stereo_reverb_tail_active(const ric_stereo_reverb_t *s)
