@@ -15,6 +15,10 @@ Before starting work that touches another chat's interface, assumptions, or depe
 4. Keep implementation on your own dedicated feature branch. This branch is only for coordination notes and contracts.
 5. Never copy code or merge feature branches through this coordination branch.
 
+## Mandatory Go execution protocol (all four chats)
+
+Every Go authorizes continued work within existing scoped permissions. Before replying, use available GitHub tools to refresh coordination notes, inspect current feature and protected refs, and attempt the next safe actionable implementation or focused validation. Make authorized incremental changes, run targeted tests where available, and publish actual results and handoffs. Do not substitute a plan or status-only response for an available action. Do not wait for advanced features or ask for permission already granted. If an approach fails, try a safe available alternative; report the exact attempted action and error if blocked. Stop only for a genuine blocker, a necessary user decision, or completed work. Never fabricate commits or test results. Existing branch protection, no merge/release/flash, ownership and authorization safeguards remain in force.
+
 ## Ownership
 
 - Chat 1 owns Rings DSP, models, voice ownership and polyphony; status: `chat-1-rings-dsp.md`.
