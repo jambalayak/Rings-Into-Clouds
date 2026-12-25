@@ -284,13 +284,7 @@ static void ric_ui_effects_knob(uint32_t knob, int32_t delta)
 {
     if (!delta) return;
     if (ric_ui.effects_bank == 0u) {
-        uint32_t sends = ric_reverb_get_sends();
-        uint16_t rings = (uint16_t)sends;
-        uint16_t drums = (uint16_t)(sends >> 16);
-        if (knob == 0u) rings = ric_ui_q15_step(rings, delta, 32767u);
-        else if (knob == 1u) drums = ric_ui_q15_step(drums, delta, 32767u);
-        else return;
-        (void)ric_reverb_set_sends(rings, drums);
+        (void)ric_ui_reverb_send_step(knob, delta);
         return;
     }
     switch (knob) {

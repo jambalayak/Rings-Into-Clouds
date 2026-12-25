@@ -39,9 +39,46 @@ static void test_sequencer_source(void)
     assert(strcmp(ric_ui_sequencer_source_name(), "MARBLES") == 0);
 }
 
+static uint32_t send_pair;
+static unsigned send_writes;
+static int send_reject;
+uint32_t ric_reverb_get_sends(void) { return send_pair; }
+int32_t ric_reverb_set_sends(uint32_t rings, uint32_t drums)
+{
+    ++send_writes;
+    assert(rings <= 32767u && drums <= 32767u);
+    if (send_reject) return -1;
+    send_pair = rings | (drums << 16);
+    return 0;
+}
+
+static void test_reverb_sends(void)
+{
+    assert(!ric_ui_reverb_send_step(0, -1) && send_writes == 0);
+    assert(!ric_ui_reverb_send_step(1, 0) && send_writes == 0);
+    assert(!ric_ui_reverb_send_step(2, 1) && send_writes == 0);
+    assert(ric_ui_reverb_send_step(0, INT32_MAX) && send_writes == 1);
+    assert(send_pair == 32767u);
+    assert(!ric_ui_reverb_send_step(0, 1) && send_writes == 1);
+    assert(ric_ui_reverb_send_step(1, 2) && send_writes == 2);
+    assert(send_pair == (32767u | (1024u << 16)));
+    assert(ric_ui_reverb_send_step(0, INT32_MIN) && send_writes == 3);
+    assert(send_pair == (1024u << 16));
+    send_pair = 1000u | (30000u << 16); /* external audio-facing readback */
+    assert(ric_ui_reverb_send_step(1, INT32_MAX) && send_writes == 4);
+    assert(send_pair == (1000u | (32767u << 16)));
+    send_reject = 1;
+    assert(!ric_ui_reverb_send_step(1, -1) && send_writes == 5);
+    assert(send_pair == (1000u | (32767u << 16)));
+    send_reject = 0;
+    assert(ric_ui_reverb_send_step(1, INT32_MIN) && send_writes == 6);
+    assert(send_pair == 1000u);
+}
+
 int main(void)
 {
     test_sequencer_source();
+    test_reverb_sends();
     assert(ric_ui_two_bank_step(0, -1) == 1);
     assert(ric_ui_two_bank_step(1, 1) == 0);
     assert(ric_ui_two_bank_step(1, 2) == 1);

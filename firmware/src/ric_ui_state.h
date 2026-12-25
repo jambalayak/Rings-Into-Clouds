@@ -5,6 +5,7 @@
 #define RIC_UI_STATE_H
 #include <stdint.h>
 #include "rings_sequencer_source.h"
+#include "rings_clouds_abi.h"
 
 enum {
     RIC_UI_PERFORMANCE = 0,
@@ -90,6 +91,22 @@ static inline uint16_t ric_ui_q15_step(uint16_t value, int32_t detents,
     if (next < 0) next = 0;
     if (next > maximum) next = maximum;
     return (uint16_t)next;
+}
+
+/* Read the authoritative packed pair on every edit; update only the
+ * selected send and avoid redundant publication at the boundaries. */
+static inline int ric_ui_reverb_send_step(uint32_t knob, int32_t detents)
+{
+    if (knob > 1u || !detents) return 0;
+    uint32_t sends = ric_reverb_get_sends();
+    uint16_t rings = (uint16_t)sends;
+    uint16_t drums = (uint16_t)(sends >> 16);
+    if (knob == 0u)
+        rings = ric_ui_q15_step(rings, detents, 32767u);
+    else
+        drums = ric_ui_q15_step(drums, detents, 32767u);
+    if (sends == ((uint32_t)rings | ((uint32_t)drums << 16))) return 0;
+    return ric_reverb_set_sends(rings, drums) == 0;
 }
 
 static inline uint32_t ric_ui_percent_u16(uint16_t value)
