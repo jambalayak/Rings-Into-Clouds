@@ -371,6 +371,14 @@ def main():
         invoke([*link_common, "-Ifirmware/src", "-c",
                 str(bridge_src.relative_to(ROOT)), "-o", str(bridge_obj.relative_to(ROOT))])
         link_objects.append(bridge_obj)
+        # Both RIC profiles stage producer events through this bounded
+        # transaction object; include its storage in every target link.
+        transaction_src = ROOT / "firmware" / "cxx" / "rings_event_transaction_storage.cc"
+        transaction_obj = link_build / "rings_event_transaction_storage.o"
+        invoke([*link_common, "-Ifirmware/src", "-c",
+                str(transaction_src.relative_to(ROOT)),
+                "-o", str(transaction_obj.relative_to(ROOT))])
+        link_objects.append(transaction_obj)
         (link_build / "objects.txt").write_text(
             "\n".join(str(p.relative_to(ROOT)) for p in link_objects) + "\n")
         label = "Rings-only" if RINGS_ONLY else "Rings/Clouds"
