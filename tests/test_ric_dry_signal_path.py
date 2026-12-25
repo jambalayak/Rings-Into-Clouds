@@ -27,7 +27,9 @@ class DrySignalPath(unittest.TestCase):
         block = audio[start:end]
         self.assertIn("#if FELUCCA_RIC_PANEL_DRY_DIAG", block)
         self.assertIn("if (ric_dry_panel_diag)", block)
-        self.assertIn("fm1_in.buttons & (1u << panel.btn[B_PLAY])", block)
+        self.assertIn("if (ric_dry_dac_probe)", block)
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn("ric_dry_dac_probe = (fm1_in.buttons & (1u << panel.btn[B_PLAY])) != 0u;", ui)
         self.assertIn("out[2u * i] = out[2u * i + 1u] = sample;", block)
         self.assertIn("512 : -512", block)
         self.assertLess(block.index("= sample;"), block.index("1 << OUT_SHIFT"))
