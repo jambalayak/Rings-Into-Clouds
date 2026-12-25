@@ -9,6 +9,8 @@ static uint32_t fm1_ticks(void) { return 0u; }
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+/* Host allocation of the real shared event arena (normally supplied by the target consumer). */
+ric_rings_event_storage_t ric_rings_event_storage;
 
 static int32_t fm1_enc_take(uint32_t e) { (void)e; return 0; }
 static uint32_t irq_start_race, irq_races;
@@ -88,6 +90,7 @@ static void power_on(void)
     memset(motion_active, 0, sizeof motion_active);
     memset(&chain, 0, sizeof chain);
     memset(&as, 0, sizeof as);
+    memset(&ric_rings_event_storage, 0, sizeof ric_rings_event_storage);
     memset(&ui, 0, sizeof ui);
     memset(&ric_ui, 0, sizeof ric_ui);
     memset(&published_clouds, 0, sizeof published_clouds);
@@ -167,6 +170,14 @@ int main(void)
         restore(defaults);
         assert(!proj_changed() && autosave_sig() == as.saved);
     }
+    for (unsigned mode = 0; mode < 4; ++mode) {
+        memcpy(single, defaults, sizeof single);
+        single[8] = mode | 4u | 8u;
+        restore(single);
+        expect(single);
+        assert(published_clouds.playback_mode == mode && published_clouds.freeze && published_clouds.bypass);
+    }
+    restore(defaults);
     ric_ui.page = RIC_UI_EFFECTS;
     ric_ui.effects_bank = 1;
     song.sel = PROJ_TRACK_DRUMS;
