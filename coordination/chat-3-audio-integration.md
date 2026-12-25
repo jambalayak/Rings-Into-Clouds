@@ -1,3 +1,7 @@
+### 2026-12-25 — Panel isolation target verification
+
+- Exact full target link including silent panel profile #51784877236: regular combined, strict Rings-only, and silent panel link/check steps all completed successfully. image 432924 B; RAM .data+.bss 64624 B of 73728; free 9104 B; POOL 356976 B of 368640; free 11664 B Host quick #51784839745, arena compile #51784843723 and pinned host #51784843580 all PASS (source commits as previously recorded). No package or runtime claim. Ready for explicit authorization of silent Harbor panel package.
+
 ### 2026-12-25 — Harbor UI frozen; isolate audio interrupt load
 
 - User confirms RESONANT SKY visible; buttons/knobs, Rings keyboard, PLAY and SAVE do not respond. Screenshot supplied: actual branded PERFORMANCE page with STOPPED, TRACK 1/RINGS, two track cards, master 99%, Harbor 146% load. Therefore boot reaches production main UI draw at least once, not stuck at splash. Shared timer/input, main-loop scheduling and audio load are candidates; exact cause not proven. Project persistence not reachable. Some card text is truncated, secondary to responsiveness.
