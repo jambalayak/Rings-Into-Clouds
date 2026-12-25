@@ -2012,7 +2012,7 @@ static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_outputs_t marbles_outputs;
 static marbles_routing_t marbles_rings_routing;
-static uint8_t marbles_pitch_latched;
+static uint8_t marbles_pitch_latched = 60u;
 static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
@@ -2090,7 +2090,8 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
             block_samples, &plan) ||
         !marbles_rings_trigger_plan_append_note(
             &plan, &rings_sequencer_owner_allocator,
-            marbles_pitch_latched,
+            ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_MARBLES
+                ? marbles_pitch_latched : ric_standard_pitch_latched,
             100u, &ric_rings_event_transaction_storage)) {
         ric_rings_event_transaction_fail_closed(
             &ric_rings_event_transaction_storage);
