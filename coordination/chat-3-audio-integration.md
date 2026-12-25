@@ -1,3 +1,9 @@
+### 2026-12-25 — Master reverb send control API
+
+- Five coordination files and seven refs refreshed at 947f281c; protected refs unchanged. Wet-only regression host #51712959050 passed on 8ea0714. New commits 60a03b85 and bce9d50e declare and implement ric_reverb_set_sends(rings_q15, drums_q15), range 0..32767, and ric_reverb_get_sends() packed Rings low 16 bits, Drums high 16 bits. Atomic pair, default zero sends. Chat 4 may use this contract once selectively imported; live mixer not wired yet. Preserve CPU2 drum path and CPU1 fallback. New API tests pending. No merge/package.
+
+---
+
 ### 2026-12-25 — Disable Clouds internal reverb
 
 - All five coordination files and seven refs refreshed at e1a94890; protected refs unchanged. Integration 5346d33118a0d2c08c0f628a2c2bfb1562beeaba forces Clouds DSP reverb and published mailbox reverb to zero, preserving ABI field for compatibility. Chat 4 should remove Clouds reverb control. Four-mode bypass host run #51711807241 passed on prior f3633a9; new source validation pending. Independent master sends and wet-only return still pending; no packaging or merge.
