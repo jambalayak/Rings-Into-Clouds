@@ -23,6 +23,58 @@ ric_rings_note_group_t Group(uint8_t kind, uint16_t owner,
   g.notes[0] = a; g.notes[1] = b;
   return g;
 }
+void TestChordSlideChangesCardinality() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx,32u);
+  auto on = Group(RIC_RINGS_NOTE_ON,41u,60u,64u);
+  auto expand = Group(RIC_RINGS_NOTE_CHORD_SLIDE,41u,64u,67u);
+  expand.note_count=3u; expand.notes[2]=71u; expand.sample_offset=10u;
+  auto shrink = Group(RIC_RINGS_NOTE_CHORD_SLIDE,41u,69u,0u);
+  shrink.note_count=1u; shrink.sample_offset=20u;
+  Require(ric_rings_event_push_sequencer(&tx,&on), "stage initial chord");
+  Require(ric_rings_event_push_sequencer(&tx,&expand), "stage expanding slide");
+  Require(ric_rings_event_push_sequencer(&tx,&shrink), "stage shrinking slide");
+  Require(ric_rings_event_transaction_validate(&tx), "validate cardinality slides");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator,4u), "init cardinality allocator");
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx,&cursor);
+  VoiceCommand commands[12] = {};
+  size_t count=0u;
+  Require(ConsumeNextAction(tx,&cursor,&allocator,commands,12u,&count)==1 && count==2u,
+          "consume initial chord");
+  Require(ConsumeNextAction(tx,&cursor,&allocator,commands,12u,&count)==1 && count==4u,
+          "consume expanding chord");
+  unsigned pitch=0,onsets=0;
+  for(size_t i=2;i<4;++i) {
+    pitch += commands[i].kind==kVoiceCommandPitch;
+    onsets += commands[i].kind==kVoiceCommandNoteOn;
+    Require(commands[i].owner_id==41u && commands[i].sample_offset==10u &&
+            commands[i].batch_count==2u && commands[i].batch_index==i-2,
+            "expansion batch metadata");
+  }
+  Require(pitch==1u && onsets==1u,"expansion mixes pitch and onset");
+  Require(ConsumeNextAction(tx,&cursor,&allocator,commands,12u,&count)==1 && count==7u,
+          "consume shrinking chord");
+  pitch=0; unsigned releases=0;
+  for(size_t i=4;i<7;++i) {
+    pitch += commands[i].kind==kVoiceCommandPitch;
+    releases += commands[i].kind==kVoiceCommandNoteOff;
+    Require(commands[i].owner_id==41u && commands[i].sample_offset==20u &&
+            commands[i].batch_count==3u && commands[i].batch_index==i-4,
+            "shrink batch metadata");
+  }
+  Require(pitch==1u && releases==2u,"shrink mixes pitch and releases");
+  unsigned held=0,tails=0;
+  for(unsigned i=0;i<4;++i) {
+    if(allocator.voices[i].owned) {
+      ++held;
+      Require(allocator.voices[i].note==69u && allocator.voices[i].owner_id==41u,
+              "remaining owner pitch");
+    } else if(allocator.voices[i].tail_active) ++tails;
+  }
+  Require(held==1u && tails==2u,"shrink retains released tails");
+}
 void TestChordSlideRetainsCommonLane() {
   ric_rings_event_transaction_t tx = {};
   ric_rings_event_transaction_init(&tx,32u);
@@ -352,6 +404,7 @@ void TestPitchTransactionChronology() {
 
 int main() {
   TestPitchTransactionChronology();
+  TestChordSlideChangesCardinality();
   TestChordSlideRetainsCommonLane();
   TestOrderedChordStrumAndRelease();
   TestOutputCapacityFailureIsAtomic();
