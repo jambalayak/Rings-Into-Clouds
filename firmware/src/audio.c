@@ -67,6 +67,10 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 }
 #endif
 
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+static volatile uint8_t ric_dry_dac_probe;
+#endif
+
 static void audio_block(
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     ric_audio_q15_overlay_t *overlay,
@@ -101,7 +105,7 @@ static void audio_block(
          * DAC, without reverb staging, USB audio, scope or click work. */
         /* Hold PLAY for a quiet DAC-only probe, bypassing the Rings mixer.
          * No persistent setting, and release immediately restores dry audio. */
-        if (fm1_in.buttons & (1u << panel.btn[B_PLAY])) {
+        if (ric_dry_dac_probe) {
             static uint32_t phase;
             for (i = 0; i < n; ++i) {
                 int32_t sample = (phase & 32u) ? 512 : -512;
