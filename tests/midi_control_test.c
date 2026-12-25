@@ -836,6 +836,93 @@ static int seq_production_deferred_block_end_test(void)
 #endif
 }
 
+/* Exercise the real step dispatcher, not a manually preclassified plan. */
+static int seq_deferred_intent_owner_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    midi_test_reset();
+    track_t *t = &trk[live_project_track(0u)];
+    uint32_t p = trk_index(t);
+    ric_rings_seq_event_producer_init(&ric_seq_owner[p]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_seq_pending_count[p] = 0u;
+    t->p[P_AMODE] = AM_OFF;
+    t->p[P_SDIV] = 2;
+    t->p[P_SLEN] = 16;
+    t->p[P_SGATE] = 128;
+    t->seq_n = t->seq_hold = 0u;
+    step_t *step = &t->step[0];
+    memset(step, 0, sizeof *step);
+    step->time = ST_NOTE;
+    step->n = 2u;
+    step->note[0] = 60u;
+    step->note[1] = 64u;
+    step->vel = 96u;
+    uint32_t period = div_samples((uint32_t)t->p[P_SDIV]);
+    song.playing = 1;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
+    seq_step(t, step, 0u, period, SEQ_ROLLED);
+    seq_step(t, step, 0u, period, SEQ_ROLLED | SEQ_REP);
+    bad += check("Deferred Standard ratchet records intent before any owner exists",
+        ric_seq_pending_count[p] == 3u &&
+        ric_seq_pending[p][2].transition == RIC_RINGS_SEQ_TRANSITION_RATCHET &&
+        !ric_seq_owner[p].owner.owner_id);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_seq_pending_flush();
+    const ric_rings_note_group_t *g = ric_rings_event_transaction_storage.sequencer.groups;
+    bad += check("Deferred Standard ratchet keeps the just-created chord owner at offset zero",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u &&
+        g[0].kind == RIC_RINGS_NOTE_ON && g[1].kind == RIC_RINGS_NOTE_RETRIGGER &&
+        g[0].owner_id == g[1].owner_id && g[0].sample_offset == 0u &&
+        g[1].sample_offset == 0u && rings_sequencer_owner_allocator.last == 1u &&
+        !ric_seq_pending_count[p]);
+
+    /* Reorder a held chord at the same deferred boundary. This must be a
+     * silent slide, not a second onset allocated against a stale snapshot. */
+    ric_rings_seq_event_producer_init(&ric_seq_owner[p]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    t->seq_n = t->seq_hold = 0u;
+    step->flags = SF_SLIDE;
+    step_t *next = &t->step[1];
+    *next = *step;
+    next->flags = 0u;
+    next->note[0] = 64u;
+    next->note[1] = 60u;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    seq_step(t, step, 0u, period, SEQ_ROLLED);
+    seq_step(t, next, 1u, period, SEQ_ROLLED);
+    bad += check("Deferred Standard slide preserves intent before owner dispatch",
+        ric_seq_pending_count[p] == 3u &&
+        ric_seq_pending[p][2].transition == RIC_RINGS_SEQ_TRANSITION_SLIDE);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_seq_pending_flush();
+    bad += check("Deferred chord reorder is silent and preserves the original owner",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u &&
+        g[0].kind == RIC_RINGS_NOTE_ON && g[0].owner_id == ric_seq_owner[p].owner.owner_id &&
+        ric_seq_owner[p].owner.notes[0] == 64u && ric_seq_owner[p].owner.notes[1] == 60u &&
+        rings_sequencer_owner_allocator.last == 1u);
+
+    /* A stale/malformed pending intent must never write past its four-note slot. */
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    const uint8_t oversized[] = {60u, 62u, 64u, 65u, 67u};
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, oversized, 5u, 96u);
+    bad += check("Oversized deferred Standard chord fails closed before copying",
+        ric_rings_event_transaction_storage.failed_closed && !ric_seq_pending_count[p] &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u);
+    song.playing = 0u;
+    ric_rings_staging_active = 0u;
+    ric_seq_pending_count[p] = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int reverse_mixed_strum_transaction_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2844,6 +2931,6 @@ int main(void)
 {
     int bad = ric_drum_grid_test() + ric_standard_recording_test() + rings_sequencer_source_selector_test() + independent_routing_dispatch_matrix_test() + standard_singleton_legato_pitch_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + reverse_mixed_strum_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + seq_deferred_intent_owner_test() + reverse_mixed_strum_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }

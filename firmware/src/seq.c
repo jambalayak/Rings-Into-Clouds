@@ -261,6 +261,7 @@ static int ric_seq_stage_or_defer(uint32_t p, uint8_t transition,
         ++ric_reverse_strum_count;
         return 1;
     }
+    transition = ric_seq_resolve_transition(p, transition, notes, note_count);
     return ric_seq_stage_now(p, transition, notes, note_count, velocity, offset);
 }
 
@@ -361,6 +362,20 @@ static void ric_seq_stage_transition(track_t *t, uint8_t transition,
             ric_seq_event_offset[p]);
         return;
     }
+    /* Validate the full deferred intent before copying into its bounded slot.
+     * Resolve the owner only when this event is dispatched next block. */
+    if ((transition == RIC_RINGS_SEQ_TRANSITION_RELEASE ||
+         transition == RIC_RINGS_SEQ_TRANSITION_TIE)
+            ? (notes || note_count)
+            : (!note_count || !ric_rings_seq_owner_notes_valid(notes, note_count) ||
+               (transition != RIC_RINGS_SEQ_TRANSITION_NOTE &&
+                transition != RIC_RINGS_SEQ_TRANSITION_SLIDE &&
+                transition != RIC_RINGS_SEQ_TRANSITION_RATCHET) ||
+               !velocity || velocity > 127u)) {
+        ric_rings_event_fail_closed();
+        ric_seq_pending_count[p] = 0u;
+        return;
+    }
     if (ric_seq_pending_count[p] >= RIC_SEQ_PENDING_CAPACITY) {
         ric_rings_event_fail_closed();
         ric_seq_pending_count[p] = 0u;
@@ -385,10 +400,7 @@ static void ric_seq_pending_flush(void)
     for (p = 0u; p < NPART; ++p) {
         for (i = 0u; i < ric_seq_pending_count[p]; ++i) {
             ric_seq_pending_event_t *event = &ric_seq_pending[p][i];
-            uint8_t transition = event->transition;
-            if ((ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) != RIC_ROUTING_PITCH)
-                transition = ric_seq_resolve_transition(p, transition, event->notes, event->note_count);
-            if (!ric_seq_stage_or_defer(p, transition,
+            if (!ric_seq_stage_or_defer(p, event->transition,
                     event->note_count ? event->notes : 0,
                     event->note_count, event->velocity, 0u)) {
                 ric_seq_pending_count[p] = 0u;
@@ -1792,22 +1804,11 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     if (song.playing && ric_rings_target_track(t)) {
         uint8_t transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
         if (owner_note_count) {
-            if (ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_MARBLES) {
-                /* Retain the original step notes for a possible next-block
-                 * routing change; resolve Marbles pitch and owner at flush. */
-                if (skip & SEQ_REP) transition = RIC_RINGS_SEQ_TRANSITION_RATCHET;
-                else if (slide_in) transition = RIC_RINGS_SEQ_TRANSITION_SLIDE;
-            } else if (skip & SEQ_REP) {
-                const ric_rings_seq_owner_state_t *owner = &ric_seq_owner[trk_index(t)].owner;
-                uint32_t k;
-                if (owner->count == owner_note_count) {
-                    for (k = 0u; k < owner_note_count && owner->notes[k] == owner_notes[k]; ++k) {}
-                    if (k == owner_note_count)
-                        transition = RIC_RINGS_SEQ_TRANSITION_RATCHET;
-                }
-            } else if (slide_in && ric_seq_owner[trk_index(t)].owner.count) {
-                transition = RIC_RINGS_SEQ_TRANSITION_SLIDE;
-            }
+            /* Keep the step's musical intent until dispatch. An earlier
+             * deferred onset/release or pitch-source switch may change the
+             * owner before this step actually reaches the renderer. */
+            if (skip & SEQ_REP) transition = RIC_RINGS_SEQ_TRANSITION_RATCHET;
+            else if (slide_in) transition = RIC_RINGS_SEQ_TRANSITION_SLIDE;
             ric_seq_stage_transition(t, transition, owner_notes,
                 owner_note_count, (uint8_t)vel);
         } else if (slide_in) {
