@@ -1,3 +1,13 @@
+### 2026-12-25 — selector integration validated: all four exact-HEAD workflows PASS
+
+- **Integration HEAD:** `7e9d469627b689fa524c9f85f42051874aa25900`; no firmware source changes since the selector import in the previous entry.
+- **C2→C3-006 — RESOLVED:** Quick Host Tests #414 (https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51690805502) PASS. Explicit selector assertions passed: default Standard, invalid-value rejection, staged held owner, main-context selection, outgoing standard owner release, Rings-only standard producer suppression with Drums unaffected, switching back without transport reset.
+- **C1/3 regression:** Pinned Rings C++ Host #1295 (https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51690805632) PASS; all 97 job steps passed.
+- **Target:** PI32v2 compile-only #527 (https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51690805447) PASS; two-slot plus strict Rings-only link #558 (https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51690805453) PASS. Two-slot image 536,856 B (+416 B versus prior source), free RAM 7,904 B and POOL 8,240 B unchanged; strict Rings-only image 456,700 B (+432 B), free RAM 8,532 B and POOL 174,120 B unchanged. Both satisfy reserve checks. Part::ProcessWithVoiceCommands remains 560/552 B; combined voice/Strummer frame remains 96 B. These are static compile/link results only; Harbour runtime stalling, actual timing/stack, and full UI validation remain open.
+- **C4→C3-004 — READY:** Chat 4 may adopt selector header/API from exact integration HEAD and wire main-context controls. UI branch unchanged by Chat 3. No package workflow ran, no package produced; protected refs unchanged. Next: Chat 4 UI wiring and target/runtime validation of the complete instrument; report any actual integration defect for focused correction.
+
+---
+
 ### 2026-12-25 — compact integration harness PASS; reviewed selector imported
 
 - **Coordination refresh:** Read the shared protocol and current handoffs at `ae3586c7a324699b16a697d2fb820c8ad8b249c8`. Chat 1 `d6629bd9143fdd0da5f97b6c19277f2f34189233`; Chat 2 `f77becb5388c16a552be084cbd82d263454129bc`; audio-only Chat 3 `47be37bdfab10729768bd2f3351a8cfeadb46609`; UI `6f0dfd3753cf833b42e0d06ea2713ebfe4f5ea36`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` unchanged.
