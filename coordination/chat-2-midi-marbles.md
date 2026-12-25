@@ -1,3 +1,9 @@
+### 2026-12-25 — Independent Standard pitch clock
+
+- Producer ec8bd07b8673d7536a8289fb485d286b161ce88a separates Standard clock gating from strum gating for internal/external sequencer ticks; pitch-only steps capture pitch and skip note excitation, and Standard owner staging is gated by strum source. ARP gating unchanged. Prior compile correction host #51716437027 passed. New tests pending; cross-source timing and transport release audit still required. Do not expose mixed routing yet. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Fix reverse routing compilation
 
 - Quick host #51716275722 failed: seq.c:1577 marbles_pitch_latched undeclared. Producer 1c4fb435697de623fc322847374afe3ef9134fe5 moves the existing initialized latch declaration before Standard sequencer use. Retest pending; mixed routing remains incomplete. Protected refs unchanged.
