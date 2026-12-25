@@ -241,6 +241,31 @@ static int ownership_test(void)
                  ric_rings_event_transaction_storage.validated);
 #endif
 
+#if FELUCCA_RIC_RINGS_ONLY
+    /* A held Rings key must release its original owner even after the UI
+     * selects the drum instrument and changes the keyboard grid. */
+    midi_test_reset();
+    song.sel = PROJ_TRACK_RINGS;
+    song.grid = 0u;
+    fm1_in.notes = 1u; events_block(CTL);
+    bad += check("RIC pitched keybed stages one Rings onset",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.keyboard.count == 1u &&
+        ric_rings_event_transaction_storage.keyboard.groups[0].kind == RIC_RINGS_NOTE_ON);
+    song.sel = PROJ_TRACK_DRUMS;
+    song.grid = 1u;
+    events_block(CTL);
+    bad += check("RIC held key does not retrigger after instrument selection",
+        ric_rings_event_transaction_storage.keyboard.count == 0u);
+    fm1_in.notes = 0u; events_block(CTL);
+    bad += check("RIC key release after instrument selection retains original owner",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.keyboard.count == 1u &&
+        ric_rings_event_transaction_storage.keyboard.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+        ric_rings_event_transaction_storage.keyboard.groups[0].owner_id == ric_rings_keyboard_owner_id(0u));
+    midi_test_reset();
+#endif
+
     /* Two physical keys can map to one pitch. The second key records its own
      * hold but must not retrigger or release the first key's audible note. */
     midi_test_reset(); t = &trk[0]; t->p[P_VOICE] = V_POLY; t->p[P_CHRD] = CH_OFF;
