@@ -118,9 +118,14 @@ int ric_rings_sequencer_source_set(uint8_t source)
 {
     if (source != RIC_RINGS_SEQUENCER_STANDARD && source != RIC_RINGS_SEQUENCER_MARBLES)
         return 0;
-    __atomic_store_n(&ric_routing_requested,
-        source == RIC_RINGS_SEQUENCER_MARBLES ? (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM) : 0u,
-        __ATOMIC_RELEASE);
+    /* The legacy Rings selector must never change the independent drum source. */
+    uint8_t old = ric_routing_requested_get();
+    uint8_t next;
+    do {
+        next = (old & RIC_ROUTING_DRUMS) |
+            (source == RIC_RINGS_SEQUENCER_MARBLES ? (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM) : 0u);
+    } while (!__atomic_compare_exchange_n(&ric_routing_requested, &old, next,
+        0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
     return 1;
 }
 
