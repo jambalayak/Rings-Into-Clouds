@@ -1,3 +1,10 @@
+### 2026-12-25 — Atomic routing publication and readback
+
+- Producer commits 71d8582c, 401588da and 9ddbd34544b3f8255a26b5ac43b59adc17c9a24b: atomic requested snapshot and public read-only ric_routing_requested_get(). Legacy selector still controls both Rings destinations together; drums remain Standard. Do not wire independent UI controls yet.
+- All five coordination files refreshed. Independent dispatch, setter, exact event ABI and tests remain outstanding; no verified test execution in this turn. Protected refs not modified.
+
+---
+
 ### 2026-12-25 — Independent routing implementation started
 
 - Feature commits `b93c55302934b690be6bd6d1b65c791507e59177` (routing snapshot helpers) and `f75a84205b496ba301a521a94ff6f9a86ac1f94f` (standalone exhaustive snapshot test). Header defines PITCH=1, STRUM=2, DRUMS=4; zero selects Standard, set bit selects Marbles. Invalid updates preserve snapshot. Existing runtime selector unchanged.
