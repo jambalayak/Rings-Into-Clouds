@@ -1,3 +1,9 @@
+### 2026-12-25 — Drum source transition cleanup
+
+- Producer ac9bfc55b0783ebbc16d6485a37840b33fd64ed7 releases outgoing Standard drum sequencer/ARP notes and clears pending ratchets and nudges on transition to Marbles drums. Manual MIDI ownership not explicitly released. Prior gating host #51717153559 passed; new tests pending. Marbles trigger dispatch still required. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Exclusive drum source gating preparation
 
 - Producer dac8dddde76f103f4a474196d49ecc65fa682c09 gates Standard drum sequencer and arp when Marbles drums selected; Rings pitch-only clock exception limited to Rings. Marbles drum dispatch and outgoing drum release still pending; do not activate selector yet. Tests pending. Protected refs unchanged.
