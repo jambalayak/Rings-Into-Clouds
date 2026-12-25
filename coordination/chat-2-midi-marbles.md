@@ -1,3 +1,9 @@
+### 2026-12-25 — Preserve drum source in legacy Rings setter
+
+- Host #51720229761 and #51720329193 passed. Producer 1646f14e293e9aa7764b8438c4901029e26333d4 preserves independent drum bit when legacy Rings selector changes both Rings bits, using atomic compare/exchange. Target atomic support and new host validation pending. Independent write API still not exposed; sample ordering pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Independent restart regression
 
 - Host #51720132597 passed on 80102fc3. Producer df594748c5b3d78b75b6ebaafcaae6e9f932d954 tests each generator restart resets its own pitch latch without altering the other. Prior restart host #51720229761 running at check; new validation pending. Cross-source sample ordering remains open. Protected refs unchanged.
