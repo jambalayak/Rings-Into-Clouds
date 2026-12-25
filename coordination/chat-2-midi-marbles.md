@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: deferred mixed Marbles strums
+
+- Producer 378c17338220463e88b856852cc47061f602c213 queues mixed Marbles strum plans and resolves Standard pitch at their sample offset after both producer passes. Plans originate from coincident trigger offsets. Provisional 16-plan static capacity; memory, host and target validation pending. Reverse mixed route remains open. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: Standard pitch capture
 
 - Producer 062dba202594ae7a7039a77cee5460d38981390f records Standard pitch at existing staged offsets; deferred boundary pitch becomes next block initial pitch. Marbles capture host #51725798409 passed. New validation pending; chronological strum dispatch and reset/audition edge cases remain open. Protected refs unchanged.
