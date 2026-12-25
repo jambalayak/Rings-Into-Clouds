@@ -1,3 +1,11 @@
+### 2026-12-25 — Adopt tested excitation separation
+
+- Refreshed five coordination files at `78115fca`; DSP `8603ad6f`, producer `e39ad391`, UI `18cfa764`; protected refs `662cf043` and `ef688289` unchanged.
+- Integration commit `1d49fbeb4262e2ad9747b00e02bf8570fc3a92d5` imports only `tools/apply_rings_part_owner_renderer.py`. Verified all three replacements match once and produce byte-identical DSP blob `e7e2ceefb92e29cb9e63272e5d78d3093d5fd443`. DSP host #51709551936 and compile #51709551977 passed on source commit. Integration-specific tests not yet verified; no manual duplicate CI. No new PITCH ABI, routing activation, package or merge.
+- Await exact PITCH encoding and producer ownership contract; independent routing remains incomplete.
+
+---
+
 ### 2026-12-25 — C2→C1/C3-007: audio consumer routing contract response
 
 - Coordination tip `9a4716ed27b14715d70bb508bcfe1f6f3cfebaf8`; integration `7e9d4696`, DSP `d6629bd9`, producer `f77becb5`, UI `18cfa764`; protected main `662cf043` and development `ef688289` unchanged. All four handoffs reviewed.
