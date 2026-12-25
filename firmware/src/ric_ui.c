@@ -805,6 +805,20 @@ static void ric_ui_draw(void)
         cv_text_fit(x + 5, 37, &AF_M, values[i], T_TEXT, T_SURF, 46);
 
     }
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_ui.page == RIC_UI_PERFORMANCE) {
+        char value[16];
+        const char *names[] = {"KEY", "EVT", "BAD", "ACT", "MIX"};
+        uint32_t vals[] = {ric_dry_key_edges, ric_dry_events, ric_dry_invalid,
+                           ric_dry_active, ric_dry_peak};
+        for (uint32_t j = 0; j < 5u; ++j) {
+            int32_t x = 5 + (int32_t)j * 47;
+            cv_text(x, 84, &AF_S, names[j], T_MID);
+            ric_ui_format_i32(value, (int32_t)vals[j]);
+            cv_text_fit(x, 99, &AF_S, value, T_TEXT, T_BG, 45);
+        }
+    } else
+#endif
     if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit && ric_ui.active_track) {
         char vel[16];
         ric_ui_format_i32(vel, TSEL->step[ui.cursor].vel);
