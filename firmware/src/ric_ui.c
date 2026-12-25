@@ -22,6 +22,7 @@ typedef struct {
     uint8_t clouds_bank;
     uint8_t drums_bank;
     uint8_t effects_bank;
+    uint8_t sequencer_edit;
     uint8_t rings_model;
     uint8_t rings_dirty;
     uint8_t clouds_dirty;
@@ -303,7 +304,6 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
 {
     uint32_t id, b;
     int32_t knobs[4], select_delta, algo_delta, preset_delta;
-    (void)notes;
     song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
     /* The legacy page state is no longer authoritative for the keybed. */
     song.grid = ric_ui.active_track ? 1u : 0u;
@@ -318,6 +318,9 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     if (select_delta) {
         if (ric_ui.page == RIC_UI_CLOUDS) {
             ric_ui.clouds_bank = ric_ui_two_bank_step(ric_ui.clouds_bank, select_delta);
+        } else if (ric_ui.page == RIC_UI_SEQUENCER) {
+            ric_ui.sequencer_edit = ric_ui_two_bank_step(ric_ui.sequencer_edit, select_delta);
+            ui.entry_open = 0;
         } else if (ric_ui.page == RIC_UI_DRUMS) {
             ric_ui.drums_bank = ric_ui_two_bank_step(ric_ui.drums_bank, select_delta);
         } else if (ric_ui.page == RIC_UI_EFFECTS) {
@@ -365,7 +368,8 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case RIC_UI_CLOUDS: ric_ui_clouds_knob(id, knobs[id]); break;
         case RIC_UI_MARBLES: ric_ui_marbles_knob(id, knobs[id]); break;
         case RIC_UI_SEQUENCER:
-            (void)ric_ui_routing_step(id, knobs[id]);
+            if (!ric_ui.sequencer_edit) (void)ric_ui_routing_step(id, knobs[id]);
+            else if (id == 0u && knobs[id]) cursor_set((int32_t)ui.cursor + knobs[id]);
             break;
         case RIC_UI_DRUMS: ric_ui_drums_knob(id, knobs[id]); break;
         case RIC_UI_EFFECTS: ric_ui_effects_knob(id, knobs[id]); break;
@@ -399,7 +403,18 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             transport_req = (song.playing || transport_req == 1u) ? 2u : 1u;
             break;
         case B_REC:
-            if (ric_ui.page == RIC_UI_MARBLES)
+            if (ric_ui.page == RIC_UI_SEQUENCER) {
+                uint8_t bit = (uint8_t)(1u << song.sel);
+                if (!chain_busy() && !fm1_in.notes && !TSEL->nheld) {
+                    uint32_t f = motion_guard();
+                    song.rec ^= bit;
+                    if (ric_ui.sequencer_edit) step_record_mask |= bit;
+                    else step_record_mask &= (uint8_t)~bit;
+                    TSEL->rh_n = TSEL->rskip_n = 0;
+                    ui.entry_open = 0;
+                    motion_unguard(f);
+                }
+            } else if (ric_ui.page == RIC_UI_MARBLES)
                 marbles_control_toggle_enabled(&marbles_ui);
             else if (ric_ui.page == RIC_UI_RINGS) {
                 ric_ui.performance.internal_strum = !ric_ui.performance.internal_strum;
@@ -424,7 +439,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         }
     }
     song.grid = ric_ui.active_track ? 1u : 0u;
-    if (pressed || select_delta || algo_delta || preset_delta ||
+    if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit &&
+        (song.rec & step_record_mask & (1u << song.sel)) && !chain_busy())
+        seq_entry(notes);
+    else ui.entry_open = 0;
+    if (pressed || notes || select_delta || algo_delta || preset_delta ||
         knobs[0] || knobs[1] || knobs[2] || knobs[3]) {
         ric_ui.draw_dirty = 1u;
         ui.force = 1u;
@@ -473,6 +492,7 @@ static void ric_ui_leds(void)
     default: break;
     }
     led_put(nl, panel.btn[page_button], 1);
+    led_put(nl, panel.btn[B_REC], (song.rec & (1u << song.sel)) != 0u);
     if (song.playing)
         nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
     memset(fm1_led, 0, sizeof fm1_led);
@@ -523,6 +543,13 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[3], "STEPS", 12); ric_ui_format_i32(values[3], (int32_t)marbles_control_steps(&marbles_ui));
         break;
     case RIC_UI_SEQUENCER:
+        if (ric_ui.sequencer_edit) {
+            str_cpy(labels[0], "STEP", 12); ric_ui_format_i32(values[0], ui.cursor + 1u);
+            str_cpy(labels[1], "TRACK", 12); str_cpy(values[1], ric_ui.active_track ? "DRUMS" : "RINGS", 16);
+            str_cpy(labels[2], "RECORD", 12); str_cpy(values[2], (song.rec & (1u << song.sel)) ? "ARMED" : "OFF", 16);
+            str_cpy(labels[3], "ENTRY", 12); str_cpy(values[3], "KEYS", 16);
+            break;
+        }
         str_cpy(labels[0], "RINGS V/OCT", 12);
         str_cpy(labels[1], "RINGS STRUM", 12);
         str_cpy(labels[2], "DRUM SRC", 12);
