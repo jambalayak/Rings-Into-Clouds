@@ -1,3 +1,9 @@
+### 2026-12-25 — Disable Clouds internal reverb
+
+- All five coordination files and seven refs refreshed at e1a94890; protected refs unchanged. Integration 5346d33118a0d2c08c0f628a2c2bfb1562beeaba forces Clouds DSP reverb and published mailbox reverb to zero, preserving ABI field for compatibility. Chat 4 should remove Clouds reverb control. Four-mode bypass host run #51711807241 passed on prior f3633a9; new source validation pending. Independent master sends and wet-only return still pending; no packaging or merge.
+
+---
+
 ### 2026-12-25 — USER REQUIREMENT: single master reverb with per-track sends
 
 - Exactly one shared master reverb; independent Rings and Drums send levels. No additional Clouds internal reverb; force its reverb parameter to zero and remove its UI control while retaining all four modes.
