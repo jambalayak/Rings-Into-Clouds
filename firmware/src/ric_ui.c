@@ -305,7 +305,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     int32_t knobs[4], select_delta, algo_delta, preset_delta;
     (void)notes;
     song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
-    song.grid = (uint8_t)keys_mode();
+    /* The legacy page state is no longer authoritative for the keybed. */
+    song.grid = ric_ui.active_track ? 1u : 0u;
+    kb_mask = 0u;
+    perf_mask = 0u;
+    kb_lock = 0u;
     select_delta = panel_enc(EN_SELECT);
     algo_delta = panel_enc(EN_ALGO);
     preset_delta = panel_enc(EN_PRESET);
@@ -418,6 +422,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         default: break;
         }
     }
+    song.grid = ric_ui.active_track ? 1u : 0u;
     if (pressed || select_delta || algo_delta || preset_delta ||
         knobs[0] || knobs[1] || knobs[2] || knobs[3]) {
         ric_ui.draw_dirty = 1u;
