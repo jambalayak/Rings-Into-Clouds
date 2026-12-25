@@ -1,3 +1,9 @@
+### 2026-12-25 — Reset stale pitch latches on restart
+
+- Producer e50616e12731df1b2aa81f4b3ada42c9d985078c resets Standard pitch latch on seq_start and Marbles pitch latch on generator reset to existing default MIDI 60. No reset on ordinary routing changes. Prevents stale previous-run pitch before first new pitch event; cross-source sample ordering still pending. Prior host #51720132597 running at check. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Protect manually held drum notes
 
 - Host #51718457540 passed on 7cbf9550. Producer 80102fc33711de87e310cc9dedfba55897f8b51a skips Marbles drum hits when the pitch is already owned by MIDI, keyboard or ARP, preventing rearticulation of those held notes. Provisional collision policy: manual owner wins. New host validation pending; sample timing and real drum audio remain unverified. Protected refs unchanged.
