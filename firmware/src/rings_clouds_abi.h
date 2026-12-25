@@ -123,6 +123,10 @@ int32_t ric_reverb_set_params(uint16_t feedback_q15, uint16_t damping_q15,
 int32_t ric_reverb_process(const int16_t *input, int16_t *output, uint32_t frames);
 /* Wet-only shared send return; bypass produces silence. */
 int32_t ric_reverb_process_wet(const int16_t *input, int16_t *output, uint32_t frames);
+/* Independent post-track send levels, Q15 0..32767. One atomic pair
+ * is published by the UI and sampled once per mixer block. */
+int32_t ric_reverb_set_sends(uint32_t rings_q15, uint32_t drums_q15);
+uint32_t ric_reverb_get_sends(void); /* Rings low 16 bits, Drums high 16 bits. */
 void ric_reverb_clear(void);
 uint32_t ric_reverb_tail_active(void);
 
