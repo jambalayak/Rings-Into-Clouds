@@ -2103,7 +2103,8 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
         track_t *drums = &trk[live_project_track(1u)];
         uint32_t lane;
         for (lane = 0u; lane < 3u && lane < NLANE; ++lane) {
-            if (marbles_outputs.t[lane]) {
+            if (marbles_outputs.t[lane] &&
+                !note_held_by_other(drums, DRUM_LANE_NOTE[lane], NOTE_OWNER_SEQ)) {
                 trk_note_on(drums, DRUM_LANE_NOTE[lane], 100u);
                 trk_note_off_owned(drums, DRUM_LANE_NOTE[lane], NOTE_OWNER_SEQ);
             }
