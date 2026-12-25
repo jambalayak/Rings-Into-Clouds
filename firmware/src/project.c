@@ -895,7 +895,9 @@ static void project_capture(project_t *p)
     memcpy(p->mch, song.mch, sizeof p->mch);
     motion_unguard(f);
 #if FELUCCA_RIC_RUNTIME
+    _Static_assert(RIC_PROJECT_EXTENSION_BYTES <= FM6_PACKED, "RIC project extension capacity");
     ric_ui_effects_capture(p->fm6[0]);
+    ric_ui_marbles_capture(p->fm6[0] + RIC_MARBLES_PROJECT_OFFSET);
 #endif
     memcpy(p->name, proj_name, str_len(proj_name));
     p->sum = proj_sum(p);
@@ -1149,6 +1151,8 @@ static int project_restore_runtime(const project_t *input)
     undo_depth--;
 #if FELUCCA_RIC_RUNTIME
     ric_ui_effects_restore(p->fm6[0]);
+    ric_ui_marbles_restore(p->fm6[0] + RIC_MARBLES_PROJECT_OFFSET);
+    cursor_fix();
 #endif
     sync_reload = 1;
     ui.force = 1;
@@ -1399,6 +1403,8 @@ static uint32_t autosave_sig(void)
         uint8_t effects[RIC_EFFECTS_PROJECT_BYTES];
         ric_ui_effects_capture(effects);
         h = as_mix(h, effects, sizeof effects);
+        ric_ui_marbles_capture(effects); /* reuse buffer; Marbles record is smaller */
+        h = as_mix(h, effects, RIC_MARBLES_PROJECT_BYTES);
     }
 #endif
     for (i = 0; i < G_COUNT; i++)
