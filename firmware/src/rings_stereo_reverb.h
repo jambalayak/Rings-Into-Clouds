@@ -53,6 +53,12 @@ int32_t ric_stereo_reverb_process(ric_stereo_reverb_t *state,
                                   const int16_t *input,
                                   int16_t *output,
                                   uint32_t frames);
+/* Wet-only return for a shared send bus. Bypass returns silence while
+ * preserving the existing network's tail processing. */
+int32_t ric_stereo_reverb_process_wet(ric_stereo_reverb_t *state,
+                                     const int16_t *input,
+                                     int16_t *output,
+                                     uint32_t frames);
 /* Queues a tail clear for the next process block; safe from the UI/main loop. */
 void ric_stereo_reverb_clear(ric_stereo_reverb_t *state);
 /* Intended for main-loop/status use, not the audio interrupt. */

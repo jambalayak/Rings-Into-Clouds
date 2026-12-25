@@ -198,7 +198,7 @@ static void ric_clouds_apply_pending(uint32_t prepare_mode)
     dsp->dry_wet = p.dry_wet;
     dsp->stereo_spread = p.stereo_spread;
     dsp->feedback = p.feedback;
-    dsp->reverb = p.reverb;
+    dsp->reverb = 0.0f; /* Only the shared master reverb is enabled. */
     clouds_processor()->set_freeze(p.freeze != 0u);
     clouds_processor()->set_bypass(p.bypass != 0u);
     if (prepare_mode) {
@@ -714,7 +714,7 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
         return -1;
     const float values[] = {params->position, params->size, params->pitch,
         params->density, params->texture, params->dry_wet,
-        params->stereo_spread, params->feedback, params->reverb};
+        params->stereo_spread, params->feedback, 0.0f};
     for (uint32_t i = 0; i < 9u; ++i)
         if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
             return -1;
@@ -766,6 +766,27 @@ extern "C" int32_t ric_reverb_process(const int16_t *input, int16_t *output, uin
     if (!ric_dsp_initialised)
         return -1;
     return ric_stereo_reverb_process(&ric_stereo_reverb_storage, input, output, frames);
+}
+
+extern "C" int32_t ric_reverb_process_wet(const int16_t *input, int16_t *output, uint32_t frames)
+{
+    if (!ric_dsp_initialised)
+        return -1;
+    return ric_stereo_reverb_process_wet(&ric_stereo_reverb_storage, input, output, frames);
+}
+
+/* One word avoids torn cross-track send snapshots. Default sends off. */
+static uint32_t ric_reverb_send_pair;
+extern "C" int32_t ric_reverb_set_sends(uint32_t rings_q15, uint32_t drums_q15)
+{
+    if (rings_q15 > 32767u || drums_q15 > 32767u)
+        return -1;
+    __atomic_store_n(&ric_reverb_send_pair, rings_q15 | (drums_q15 << 16), __ATOMIC_RELEASE);
+    return 0;
+}
+extern "C" uint32_t ric_reverb_get_sends(void)
+{
+    return __atomic_load_n(&ric_reverb_send_pair, __ATOMIC_ACQUIRE);
 }
 
 extern "C" void ric_reverb_clear(void)

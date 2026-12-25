@@ -21,6 +21,7 @@ typedef struct {
     uint8_t active_track;
     uint8_t clouds_bank;
     uint8_t drums_bank;
+    uint8_t effects_bank;
     uint8_t rings_model;
     uint8_t rings_dirty;
     uint8_t clouds_dirty;
@@ -183,6 +184,7 @@ static void ric_ui_init(void)
     ric_ui.active_track = 0u;
     ric_ui.clouds_bank = 0u;
     ric_ui.drums_bank = 0u;
+    ric_ui.effects_bank = 0u;
     ric_ui_rings_load_track();
     marbles_ui_init();
 #if FELUCCA_RIC_RINGS_ONLY
@@ -281,6 +283,16 @@ static void ric_ui_drums_knob(uint32_t knob, int32_t delta)
 static void ric_ui_effects_knob(uint32_t knob, int32_t delta)
 {
     if (!delta) return;
+    if (ric_ui.effects_bank == 0u) {
+        uint32_t sends = ric_reverb_get_sends();
+        uint16_t rings = (uint16_t)sends;
+        uint16_t drums = (uint16_t)(sends >> 16);
+        if (knob == 0u) rings = ric_ui_q15_step(rings, delta, 32767u);
+        else if (knob == 1u) drums = ric_ui_q15_step(drums, delta, 32767u);
+        else return;
+        (void)ric_reverb_set_sends(rings, drums);
+        return;
+    }
     switch (knob) {
     case 0: ric_ui.reverb_feedback = ric_ui_q15_step(
                 ric_ui.reverb_feedback, delta, RIC_REVERB_MAX_FEEDBACK_Q15); break;
@@ -310,6 +322,8 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             ric_ui.clouds_bank = ric_ui_two_bank_step(ric_ui.clouds_bank, select_delta);
         } else if (ric_ui.page == RIC_UI_DRUMS) {
             ric_ui.drums_bank = ric_ui_two_bank_step(ric_ui.drums_bank, select_delta);
+        } else if (ric_ui.page == RIC_UI_EFFECTS) {
+            ric_ui.effects_bank = ric_ui_two_bank_step(ric_ui.effects_bank, select_delta);
         } else if (ric_ui.page == RIC_UI_PERFORMANCE || ric_ui.page == RIC_UI_GLOBAL) {
             ric_ui.active_track = (uint8_t)(ric_ui.active_track ^ 1u);
             song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
@@ -528,9 +542,17 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         break;
     }
     case RIC_UI_EFFECTS:
-        str_cpy(labels[0], "FEEDBACK", 12); ric_ui_format_percent(values[0], (uint32_t)ric_ui.reverb_feedback * 100u / 32768u);
-        str_cpy(labels[1], "DAMPING", 12); ric_ui_format_percent(values[1], (uint32_t)ric_ui.reverb_damping * 100u / 32768u);
-        str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32768u);
+        if (ric_ui.effects_bank == 0u) {
+            uint32_t sends = ric_reverb_get_sends();
+            str_cpy(labels[0], "RINGS SEND", 12);
+            ric_ui_format_percent(values[0], (sends & 32767u) * 100u / 32767u);
+            str_cpy(labels[1], "DRUM SEND", 12);
+            ric_ui_format_percent(values[1], ((sends >> 16) & 32767u) * 100u / 32767u);
+        } else {
+            str_cpy(labels[0], "FEEDBACK", 12); ric_ui_format_percent(values[0], (uint32_t)ric_ui.reverb_feedback * 100u / 32768u);
+            str_cpy(labels[1], "DAMPING", 12); ric_ui_format_percent(values[1], (uint32_t)ric_ui.reverb_damping * 100u / 32767u);
+            str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32767u);
+        }
         break;
     case RIC_UI_GLOBAL:
         str_cpy(labels[0], "BPM", 12); ric_ui_format_i32(values[0], song.g[G_BPM]);
@@ -561,6 +583,7 @@ static void ric_ui_draw(void)
     static uint8_t last_playing = 0xFFu;
     static uint8_t last_source = 0xFFu;
     static uint16_t last_master = 0xFFFFu;
+    static uint32_t last_sends = 0xffffffffu;
     static char last_msg[32];
     char labels[4][12], values[4][16], status[32];
     uint32_t i;
@@ -573,6 +596,13 @@ static void ric_ui_draw(void)
         uint8_t source = ric_rings_sequencer_source_get();
         if (last_source != source) {
             last_source = source;
+            ric_ui.draw_dirty = 1u;
+        }
+    }
+    if (ric_ui.page == RIC_UI_EFFECTS && ric_ui.effects_bank == 0u) {
+        uint32_t sends = ric_reverb_get_sends();
+        if (last_sends != sends) {
+            last_sends = sends;
             ric_ui.draw_dirty = 1u;
         }
     }
@@ -620,6 +650,9 @@ static void ric_ui_draw(void)
         ric_ui_format_unit(extra + (ric_ui.rings_model == 3u ? 3u : 4u), ric_ui.patch.position);
         cv_text(10, 83, &AF_S, ric_ui.performance.internal_strum ? "STRUM ON" : "STRUM OFF", ink);
         cv_text_r(230, 83, &AF_S, extra, ink, T_BG);
+    } else if (ric_ui.page == RIC_UI_EFFECTS) {
+        cv_text(10, 83, &AF_S, ric_ui.effects_bank ? "MASTER REVERB" : "TRACK SENDS", ink);
+        cv_text_r(230, 83, &AF_S, ric_ui.reverb_bypass ? "BYPASS ON" : "BYPASS OFF", ink, T_BG);
     } else if (ric_ui.page == RIC_UI_DRUMS) {
         char level[16];
         const char *unit;
@@ -658,8 +691,8 @@ static void ric_ui_draw(void)
         cv_text_fit(9, 94, &AF_S, "SELECT: BANK   PRESET: TRACK LEVEL", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_EFFECTS)
         cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
-                    "MASTER REVERB BYPASS: ON    REC: ENABLE" :
-                    "MASTER REVERB BYPASS: OFF    REC: BYPASS", T_MID, T_BG, 222);
+                    "SELECT: BANK   REC: ENABLE" :
+                    "SELECT: BANK   REC: BYPASS", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_GLOBAL)
         cv_text_fit(9, 94, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
     else

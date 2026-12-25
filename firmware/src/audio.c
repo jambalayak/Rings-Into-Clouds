@@ -80,7 +80,8 @@ static void audio_block(
      * scratch allocation is needed. Reverb is master-bus, after both tracks. */
     if (ric_audio_q15_overlay_pack(overlay, n) == 0) {
         ric_stereo_q15_buffer_t *q15 = ric_audio_q15_overlay_buffer(overlay);
-        (void)ric_reverb_process(q15->samples, q15->samples, n);
+        /* Independent master send return is handled in mix_block. */
+        (void)q15;
         (void)ric_audio_q15_overlay_expand(overlay, n);
     }
 #endif
