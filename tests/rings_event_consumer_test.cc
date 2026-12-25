@@ -23,6 +23,33 @@ ric_rings_note_group_t Group(uint8_t kind, uint16_t owner,
   g.notes[0] = a; g.notes[1] = b;
   return g;
 }
+void TestChordSlideRetainsCommonLane() {
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx,32u);
+  auto on = Group(RIC_RINGS_NOTE_ON,41u,60u,64u);
+  auto slide = Group(RIC_RINGS_NOTE_CHORD_SLIDE,41u,64u,67u);
+  Require(ric_rings_event_push_sequencer(&tx,&on), "stage initial chord");
+  Require(ric_rings_event_push_sequencer(&tx,&slide), "stage slide");
+  Require(ric_rings_event_transaction_validate(&tx), "validate slide");
+  GroupAllocatorState allocator = {};
+  Require(GroupAllocatorInit(&allocator,4u), "init slide allocator");
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx,&cursor);
+  VoiceCommand commands[8] = {};
+  size_t count=0u;
+  Require(ConsumeNextAction(tx,&cursor,&allocator,commands,8u,&count)==1,
+          "consume initial chord");
+  const uint32_t age=allocator.voices[0].age;
+  Require(ConsumeNextAction(tx,&cursor,&allocator,commands,8u,&count)==1,
+          "consume chord slide");
+  Require(count==3u && commands[2].kind==kVoiceCommandPitch &&
+          commands[2].voice==0u && commands[2].note==67u &&
+          commands[2].sample_offset==20u && !commands[2].reset_before_note_on,
+          "slide must retune only unmatched lane");
+  Require(allocator.voices[0].age==age && allocator.voices[0].owner_id==41u &&
+          allocator.voices[1].note==64u && allocator.voices[1].owner_id==41u,
+          "slide must preserve owner and common pitch");
+}
 void TestOrderedChordStrumAndRelease() {
   ric_rings_event_transaction_t tx = {};
   ric_rings_event_transaction_init(&tx, 32u);
@@ -325,6 +352,7 @@ void TestPitchTransactionChronology() {
 
 int main() {
   TestPitchTransactionChronology();
+  TestChordSlideRetainsCommonLane();
   TestOrderedChordStrumAndRelease();
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
