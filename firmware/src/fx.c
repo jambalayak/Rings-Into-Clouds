@@ -8,7 +8,7 @@
 /* Keep the full route linked while selecting the fixed diagnostic path. */
 static volatile uint8_t ric_dry_panel_diag = 1u;
 /* Dry-profile telemetry: written by audio ISR, read by panel UI. */
-static volatile uint32_t ric_dry_blocks, ric_dry_errors, ric_dry_active, ric_dry_peak;
+static volatile uint32_t ric_dry_blocks, ric_dry_errors, ric_dry_active, ric_dry_peak, ric_dry_active_peak;
 #endif
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
@@ -748,6 +748,7 @@ static void mix_block(int32_t *out, uint32_t n)
         if (ric_audio_consumer_process(0, n, &left, &right, &frames, &active) == 0 &&
             frames == n) {
             ric_dry_active = active;
+            if (active > ric_dry_active_peak) ric_dry_active_peak = active;
             int32_t peak = ric_rings_render_mix_stereo(
                 mix_l, mix_r, left, right, ric_rings_stereo_mid_scratch,
                 ric_rings_stereo_side_scratch, n, LEVEL_Q12[t->p[P_LEVEL] & 127],
