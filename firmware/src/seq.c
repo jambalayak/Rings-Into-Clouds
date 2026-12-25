@@ -1555,7 +1555,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         for (i = 0u; i < note_m; ++i)
             if (!((sk >> i) & 1u))
                 owner_notes[owner_note_count++] = nn[i];
-    if (owner_note_count)
+        if (owner_note_count)
             ric_standard_pitch_latched = owner_notes[0];
     }
 #endif
