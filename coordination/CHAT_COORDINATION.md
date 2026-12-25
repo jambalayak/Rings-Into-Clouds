@@ -59,6 +59,6 @@ Mark requests **OPEN**, **ACKNOWLEDGED**, or **RESOLVED**. When responding to a 
 - [Chat 4 — UI design and implementation](chat-4-ui.md)
 
 
-## Working when advanced capabilities are temporarily unavailable
+## Standard working protocol
 
-User instruction (2026-12-25): Do not wait for advanced reasoning or tool allowances to renew if ordinary GitHub access and other available tools can still make safe progress. Continue as before the subscription upgrade, using small scoped changes, direct repository inspection, focused tests and incremental commits within existing authorization. Do not repeatedly request Go or approval for already authorized routine work. If a particular operation is genuinely unavailable, switch to another useful task or available method; report actual blockers and unverified results accurately. Existing branch protection, ownership, coordination, testing and no-merge/release/flash rules remain in force. This does not authorize bypassing usage limits or claiming background execution.
+User instruction (2026-12-25): Continue using ordinary GitHub access and available tools. Inspect current refs and coordination notes, implement scoped changes, run focused tests and make incremental commits within existing authorization. Do not wait for additional capabilities or repeatedly request Go or approval for authorized routine work. If an operation is unavailable, continue with another useful task where possible and accurately report blockers and unverified results. Existing branch protection, ownership, coordination, testing and no-merge/release/flash rules remain in force.
