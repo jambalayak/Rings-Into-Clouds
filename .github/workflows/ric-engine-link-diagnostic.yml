@@ -14,6 +14,7 @@ on:
       - 'firmware/cxx/rings_clouds_abi.cc'
       - 'firmware/cxx/rings_event_transaction_storage.cc'
       - 'tests/owner_stream_target_size_probe.cc'
+      - 'tests/test_ric_dry_signal_path.py'
       - 'firmware/engines/**'
       - 'firmware/app.ld'
       - 'firmware/cxx/**'
