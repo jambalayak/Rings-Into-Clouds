@@ -1,3 +1,9 @@
+### 2026-12-25 — Exclusive drum source gating preparation
+
+- Producer dac8dddde76f103f4a474196d49ecc65fa682c09 gates Standard drum sequencer and arp when Marbles drums selected; Rings pitch-only clock exception limited to Rings. Marbles drum dispatch and outgoing drum release still pending; do not activate selector yet. Tests pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Preserve outgoing owner release
 
 - Host #51716834704 failed source-transition release regression. Producer d6211046d52a7a1ec3e4795d74ec700f6bc8aac0 exempts RELEASE from Standard excitation gating so outgoing Standard owners can be retired after the routing snapshot switches. Retest pending. Protected refs unchanged.
