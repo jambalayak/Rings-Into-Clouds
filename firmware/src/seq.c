@@ -182,7 +182,8 @@ static void ric_seq_stage_transition(track_t *t, uint8_t transition,
 {
     uint32_t p = trk_index(t), i;
     if (!ric_rings_staging_active || ric_seq_suppress_staging ||
-        !ric_rings_target_track(t) || !ric_rings_standard_producer_enabled(t))
+        !ric_rings_target_track(t) ||
+        (transition != RIC_RINGS_SEQ_TRANSITION_RELEASE && !ric_rings_standard_producer_enabled(t)))
         return;
     if (ric_seq_event_offset[p] != RIC_SEQ_EVENT_DEFERRED) {
         (void)ric_seq_stage_now(p, transition, notes, note_count, velocity,
