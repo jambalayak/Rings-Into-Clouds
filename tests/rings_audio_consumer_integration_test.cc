@@ -93,6 +93,30 @@ int main(void) {
         ric_rings_event_storage.workspace.effects_q15.samples,
         ric_rings_event_storage.workspace.effects_q15.samples, 32u) == 0);
 
+    /* Bypass must preserve every dry sample, including both channels and
+     * full-scale endpoints, regardless of the selected Clouds mode. */
+    ric_clouds_params_t saved = {};
+    assert(ric_clouds_get_params(&saved) == 0);
+    for (uint32_t mode = 0u; mode < RIC_CLOUDS_MODE_COUNT; ++mode) {
+        ric_clouds_params_t params = saved;
+        params.playback_mode = mode;
+        params.bypass = 1u;
+        assert(ric_clouds_set_params(&params) == 0);
+        ric_clouds_prepare();
+        ric_stereo_q15_buffer_t dry = {};
+        ric_stereo_q15_buffer_t output = {};
+        for (uint32_t i = 0u; i < 2u * RIC_CLOUDS_MAX_BLOCK_FRAMES; ++i)
+            dry.samples[i] = (i & 1u) ? 32767 : -32768;
+        ric_clouds_process(&dry, &output, RIC_CLOUDS_MAX_BLOCK_FRAMES);
+        for (uint32_t i = 0u; i < 2u * RIC_CLOUDS_MAX_BLOCK_FRAMES; ++i)
+            assert(output.samples[i] == dry.samples[i]);
+        ric_clouds_process(&dry, &dry, RIC_CLOUDS_MAX_BLOCK_FRAMES);
+        for (uint32_t i = 0u; i < 2u * RIC_CLOUDS_MAX_BLOCK_FRAMES; ++i)
+            assert(dry.samples[i] == ((i & 1u) ? 32767 : -32768));
+    }
+    assert(ric_clouds_set_params(&saved) == 0);
+    ric_clouds_prepare();
+
     puts("CPU1 Rings consumer init, empty and owner-paired trigger dispatch, Clouds and master reverb passed.");
     return 0;
 }
