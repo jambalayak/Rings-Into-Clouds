@@ -268,3 +268,7 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 - Added Chat 4 ownership and this UI handoff to `coordination/three-chat-handoff`.
 - No UI feature branch, firmware source change, build, test or Harbour package was created or run as part of this documentation update.
 - Feature implementation awaits Chat 4 startup and the required cross-chat interface review.
+
+### Backend recheck protocol
+
+At the start of each work pass and immediately before the final response, Chat 4 must re-read the shared coordination and backend handoff notes (Chats 1–3), check newly available interfaces and continue safe UI work where possible. Report the latest backend status; do not assume an earlier blocker persists.
