@@ -2740,6 +2740,27 @@ static int ric_standard_recording_test(void)
     seq_entry(0);
     step_record_mask = 0;
     bad += check("LIVE REC arms selected track during playback", rec_on(t));
+    /* Exercise the production recorder with controlled sequencer phase. */
+    t->seq_idx = 2;
+    t->seq_pos = 0;
+    rec_note(t, 60u, 96u);
+    bad += check("LIVE REC captures pitch and velocity at current step",
+        t->step[2].time == ST_NOTE && t->step[2].n == 1u &&
+        t->step[2].note[0] == 60u && t->step[2].vel == 96u);
+    t->seq_idx = 3;
+    rec_hold(t, 3u, 16u);
+    bad += check("LIVE REC held note extends into tie", t->step[3].time == ST_TIE);
+    t->seq_pos = step_samples(t, div_samples(t->p[P_SDIV]), 3u) / 2u;
+    rec_release(t, 60u);
+    bad += check("LIVE REC late release preserves tie and ends hold",
+        t->step[3].time == ST_TIE && !t->rh_n);
+    t->seq_idx = 15;
+    t->seq_pos = step_samples(t, div_samples(t->p[P_SDIV]), 15u) * 3u / 4u;
+    rec_note(t, 67u, 100u);
+    bad += check("LIVE REC late onset quantises across pattern wrap",
+        t->step[0].time == ST_NOTE && t->step[0].note[0] == 67u);
+    rec_release(t, 67u);
+
     song.rec = 0;
     bad += check("Disarming prevents live recording", !rec_on(t));
     midi_test_reset();
