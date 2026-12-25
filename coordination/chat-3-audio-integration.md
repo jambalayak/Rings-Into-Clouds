@@ -1,3 +1,10 @@
+### 2026-12-25 — Clouds bypass regression coverage
+
+- Five coordination files and seven refs refreshed at 8800be21; protected refs unchanged. Producer 8a3ed65 still preparation only.
+- Integration f3633a982f73aa6353de80ab2c97c8daaf12e5d9 adds exact dry bypass checks for all four Clouds modes, both in-place and separate stereo buffers, including Q15 endpoints. Test-only change in tests/rings_audio_consumer_integration_test.cc; no runtime or diagnostic baseline changes. Test execution pending; no duplicate manual CI.
+
+---
+
 ### 2026-12-25 — Integrated excitation separation regression PASS
 
 - All five coordination files and seven refs refreshed at `54697c43`; integration `1d49fbeb`, DSP `8603ad6f`, producer `e39ad391`, UI `18cfa764`, protected refs unchanged.
