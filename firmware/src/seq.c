@@ -206,35 +206,7 @@ static int ric_seq_stage_now(uint32_t p, uint8_t transition,
     const uint8_t *notes, uint32_t note_count, uint8_t velocity,
     uint32_t sample_offset)
 {
-    /* A singleton legato slide is a pitch command, not a second onset.
-     * The owner-aware consumer rejects duplicate NOTE_ON for a live owner. */
-    if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE &&
-        ric_seq_owner[p].owner.count == 1u && note_count == 1u && notes) {
-        if (ric_rings_seq_event_producer_stage_pitch(
-                &ric_rings_event_transaction_storage, &ric_seq_owner[p],
-                notes[0], sample_offset))
-            return 1;
-        ric_rings_event_fail_closed();
-        return 0;
-    }
-    /* Until the consumer supports partial chord-owner replacement, stage
-     * changed chords as an atomic release and new owner acquisition. An
-     * unchanged chord needs no onset or release at all. */
-    if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE &&
-        ric_seq_owner[p].owner.count && notes && note_count &&
-        ric_rings_seq_owner_notes_valid(notes, note_count)) {
-        uint32_t i, j;
-        const ric_rings_seq_owner_state_t *owner = &ric_seq_owner[p].owner;
-        if (owner->count == note_count) {
-            for (i = 0u; i < note_count; ++i) {
-                for (j = 0u; j < owner->count && notes[i] != owner->notes[j]; ++j) {}
-                if (j == owner->count) break;
-            }
-            if (i == note_count) return 1;
-        }
-        transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
-    }
-    if (!ric_rings_seq_event_producer_stage_shared(
+    if (!ric_rings_seq_event_producer_stage_live(
             &ric_rings_event_transaction_storage, &ric_seq_owner[p],
             &rings_sequencer_owner_allocator, transition, notes, note_count,
             sample_offset, velocity)) {
