@@ -2007,6 +2007,7 @@ static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_outputs_t marbles_outputs;
 static marbles_routing_t marbles_rings_routing;
+static uint8_t marbles_pitch_latched;
 static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
@@ -2071,7 +2072,7 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     __atomic_store_n(&marbles_runtime_output_snapshot.t3, marbles_outputs.t[2], __ATOMIC_RELAXED);
     marbles_runtime_output_write_end(&marbles_runtime_output_snapshot, publish_sequence);
 #if FELUCCA_RIC_EVENT_STAGING
-    const uint8_t marbles_pitch = marbles_rings_pitch_note(&marbles_rings_routing,
+    marbles_pitch_latched = marbles_rings_pitch_note(&marbles_rings_routing,
         marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
         marbles_rings_pitch_span_get());
     /* Control publication is independent of Rings excitation. */
@@ -2084,7 +2085,7 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
             block_samples, &plan) ||
         !marbles_rings_trigger_plan_append_note(
             &plan, &rings_sequencer_owner_allocator,
-            marbles_pitch,
+            marbles_pitch_latched,
             100u, &ric_rings_event_transaction_storage)) {
         ric_rings_event_transaction_fail_closed(
             &ric_rings_event_transaction_storage);
