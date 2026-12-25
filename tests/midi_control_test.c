@@ -2259,6 +2259,13 @@ static int rings_sequencer_source_selector_test(void)
     bad += check("Marbles restart resets only its own pitch latch",
         marbles_pitch_latched == 60u && ric_standard_pitch_latched == 67u);
     midi_test_reset();
+    __atomic_store_n(&ric_routing_requested, RIC_ROUTING_DRUMS, __ATOMIC_RELEASE);
+    bad += check("Legacy Rings selector preserves Marbles drums in both directions",
+        ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES) &&
+        ric_routing_requested_get() == (RIC_ROUTING_DRUMS | RIC_ROUTING_PITCH | RIC_ROUTING_STRUM) &&
+        ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_STANDARD) &&
+        ric_routing_requested_get() == RIC_ROUTING_DRUMS);
+    __atomic_store_n(&ric_routing_requested, 0u, __ATOMIC_RELEASE);
     bad += check("Rings sequencer source defaults to Standard",
         ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_STANDARD);
     bad += check("Rings sequencer source rejects invalid selector values",
