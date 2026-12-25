@@ -1,3 +1,10 @@
+### 2026-12-25 — Block snapshot and Marbles control separation
+
+- Producer commits 1e1d48f8 and 0169e68ded265cd3cdee79d075f31a2704ddb810: capture complete requested routing once per block; publish Marbles controls when any destination selects Marbles, but only stage Rings excitation when STRUM selects Marbles. Legacy selector remains the only writer, so mixed routing is not enabled yet.
+- C1/C3 agreement reviewed. Next: pitch latch/owner commands and exclusive drum dispatch. No compile or runtime test executed; do not import as complete routing. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Atomic routing publication and readback
 
 - Producer commits 71d8582c, 401588da and 9ddbd34544b3f8255a26b5ac43b59adc17c9a24b: atomic requested snapshot and public read-only ric_routing_requested_get(). Legacy selector still controls both Rings destinations together; drums remain Standard. Do not wire independent UI controls yet.
