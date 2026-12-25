@@ -63,20 +63,14 @@ static inline int32_t ric_ui_int_step(int32_t value, int32_t detents,
     return (int32_t)next;
 }
 
-/* The producer owns this setting. Read it back rather than caching a UI copy.
- * An Algorithm encoder change is bounded; no transport or Run state is touched. */
-static inline int ric_ui_sequencer_source_step(int32_t detents)
+/* Edit one destination only, using authoritative producer readback. */
+static inline int ric_ui_routing_step(uint32_t knob, int32_t detents)
 {
-    uint8_t current = ric_rings_sequencer_source_get();
-    uint8_t next = (uint8_t)ric_ui_int_step(current, detents,
-        RIC_RINGS_SEQUENCER_STANDARD, RIC_RINGS_SEQUENCER_MARBLES);
-    return next != current && ric_rings_sequencer_source_set(next);
-}
-
-static inline const char *ric_ui_sequencer_source_name(void)
-{
-    return ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_MARBLES
-        ? "MARBLES" : "STANDARD";
+    if (knob >= 3u || !detents) return 0;
+    uint8_t dest = (uint8_t)(1u << knob);
+    uint8_t current = ric_routing_source(ric_routing_requested_get(), dest);
+    uint8_t next = (uint8_t)ric_ui_int_step(current, detents, 0, 1);
+    return next != current && ric_routing_requested_set_source(dest, next);
 }
 
 static inline int32_t ric_ui_chord_step(int32_t chord, int32_t detents)
