@@ -1,3 +1,9 @@
+### 2026-12-25 — Initial Marbles drum dispatch
+
+- Producer a489b4bb5bf54e3a614af8fa5fe70cf6dc144aa0 dispatches T1/T2/T3 to first three existing drum lanes at velocity 100 only when Marbles drums selected, using existing note dispatch and sequencer-owned release. Mapping is provisional; verify ownership and drum one-shot behavior, timing and target build before UI activation. Prior cleanup host #51717316678 passed. New tests pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Drum source transition cleanup
 
 - Producer ac9bfc55b0783ebbc16d6485a37840b33fd64ed7 releases outgoing Standard drum sequencer/ARP notes and clears pending ratchets and nudges on transition to Marbles drums. Manual MIDI ownership not explicitly released. Prior gating host #51717153559 passed; new tests pending. Marbles trigger dispatch still required. Protected refs unchanged.
