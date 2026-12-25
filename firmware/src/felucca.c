@@ -28,6 +28,12 @@
 #ifndef FELUCCA_RIC_RUNTIME
 #define FELUCCA_RIC_RUNTIME 0  /* opt-in two-live-part runtime; keep off until every runtime consumer is gated */
 #endif
+#ifndef FELUCCA_RIC_AUDIO_POLL_DIAG
+#define FELUCCA_RIC_AUDIO_POLL_DIAG 0 /* Harbor-only, exclusive polled DMA service */
+#endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG && (!FELUCCA_RIC_PANEL_DRY_DIAG || !FELUCCA_RIC_PANEL_POLL_DIAG || !FELUCCA_RIC_PANEL_DIAG || !FELUCCA_RIC_RUNTIME)
+#error "Polled audio diagnostic requires the TIMER4-polled dry Rings profile"
+#endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c: settings, projects, user presets */
 #endif

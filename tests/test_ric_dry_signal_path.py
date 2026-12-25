@@ -83,5 +83,29 @@ class DrySignalPath(unittest.TestCase):
             self.assertIn(f'"{label}"', ui)
             self.assertIn(name, ui)
 
+    def test_polled_audio_exclusive_and_bounded(self):
+        audio = (SRC / "audio.c").read_text()
+        irq = audio[audio.index("void fm1_alnk0_irq(void)"):audio.index("extern void isr_alnk0")]
+        exclusive = irq[:irq.index("#else")]
+        self.assertIn("fm1_irq_mask(FM1_IRQ_ALNK0);", exclusive)
+        self.assertIn("return;", exclusive)
+        self.assertNotIn("audio_block(", exclusive)
+        poll = audio[audio.index("static void ric_audio_poll_diag(void)"):audio.index("static void audio_init(void)")]
+        self.assertLess(poll.index("fm1_audio_pending()"), poll.index("if (!(p & FM1_AUDIO_HALF)) return;"))
+        self.assertLess(poll.index("ric_audio_poll_accept(&last, half)"), poll.index("audio_block("))
+        self.assertLess(poll.index("audio_block("), poll.index("fm1_audio_ack_half()"))
+        self.assertNotIn("fm1_alnk0_irq(", poll)
+        self.assertNotIn("++ric_dry_irq_entries", poll)
+        self.assertIn("ric_dry_poll_late", poll)
+        init = audio[audio.index("static void audio_init(void)"):]
+        self.assertLess(init.rindex("fm1_audio_init("), init.index("fm1_irq_mask(FM1_IRQ_ALNK0)"))
+        main = (SRC / "main.c").read_text()
+        self.assertEqual(main.count("ric_audio_poll_diag();"), 2)
+        self.assertLess(main.index("audio_init();"), main.index("fm1_irq_enable_all();", main.index("audio_init();")))
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn('"POLL AUDIO "', ui)
+        self.assertIn('"LATE"', ui)
+        self.assertIn("ric_dry_poll_late", ui)
+
 if __name__ == "__main__":
     unittest.main()

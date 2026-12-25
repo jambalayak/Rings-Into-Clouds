@@ -219,6 +219,12 @@ static void shed_voice(void)
 
 void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_isr.S) */
 {
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    /* Unexpected IRQ must never contend with the main-loop buffer owner. */
+    ++ric_dry_irq_entries;
+    fm1_irq_mask(FM1_IRQ_ALNK0);
+    return;
+#else
     uint8_t p;
     uint32_t t0;
     felucca_dbg.in_audio = 1;                   /* first: TIMER5 nests from here on (main.c) */
@@ -276,6 +282,7 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
         felucca_dbg.cpu_q8 = song.cpu_q8;
     }
     felucca_dbg.in_audio = 0;
+#endif
 }
 extern void isr_alnk0(void);
 
@@ -298,6 +305,35 @@ static void ric_dry_sample_audio_entry(void)
 }
 #endif
 
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+#if !FELUCCA_RIC_EVENT_STAGING || !FELUCCA_RIC_RUNTIME
+#error "Polled audio diagnostic requires typed Rings DMA blocks"
+#endif
+#include "ric_audio_poll_gate.h"
+static uint32_t ric_dry_poll_late;
+/* Diagnostic-only main-context service. One real pending half at a time,
+ * never simulate an IRQ or replay a backlog. A sticky pending bit cannot
+ * render the same observed half twice. The LCD can delay polling, so this
+ * is explicitly not a real-time production scheduler. */
+static void ric_audio_poll_diag(void)
+{
+    static uint8_t last = RIC_AUDIO_POLL_NO_HALF;
+    uint8_t p = fm1_audio_pending();
+    if (!(p & FM1_AUDIO_HALF)) return;
+    uint32_t half = fm1_audio_free_half();
+    if (!ric_audio_poll_accept(&last, half)) return;
+    ric_dry_pending_seen |= p;
+    ++ric_dry_half_entries;
+    fm1_audio_ack_aux(p);
+    uint32_t b;
+    for (b = 0; b < HALF_FRAMES; b += CTL) {
+        audio_block(&abuf.blocks[half * (HALF_FRAMES / CTL) + b / CTL], CTL);
+    }
+    fm1_audio_ack_half();
+    if (fm1_audio_free_half() != half) ++ric_dry_poll_late;
+}
+#endif
+
 static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_audio.h) */
 {
     uint32_t i;
@@ -312,6 +348,9 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+#endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    fm1_irq_mask(FM1_IRQ_ALNK0); /* before global enable; sole owner is polling */
 #endif
 #if FELUCCA_RIC_PANEL_DRY_DIAG
     ric_dry_audio_init_stage = 2u;

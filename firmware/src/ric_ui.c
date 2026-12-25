@@ -772,8 +772,13 @@ static void ric_ui_draw(void)
     } else {
 #if FELUCCA_RIC_PANEL_DIAG
 #if FELUCCA_RIC_PANEL_DRY_DIAG
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        char heartbeat[24] = "POLL AUDIO ";
+        ric_ui_format_i32(heartbeat + 11, (int32_t)panel_second);
+#else
         char heartbeat[24] = "DRY TEST ";
         ric_ui_format_i32(heartbeat + 9, (int32_t)panel_second);
+#endif
         char dry_value[16];
         cv_text(10, 65, &AF_S, "BLOCK", T_MID);
         ric_ui_format_i32(dry_value, (int32_t)ric_dry_blocks);
@@ -781,9 +786,15 @@ static void ric_ui_draw(void)
         cv_text(110, 65, &AF_S, "ERR", T_MID);
         ric_ui_format_i32(dry_value, (int32_t)ric_dry_errors);
         cv_text(140, 65, &AF_S, dry_value, T_MID);
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        const char *dma_names[] = {"CFG", "RAW", "DMA", "LATE"};
+        uint32_t dma_vals[] = {ric_dry_dma_cfg, ric_dry_raw_pending,
+                               ric_dry_dma_halves, ric_dry_poll_late};
+#else
         const char *dma_names[] = {"CFG", "RAW", "DMA", "IPND"};
         uint8_t dma_vals[] = {ric_dry_dma_cfg, ric_dry_raw_pending,
                               ric_dry_dma_halves, ric_dry_irq_pending};
+#endif
         for (uint32_t j = 0u; j < 4u; ++j) {
             int32_t x = 5 + (int32_t)j * 59;
             cv_text(x, 94, &AF_S, dma_names[j], T_MID);

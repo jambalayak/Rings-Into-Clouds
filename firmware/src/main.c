@@ -261,6 +261,9 @@ static void fm1_main(void)
 #if FELUCCA_RIC_PANEL_POLL_DIAG
         panel_poll_diag();
 #endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        ric_audio_poll_diag();
+#endif
 #if FELUCCA_RIC_PANEL_DRY_DIAG
         ric_dry_sample_audio_entry();
 #endif
@@ -370,6 +373,9 @@ static void fm1_main(void)
         while ((uint32_t)(fm1_ticks() - frame_ticks) < 15000u * FM1_TICKS_PER_US) {
 #if FELUCCA_RIC_PANEL_POLL_DIAG
             panel_poll_diag();
+#endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+            ric_audio_poll_diag();
 #endif
 #else
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */

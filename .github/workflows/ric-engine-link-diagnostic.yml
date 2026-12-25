@@ -361,6 +361,41 @@ jobs:
               raise SystemExit("dry panel diagnostic link checks failed: " + "; ".join(errors))
           PY
 
+      - name: Link exclusive polled ALNK0 dry Rings profile (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+          FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+          FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/ric_audio_poll_gate_test.c -o /tmp/ric_audio_poll_gate_test
+          /tmp/ric_audio_poll_gate_test
+          .venv/bin/python - <<'PY'
+          import tools.build as b
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          errors += b.mmio_check()
+          for note in notes:
+              print("AUDIO POLL CHECK:", note)
+          if any(marker not in image for marker in (
+              b"POLL AUDIO ", b"DAC TEST: HOLD PLAY", b"CFG", b"RAW", b"DMA", b"LATE",
+          )):
+              errors.append("polled audio diagnostic UI markers absent")
+          for name in (
+              "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+              "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+              "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+              "c1text.bin", "felucca.dis",
+          ):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("polled audio diagnostic link checks failed: " + "; ".join(errors))
+          PY
+
       - name: Link TIMER5 IRQ independent-frame probe (no package)
         if: github.ref_name == 'feature/rings-into-clouds-integration'
         env:
