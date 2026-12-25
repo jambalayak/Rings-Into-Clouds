@@ -57,15 +57,20 @@ class DrySignalPath(unittest.TestCase):
         end = audio.index("static void audio_init(void)", start)
         block = audio[start:end]
         self.assertIn("#if FELUCCA_RIC_PANEL_DRY_DIAG", audio[:start].split("extern void isr_alnk0(void);")[-1])
+        self.assertIn("fm1_audio_diag_sample(buf, HALF_WORDS, isr_alnk0", block)
+        for name in ("ric_dry_dma_cfg", "ric_dry_raw_pending", "ric_dry_dma_halves", "ric_dry_irq_pending"):
+            self.assertIn("&" + name, block)
+        self.assertNotRegex(block, r"FM1_(?:ALNK|VEC|ICFG|IPND)")
+        block = (SRC.parent / "hal" / "fm1_audio_diag.h").read_text()
         for register in ("FM1_ALNK_CON0", "FM1_ALNK_LEN", "FM1_ALNK_ADR3",
                          "FM1_VEC[FM1_IRQ_ALNK0]", "FM1_ICFG(FM1_IRQ_ALNK0)",
                          "fm1_icfg()", "FM1_IPND(", "fm1_audio_pending()"):
             self.assertIn(register, block)
         for bit in (1, 2, 4, 8, 16, 32):
             self.assertIn(f"cfg |= {bit}u", block)
-        self.assertIn("ric_dry_raw_pending |= fm1_audio_pending() & 0xF0u", block)
-        self.assertIn("ric_dry_dma_halves |=", block)
-        self.assertIn("ric_dry_irq_pending |=", block)
+        self.assertIn("*raw_pending |= fm1_audio_pending() & 0xF0u", block)
+        self.assertIn("*dma_halves |=", block)
+        self.assertIn("*irq_pending |=", block)
         self.assertNotRegex(block, r"FM1_[A-Z0-9_]+\s*(?:[|&^+\-]?=)(?!=)")
         for forbidden in ("fm1_audio_ack", "fm1_irq_on(", "fm1_irq_off(",
                           "fm1_irq_mask(", "fm1_irq_attach(", "audio_block("):

@@ -341,6 +341,7 @@ jobs:
           import tools.build as b
           image, syms, dis, rt = b.build_app()
           errors, notes = b.check(image, syms, dis, rt)
+          errors += b.mmio_check()
           for note in notes:
               print("DRY CHECK:", note)
           if any(marker not in image for marker in (

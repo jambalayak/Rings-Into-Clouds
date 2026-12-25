@@ -280,30 +280,21 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
 extern void isr_alnk0(void);
 
 #if FELUCCA_RIC_PANEL_DRY_DIAG
+#include "fm1_audio_diag.h"
 /* Read-only, once per UI frame, independent of ALNK0 interrupt delivery.
  * CFG bits: run=1, length=2, address=4, vector=8, source enable/prio=16,
  * global ICFG enable=32. DMA reports sampled free-half bits (1/2/3);
  * RAW and IPND latch observed pending bits. Sampling can miss transients. */
 static void ric_dry_sample_audio_entry(void)
 {
-    uint16_t con0 = FM1_ALNK_CON0;
-    uint8_t cfg = 0u;
-    if (con0 & 0x800u) cfg |= 1u;
-    if (FM1_ALNK_LEN == HALF_WORDS) cfg |= 2u;
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
-    if (FM1_ALNK_ADR3 == (uint32_t)(uintptr_t)abuf.words) cfg |= 4u;
+    const int32_t *buf = abuf.words;
 #else
-    if (FM1_ALNK_ADR3 == (uint32_t)(uintptr_t)abuf) cfg |= 4u;
+    const int32_t *buf = abuf;
 #endif
-    if (FM1_VEC[FM1_IRQ_ALNK0] == (uint32_t)(uintptr_t)isr_alnk0) cfg |= 8u;
-    if (((FM1_ICFG(FM1_IRQ_ALNK0) >> ((FM1_IRQ_ALNK0 & 7u) * 4u)) & 15u) == 7u)
-        cfg |= 16u; /* priority 3, enable 1, as configured by fm1_audio_init */
-    if (fm1_icfg() & 0x100u) cfg |= 32u;
-    ric_dry_dma_cfg = cfg;
-    ric_dry_raw_pending |= fm1_audio_pending() & 0xF0u;
-    ric_dry_dma_halves |= (uint8_t)(1u << (((con0 >> 15) & 1u) ^ 1u));
-    ric_dry_irq_pending |= (uint8_t)((FM1_IPND(FM1_IRQ_ALNK0 >> 5) >>
-        (FM1_IRQ_ALNK0 & 31u)) & 1u);
+    fm1_audio_diag_sample(buf, HALF_WORDS, isr_alnk0, &ric_dry_dma_cfg,
+                          &ric_dry_raw_pending, &ric_dry_dma_halves,
+                          &ric_dry_irq_pending);
 }
 #endif
 
