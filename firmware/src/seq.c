@@ -82,7 +82,10 @@ static int8_t held_dt[NTRK][16];
 static volatile uint8_t kb_asleep;       /* MENU > SCREEN OFF (ui.c): the screen dark or waking, a key pressed now only
                                           * wakes it (silent, no layer, its release nothing) */
 static uint8_t last_note = 60;
-static volatile uint8_t ric_rings_sequencer_source_requested = RIC_RINGS_SEQUENCER_STANDARD;
+/* Requested routing is published as one byte. Legacy callers currently
+ * select both Rings destinations together; drums remain Standard until
+ * independent dispatch is implemented. */
+static volatile uint8_t ric_routing_requested = 0u;
 static uint8_t ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_STANDARD;
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
@@ -97,14 +100,16 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
 
 uint8_t ric_rings_sequencer_source_get(void)
 {
-    return __atomic_load_n(&ric_rings_sequencer_source_requested, __ATOMIC_ACQUIRE);
+    return ric_routing_source(__atomic_load_n(&ric_routing_requested, __ATOMIC_ACQUIRE), RIC_ROUTING_STRUM);
 }
 
 int ric_rings_sequencer_source_set(uint8_t source)
 {
     if (source != RIC_RINGS_SEQUENCER_STANDARD && source != RIC_RINGS_SEQUENCER_MARBLES)
         return 0;
-    __atomic_store_n(&ric_rings_sequencer_source_requested, source, __ATOMIC_RELEASE);
+    __atomic_store_n(&ric_routing_requested,
+        source == RIC_RINGS_SEQUENCER_MARBLES ? (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM) : 0u,
+        __ATOMIC_RELEASE);
     return 1;
 }
 
