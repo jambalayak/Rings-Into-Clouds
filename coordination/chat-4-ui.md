@@ -129,6 +129,14 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — Unified control: master reverb sends wired into Effects UI
+
+- UI commit `f58d0752677ec49e004c4b0e7b4e0b4f9087ffe7` atomically imports six byte-identical tested integration backend blobs (rings_clouds_abi.h/.cc, rings_stereo_reverb.h/.c, fx.c, audio.c) plus ric_ui.c. Verified all six diffs consist only of shared reverb/send changes; no unrelated file or branch merge. Effects opens on Rings Send/Drum Send, SELECT switches to feedback/damping/mix, REC toggles master bypass; authoritative packed getter/setter, no shadow send state, zero-default sends preserved. Exact-HEAD UI #51738314362 PASS, target #51738314425 PASS (job 159943077695: combined image 418268 B, RAM free 9328 B, POOL free 12176 B; strict image 337888 B, RAM free 9956 B, POOL free 178056 B).
+- UI commit `253e0666e87a9a729b0b5b5061dcd624f773d1d0` adds actual send edit adapter in ric_ui_state.h, uses it from ric_ui.c, adds regression in tests/ric_ui_state_test.c for independent edits, invalid knob, no-op endpoints, extreme detents, authoritative readback, failed write. Local C11 `-Wall -Wextra -Werror` host test PASS. Final exact-HEAD UI #51738457295 and target #51738457280 in progress at first check. No runtime validation or combined integration import yet; independent routing still pending. Protected refs unchanged; no merge, package, release or flash.
+
+---
+
+
 ### 2026-12-25 — Unified control: remove obsolete Clouds reverb
 
 - UI commit `71c79aa45cecc583e21af42b6b5b6373d2784302` changes only firmware/src/ric_ui.c: no Clouds reverb knob or label; force the retained ABI field to zero after loading settings, preserve master feedback/damping/mix/bypass, omit empty control tile. Independent sends still await selective adoption of the authoritative integration backend. Exact-HEAD UI #51735147102 PASS (state tests, MIDI/selector regression, actual UI syntax); target #51735147095 PASS, job 159932957349: combined image 417048 B, RAM free 9360 B, POOL free 12176 B; strict image 336684 B, RAM free 9956 B, POOL free 178056 B. UI branch results only; combined integration/runtime unverified. All five coordination files and eight refs refreshed; protected refs unchanged. No merge, package or flash.
