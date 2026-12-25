@@ -1,6 +1,6 @@
 ### 2026-12-25 — Unified control: UI selectively adopts master send backend
 
-- UI `f58d0752677ec49e004c4b0e7b4e0b4f9087ffe7` contains byte-identical tested integration versions of six authoritative reverb/mixer files. UI exposes independent Q15 sends, master controls and bypass. Both UI and target profiles pass on this commit, with combined UI-branch RAM free 9328 B and POOL free 12176 B. Follow-up UI regression commit `253e0666e87a9a729b0b5b5061dcd624f773d1d0` local test PASS, exact target checks pending. Integration HEAD unchanged at 227e61e2. No combined integration import yet; do not treat UI branch target evidence as actual runtime or final integration. No packaging/merge/flash.
+- UI `f58d0752677ec49e004c4b0e7b4e0b4f9087ffe7` contains byte-identical tested integration versions of six authoritative reverb/mixer files. UI exposes independent Q15 sends, master controls and bypass. Both UI and target profiles pass on this commit, with combined UI-branch RAM free 9328 B and POOL free 12176 B. Follow-up UI regression commit `253e0666e87a9a729b0b5b5061dcd624f773d1d0` local test PASS, exact UI #51738457295 and target #51738457280 PASS; both memory reserves met. Integration HEAD unchanged at 227e61e2. No combined integration import yet; do not treat UI branch target evidence as actual runtime or final integration. No packaging/merge/flash.
 
 ---
 
