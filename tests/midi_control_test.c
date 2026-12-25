@@ -2249,6 +2249,16 @@ static int rings_sequencer_source_selector_test(void)
     midi_test_reset();
     rings = &trk[live_project_track(0u)];
     drums = &trk[live_project_track(1u)];
+    ric_standard_pitch_latched = 72u;
+    marbles_pitch_latched = 48u;
+    seq_start();
+    bad += check("Standard restart resets only its own pitch latch",
+        ric_standard_pitch_latched == 60u && marbles_pitch_latched == 48u);
+    ric_standard_pitch_latched = 67u;
+    marbles_generator_reset();
+    bad += check("Marbles restart resets only its own pitch latch",
+        marbles_pitch_latched == 60u && ric_standard_pitch_latched == 67u);
+    midi_test_reset();
     bad += check("Rings sequencer source defaults to Standard",
         ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_STANDARD);
     bad += check("Rings sequencer source rejects invalid selector values",
