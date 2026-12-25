@@ -705,6 +705,20 @@ static inline int16_t ric_mix_send_sample(int32_t rings, int32_t drums,
 }
 #endif
 
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+/* Build a stereo send from isolated track accumulators. Clamp before
+ * multiplying so two full-scale Q15 contributions cannot overflow int32. */
+static inline int16_t ric_master_send_sample(int32_t rings, int32_t drums,
+                                              uint32_t sends)
+{
+    int32_t r = clamp(rings, -32768, 32767);
+    int32_t d = clamp(drums, -32768, 32767);
+    int32_t sum = ((r * (int32_t)(sends & 0x7fffu)) >> 15) +
+                  ((d * (int32_t)((sends >> 16) & 0x7fffu)) >> 15);
+    return (int16_t)clamp(sum, -32768, 32767);
+}
+#endif
+
 static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
