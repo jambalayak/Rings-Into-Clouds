@@ -34,11 +34,16 @@ typedef struct {
 } ric_rings_patch_t;
 
 /* Stable additive owner-addressed command ABI (v1). A reset marker is valid
- * only on NOTE_ON and is applied at its exact sample within the render chunk. */
+ * only on NOTE_ON and is applied at its exact sample within the render chunk.
+ * PITCH=5 retunes one existing active sequencer owner, with zero velocity,
+ * trigger/reset and single NOTE_GROUP member. PITCH precedes coincident lane
+ * triggers, never allocates or excites, and cannot target released/manual owners.
+ * Native kind 4 remains STRUM, distinct from producer-group PITCH=4. */
 enum {
     RIC_RINGS_ABI_NOTE_ON = 1u,
     RIC_RINGS_ABI_NOTE_OFF = 2u,
     RIC_RINGS_ABI_RETRIGGER = 3u,
+    RIC_RINGS_ABI_PITCH = 5u,
     RIC_RINGS_ABI_SOURCE_MIDI = 1u,
     RIC_RINGS_ABI_SOURCE_KEYBOARD = 2u,
     RIC_RINGS_ABI_SOURCE_SEQUENCER = 3u,

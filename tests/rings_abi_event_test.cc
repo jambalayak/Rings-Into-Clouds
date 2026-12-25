@@ -157,6 +157,119 @@ void TestCloudsShortFrameStorageLifetime() {
                 "partial-overlap Clouds output was not rejected");
     }
 }
+// Render identical deterministic, initially unexcited owners. Changing pitch
+// to the same value must not introduce the excitation visible on RETRIGGER.
+constexpr size_t kProbeFrames = 24u * 32u;
+void RenderPitchProbe(uint32_t model, uint8_t kind, uint8_t note,
+                      float* probe_out, float* probe_aux, bool combined = false) {
+    ric_rings_performance_t performance = {
+        0u, 0u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
+    };
+    const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    float input[24] = {}, out[24] = {}, aux[24] = {};
+    stmlib::Random::Seed(0x51ed270bu);
+    InitModel(model);
+    ric_rings_voice_command_t on = {};
+    on.owner_id = 701u;
+    on.source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
+    on.kind = RIC_RINGS_ABI_NOTE_ON;
+    on.note = 60u;
+    on.velocity = 100u;
+    on.batch_count = 1u;
+    on.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
+    Require(ric_rings_process_voice_commands(&performance, &patch, input,
+                out, aux, 24u, &on, 1u) == 0, "quiet owner setup failed");
+
+    performance.internal_exciter = 1u;
+    ric_rings_voice_command_t event = on;
+    event.kind = kind;
+    event.sample_offset = 7u;
+    event.note = note;
+    event.velocity = kind == RIC_RINGS_ABI_RETRIGGER ? 100u : 0u;
+    for (size_t i = 0; i < kProbeFrames; i += 24u) {
+        const bool emit = i == 0u && kind != 0u;
+        const int32_t status = combined
+            ? ric_rings_process_voice_commands_and_strum_events(
+                  &performance, &patch, input, probe_out + i, probe_aux + i,
+                  24u, emit ? &event : nullptr, emit ? 1u : 0u, nullptr, 0u)
+            : ric_rings_process_voice_commands(&performance, &patch, input,
+                  probe_out + i, probe_aux + i, 24u,
+                  emit ? &event : nullptr, emit ? 1u : 0u);
+        Require(status == 0, "pitch excitation probe rejected");
+    }
+}
+
+void TestPitchOnlyABI(uint32_t model) {
+    float quiet[kProbeFrames], quiet_aux[kProbeFrames];
+    float pitch[kProbeFrames], pitch_aux[kProbeFrames];
+    float trigger[kProbeFrames], trigger_aux[kProbeFrames];
+    RenderPitchProbe(model, 0u, 60u, quiet, quiet_aux);
+    RenderPitchProbe(model, RIC_RINGS_ABI_PITCH, 60u, pitch, pitch_aux);
+    RenderPitchProbe(model, RIC_RINGS_ABI_RETRIGGER, 60u, trigger, trigger_aux);
+    double pitch_delta = 0.0, trigger_delta = 0.0;
+    for (size_t i = 0; i < kProbeFrames; ++i) {
+        Require(std::isfinite(pitch[i]) && std::isfinite(pitch_aux[i]),
+                "pitch probe produced non-finite output");
+        const double pl = pitch[i] - quiet[i], pr = pitch_aux[i] - quiet_aux[i];
+        const double tl = trigger[i] - quiet[i], tr = trigger_aux[i] - quiet_aux[i];
+        pitch_delta += pl * pl + pr * pr;
+        trigger_delta += tl * tl + tr * tr;
+    }
+    std::printf("Pitch-only ABI model %u: pitch delta energy %.9g; trigger delta energy %.9g\n",
+                model, pitch_delta, trigger_delta);
+    Require(trigger_delta > 1.0e-10, "positive-control retrigger did not excite");
+    Require(pitch_delta <= 1.0e-12 + trigger_delta * 1.0e-5,
+            "pitch-only command produced excitation beyond tolerance");
+
+    // Real changed-pitch event, then invalid native kind/metadata and stale owner.
+    RenderPitchProbe(model, RIC_RINGS_ABI_PITCH, 67u, pitch, pitch_aux, true);
+    ric_rings_performance_t performance = {
+        0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
+    };
+    const ric_rings_patch_t patch = {0.43f, 0.61f, 0.72f, 0.28f};
+    float input[24] = {}, out[24], aux[24];
+    ric_rings_voice_command_t event = {};
+    event.owner_id = 701u;
+    event.kind = RIC_RINGS_ABI_PITCH;
+    event.source = RIC_RINGS_ABI_SOURCE_SEQUENCER;
+    event.note = 72u;
+    event.sample_offset = 7u;
+    event.batch_count = 1u;
+    event.batch_kind = RIC_RINGS_ABI_BATCH_NOTE_GROUP;
+    double before = 0.0, after = 0.0;
+    Require(ric_rings_voice_tail_energy(0u, &before) == 0,
+            "pitch-only initial tail query failed");
+    for (unsigned field = 0u; field < 8u; ++field) {
+        ric_rings_voice_command_t bad = event;
+        switch (field) {
+            case 0u: bad.kind = 4u; break; // group PITCH is NOT native PITCH
+            case 1u: bad.owner_id++; break;
+            case 2u: bad.source = RIC_RINGS_ABI_SOURCE_MIDI; break;
+            case 3u: bad.velocity = 1u; break;
+            case 4u: bad.reset_before_note_on = 1u; break;
+            case 5u: bad.trigger_mask = 1u; break;
+            case 6u: bad.reserved[0] = 1u; break;
+            case 7u: bad.sample_offset = 24u; break;
+        }
+        for (size_t i = 0; i < 24u; ++i) out[i] = 17.0f, aux[i] = -19.0f;
+        Require(ric_rings_process_voice_commands(&performance, &patch, input,
+                    out, aux, 24u, &bad, 1u) == -1,
+                "invalid pitch-only ABI command accepted");
+        for (size_t i = 0; i < 24u; ++i)
+            Require(out[i] == 17.0f && aux[i] == -19.0f,
+                    "invalid pitch-only command changed output");
+        Require(ric_rings_voice_tail_energy(0u, &after) == 0 && after == before,
+                "invalid pitch-only command changed tail state");
+    }
+    event.kind = RIC_RINGS_ABI_NOTE_OFF;
+    event.note = 67u;
+    Require(ric_rings_process_voice_commands(&performance, &patch, input,
+                out, aux, 24u, &event, 1u) == 0, "pitch owner release failed");
+    event.kind = RIC_RINGS_ABI_PITCH;
+    Require(ric_rings_process_voice_commands(&performance, &patch, input,
+                out, aux, 24u, &event, 1u) == -1, "released pitch owner accepted");
+}
+
 void TestInvalidEventsDoNotTouchOutput() {
     ric_rings_performance_t performance = {
         0u, 1u, 0u, 0u, 0.0f, 60.0f, 0.0f, 4
@@ -205,6 +318,7 @@ int main() {
     Require(ric_dsp_construct() == 0, "DSP construct failed");
     for (uint32_t model = 0u; model < 5u; ++model) {
         TestOwnerCommandResetABI(model);
+        TestPitchOnlyABI(model);
     }
     TestInvalidEventsDoNotTouchOutput();
     TestCloudsShortFrameStorageLifetime();

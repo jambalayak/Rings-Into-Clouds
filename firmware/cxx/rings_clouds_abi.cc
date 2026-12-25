@@ -519,6 +519,10 @@ extern "C" int32_t ric_rings_strummer_process(const float *exciter, uint32_t fra
  * matching the firmware's one Rings render stream; no heap allocation. */
 static ric::rings_event::LaneCommandSchedule ric_owner_schedule;
 
+static_assert(static_cast<uint32_t>(RIC_RINGS_ABI_PITCH) ==
+                  static_cast<uint32_t>(ric::rings_event::kVoiceCommandPitch),
+              "owner command PITCH ABI mismatch");
+
 extern "C" int32_t ric_rings_process_voice_commands(
     const ric_rings_performance_t *performance_state,
     const ric_rings_patch_t *patch,
@@ -536,8 +540,10 @@ extern "C" int32_t ric_rings_process_voice_commands(
     for (uint32_t i = 0; i < command_count; ++i) {
         if (commands[i].reserved[0] || commands[i].reserved[1] ||
             commands[i].trigger_mask ||
-            commands[i].kind < ric::rings_event::kVoiceCommandNoteOn ||
-            commands[i].kind > ric::rings_event::kVoiceCommandRetrigger)
+            (commands[i].kind != RIC_RINGS_ABI_NOTE_ON &&
+             commands[i].kind != RIC_RINGS_ABI_NOTE_OFF &&
+             commands[i].kind != RIC_RINGS_ABI_RETRIGGER &&
+             commands[i].kind != RIC_RINGS_ABI_PITCH))
             return -1;
     }
 
@@ -574,8 +580,10 @@ extern "C" int32_t ric_rings_process_voice_commands_and_strum_events(
     for (uint32_t i = 0; i < command_count; ++i) {
         if (commands[i].reserved[0] || commands[i].reserved[1] ||
             commands[i].trigger_mask ||
-            commands[i].kind < ric::rings_event::kVoiceCommandNoteOn ||
-            commands[i].kind > ric::rings_event::kVoiceCommandRetrigger)
+            (commands[i].kind != RIC_RINGS_ABI_NOTE_ON &&
+             commands[i].kind != RIC_RINGS_ABI_NOTE_OFF &&
+             commands[i].kind != RIC_RINGS_ABI_RETRIGGER &&
+             commands[i].kind != RIC_RINGS_ABI_PITCH))
             return -1;
     }
     if (!ric::rings_event::BuildLaneCommandSchedule(

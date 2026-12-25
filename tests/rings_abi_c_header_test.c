@@ -1,5 +1,8 @@
 /* C compilation check for the stable Rings part-level ABI. */
 #include "rings_clouds_abi.h"
+
+_Static_assert(RIC_RINGS_ABI_PITCH == 5u, "native PITCH encoding");
+_Static_assert(sizeof(ric_rings_voice_command_t) == 16u, "owner command ABI layout");
 #include "rings_event_transaction_storage.h"
 
 int main(void)
