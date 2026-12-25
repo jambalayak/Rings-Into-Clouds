@@ -151,7 +151,8 @@ static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left
   float accum[2]={0.0f,0.0f};
   for(tap=0;tap<taps;++tap){
    uint32_t at=start+tap;
-   if(at>=RIC_RATE_HISTORY_TAPS)at-=RIC_RATE_HISTORY_TAPS;float scale=1.0f/1073741824.0f;
+   if(at>=RIC_RATE_HISTORY_TAPS) { at-=RIC_RATE_HISTORY_TAPS; }
+   float scale=1.0f/1073741824.0f;
    int32_t coeff=ric_rate_coefficient(s,s->phase,tap);
    accum[0]+=(float)coeff*scale*s->history[0][at];
    accum[1]+=(float)coeff*scale*s->history[1][at];
