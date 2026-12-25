@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: master reverb connected
+
+- Integration commits edaaca398f02a6326550b7a2164e779f33bb4828 and 227e61e210fcf1a0deb161cc39b6c9d6478271eb remove legacy full-mix reverb and connect independent post-Clouds Rings/Drums sends to one wet-only return before master gain. Sequential commits used because connector omits base tree metadata; intermediate commit dry only. 2*CTL int16 stack scratch, target stack/timing and runtime validation pending. Prior isolated taps passed all four workflows. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: isolated track taps
 
 - Integration 40d9eeec0f5eb774c3f53aad21ae5307b2f63c5f isolates post-Clouds Rings in existing output scratch and Drums in mix accumulators, including CPU2 join and CPU1 fallback, then restores dry sum. No extra persistent buffer. Wet return wiring remains pending; prior c6d729b7 four workflows passed. New validation pending. Protected refs unchanged.
