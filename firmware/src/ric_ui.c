@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * RINGS INTO CLOUDS: product UI for the FM-1 panel.
+ * RESONANT SKY: product UI for the FM-1 panel.
  *
  * This file is included into felucca.c after the low-level panel, graphics,
  * sequencer and parameter modules. Input and drawing stay in main context.
@@ -672,7 +672,7 @@ static void ric_ui_draw(void)
     cv_begin(240u, 124u, T_BG);
     cv_rect(0, 0, 240, 30, T_SURF);
     cv_rect(0, 29, 240, 1, ink);
-    cv_text(10, 7, &AF_M, "RINGS INTO CLOUDS", T_TEXT);
+    cv_text(10, 7, &AF_M, "RESONANT SKY", T_TEXT);
     cv_text_r(230, 9, &AF_S, status, ink, T_SURF);
     cv_text_fit(10, 42, &AF_M, ric_ui_page_name(), T_THEME, T_BG, 220);
     cv_text_r(230, 63, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
