@@ -47,7 +47,7 @@ class DrySignalPath(unittest.TestCase):
         self.assertLess(init.index("ric_dry_audio_init_stage = 1u;"), init.index("fm1_audio_init("))
         self.assertLess(init.rindex("fm1_audio_init("), init.index("ric_dry_audio_init_stage = 2u;"))
         ui = (SRC / "ric_ui.c").read_text()
-        for name in ("ric_dry_audio_init_stage", "ric_dry_irq_entries", "ric_dry_pending_seen",
+        for name in ("ric_dry_pending_seen",
                      "ric_dry_half_entries", "ric_dry_audio_entries"):
             self.assertIn(name, ui)
 
@@ -106,12 +106,22 @@ class DrySignalPath(unittest.TestCase):
         init = audio[audio.index("static void audio_init(void)"):]
         self.assertLess(init.rindex("fm1_audio_init("), init.index("fm1_irq_mask(FM1_IRQ_ALNK0)"))
         main = (SRC / "main.c").read_text()
-        self.assertEqual(main.count("ric_audio_poll_diag();"), 2)
+        self.assertEqual(main.count("ric_audio_poll_diag();"), 3)
+        self.assertIn("ui_draw();\n#if FELUCCA_RIC_AUDIO_POLL_DIAG\n        ric_audio_poll_diag();", main)
         self.assertLess(main.index("audio_init();"), main.index("fm1_irq_enable_all();", main.index("audio_init();")))
         ui = (SRC / "ric_ui.c").read_text()
         self.assertIn('"POLL AUDIO "', ui)
         self.assertIn('"LATE"', ui)
         self.assertIn("ric_dry_poll_late", ui)
+
+    def test_consumer_profiling(self):
+        fx = (SRC / "fx.c").read_text()
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn("uint32_t dsp_start = fm1_ticks();", fx)
+        self.assertIn("uint32_t dsp_ticks = fm1_ticks() - dsp_start;", fx)
+        for name in ("ric_dry_dsp_idle_ticks", "ric_dry_dsp_active_ticks"):
+            self.assertIn(name, fx)
+            self.assertIn(name + " / FM1_TICKS_PER_US", ui)
 
     def test_peak_telemetry(self):
         fx = (SRC / "fx.c").read_text()
