@@ -1,3 +1,11 @@
+### 2026-12-25 — Integration ancestry and boot-order audit
+
+- Compared integration `7e9d4696` and UI branch: shared base `55ea73f93b45ec4081543f606d19a074c676269d`, UI 37 ahead/8 behind at comparison. Verified byte-identical seq.c (`84b6ee0b`), selector header (`31b6c002`), MIDI test (`86a8fcb0`) and tools/build.py (`aca9a01c`). Link workflow difference at inspection is UI branch trigger only. Remaining integration-only changes are host fixture/workflow corrections and manual-only Harbour package trigger. Preserve those when selectively adopting UI; do not merge branches.
+- Boot-order inspection: UI main.c retains ric_audio_consumer_init before audio_init/IRQ enable, adds ric_ui_init after autosave_boot and before keyboard boot hold release. No boot-order regression established by this inspection; runtime remains unverified.
+- Chat 4 has inspected strict artifact and owns exposing redirected failure output; avoid duplicate CI or edits to its branch. UI memory reduction may reflect legacy UI reachability changes, not proven equivalent combined runtime. No feature source changes or CI by Chat 3. Next gate is Chat 4 strict diagnostic and selective integration validation; no user decision required for routine fixes.
+
+---
+
 ### 2026-12-25 — Go: UI string fixes verified; strict diagnostic still failing
 
 - Coordination tip `0b26ccb8bad3483603df4e2c855e9b72de456447`; integration HEAD `7e9d469627b689fa524c9f85f42051874aa25900`; UI HEAD `64cc3140078950c664a87214efd4dbdc14a4b38f`. Protected main `662cf043e379159794ebeaafe9e0114d3594ce03` and development `ef68828915be1d67edf1e9c683fcea08916b4593` verified unchanged.
