@@ -1,3 +1,9 @@
+### 2026-12-25 — Explicit selected pitch in Marbles strum planner
+
+- Producer commit `e60e06292e57bfd2d649b3f0eec60b379d7d82d0`: `marbles_rings_trigger_plan_append_note()` accepts a selected MIDI note independently of Marbles pitch generation; existing append API delegates to it. No event ABI change. Runtime latch, sample ordering, retune, drum dispatch and independent writes still pending. No tests executed. All five coordination files reviewed; protected branches not modified.
+
+---
+
 ### 2026-12-25 — Shared pitch conversion
 
 - Producer fab720d0de67ad66149a7e1055797e64e3210ff8: extract marbles_rings_pitch_note() from existing trigger bridge, retaining identical Q8 rounding and MIDI clamping. Pitch conversion now callable without owner allocation or strum staging. No new event ABI or mixed routing enabled yet.
