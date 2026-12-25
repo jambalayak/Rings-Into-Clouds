@@ -5,6 +5,7 @@
  * sequencer and parameter modules. Input and drawing stay in main context.
  */
 #include "ric_ui_project_state.h"
+#include "ric_ui_project_panel.h"
 
 #define RIC_UI_RINGS_INK RGB(231, 158, 67)
 #define RIC_UI_CLOUDS_INK RGB(83, 190, 160)
@@ -180,6 +181,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     algo_delta = panel_enc(EN_ALGO);
     preset_delta = panel_enc(EN_PRESET);
     for (id = 0; id < 4u; ++id) knobs[id] = panel_enc(EN_K1 + id);
+    if (ric_ui_project_dispatch(pressed, select_delta, knobs[0])) {
+        song.grid = ric_ui.active_track ? 1u : 0u;
+        ric_ui_publish();
+        return;
+    }
 
     if (select_delta) {
         if (ric_ui.page == RIC_UI_CLOUDS) {
@@ -387,7 +393,7 @@ static const char *ric_ui_page_name(void)
 {
     static const char *const names[RIC_UI_PAGE_COUNT] = {
         "PERFORMANCE", "RINGS", "CLOUDS", "MARBLES",
-        "SEQUENCER", "DRUMS", "EFFECTS", "GLOBAL"
+        "SEQUENCER", "DRUMS", "EFFECTS", "GLOBAL", "PROJECT"
     };
     static const char *const rings_models[5] = {
         "RINGS / MODAL", "RINGS / SYMPATHETIC", "RINGS / INHARMONIC",
@@ -421,6 +427,7 @@ static void ric_ui_leds(void)
     case RIC_UI_DRUMS: page_button = B_EDIT; break;
     case RIC_UI_EFFECTS: page_button = B_FX; break;
     case RIC_UI_GLOBAL: page_button = B_GLO; break;
+    case RIC_UI_PROJECT: page_button = B_SAVE; break;
     default: break;
     }
     led_put(nl, panel.btn[page_button], 1);
@@ -541,6 +548,59 @@ static uint8_t ric_ui_message_changed(const char *a, const char *b, uint32_t siz
     return 0u;
 }
 
+/* Slot rows are redrawn on entry, selection, confirmation and storage feedback.
+ * Use existing project metadata, never write flash from drawing code. */
+static void ric_ui_project_draw(void)
+{
+    uint8_t selected = ric_ui_project_slot();
+    uint8_t pending = ric_ui.project_pending;
+    uint16_t ink = RIC_UI_ACCENT;
+    char name[13], heading[24], slot_text[2] = {0, 0};
+    cv_begin(240u, 124u, T_BG);
+    cv_rect(0, 0, 240, 30, T_SURF);
+    cv_rect(0, 29, 240, 1, ink);
+    cv_text(10, 7, &AF_M, "PROJECT", T_TEXT);
+    cv_text_r(230, 9, &AF_S, song.playing ? "PLAYING" : "STOPPED", ink, T_SURF);
+    cv_text(10, 36, &AF_S, "SELECT / K1: SLOT", T_MID);
+    for (uint8_t i = 0; i < 4u; ++i) {
+        int32_t y = 54 + i * 17;
+        uint16_t bg = i == selected ? T_SURF : T_BG;
+        uint16_t fg = i == selected ? ink : T_MID;
+        int used = project_name(i, name);
+        cv_rect(6, y, 228, 16, bg);
+        if (i == selected) cv_rect(6, y, 3, 16, ink);
+        slot_text[0] = (char)('A' + i);
+        cv_text(16, y + 1, &AF_S, slot_text, fg);
+        cv_text_fit(39, y + 1, &AF_S, used ? (name[0] ? name : "UNTITLED") : "EMPTY",
+                    used ? T_TEXT : T_MID, bg, 185);
+    }
+    cv_blit(0u, 0u);
+    cv_begin(240u, 116u, T_BG);
+    project_cur_name(name);
+    int changed = proj_changed();
+    cv_text(10, 4, &AF_S, changed ? "CURRENT / UNSAVED" : "CURRENT", T_MID);
+    cv_text_fit(10, 20, &AF_M, name[0] ? name : "UNTITLED", T_TEXT, T_BG, 220);
+    if (pending != RIC_PROJECT_IDLE) {
+        str_cpy(heading, pending == RIC_PROJECT_SAVE ?
+            (ric_ui.project_pending_used ? "OVERWRITE SLOT " : "SAVE TO SLOT ") : "LOAD SLOT ", sizeof heading);
+        slot_text[0] = (char)('A' + ric_ui.project_pending_slot);
+        ric_ui_append(heading, sizeof heading, slot_text);
+        cv_rrect(6, 48, 228, 43, 5, T_SURF, T_BG);
+        cv_text_fit(12, 53, &AF_M, heading, ink, T_SURF, 216);
+        cv_text_fit(12, 73, &AF_S, pending == RIC_PROJECT_LOAD && changed ?
+            "UNSAVED CHANGES WILL BE LOST" : "OCT+ CONFIRM   OCT- CANCEL", T_TEXT, T_SURF, 216);
+        if (pending == RIC_PROJECT_LOAD && changed)
+            cv_text_fit(10, 97, &AF_S, "OCT+ CONFIRM   OCT- CANCEL", ink, T_BG, 220);
+        else cv_text_fit(10, 97, &AF_S, "HOME: EXIT", T_MID, T_BG, 220);
+    } else {
+        cv_text_fit(10, 52, &AF_S, "SAVE: WRITE    OCT+: LOAD", ink, T_BG, 220);
+        cv_text_fit(10, 73, &AF_S, ui.msg_t && ui.msg[0] ? ui.msg :
+            "OCT+ CONFIRMS THE PROMPT", T_MID, T_BG, 220);
+        cv_text_fit(10, 97, &AF_S, "PLAY: TRANSPORT    HOME: EXIT", T_MID, T_BG, 220);
+    }
+    cv_blit(0u, 124u);
+}
+
 static void ric_ui_draw(void)
 {
     static uint8_t last_playing = 0xFFu;
@@ -594,6 +654,12 @@ static void ric_ui_draw(void)
         ric_ui.draw_dirty = 1u;
     if (!ric_ui.draw_dirty)
         return;
+    if (ric_ui.page == RIC_UI_PROJECT) {
+        ric_ui_project_draw();
+        ric_ui.draw_dirty = 0u;
+        ui.force = 0u;
+        return;
+    }
     ric_ui_display_values(labels, values);
     if (ui.msg_t && ui.msg[0]) {
         str_cpy(status, ui.msg, sizeof status);
