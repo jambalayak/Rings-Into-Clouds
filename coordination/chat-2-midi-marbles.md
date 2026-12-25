@@ -1,3 +1,9 @@
+### 2026-12-25 — Reverse mixed pitch selection preparation
+
+- Producer f7d6c7b3156d31d47312fc9a8b61f199b7574b9c selects the Marbles pitch latch for Standard strum owner staging when requested; mixed pitch is monophonic, existing Standard/Standard chords unchanged. Legacy note path still needs reconciliation and cross-source sample ordering remains pending; do not expose mixed routing yet. Prior 2643b69c quick host #51715992424 passed. New tests pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Marbles strum pitch selection
 
 - Producer 2643b69c9855a04e228085760815ab00d40514aa selects Standard or Marbles pitch latch independently at Marbles strum staging; both latches default MIDI 60. Legacy paired source behavior preserved. Standard step processing remains gated by strum selection, so mixed routing is NOT ready for UI activation; timestamp ordering and reverse combination pending. Tests pending. Prior reservation host #51715120293 passed. Protected refs unchanged.
