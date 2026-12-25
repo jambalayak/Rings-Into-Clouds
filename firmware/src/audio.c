@@ -71,16 +71,6 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 static volatile uint8_t ric_dry_dac_probe;
 static volatile uint32_t ric_dry_irq_entries, ric_dry_half_entries, ric_dry_audio_entries;
 static volatile uint32_t ric_dry_pending_seen, ric_dry_audio_init_stage;
-static volatile uint32_t ric_dry_audio_cfg, ric_dry_audio_raw, ric_dry_audio_dma, ric_dry_audio_clock;
-static void ric_dry_audio_snapshot(void)
-{
-    ric_dry_audio_cfg = ((FM1_ALNK_CON0 & 0x800u) ? 1u : 0u) |
-                        ((FM1_ALNK_CON1 & (1u << 12)) ? 2u : 0u) |
-                        ((FM1_ALNK_CON1 & (1u << 14)) ? 4u : 0u);
-    ric_dry_audio_raw = FM1_ALNK_CON2;
-    ric_dry_audio_dma = FM1_ALNK_LEN;
-    ric_dry_audio_clock = FM1_CLK_CON2;
-}
 /* Main-loop observations only: distinct from ISR-owned counters above. */
 static uint8_t ric_dry_dma_cfg, ric_dry_raw_pending, ric_dry_dma_halves, ric_dry_irq_pending;
 #endif
@@ -363,7 +353,6 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
     fm1_irq_mask(FM1_IRQ_ALNK0); /* before global enable; sole owner is polling */
 #endif
 #if FELUCCA_RIC_PANEL_DRY_DIAG
-    ric_dry_audio_snapshot();
     ric_dry_audio_init_stage = 2u;
 #endif
 }
