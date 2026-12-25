@@ -17,7 +17,7 @@ static void midi_test_reset(void)
     fm1_in.notes = kb_prev = 0; fm1_ms = 0; song.sel = 0;
     memset(song.mch, 0, sizeof song.mch); song.g[G_ROUTE] = 0; midi_seen = 0; memset(midi_lit_ms, 0, sizeof midi_lit_ms);
     (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_STANDARD);
-    ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_STANDARD;
+    ric_routing_block = 0u;
     events_block(CTL);
 }
 static void queued(uint32_t st, uint32_t d1, uint32_t d2, uint32_t source)
@@ -823,7 +823,7 @@ static int marbles_production_trigger_transaction_test(void)
     uint16_t owner_t1, owner_t3;
     midi_test_reset();
     (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES);
-    ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_MARBLES;
+    ric_routing_block = RIC_ROUTING_PITCH | RIC_ROUTING_STRUM;
     marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
     marbles_outputs_init(&marbles_outputs, 0x4D415242u);
@@ -895,7 +895,7 @@ static int marbles_production_external_clock_transaction_test(void)
     uint16_t owner_t1, owner_t3;
     midi_test_reset();
     (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES);
-    ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_MARBLES;
+    ric_routing_block = RIC_ROUTING_PITCH | RIC_ROUTING_STRUM;
     marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
     marbles_outputs_init(&marbles_outputs, 0x4D415242u);
