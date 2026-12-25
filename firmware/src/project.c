@@ -894,6 +894,9 @@ static void project_capture(project_t *p)
     p->motion = motion;
     memcpy(p->mch, song.mch, sizeof p->mch);
     motion_unguard(f);
+#if FELUCCA_RIC_RUNTIME
+    ric_ui_effects_capture(p->fm6[0]);
+#endif
     memcpy(p->name, proj_name, str_len(proj_name));
     p->sum = proj_sum(p);
 }
@@ -1144,6 +1147,9 @@ static int project_restore_runtime(const project_t *input)
         pat_sig[k] = ~steps_sig(t);                     /* a project's steps are the user's */
     }
     undo_depth--;
+#if FELUCCA_RIC_RUNTIME
+    ric_ui_effects_restore(p->fm6[0]);
+#endif
     sync_reload = 1;
     ui.force = 1;
     proj_kept_now();
