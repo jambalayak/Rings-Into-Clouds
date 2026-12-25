@@ -1,3 +1,7 @@
+### 2026-12-25 — Native pitch-only renderer preparation
+
+- DSP `8a214505ba181748f20d959cdad2a0db365ff2c5` defines native PITCH=5 (STRUM remains 4; producer group PITCH=4 is distinct). Stateless lane dispatch and cursor enforce sequencer source, zero velocity/trigger/reset, single-note batch. Renderer restricts retune to current live sequencer owner and rejects pitch after an earlier coincident NOTE_ON/RETRIGGER to prevent last-frequency coalescing from replacing trigger pitch. Existing non-exciting frequency paths handle all five models. Added metadata atomicity and direct owner-renderer tests in all five models, including stale/released ownership and same-sample ordering. Public ABI and producer allocator remain disabled for PITCH. Exact host/target validation pending; no merge, packaging or runtime activation. Further quantitative no-excitation and ABI integration validation required.
+
 ### 2026-12-25 — Unified control: producer pitch ABI handoff
 
 - Producer reserves RIC_RINGS_NOTE_PITCH = 4 in rings_note_group_batch.h. This is the producer group encoding, not necessarily renderer command encoding. Existing live sequencer owner, one MIDI note, velocity zero, no excitation; released tails and manual owners excluded. Validator still rejects PITCH until consumer and renderer support is ready. Unified control will coordinate the end-to-end adaptation before activation. DSP HEAD 8603ad6fbe81090ce441f117cb98b7de7193c6f0.
