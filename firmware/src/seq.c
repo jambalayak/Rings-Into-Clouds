@@ -86,7 +86,7 @@ static uint8_t last_note = 60;
  * select both Rings destinations together; drums remain Standard until
  * independent dispatch is implemented. */
 static volatile uint8_t ric_routing_requested = 0u;
-static uint8_t ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_STANDARD;
+static uint8_t ric_routing_block = 0u;
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
 static volatile uint8_t step_record_mask; /* transient per-track STEP REC; never live-write at the playhead */
@@ -145,7 +145,7 @@ static int ric_rings_target_track(const track_t *t)
 
 static int ric_rings_standard_producer_enabled(const track_t *t)
 {
-    return !ric_rings_target_track(t) || ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_STANDARD;
+    return !ric_rings_target_track(t) || ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_STANDARD;
 }
 
 static void ric_rings_event_fail_closed(void)
@@ -2106,7 +2106,7 @@ static void marbles_emit_pending_event(uint32_t sample_offset, uint32_t block_sa
     marbles_event_gate = marbles_pending_event.gate;
     marbles_event_pulse = marbles_pending_event.pulse;
     marbles_event_step = marbles_pending_event.step;
-    if (ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_MARBLES)
+    if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_MARBLES)
         marbles_stage_control_event(sample_offset, block_samples);
     marbles_pending_event = marbles_engine_next(
         &marbles_engine, &marbles_ui, div_samples(2u));
@@ -2258,16 +2258,16 @@ static void events_block(uint32_t n)
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
     ric_rings_staging_active = 1u;
-    ric_rings_sequencer_source_block = ric_rings_sequencer_source_get();
-    if (ric_rings_sequencer_source_block != ric_rings_sequencer_source_applied &&
-        ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_MARBLES) {
+    ric_routing_block = ric_routing_requested_get();
+    if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) != ric_rings_sequencer_source_applied &&
+        ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_MARBLES) {
         uint32_t rings_track = live_project_track(0u);
         ric_seq_pending_count[rings_track] = 0u;
         ric_seq_event_offset[rings_track] = 0u;
     }
     ric_seq_pending_flush();
-    if (ric_rings_sequencer_source_block != ric_rings_sequencer_source_applied) {
-        if (ric_rings_sequencer_source_block == RIC_RINGS_SEQUENCER_MARBLES) {
+    if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) != ric_rings_sequencer_source_applied) {
+        if (ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM) == RIC_RINGS_SEQUENCER_MARBLES) {
             uint32_t rings_track = live_project_track(0u);
             track_t *rings = &trk[rings_track];
             ric_seq_event_offset[rings_track] = 0u;
@@ -2278,7 +2278,7 @@ static void events_block(uint32_t n)
                 arp_silence(rings);
         }
         marbles_runtime_event_queue_invalidate(&marbles_runtime_event_queue);
-        ric_rings_sequencer_source_applied = ric_rings_sequencer_source_block;
+        ric_rings_sequencer_source_applied = ric_routing_source(ric_routing_block, RIC_ROUTING_STRUM);
     }
     for (i = 0u; i < NPART; ++i) {
         ric_seq_event_offset[i] = 0u;
