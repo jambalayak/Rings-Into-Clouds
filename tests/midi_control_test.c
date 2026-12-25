@@ -1,3 +1,4 @@
+#include "../firmware/src/rings_pitch_history.h"
 /* SPDX-License-Identifier: GPL-3.0-only
  * End-to-end channel input and external-clock tests using the real queues,
  * UART parser, ownership model, sequencer, voice renderer and UI source. */
@@ -2280,6 +2281,30 @@ static int rings_sequencer_source_selector_test(void)
         !ric_routing_requested_set_source(3u, 0u) &&
         !ric_routing_requested_set_source(RIC_ROUTING_PITCH, 2u));
     __atomic_store_n(&ric_routing_requested, 0u, __ATOMIC_RELEASE);
+    {
+        ric_pitch_history_t h;
+        ric_pitch_history_begin(&h, 60u);
+        bad += check("Pitch history accepts out-of-order events",
+            ric_pitch_history_add(&h, 20u, 67u) &&
+            ric_pitch_history_add(&h, 10u, 64u));
+        bad += check("Pitch history never reads a future pitch",
+            ric_pitch_history_at(&h, 9u) == 60u &&
+            ric_pitch_history_at(&h, 10u) == 64u &&
+            ric_pitch_history_at(&h, 19u) == 64u &&
+            ric_pitch_history_at(&h, 20u) == 67u);
+        bad += check("Equal-offset pitch publication replaces prior value",
+            ric_pitch_history_add(&h, 10u, 65u) &&
+            ric_pitch_history_at(&h, 10u) == 65u && h.count == 2u);
+        ric_pitch_history_begin(&h, 48u);
+        for (uint32_t j = 0u; j < RIC_PITCH_HISTORY_CAPACITY; ++j)
+            bad += check("Pitch history accepts bounded events",
+                ric_pitch_history_add(&h, j, 60u));
+        bad += check("Pitch history rejects overflow and invalid values",
+            !ric_pitch_history_add(&h, RIC_PITCH_HISTORY_CAPACITY, 61u) &&
+            !ric_pitch_history_add(&h, 0u, 128u) &&
+            !ric_pitch_history_add(&h, 65536u, 60u) &&
+            ric_pitch_history_at(&h, 0u) == 60u);
+    }
     bad += check("Rings sequencer source defaults to Standard",
         ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_STANDARD);
     bad += check("Rings sequencer source rejects invalid selector values",
