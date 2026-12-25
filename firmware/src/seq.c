@@ -93,6 +93,8 @@ static uint8_t marbles_pitch_latched = 60u;
 static uint8_t ric_standard_pitch_latched = 60u;
 static ric_pitch_history_t ric_marbles_pitch_history;
 static ric_pitch_history_t ric_standard_pitch_history;
+static marbles_rings_trigger_plan_t ric_mixed_strums[RIC_PITCH_HISTORY_CAPACITY];
+static uint8_t ric_mixed_strum_count;
 #endif
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
@@ -2154,14 +2156,21 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
             &marbles_rings_routing,
             marbles_outputs.t[0], sample_offset,
             marbles_outputs.t[2], sample_offset,
-            block_samples, &plan) ||
-        !marbles_rings_trigger_plan_append_note(
-            &plan, &rings_sequencer_owner_allocator,
-            ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_MARBLES
-                ? marbles_pitch_latched : ric_standard_pitch_latched,
+            block_samples, &plan)) {
+        ric_rings_event_fail_closed();
+        return;
+    }
+    if (ric_routing_source(ric_routing_block, RIC_ROUTING_PITCH) == RIC_RINGS_SEQUENCER_STANDARD) {
+        if (plan.event_count) {
+            if (ric_mixed_strum_count >= RIC_PITCH_HISTORY_CAPACITY)
+                ric_rings_event_fail_closed();
+            else
+                ric_mixed_strums[ric_mixed_strum_count++] = plan;
+        }
+    } else if (!marbles_rings_trigger_plan_append_note(
+            &plan, &rings_sequencer_owner_allocator, marbles_pitch_latched,
             100u, &ric_rings_event_transaction_storage)) {
-        ric_rings_event_transaction_fail_closed(
-            &ric_rings_event_transaction_storage);
+        ric_rings_event_fail_closed();
     }
 #else
     (void)event_queued;
@@ -2342,6 +2351,7 @@ static void events_block(uint32_t n)
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
     ric_pitch_history_begin(&ric_marbles_pitch_history, marbles_pitch_latched);
     ric_pitch_history_begin(&ric_standard_pitch_history, ric_standard_pitch_latched);
+    ric_mixed_strum_count = 0u;
     ric_rings_staging_active = 1u;
     uint8_t previous_routing = ric_routing_block;
     ric_routing_block = ric_routing_requested_get();
@@ -2720,6 +2730,13 @@ static void events_block(uint32_t n)
         }
     }
 #if FELUCCA_RIC_EVENT_STAGING
+    for (i = 0u; i < ric_mixed_strum_count && !ric_rings_event_transaction_storage.failed_closed; ++i) {
+        const marbles_rings_trigger_plan_t *plan = &ric_mixed_strums[i];
+        if (!marbles_rings_trigger_plan_append_note(plan, &rings_sequencer_owner_allocator,
+                ric_pitch_history_at(&ric_standard_pitch_history, plan->events[0].sample_offset),
+                100u, &ric_rings_event_transaction_storage))
+            ric_rings_event_fail_closed();
+    }
     /* Never expose a partial producer block: overflow/malformed staging becomes
      * one release-only transaction for the downstream audio consumer. */
     if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {
