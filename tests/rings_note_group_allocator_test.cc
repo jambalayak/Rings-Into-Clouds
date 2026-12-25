@@ -548,9 +548,58 @@ void TestInvalidStateAndPolyphony() {
           "mono allocator accepted two-note chord");
 }
 
+void TestRetuneSequencerOwnerWithoutAllocation() {
+  GroupAllocatorState state = {};
+  GroupAllocation result = {};
+  Require(GroupAllocatorInit(&state, 4u), "pitch allocator init");
+  const auto manual = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 21u, 60u);
+  const auto seq = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 21u, 60u);
+  const auto chord = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+                           22u, 60u, 64u, 2u);
+  Require(GroupAllocatorApplyGroup(&state, manual, 24u, &result) &&
+          GroupAllocatorApplyGroup(&state, seq, 24u, &result) &&
+          GroupAllocatorApplyGroup(&state, chord, 24u, &result),
+          "pitch allocator owner setup failed");
+  auto expected = state;
+  expected.voices[1].note = 67u;
+  Require(GroupAllocatorRetuneSequencerOwner(&state, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+              21u, 67u, &result), "valid pitch-only retune rejected");
+  Require(result.count == 1u && result.voices[0] == 1u && !result.stolen_count,
+          "pitch-only retune allocated or stole a lane");
+  Require(std::memcmp(&state, &expected, sizeof(state)) == 0,
+          "retune changed age, gate, tail, or another note");
+
+  for (unsigned bad = 0; bad < 4u; ++bad) {
+    uint8_t source = RIC_RINGS_NOTE_SOURCE_SEQUENCER, note = 70u;
+    uint16_t owner = 21u;
+    switch (bad) {
+      case 0u: source = RIC_RINGS_NOTE_SOURCE_MIDI; break;
+      case 1u: owner = 22u; break; // ambiguous chord
+      case 2u: owner = 23u; break; // stale owner
+      case 3u: note = 128u; break;
+    }
+    auto before_state = state;
+    auto before_result = result;
+    Require(!GroupAllocatorRetuneSequencerOwner(&state, source, owner, note, &result) &&
+            std::memcmp(&state, &before_state, sizeof(state)) == 0 &&
+            std::memcmp(&result, &before_result, sizeof(result)) == 0,
+            "invalid pitch-only retune mutated state/result");
+  }
+  auto off = Group(RIC_RINGS_NOTE_OFF, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 21u, 67u);
+  Require(GroupAllocatorApplyGroup(&state, off, 24u, &result),
+          "owner release did not use newly retuned pitch");
+  const auto released = state;
+  Require(!GroupAllocatorRetuneSequencerOwner(&state, RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+              21u, 70u, &result) &&
+          std::memcmp(&state, &released, sizeof(state)) == 0 &&
+          state.voices[1].tail_active,
+          "pitch-only retune targeted released tail");
+}
+
 }  // namespace
 
 int main() {
+  TestRetuneSequencerOwnerWithoutAllocation();
   TestChordAllocatesAtomically();
   TestInsufficientCapacityDoesNotPartiallyAllocate();
   TestNoteOffReleasesOwnerButKeepsTailBusy();

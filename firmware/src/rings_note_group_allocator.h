@@ -148,6 +148,34 @@ inline bool GroupAllocatorObserveTailFloat(GroupAllocatorState* state,
                                    quiet_blocks_required);
 }
 
+// Prepared for the pitch-only group adapter. This helper does not enable
+// producer group kind 4 or emit DSP commands. Only a uniquely owned,
+// single-lane sequencer voice can be retuned; age, gate and tail are unchanged.
+inline bool GroupAllocatorRetuneSequencerOwner(GroupAllocatorState* state,
+                                                uint8_t source,
+                                                uint16_t owner_id,
+                                                uint8_t note,
+                                                GroupAllocation* allocation) {
+  if (!state || !allocation || !GroupAllocatorValid(*state) ||
+      source != RIC_RINGS_NOTE_SOURCE_SEQUENCER || !owner_id || note > 127u)
+    return false;
+  size_t lane = state->polyphony;
+  for (size_t i = 0; i < state->polyphony; ++i) {
+    const GroupVoice& voice = state->voices[i];
+    if (!voice.owned || voice.source != source || voice.owner_id != owner_id)
+      continue;
+    if (lane != state->polyphony) return false;  // ambiguous chord owner
+    lane = i;
+  }
+  if (lane == state->polyphony) return false;  // stale or released owner
+  GroupAllocation result = {};
+  result.count = 1u;
+  result.voices[0] = static_cast<uint8_t>(lane);
+  state->voices[lane].note = note;
+  *allocation = result;
+  return true;
+}
+
 inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
                                      const ric_rings_note_group_t& group,
                                      uint32_t block_samples,
