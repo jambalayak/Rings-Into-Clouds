@@ -1,3 +1,9 @@
+### 2026-12-25 — Preserve outgoing owner release
+
+- Host #51716834704 failed source-transition release regression. Producer d6211046d52a7a1ec3e4795d74ec700f6bc8aac0 exempts RELEASE from Standard excitation gating so outgoing Standard owners can be retired after the routing snapshot switches. Retest pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Independent Standard pitch clock
 
 - Producer ec8bd07b8673d7536a8289fb485d286b161ce88a separates Standard clock gating from strum gating for internal/external sequencer ticks; pitch-only steps capture pitch and skip note excitation, and Standard owner staging is gated by strum source. ARP gating unchanged. Prior compile correction host #51716437027 passed. New tests pending; cross-source timing and transport release audit still required. Do not expose mixed routing yet. Protected refs unchanged.
