@@ -34,5 +34,22 @@ class DrySignalPath(unittest.TestCase):
         self.assertIn("512 : -512", block)
         self.assertLess(block.index("= sample;"), block.index("1 << OUT_SHIFT"))
 
+    def test_audio_entry_telemetry(self):
+        audio = (SRC / "audio.c").read_text()
+        callback = audio[audio.index("static void audio_block("):audio.index("/* Overload")]
+        self.assertLess(callback.index("++ric_dry_audio_entries;"), callback.index("if (!out)"))
+        irq = audio[audio.index("void fm1_alnk0_irq(void)"):audio.index("extern void isr_alnk0")]
+        self.assertLess(irq.index("++ric_dry_irq_entries;"), irq.index("if (p & FM1_AUDIO_HALF)"))
+        self.assertIn("ric_dry_pending_seen |= p;", irq)
+        self.assertLess(irq.index("if (p & FM1_AUDIO_HALF)"), irq.index("++ric_dry_half_entries;"))
+        self.assertLess(irq.index("++ric_dry_half_entries;"), irq.index("audio_block("))
+        init = audio[audio.index("static void audio_init(void)"):]
+        self.assertLess(init.index("ric_dry_audio_init_stage = 1u;"), init.index("fm1_audio_init("))
+        self.assertLess(init.rindex("fm1_audio_init("), init.index("ric_dry_audio_init_stage = 2u;"))
+        ui = (SRC / "ric_ui.c").read_text()
+        for name in ("ric_dry_audio_init_stage", "ric_dry_irq_entries", "ric_dry_pending_seen",
+                     "ric_dry_half_entries", "ric_dry_audio_entries"):
+            self.assertIn(name, ui)
+
 if __name__ == "__main__":
     unittest.main()
