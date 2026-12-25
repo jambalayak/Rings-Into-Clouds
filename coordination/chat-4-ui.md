@@ -129,6 +129,13 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — Strict Clouds ABI failure corrected
+
+- Diagnostic #51696757852 identified undefined `ric_clouds_set_params` in `ric_ui_publish`. UI commit `18cfa76480e0b5185d6f31566f87f787a9837aaa` guards Clouds get/set/prepare calls in strict Rings-only only; combined functionality unchanged. Exact-HEAD runs: 51696976004 RIC two-slot target link diagnostic in_progress pending; 51696976091 RIC UI state tests in_progress pending. No package or merge.
+
+---
+
+
 ### 2026-12-25 — Strict diagnostic logging corrected
 
 - UI HEAD `bba553dd3d91ee1c3a82d497730456485049b870`: only `.github/workflows/ric-engine-link-diagnostic.yml` changed. Strict Python command now prints redirected log on failure and uploads raw warning log. No validation threshold, build flag or firmware source changed. Await exact-HEAD target run; no manual duplicate run requested.
