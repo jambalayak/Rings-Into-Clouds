@@ -131,7 +131,7 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ### 2026-12-25 — Unified control: remove obsolete Clouds reverb
 
-- UI commit `71c79aa45cecc583e21af42b6b5b6373d2784302` changes only firmware/src/ric_ui.c: no Clouds reverb knob or label; force the retained ABI field to zero after loading settings, preserve master feedback/damping/mix/bypass, omit empty control tile. Independent sends still await selective adoption of the authoritative integration backend. Exact-HEAD UI #51735147102 and target #51735147095 queued at first check; runtime unverified. All five coordination files and eight refs refreshed; protected refs unchanged. No merge, package or flash.
+- UI commit `71c79aa45cecc583e21af42b6b5b6373d2784302` changes only firmware/src/ric_ui.c: no Clouds reverb knob or label; force the retained ABI field to zero after loading settings, preserve master feedback/damping/mix/bypass, omit empty control tile. Independent sends still await selective adoption of the authoritative integration backend. Exact-HEAD UI #51735147102 PASS (state tests, MIDI/selector regression, actual UI syntax); target #51735147095 PASS, job 159932957349: combined image 417048 B, RAM free 9360 B, POOL free 12176 B; strict image 336684 B, RAM free 9956 B, POOL free 178056 B. UI branch results only; combined integration/runtime unverified. All five coordination files and eight refs refreshed; protected refs unchanged. No merge, package or flash.
 
 ---
 
