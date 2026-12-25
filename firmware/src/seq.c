@@ -1,3 +1,4 @@
+#include "rings_pitch_history.h"
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Keyboard, scale, arpeggiator, sequencer and transport.
@@ -90,6 +91,7 @@ static uint8_t ric_routing_block = 0u;
 static uint8_t marbles_pitch_latched = 60u;
 #if FELUCCA_RIC_EVENT_STAGING
 static uint8_t ric_standard_pitch_latched = 60u;
+static ric_pitch_history_t ric_marbles_pitch_history;
 #endif
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
@@ -2123,6 +2125,8 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     marbles_pitch_latched = marbles_rings_pitch_note(&marbles_rings_routing,
         marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
         marbles_rings_pitch_span_get());
+    if (!ric_pitch_history_add(&ric_marbles_pitch_history, sample_offset, marbles_pitch_latched))
+        ric_rings_event_fail_closed();
     /* Drum triggers use the existing drum lane notes and audio dispatch. */
     if (song.playing && event_queued && (ric_routing_block & RIC_ROUTING_DRUMS)) {
         track_t *drums = &trk[live_project_track(1u)];
@@ -2328,6 +2332,7 @@ static void events_block(uint32_t n)
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, marbles_pitch_latched);
     ric_rings_staging_active = 1u;
     uint8_t previous_routing = ric_routing_block;
     ric_routing_block = ric_routing_requested_get();
