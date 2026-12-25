@@ -135,7 +135,7 @@ jobs:
           FELUCCA_RIC: "0"
           FELUCCA_RIC_RINGS_ONLY: "1"
         run: |
-          .venv/bin/python - <<'PY' >> build/ric-stack-usage-warnings.log 2>&1
+          .venv/bin/python - <<'PY' >> build/ric-stack-usage-warnings.log 2>&1 || { cat build/ric-stack-usage-warnings.log; exit 1; }
           import contextlib
           import io
           import os
@@ -267,6 +267,7 @@ jobs:
             build/rings-clouds.felucca.sections.txt
             build/ric-rings-only-link-report.txt
             build/ric-stack-usage-report.txt
+            build/ric-stack-usage-warnings.log
             build/**/*.su
             build/rings-only.felucca.map
             build/rings-only.felucca.symbols.txt
