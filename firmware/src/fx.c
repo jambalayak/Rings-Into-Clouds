@@ -738,9 +738,22 @@ static void mix_block(int32_t *out, uint32_t n)
         m = 0;
     c1_blocks += m != 0;
 #if FELUCCA_RIC_RUNTIME
+#if FELUCCA_RIC_EVENT_STAGING
+    /* Rings stays on CPU1. Save its isolated post-Clouds stereo tap in
+     * the output scratch before rendering the local drum fallback. */
+    mix_part(&trk[live_project_track(0u)], n, &mx[0]);
+    for (i = 0; i < n; ++i) {
+        out[2u * i] = mix_l[i];
+        out[2u * i + 1u] = mix_r[i];
+        mix_l[i] = mix_r[i] = 0;
+    }
+    if (!(m & 2u))
+        mix_part(&trk[live_project_track(1u)], n, &mx[0]);
+#else
     for (i = 0; i < NPART_LIVE; i++)
         if (!(m >> i & 1u))
             mix_part(&trk[live_project_track(i)], n, &mx[0]);
+#endif
 #else
     for (i = 0; i < NPART; i++)
         if (!(m >> i & 1u))
@@ -764,12 +777,30 @@ static void mix_block(int32_t *out, uint32_t n)
 #endif
 #else
 #if FELUCCA_RIC_RUNTIME
+#if FELUCCA_RIC_EVENT_STAGING
+    mix_part(&trk[live_project_track(0u)], n);
+    for (i = 0; i < n; ++i) {
+        out[2u * i] = mix_l[i];
+        out[2u * i + 1u] = mix_r[i];
+        mix_l[i] = mix_r[i] = 0;
+    }
+    mix_part(&trk[live_project_track(1u)], n);
+#else
     for (i = 0; i < NPART_LIVE; i++)
         mix_part(&trk[live_project_track(i)], n);
+#endif
 #else
     for (i = 0; i < NPART; i++)                         /* (one core: as 1.6) */
         mix_part(&trk[i], n);
 #endif
+#endif
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+    /* Restore the dry sum after both drum execution paths have joined.
+     * At this boundary out holds Rings and mix_l/r holds only Drums. */
+    for (i = 0; i < n; ++i) {
+        mix_l[i] += out[2u * i];
+        mix_r[i] += out[2u * i + 1u];
+    }
 #endif
     if (scope_mix)
         scope_take_mix(n);
