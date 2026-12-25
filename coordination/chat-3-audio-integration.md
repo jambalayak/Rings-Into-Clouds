@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: isolated track taps
+
+- Integration 40d9eeec0f5eb774c3f53aad21ae5307b2f63c5f isolates post-Clouds Rings in existing output scratch and Drums in mix accumulators, including CPU2 join and CPU1 fallback, then restores dry sum. No extra persistent buffer. Wet return wiring remains pending; prior c6d729b7 four workflows passed. New validation pending. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: bounded master send summation
 
 - Host #51721295408 passed. Integration c6d729b76df3ceffc9b6779e9311eb71d25810fb adds bounded Q15 per-channel send summation helper in fx.c, not yet called. Next isolate track accumulators in CPU2 and fallback paths and route wet-only return once. New validation pending; no live activation. Protected refs unchanged.
