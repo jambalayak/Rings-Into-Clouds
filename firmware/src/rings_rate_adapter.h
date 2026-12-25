@@ -65,12 +65,13 @@ static inline void ric_rate_mono_up_converter_init(ric_rate_mono_up_converter_t*
 static inline uint32_t ric_rate_mono_up_converter_push(ric_rate_mono_up_converter_t*s,float input,float out[2]){
  uint32_t count=0u,tap,start;if(!s||!out)return 0u;
  s->history[s->write]=input;
- s->write=(s->write+1u)%RIC_RATE_UP_TAPS;
- start=(s->write+RIC_RATE_UP_TAPS-RIC_RATE_UP_TAPS)%RIC_RATE_UP_TAPS;
+ if (++s->write == RIC_RATE_UP_TAPS) s->write=0u;
+ start=s->write;
  while(s->phase<RIC_RATE_UP_L&&count<2u){
   float accum=0.0f;
   for(tap=0;tap<RIC_RATE_UP_TAPS;++tap){
-   uint32_t at=(start+tap)%RIC_RATE_UP_TAPS;
+   uint32_t at=start+tap;
+   if(at>=RIC_RATE_UP_TAPS)at-=RIC_RATE_UP_TAPS;
    int32_t coeff=ric_rate_coefficient_direction(0u,s->phase,tap);
    accum+=(float)coeff*(1.0f/1073741824.0f)*s->history[at];
   }
@@ -90,12 +91,14 @@ static inline uint32_t ric_rate_mono_converter_push(ric_rate_mono_converter_t*s,
  m=s->direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;
  taps=s->direction?RIC_RATE_DOWN_TAPS:RIC_RATE_UP_TAPS;
  s->history[s->write]=input;
- s->write=(s->write+1u)%RIC_RATE_HISTORY_TAPS;
- start=(s->write+RIC_RATE_HISTORY_TAPS-taps)%RIC_RATE_HISTORY_TAPS;
+ if (++s->write == RIC_RATE_HISTORY_TAPS) s->write=0u;
+ start=s->write+RIC_RATE_HISTORY_TAPS-taps;
+ if(start>=RIC_RATE_HISTORY_TAPS)start-=RIC_RATE_HISTORY_TAPS;
  while(s->phase<l&&count<2u){
   float accum=0.0f;
   for(tap=0;tap<taps;++tap){
-   uint32_t at=(start+tap)%RIC_RATE_HISTORY_TAPS;
+   uint32_t at=start+tap;
+   if(at>=RIC_RATE_HISTORY_TAPS)at-=RIC_RATE_HISTORY_TAPS;
    int32_t coeff=ric_rate_coefficient_direction(s->direction,s->phase,tap);
    accum+=(float)coeff*(1.0f/1073741824.0f)*s->history[at];
   }
@@ -141,12 +144,14 @@ static inline uint32_t ric_rate_converter_push_zero(
 static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left,float right,float out_left[2],float out_right[2]){
  uint32_t l,m,taps,start,count=0u,tap;if(!s||!out_left||!out_right)return 0u;
  l=s->direction?RIC_RATE_DOWN_L:RIC_RATE_UP_L;m=s->direction?RIC_RATE_DOWN_M:RIC_RATE_UP_M;taps=ric_rate_taps(s);
- s->history[0][s->write]=left;s->history[1][s->write]=right;s->write=(s->write+1u)%RIC_RATE_HISTORY_TAPS;
- start=(s->write+RIC_RATE_HISTORY_TAPS-taps)%RIC_RATE_HISTORY_TAPS;
+ s->history[0][s->write]=left;s->history[1][s->write]=right;if (++s->write == RIC_RATE_HISTORY_TAPS) s->write=0u;
+ start=s->write+RIC_RATE_HISTORY_TAPS-taps;
+ if(start>=RIC_RATE_HISTORY_TAPS)start-=RIC_RATE_HISTORY_TAPS;
  while(s->phase<l&&count<2u){
   float accum[2]={0.0f,0.0f};
   for(tap=0;tap<taps;++tap){
-   uint32_t at=(start+tap)%RIC_RATE_HISTORY_TAPS;float scale=1.0f/1073741824.0f;
+   uint32_t at=start+tap;
+   if(at>=RIC_RATE_HISTORY_TAPS)at-=RIC_RATE_HISTORY_TAPS;float scale=1.0f/1073741824.0f;
    int32_t coeff=ric_rate_coefficient(s,s->phase,tap);
    accum[0]+=(float)coeff*scale*s->history[0][at];
    accum[1]+=(float)coeff*scale*s->history[1][at];
