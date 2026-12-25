@@ -188,7 +188,36 @@ static void TestInvalidScheduleIsAtomic() {
   Require(std::memcmp(&schedule, &before, sizeof(schedule)) == 0,
           "incomplete batch partially modified schedule");
 }
+static void TestMixedSequencerSlideBatch() {
+  VoiceCommand native[3] = {
+    Note(10u,kVoiceCommandPitch,0u,42u,67u),
+    Note(10u,kVoiceCommandNoteOn,2u,42u,71u),
+    Note(10u,kVoiceCommandNoteOff,1u,42u,64u)
+  };
+  native[0].velocity=0u; native[2].velocity=0u;
+  ric_rings_voice_command_t abi[3] = {};
+  for(unsigned i=0;i<3;++i) {
+    native[i].source=RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+    native[i].batch_count=3u; native[i].batch_index=i;
+    abi[i]=AbiCommand(native[i]);
+  }
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(4u,abi,3u,&schedule),
+          "mixed sequencer slide rejected at DSP lane dispatch");
+  Require(schedule.ordered_count==3u &&
+          schedule.lanes[0][0].kind==kVoiceCommandPitch &&
+          schedule.lanes[2][0].kind==kVoiceCommandNoteOn &&
+          schedule.lanes[1][0].kind==kVoiceCommandNoteOff,
+          "mixed slide commands routed incorrectly");
+  LaneCommandSchedule before=schedule;
+  abi[2].owner_id=43u;
+  Require(!BuildLaneCommandSchedule(4u,abi,3u,&schedule),
+          "mixed owner slide accepted");
+  Require(std::memcmp(&before,&schedule,sizeof(schedule))==0,
+          "invalid slide modified schedule");
+}
 int main() {
+  TestMixedSequencerSlideBatch();
   TestRoutesCommandsToPersistentLanes();
   TestEqualOffsetOrderIsStable();
   TestResetMarkerIsPreservedAndRestrictedToStolenNoteOn();
