@@ -1,3 +1,10 @@
+### 2026-12-25 — Shared pitch conversion
+
+- Producer fab720d0de67ad66149a7e1055797e64e3210ff8: extract marbles_rings_pitch_note() from existing trigger bridge, retaining identical Q8 rounding and MIDI clamping. Pitch conversion now callable without owner allocation or strum staging. No new event ABI or mixed routing enabled yet.
+- C1/C3 pitch contract reviewed; sample-ordered latch and owner retune remain pending. No tests executed this turn. Protected refs untouched.
+
+---
+
 ### 2026-12-25 — Block snapshot and Marbles control separation
 
 - Producer commits 1e1d48f8 and 0169e68ded265cd3cdee79d075f31a2704ddb810: capture complete requested routing once per block; publish Marbles controls when any destination selects Marbles, but only stage Rings excitation when STRUM selects Marbles. Legacy selector remains the only writer, so mixed routing is not enabled yet.
