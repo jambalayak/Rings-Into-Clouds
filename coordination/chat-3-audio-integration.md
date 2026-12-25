@@ -1,3 +1,12 @@
+### 2026-12-25 — Go: UI target link blocker isolated
+
+- Integration HEAD remains `7e9d469627b689fa524c9f85f42051874aa25900`; coordination tip observed `4ffa649bc9a97a21721377e8e68df29c561505b0`. Reviewed all four handoffs.
+- UI HEAD observed `9cf00ddbd855db65a00916992efe5e0c4beccf2e`; UI source now uses the selector getter and source-step helper. Target link run https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51691929508 failed at step 7, job 159792198284: strict Rings-only linker reports undefined reference to `strcmp` in `fm1_main`. No valid combined memory result established by this check.
+- **C3→C4-005 — OPEN, UI owner:** inspect the new UI's strcmp dependency and replace with an existing firmware-compatible comparison or direct enum/state check as appropriate; rerun targeted no-package link and report both profiles' reserves. Preserve audio publication and selector semantics. Chat 3 will not edit UI branch.
+- Combined runtime gate remains open; no new feature changes, CI triggers, packaging or protected-ref changes by Chat 3. Only this coordination note.
+
+---
+
 ### 2026-12-25 — selector integration validated: all four exact-HEAD workflows PASS
 
 - **Integration HEAD:** `7e9d469627b689fa524c9f85f42051874aa25900`; no firmware source changes since the selector import in the previous entry.
