@@ -2711,9 +2711,47 @@ static int standard_singleton_legato_pitch_test(void)
 #endif
 }
 
+static int ric_standard_recording_test(void)
+{
+#if FELUCCA_RIC_RINGS_ONLY
+    int bad = 0;
+    midi_test_reset();
+    song.sel = PROJ_TRACK_RINGS;
+    song.grid = 0u;
+    track_t *t = &trk[song.sel];
+    uint8_t bit = (uint8_t)(1u << song.sel);
+    t->p[P_SLEN] = 16;
+    t->p[P_AMODE] = 0;
+    t->p[P_CHRD] = CH_OFF;
+    for (unsigned i = 0; i < 16; ++i) step_clear(&t->step[i]);
+    song.rec = bit;
+    step_record_mask = bit;
+    song.playing = 1;
+    t->seq_idx = 0;
+    t->seq_pos = 0;
+    cursor_set(5);
+    bad += check("STEP REC excludes live recording while playing", !rec_on(t));
+    fm1_in.notes = 1u;
+    seq_entry(1u);
+    bad += check("STEP REC writes cursor without writing playhead",
+        t->step[5].time == ST_NOTE && t->step[5].n != 0 &&
+        t->step[0].time == ST_REST && t->seq_idx == 0);
+    fm1_in.notes = 0;
+    seq_entry(0);
+    step_record_mask = 0;
+    bad += check("LIVE REC arms selected track during playback", rec_on(t));
+    song.rec = 0;
+    bad += check("Disarming prevents live recording", !rec_on(t));
+    midi_test_reset();
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 int main(void)
 {
-    int bad = rings_sequencer_source_selector_test() + independent_routing_dispatch_matrix_test() + standard_singleton_legato_pitch_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
+    int bad = ric_standard_recording_test() + rings_sequencer_source_selector_test() + independent_routing_dispatch_matrix_test() + standard_singleton_legato_pitch_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
               arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + reverse_mixed_strum_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
