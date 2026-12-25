@@ -268,6 +268,12 @@ typedef char workspace_abi_scratch_bound_check[
     sizeof(((ric_rings_event_workspace_t*)0)->abi_command_scratch) ==
         sizeof(ric_rings_voice_command_t) * kLaneDispatchMaxCommands ? 1 : -1];
 
+enum OwnerStreamFaultStage {
+  kOwnerFaultNone = 0, kOwnerFaultMerge = 1, kOwnerFaultInputRate = 2,
+  kOwnerFaultStrummer = 3, kOwnerFaultDispatch = 4, kOwnerFaultRender = 5,
+  kOwnerFaultDrain = 6, kOwnerFaultOutputRate = 7
+};
+
 struct OwnerStream {
   ric_rate_mono_up_converter_t to_rings;
   ric_rate_converter_t to_fm;
@@ -710,7 +716,7 @@ inline int32_t OwnerStreamProcess(
    * their exact chunk; an active lane/tail keeps every chunk running. */
   bool render_active = OwnerStreamHasActiveOutput(s);
 
-  s->faulted = 1u;
+  s->faulted = kOwnerFaultMerge;
   s->pending_strum_count = staged_strum_count;
   for (uint8_t i = 0u; i < staged_strum_count; ++i)
     s->pending_strum[i] = staged_strums[i];
@@ -726,6 +732,7 @@ inline int32_t OwnerStreamProcess(
   ric_rings_event_workspace_t* workspace = OwnerStreamBeginWorkspace(storage);
   transaction = 0;
   ric_rings_voice_command_t* abi_scratch = workspace->abi_command_scratch;
+  s->faulted = kOwnerFaultInputRate;
   uint32_t converted = 0u, returned = 0u;
   float mono[2], left[2], right[2];
   const bool strummer_input_present =
@@ -747,13 +754,15 @@ inline int32_t OwnerStreamProcess(
       workspace->exciter[converted++] = mono[j];
     }
   }
-  if (converted != expected_rings ||
-      ops->strummer(strummer_input_present ? workspace->exciter : 0,
+  if (converted != expected_rings) return -1;
+  s->faulted = kOwnerFaultStrummer;
+  if (ops->strummer(strummer_input_present ? workspace->exciter : 0,
                     converted, performance) != 0)
     return -1;
 
   uint32_t offset = 0u;
   while (offset < converted) {
+    s->faulted = kOwnerFaultDispatch;
     const uint32_t chunk_start = offset;
     const uint32_t chunk = ric_rate_part_chunk(converted - offset);
     const uint32_t chunk_end = chunk_start + chunk;
@@ -853,6 +862,7 @@ inline int32_t OwnerStreamProcess(
         workspace->rings_aux[offset + i] = 0.0f;
       }
     } else {
+      s->faulted = kOwnerFaultRender;
       if (ops->process(&chunk_performance, &chunk_patch, workspace->exciter + offset,
                         workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
                         command_count ? abi_scratch : 0, command_count,
@@ -872,6 +882,7 @@ inline int32_t OwnerStreamProcess(
     offset += chunk;
   }
 
+  s->faulted = kOwnerFaultDrain;
   /* Drain the rest of this producer block so no relative offsets leak
    * into the next block. Events in the final chunk become the held CV state
    * for the next block; overflow/reset boundaries return to neutral CV. */
@@ -911,6 +922,7 @@ inline int32_t OwnerStreamProcess(
   /* Pending future commands do not suppress drain feedback for unrelated
    * released lanes. The allocator helper skips logically owned lanes. */
   if (!GroupAllocatorMarkDspDrainedLanes(&next_allocator)) return -1;
+  s->faulted = kOwnerFaultOutputRate;
   for (uint32_t i = 0; i < converted; ++i) {
     const float rings_left = workspace->rings_out[i];
     const float rings_right = workspace->rings_aux[i];
