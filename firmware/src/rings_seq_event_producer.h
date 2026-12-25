@@ -83,7 +83,7 @@ static inline int ric_rings_seq_event_producer_stage_pitch(
 }
 
 /* Production slide policy: preserve singleton pitch and unchanged chords;
- * changed polyphonic groups require a fresh atomic owner acquisition. */
+ * changed polyphonic groups retain the existing owner. */
 static inline int ric_rings_seq_event_producer_stage_live(
     ric_rings_event_transaction_t *tx, ric_rings_seq_event_producer_t *producer,
     ric_rings_owner_allocator_t *allocator, uint8_t transition,
@@ -106,6 +106,19 @@ static inline int ric_rings_seq_event_producer_stage_live(
                 if (j==owner->count) break;
             }
             if (i==count) return 1;
+        }
+        if (owner->count) {
+            ric_rings_note_group_t group;
+            if (!ric_rings_note_group_build(&group,tx->sequencer.block_samples,
+                offset,RIC_RINGS_NOTE_CHORD_SLIDE,RIC_RINGS_NOTE_SOURCE_SEQUENCER,
+                owner->owner_id,velocity,notes,count)) return 0;
+            if (!ric_rings_event_push_sequencer(tx,&group)) {
+                ric_rings_event_transaction_fail_closed(tx);
+                return 0;
+            }
+            for (i=0u;i<count;++i) producer->owner.notes[i]=notes[i];
+            producer->owner.count=(uint8_t)count;
+            return 1;
         }
         transition=RIC_RINGS_SEQ_TRANSITION_NOTE;
     }
