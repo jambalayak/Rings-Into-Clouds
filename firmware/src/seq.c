@@ -87,6 +87,9 @@ static uint8_t last_note = 60;
  * independent dispatch is implemented. */
 static volatile uint8_t ric_routing_requested = 0u;
 static uint8_t ric_routing_block = 0u;
+#if FELUCCA_RIC_EVENT_STAGING
+static uint8_t ric_standard_pitch_latched = 60u;
+#endif
 static uint8_t ric_rings_sequencer_source_applied = RIC_RINGS_SEQUENCER_STANDARD;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
 static volatile uint8_t step_record_mask; /* transient per-track STEP REC; never live-write at the playhead */
@@ -1552,6 +1555,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         for (i = 0u; i < note_m; ++i)
             if (!((sk >> i) & 1u))
                 owner_notes[owner_note_count++] = nn[i];
+    if (owner_note_count)
+            ric_standard_pitch_latched = owner_notes[0];
     }
 #endif
     if (!slide_in) {
