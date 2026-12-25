@@ -5,6 +5,7 @@
  * sequencer and parameter modules. Input and drawing stay in main context.
  */
 #include "ric_ui_state.h"
+#include "ric_effects_project_codec.h"
 #include "rings_clouds_abi.h"
 #include "rings_parameter_adapter.h"
 #include "rings_stereo_reverb.h"
@@ -178,6 +179,57 @@ static void ric_ui_reverb_apply(void)
                                 ric_ui.reverb_mix, ric_ui.reverb_bypass);
 }
 
+static uint16_t ric_ui_effect_word(float v)
+{
+    if (!(v >= 0.0f)) return 0;
+    if (v >= 1.0f) return 65535u;
+    return (uint16_t)(v * 65535.0f + 0.5f);
+}
+static uint8_t ric_ui_effects_restored;
+static void ric_ui_effects_capture(uint8_t *dst)
+{
+    uint32_t sends = ric_reverb_get_sends();
+    uint16_t w[16] = {
+        ric_ui_effect_word(ric_ui.clouds.position), ric_ui_effect_word(ric_ui.clouds.size),
+        ric_ui_effect_word(ric_ui.clouds.density), ric_ui_effect_word(ric_ui.clouds.texture),
+        ric_ui_effect_word(ric_ui.clouds.dry_wet), ric_ui_effect_word(ric_ui.clouds.stereo_spread),
+        ric_ui_effect_word(ric_ui.clouds.feedback), (uint16_t)((int32_t)ric_ui.clouds.pitch + 48),
+        (uint16_t)(ric_ui.clouds.playback_mode | (ric_ui.clouds.freeze ? 4u : 0u) | (ric_ui.clouds.bypass ? 8u : 0u)),
+        ric_ui.reverb_feedback, ric_ui.reverb_damping, ric_ui.reverb_mix, ric_ui.reverb_bypass,
+        (uint16_t)sends, (uint16_t)(sends >> 16), (uint16_t)ric_ui.performance.chord
+    };
+    ric_effects_project_encode(dst, w);
+}
+static void ric_ui_effects_restore(const uint8_t *src)
+{
+    uint16_t w[16] = {32768,32768,32768,32768,32768,32768,0,48,8,24576,12000,8192,0,0,0,0};
+    (void)ric_effects_project_decode(src, w);
+    ric_ui.clouds.position = w[0]/65535.0f;
+    ric_ui.clouds.size = w[1]/65535.0f;
+    ric_ui.clouds.density = w[2]/65535.0f;
+    ric_ui.clouds.texture = w[3]/65535.0f;
+    ric_ui.clouds.dry_wet = w[4]/65535.0f;
+    ric_ui.clouds.stereo_spread = w[5]/65535.0f;
+    ric_ui.clouds.feedback = w[6]/65535.0f;
+    ric_ui.clouds.pitch = (float)((int32_t)clamp(w[7],0,96)-48);
+    ric_ui.clouds.playback_mode = w[8]&3u;
+    ric_ui.clouds.freeze = !!(w[8]&4u);
+    ric_ui.clouds.bypass = !!(w[8]&8u);
+    ric_ui.clouds.reverb = 0.0f;
+    ric_ui.reverb_feedback = clamp(w[9],0,RIC_REVERB_MAX_FEEDBACK_Q15);
+    ric_ui.reverb_damping = clamp(w[10],0,32767);
+    ric_ui.reverb_mix = clamp(w[11],0,32767);
+    ric_ui.reverb_bypass = !!w[12];
+    (void)ric_reverb_set_sends(clamp(w[13],0,32767),clamp(w[14],0,32767));
+    ric_ui_rings_load_track();
+    ric_ui.performance.chord = clamp(w[15],0,10);
+    ric_ui.active_track = song.sel == PROJ_TRACK_DRUMS;
+    ric_ui.clouds_dirty = ric_ui.draw_dirty = 1u;
+    ric_ui_effects_restored = 1u;
+    ric_ui_reverb_apply();
+    ric_ui_publish();
+}
+
 static void ric_ui_init(void)
 {
     ric_ui.page = RIC_UI_PERFORMANCE;
@@ -186,8 +238,9 @@ static void ric_ui_init(void)
     ric_ui.clouds_bank = 0u;
     ric_ui.drums_bank = 0u;
     ric_ui.effects_bank = 0u;
-    ric_ui_rings_load_track();
     marbles_ui_init();
+    if (ric_ui_effects_restored) { ric_ui.active_track = song.sel == PROJ_TRACK_DRUMS; return; }
+    ric_ui_rings_load_track();
 #if FELUCCA_RIC_RINGS_ONLY
     {
 #else
