@@ -30,7 +30,7 @@ struct LaneCommandSchedule {
 inline bool ValidPitchCommand(const VoiceCommand& command) {
   return command.source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
       command.velocity == 0u && command.trigger_mask == 0u &&
-      command.reset_before_note_on == 0u && command.batch_count == 1u &&
+      command.reset_before_note_on == 0u &&
       command.batch_kind == kVoiceBatchNoteGroup;
 }
 
@@ -106,7 +106,11 @@ inline bool BuildLaneCommandSchedule(
       batch_voice_mask = 0u;
     } else if (command.batch_count != active_batch_count ||
                command.sample_offset != batch_offset ||
-               command.kind != active_command_kind ||
+               (command.kind != active_command_kind &&
+                !(active_batch_kind == kVoiceBatchNoteGroup &&
+                  batch_source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+                  active_command_kind != kVoiceCommandRetrigger &&
+                  command.kind != kVoiceCommandRetrigger)) ||
                command.batch_kind != active_batch_kind) {
       return false;
     }
