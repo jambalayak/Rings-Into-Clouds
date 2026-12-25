@@ -1,3 +1,10 @@
+### 2026-12-25 — USER REQUIREMENT: single master reverb with per-track sends
+
+- Exactly one shared master reverb; independent Rings and Drums send levels. No additional Clouds internal reverb; force its reverb parameter to zero and remove its UI control while retaining all four modes.
+- Proposed signal tap: Rings after optional Clouds, Drums after track rendering; dry stereo paths remain independent of sends; sum wet return once. Chat 3 owns audio implementation and memory/deadline validation. Chat 4 to expose two send controls and shared master reverb controls, remove Clouds reverb control. Do not duplicate reverb DSP. Existing master insert is not sufficient to implement independent sends. No implementation claimed yet.
+
+---
+
 ### 2026-12-25 — Clouds bypass regression coverage
 
 - Five coordination files and seven refs refreshed at 8800be21; protected refs unchanged. Producer 8a3ed65 still preparation only.
