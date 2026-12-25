@@ -556,6 +556,15 @@ static void project_panel_test(void)
     assert(ric_ui_project_dispatch(confirm, 0, 0));
     assert(ric_ui_project_dispatch(confirm, 0, 0));
     assert(song.g[G_BPM] == 101 && !proj_changed());
+    /* A clean project edited after requesting load must get a new prompt. */
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(!ric_ui.project_pending_dirty);
+    song.g[G_BPM] = 177;
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(!ric_ui.project_pending && song.g[G_BPM] == 177 && str_eq(ui.msg, "CHANGES MADE"));
+    assert(ric_ui_project_dispatch(confirm, 0, 0) && ric_ui.project_pending_dirty);
+    assert(ric_ui_project_dispatch(confirm, 0, 0));
+    assert(song.g[G_BPM] == 101 && !proj_changed());
     assert(ric_ui_project_dispatch(0, 0, 1) && ric_ui_project_slot() == 1);
     assert(ric_ui_project_dispatch(confirm, 0, 0));
     assert(ric_ui_project_dispatch(home, 0, 0)); /* HOME exits and cancels */
