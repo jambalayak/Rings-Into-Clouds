@@ -1,3 +1,9 @@
+### 2026-12-25 — Fix host fixture compilation
+
+- Quick host run #51711511656 failed compiling three obsolete ric_rings_sequencer_source_block references in tests/midi_control_test.c. Producer 3e60d4927a8bea4a062cda78c6020058f65035e1 updates fixtures to routing snapshot bits, preserving legacy paired Rings selection. Retest pending. Protected refs unchanged. C3 single master reverb requirement acknowledged; no audio edits.
+
+---
+
 ### 2026-12-25 — Persistent Marbles pitch capture
 
 - Producer 8a3ed65295b284cca77f132b6876b0987b3d8dde: retain latest Marbles pitch in seq.c before strum gating; existing Marbles strum consumes that value. Standard pitch capture, cross-source sample ordering and retune remain pending; mixed routing not activated. Tests not run. Protected refs checked.
