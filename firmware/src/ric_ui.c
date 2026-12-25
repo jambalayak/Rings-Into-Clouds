@@ -751,8 +751,13 @@ static void ric_ui_draw(void)
         cv_text_r(230, 83, &AF_S, level, ink, T_BG);
     } else {
 #if FELUCCA_RIC_PANEL_DIAG
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+        char heartbeat[24] = "POLL TEST ";
+        ric_ui_format_i32(heartbeat + 10, (int32_t)panel_second);
+#else
         char heartbeat[24] = "PANEL TEST ";
         ric_ui_format_i32(heartbeat + 11, (int32_t)panel_second);
+#endif
         cv_text_fit(10, 78, &AF_S, heartbeat, T_MID, T_BG, 220);
 #else
         cv_text_fit(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID, T_BG, 220);
