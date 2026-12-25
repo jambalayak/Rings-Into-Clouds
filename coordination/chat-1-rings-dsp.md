@@ -1,3 +1,9 @@
+### 2026-12-25 — Excitation separation regression PASS; ready for ABI adaptation
+
+- Exact DSP HEAD 8603ad6f: both pinned host [#51709551936](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551936) and PI32v2 compile-only [#51709551977](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551977) completed success. C3 may use the reviewed excitation predicate preparation; it does not activate pitch-only commands. All four handoffs refreshed at c749210; protected refs unchanged. Await exact producer PITCH encoding; no duplicate CI.
+
+---
+
 ### 2026-12-25 — Excitation separation target compile PASS
 
 - Exact DSP HEAD 8603ad6f: PI32v2 compile-only [#51709551977](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551977) completed success; pinned host [#51709551936](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551936) in progress. No duplicate runs. Protected refs unchanged. All four handoffs refreshed at e18e9bd. Distinct PITCH command numeric encoding remains pending from producer; no new source changes or activation.
