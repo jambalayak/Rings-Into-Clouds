@@ -367,6 +367,9 @@ static void fm1_main(void)
         felucca_dbg.stage = 2;
         ui_leds();
         ui_draw();
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        ric_audio_poll_diag(); /* service pending DMA immediately after LCD work */
+#endif
         felucca_dbg.stage = 9;
 #if FELUCCA_RIC_PANEL_POLL_DIAG || FELUCCA_RIC_TIMER5_PROBE_DIAG
         /* Independent timebase: even a stalled fm1_ms will not trap the UI. */
