@@ -2563,6 +2563,9 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
 }
 
 /* everything that happens between two rendered blocks */
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+static volatile uint32_t ric_dry_key_edges, ric_dry_events, ric_dry_invalid;
+#endif
 static void events_block(uint32_t n)
 {
     uint32_t i, p, pr, seq_n = n, clock_pending_grid = 0u, clock_segment_offset = 0u;
@@ -2583,11 +2586,15 @@ static void events_block(uint32_t n)
             panic_req = 0u;
             memset(ric_rings_keyboard_staged, 0, sizeof ric_rings_keyboard_staged);
         }
+        ric_dry_key_edges += (uint32_t)__builtin_popcount(fm1_in.notes ^ kb_prev);
         keyboard_block();
         if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {
+            ++ric_dry_invalid;
             ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
             (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
             memset(ric_rings_keyboard_staged, 0, sizeof ric_rings_keyboard_staged);
+        } else {
+            ric_dry_events += ric_rings_event_transaction_storage.keyboard.count;
         }
         return;
     }
