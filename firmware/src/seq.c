@@ -1600,7 +1600,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
             uint32_t offset = ric_seq_event_offset[trk_index(t)];
             ric_standard_pitch_latched = owner_notes[0];
             /* Deferred boundary pitch becomes the next block's initial pitch. */
-            if (ric_rings_staging_active && !ric_seq_suppress_staging &&
+            if ((ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) == RIC_ROUTING_STRUM &&
+                ric_rings_staging_active && !ric_seq_suppress_staging &&
                 offset != RIC_SEQ_EVENT_DEFERRED &&
                 !ric_pitch_history_add(&ric_standard_pitch_history, offset, owner_notes[0]))
                 ric_rings_event_fail_closed();
@@ -2141,7 +2142,8 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
     marbles_pitch_latched = marbles_rings_pitch_note(&marbles_rings_routing,
         marbles_pending_event.note, marbles_outputs.x[0], marbles_outputs.x[1],
         marbles_rings_pitch_span_get());
-    if (!ric_pitch_history_add(&ric_marbles_pitch_history, sample_offset, marbles_pitch_latched))
+    if ((ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) == RIC_ROUTING_PITCH &&
+        !ric_pitch_history_add(&ric_marbles_pitch_history, sample_offset, marbles_pitch_latched))
         ric_rings_event_fail_closed();
     /* Drum triggers use the existing drum lane notes and audio dispatch. */
     if (song.playing && event_queued && (ric_routing_block & RIC_ROUTING_DRUMS)) {
