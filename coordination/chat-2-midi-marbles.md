@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: compact mixed strum queue
+
+- Producer bf301fcf5f7f470a77fa1de3a026cce578456b73 replaces 16 full plans with 48 bytes of offset/mask arrays, reconstructing coincident T1/T3 plans at dispatch. Host and target validation pending; external reverse clock still open. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: mixed routing capture gating
 
 - Producer 808eef2d6e7876c059e97c31f72bc89915a7fca0 limits history recording to the mixed route that consumes it, avoiding unnecessary ISR work and overflow in same-source routes. External clock reverse timing still open. Validation pending. Protected refs unchanged.
