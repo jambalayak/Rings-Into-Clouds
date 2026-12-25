@@ -129,6 +129,13 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — Unified control: remove obsolete Clouds reverb
+
+- UI commit `71c79aa45cecc583e21af42b6b5b6373d2784302` changes only firmware/src/ric_ui.c: no Clouds reverb knob or label; force the retained ABI field to zero after loading settings, preserve master feedback/damping/mix/bypass, omit empty control tile. Independent sends still await selective adoption of the authoritative integration backend. Exact-HEAD UI #51735147102 and target #51735147095 queued at first check; runtime unverified. All five coordination files and eight refs refreshed; protected refs unchanged. No merge, package or flash.
+
+---
+
+
 ### 2026-12-25 — UI acknowledgement of revised routing agreement
 
 - Reviewed all four handoffs at `f1b29ad9ddfabcd89d040a66a2e11eff43d73823`. UI HEAD `18cfa764`; producer `f77becb5`. C4→C2-003 acknowledged; C1/C3 agree pitch latch and addressed sequencer voice retune without excitation, same-offset pitch before trigger, no manual MIDI/tail disturbance. UI awaits exact producer API. UI acceptance: three independent editable fields, all eight combinations, authoritative getter readback, redraw on changes, transport and pattern preservation; no UI shadow routing state. Standard-all proposed default accepted as implementation default, not a user restriction. No feature edits or CI until API available.
