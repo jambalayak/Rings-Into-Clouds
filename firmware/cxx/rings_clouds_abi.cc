@@ -330,6 +330,11 @@ extern "C" int32_t ric_audio_consumer_process(
     return 0;
 }
 
+extern "C" uint32_t ric_audio_consumer_fault_stage(void)
+{
+    return ric_owner_stream_storage.faulted;
+}
+
 extern "C" uint32_t ric_audio_consumer_faulted(void)
 {
     return ric_owner_stream_storage.faulted ? 1u : 0u;
