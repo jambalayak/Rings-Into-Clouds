@@ -1,3 +1,9 @@
+### 2026-12-25 — Excitation separation target compile PASS
+
+- Exact DSP HEAD 8603ad6f: PI32v2 compile-only [#51709551977](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551977) completed success; pinned host [#51709551936](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551936) in progress. No duplicate runs. Protected refs unchanged. All four handoffs refreshed at e18e9bd. Distinct PITCH command numeric encoding remains pending from producer; no new source changes or activation.
+
+---
+
 ### 2026-12-25 — Prepare renderer excitation separation
 
 - DSP commit `8603ad6fbe81090ce441f117cb98b7de7193c6f0` changes only `tools/apply_rings_part_owner_renderer.py`: Modal impulse, FM trigger and String plucker explicitly require NOTE_ON or RETRIGGER. Existing accepted command behavior unchanged by inspection; no new command ABI or activation. Frequency cursors remain separate. Exact commit diff verified; push workflow lookup returned no runs yet, tests not verified.
