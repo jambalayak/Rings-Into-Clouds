@@ -1,0 +1,22 @@
+name: Targeted Rings sequencer owner regression
+on:
+  push:
+    branches: [feature/rings-into-clouds-integration]
+    paths:
+      - 'firmware/src/rings_seq_event_producer.h'
+      - 'firmware/src/rings_seq_owner*.h'
+      - 'tests/rings_seq_owner_transaction_test.c'
+      - '.github/workflows/rings-seq-owner-targeted.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  owner-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and execute isolated owner regression
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/rings_seq_owner_transaction_test.c -o /tmp/rings_seq_owner_test
+          /tmp/rings_seq_owner_test
