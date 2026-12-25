@@ -183,7 +183,43 @@ static void TestCursorRejectsMalformedBatchBeforeInitialising() {
   Require(std::memcmp(&cursor, &before, sizeof(cursor)) == 0,
           "malformed batch changed cursor output");
 }
+static void TestPitchMetadata() {
+  VoiceCommand pitch = Note(7u, kVoiceCommandPitch, 1u, 42u, 67u);
+  pitch.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  pitch.velocity = 0u;
+  LaneCommandSchedule schedule = {};
+  Require(BuildLaneCommandSchedule(2u, &pitch, 1u, &schedule),
+          "valid pitch-only command rejected");
+  LaneCommandCursor cursor = {};
+  Require(InitLaneCommandCursor(&schedule, 24u, &cursor),
+          "valid pitch-only cursor rejected");
+  VoiceCommand consumed = {};
+  Require(ConsumeLaneCommandAtSample(&cursor, 7u, &consumed) ==
+              kLaneCursorCommandConsumed && consumed.note == 67u &&
+              consumed.kind == kVoiceCommandPitch,
+          "pitch command changed in sample cursor");
+  for (unsigned field = 0u; field < 5u; ++field) {
+    VoiceCommand bad = pitch;
+    switch (field) {
+      case 0u: bad.source = RIC_RINGS_NOTE_SOURCE_MIDI; break;
+      case 1u: bad.velocity = 1u; break;
+      case 2u: bad.trigger_mask = 1u; break;
+      case 3u: bad.reset_before_note_on = 1u; break;
+      case 4u: bad.batch_kind = kVoiceBatchReleaseAll; break;
+    }
+    LaneCommandSchedule unchanged = schedule;
+    Require(!BuildLaneCommandSchedule(2u, &bad, 1u, &unchanged) &&
+                std::memcmp(&unchanged, &schedule, sizeof(schedule)) == 0,
+            "malformed pitch command did not fail atomically");
+    unchanged.ordered[0] = bad;
+    LaneCommandCursor before = cursor;
+    Require(!InitLaneCommandCursor(&unchanged, 24u, &cursor) &&
+                std::memcmp(&cursor, &before, sizeof(cursor)) == 0,
+            "malformed pitch cursor did not fail atomically");
+  }
+}
 int main() {
+  TestPitchMetadata();
   TestConsumesMergedEventsExactlyOnce();
   TestSkippedEventIsReported();
   TestRejectsOutOfBlockTimelineAtomically();

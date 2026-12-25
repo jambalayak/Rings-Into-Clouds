@@ -16,7 +16,9 @@ enum {
   kVoiceCommandNoteOn = 1u,
   kVoiceCommandNoteOff = 2u,
   kVoiceCommandRetrigger = 3u,
-  kVoiceCommandStrum = 4u
+  kVoiceCommandStrum = 4u,
+  // Native encoding is distinct from the reserved producer-group kind 4.
+  kVoiceCommandPitch = 5u
 };
 enum {
   kVoiceBatchNoteGroup = 1u,

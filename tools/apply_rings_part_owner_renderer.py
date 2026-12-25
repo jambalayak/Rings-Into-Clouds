@@ -221,6 +221,17 @@ bool Part::ProcessWithVoiceCommands(
         lane.reset_before_note_on != ordered.reset_before_note_on) {
       return false;
     }
+    // Model event cursors coalesce coincident frequencies. A pitch-only
+    // update must not overwrite the pitch of an earlier same-sample strum.
+    if (ordered.kind == kVoiceCommandPitch) {
+      for (int j = static_cast<int>(lane_index[ordered.voice]) - 2;
+           j >= 0; --j) {
+        const VoiceCommand& prior = schedule.lanes[ordered.voice][j];
+        if (prior.sample_offset != ordered.sample_offset) break;
+        if (prior.kind == kVoiceCommandNoteOn ||
+            prior.kind == kVoiceCommandRetrigger) return false;
+      }
+    }
   }
   for (int32_t voice = 0; voice < kMaxPolyphony; ++voice) {
     if (schedule.lane_counts[voice] != lane_index[voice] ||
@@ -276,6 +287,12 @@ bool Part::ProcessWithVoiceCommands(
       if (!next_owner_active[voice] ||
           next_owner_id[voice] != command.owner_id ||
           next_owner_source[voice] != command.source) return false;
+      next_note[voice] = static_cast<float>(command.note);
+    } else if (command.kind == kVoiceCommandPitch) {
+      if (!next_owner_active[voice] ||
+          next_owner_id[voice] != command.owner_id ||
+          next_owner_source[voice] != RIC_RINGS_NOTE_SOURCE_SEQUENCER)
+        return false;
       next_note[voice] = static_cast<float>(command.note);
     } else {
       return false;

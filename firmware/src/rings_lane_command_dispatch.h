@@ -25,7 +25,16 @@ struct LaneCommandSchedule {
   uint8_t polyphony;
 };
 
-// Routes NOTE_ON/OFF/RETRIGGER to their allocated persistent lane. STRUM
+// PITCH carries only a retune for an existing sequencer owner. Owner lifetime
+// is checked by the renderer, not the stateless schedule builder.
+inline bool ValidPitchCommand(const VoiceCommand& command) {
+  return command.source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+      command.velocity == 0u && command.trigger_mask == 0u &&
+      command.reset_before_note_on == 0u && command.batch_count == 1u &&
+      command.batch_kind == kVoiceBatchNoteGroup;
+}
+
+// Routes NOTE_ON/OFF/RETRIGGER/PITCH to their allocated persistent lane. STRUM
 // remains a global, sample-positioned action: the Part renderer decides which
 // lane(s) receive it according to the selected model and upstream semantics.
 // Input commands must already be globally ordered by nondecreasing offset.
@@ -78,7 +87,10 @@ inline bool BuildLaneCommandSchedule(
 
     if (command.kind != kVoiceCommandNoteOn &&
         command.kind != kVoiceCommandNoteOff &&
-        command.kind != kVoiceCommandRetrigger) return false;
+        command.kind != kVoiceCommandRetrigger &&
+        command.kind != kVoiceCommandPitch) return false;
+    if (command.kind == kVoiceCommandPitch && !ValidPitchCommand(command))
+      return false;
     if (command.reset_before_note_on > 1u ||
         (command.reset_before_note_on &&
          (command.kind != kVoiceCommandNoteOn ||

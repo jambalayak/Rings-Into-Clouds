@@ -455,9 +455,67 @@ void TestModel(rings::ResonatorModel model, const char* name) {
   std::printf("PASS: %s owner-addressed lanes, release tails, retrigger, steal and atomic rejection\n",
               name);
 }
+void TestPitchOnly(rings::ResonatorModel model, const char* name) {
+  using namespace ric::rings_event;
+  Fixture fixture;
+  rings::Part* part = fixture.get();
+  part->set_model(model);
+  float input[kSamples] = {}, out[kSamples], aux[kSamples];
+  rings::PerformanceState state = Performance();
+  state.internal_exciter = false;
+  rings::Patch patch = Patch();
+  VoiceCommand on = Command(0u, 700u, kVoiceCommandNoteOn, 0u, 12u);
+  on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  RenderWithState(part, Schedule(&on, 1u), input, out, aux, state, patch);
+  const uint32_t resets = part->HostOwnerResetCount(0);
+  VoiceCommand pitch = Command(7u, 700u, kVoiceCommandPitch, 0u, 19u);
+  pitch.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  pitch.velocity = 0u;
+  state.internal_exciter = true;
+  RenderWithState(part, Schedule(&pitch, 1u), input, out, aux, state, patch);
+  Require(part->HostOwnerActive(0) && part->HostOwnerId(0) == 700u &&
+              part->HostOwnerNote(0) == 19.0f &&
+              part->HostOwnerResetCount(0) == resets,
+          "pitch-only changed owner, reset or failed to update note");
+  Require(!part->HostOwnerActive(1), "pitch-only allocated a second lane");
+  VoiceCommand retrigger = on;
+  retrigger.kind = kVoiceCommandRetrigger;
+  retrigger.sample_offset = pitch.sample_offset;
+  retrigger.note = pitch.note;
+  VoiceCommand reversed[] = {retrigger, pitch};
+  auto malformed = Schedule(reversed, 2u);
+  for (size_t i = 0; i < kSamples; ++i) out[i] = 17.0f, aux[i] = -19.0f;
+  Require(!part->ProcessWithVoiceCommands(state, patch, input, out, aux,
+              kSamples, malformed), "pitch after coincident trigger accepted");
+  for (size_t i = 0; i < kSamples; ++i)
+    Require(out[i] == 17.0f && aux[i] == -19.0f,
+            "rejected pitch sequence changed output");
+  VoiceCommand ordered[] = {pitch, retrigger};
+  RenderWithState(part, Schedule(ordered, 2u), input, out, aux, state, patch);
+  VoiceCommand stale = pitch;
+  stale.owner_id++;
+  malformed = Schedule(&stale, 1u);
+  Require(!part->ProcessWithVoiceCommands(state, patch, input, out, aux,
+              kSamples, malformed), "stale pitch owner accepted");
+  VoiceCommand off = on;
+  off.kind = kVoiceCommandNoteOff;
+  off.velocity = 0u;
+  off.note = pitch.note;
+  RenderWithState(part, Schedule(&off, 1u), input, out, aux, state, patch);
+  malformed = Schedule(&pitch, 1u);
+  Require(!part->ProcessWithVoiceCommands(state, patch, input, out, aux,
+              kSamples, malformed), "pitch changed released tail");
+  std::printf("PASS: %s native pitch-only owner and ordering\n", name);
+}
+
 }  // namespace
 
 int main() {
+  TestPitchOnly(rings::RESONATOR_MODEL_MODAL, "Modal");
+  TestPitchOnly(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
+  TestPitchOnly(rings::RESONATOR_MODEL_STRING, "Inharmonic String");
+  TestPitchOnly(rings::RESONATOR_MODEL_SYMPATHETIC_STRING, "Sympathetic String");
+  TestPitchOnly(rings::RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED, "Quantized Sympathetic Strings");
   TestModel(rings::RESONATOR_MODEL_MODAL, "Modal");
   TestModel(rings::RESONATOR_MODEL_FM_VOICE, "FM Voice");
   TestModel(rings::RESONATOR_MODEL_STRING, "Inharmonic String");

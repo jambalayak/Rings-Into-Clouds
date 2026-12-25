@@ -68,7 +68,9 @@ inline bool InitLaneCommandCursor(const LaneCommandSchedule* schedule,
     } else {
       if ((command.kind != kVoiceCommandNoteOn &&
            command.kind != kVoiceCommandNoteOff &&
-           command.kind != kVoiceCommandRetrigger) ||
+           command.kind != kVoiceCommandRetrigger &&
+           command.kind != kVoiceCommandPitch) ||
+          (command.kind == kVoiceCommandPitch && !ValidPitchCommand(command)) ||
           command.voice >= schedule->polyphony ||
           command.owner_id == 0u || command.note > 127u ||
           (command.kind == kVoiceCommandNoteOn && command.velocity == 0u) ||
