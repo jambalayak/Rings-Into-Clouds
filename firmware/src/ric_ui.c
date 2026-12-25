@@ -713,7 +713,11 @@ static void ric_ui_draw(void)
 #endif
     cv_text_r(230, 63, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
     if (ric_ui.page == RIC_UI_CLOUDS) {
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+        cv_text(10, 78, &AF_S, "DRY: BYPASS", ink);
+#else
         cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
+#endif
         cv_text_r(230, 78, &AF_S, ric_ui.clouds.freeze ? "FREEZE ON" : "FREEZE OFF", ink, T_BG);
     } else if (ric_ui.page == RIC_UI_SEQUENCER) {
         if (ric_ui.sequencer_edit) {
