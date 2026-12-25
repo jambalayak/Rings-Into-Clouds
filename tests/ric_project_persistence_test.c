@@ -141,6 +141,155 @@ static void expect(const uint16_t *words)
     assert(!memcmp(actual, words, sizeof actual));
 }
 
+/* Exercise actual grid edit, wire pack/import, project slot load and sequencer velocity. */
+static const uint8_t drum_vel[NLANE] = {1, 2, 17, 63, 96, 100, 126, 127};
+static void drum_pattern(void)
+{
+    track_t *d = &trk[PROJ_TRACK_DRUMS];
+    d->p[P_SLEN] = NSTEP;
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        grid_hit(d, lane, lane, 1);
+        d->step[lane].vel = drum_vel[lane];
+        grid_acc(d, NSTEP - NLANE + lane, lane, 1);
+        d->step[NSTEP - NLANE + lane].vel = drum_vel[lane];
+        d->p[P_LN0 + lane] = (int16_t)(127 - 13 * lane);
+    }
+    /* Mixed accented/unaccented hits on a single step share the base velocity. */
+    grid_hit(d, 16, 0, 1);
+    grid_acc(d, 16, 7, 1);
+    d->step[16].vel = 41;
+    step_set_ratchet(&d->step[16], 4);
+    step_set_nudge(&d->step[16], -8);
+    d->step[16].probability = 73;
+    grid_acc(d, 17, 3, 1);
+    grid_hit(d, 17, 3, 0); /* removing a hit also removes the accent */
+    assert(!d->step[17].hit && !d->step[17].acc);
+}
+
+static void check_drum_pattern(const step_t *steps)
+{
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        const step_t *normal = &steps[lane];
+        const step_t *accent = &steps[NSTEP - NLANE + lane];
+        assert(normal->time == ST_NOTE && normal->hit == (1u << lane) &&
+               normal->acc == 0 && normal->vel == drum_vel[lane]);
+        assert(accent->time == ST_NOTE && accent->hit == (1u << lane) &&
+               accent->acc == (1u << lane) && accent->vel == drum_vel[lane]);
+    }
+    assert(steps[16].hit == 129 && steps[16].acc == 128 &&
+           steps[16].vel == 41 && step_ratchet(&steps[16]) == 4 &&
+           step_nudge(&steps[16]) == -8 && steps[16].probability == 73);
+    assert(!steps[17].hit && !steps[17].acc);
+}
+
+static void check_drum_playback(void)
+{
+    track_t *d = &trk[PROJ_TRACK_DRUMS];
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        for (unsigned accented = 0; accented < 2; ++accented) {
+            unsigned idx = (accented ? NSTEP - NLANE : 0) + lane;
+            unsigned found = 0;
+            memset(d->v, 0, sizeof d->v);
+            d->seq_n = d->seq_hold = 0;
+            seq_step(d, &d->step[idx], idx, 1024, SEQ_ROLLED);
+            for (unsigned v = 0; v < NVOICE; ++v)
+                if (d->v[v].active && d->v[v].note == DRUM_LANE_NOTE[lane]) {
+                    assert(d->v[v].vel == (accented ? 127 : drum_vel[lane]));
+                    ++found;
+                }
+            assert(found == 1);
+        }
+    }
+    memset(d->v, 0, sizeof d->v);
+    d->seq_n = d->seq_hold = 0;
+}
+
+static void drum_project_test(void)
+{
+    static project_t p;
+    static project_store_t raw;
+    static step_t expected[NSTEP];
+    memset(nor, 0xFF, sizeof nor);
+    erases = as_erases = 0;
+    power_on();
+    assert(!project_boot_session(1));
+    track_t *d = &trk[PROJ_TRACK_DRUMS];
+    drum_pattern();
+    memcpy(expected, d->step, sizeof expected);
+    assert(proj_changed());
+    song.g[G_BPM] = 137;
+    song.sel = PROJ_TRACK_DRUMS;
+    trk[PROJ_TRACK_RINGS].step[0].time = ST_NOTE;
+    trk[PROJ_TRACK_RINGS].step[0].n = 1;
+    trk[PROJ_TRACK_RINGS].step[0].note[0] = 60;
+    trk[PROJ_TRACK_RINGS].step[0].vel = 78;
+    assert(!project_save_as(2, "DRUM TEST"));
+    assert(!proj_changed());
+    assert(st_load(OBJ_PROJECT0 + 2, &raw, sizeof raw) == sizeof raw);
+    assert(proj_import(&p, &raw, sizeof raw));
+    check_drum_pattern(p.t[PROJ_TRACK_DRUMS].step);
+    /* Save a different slot and force flash reload: neither slot may alias. */
+    d->step[0].vel = 62;
+    assert(!project_save_as(3, "SECOND"));
+    power_on();
+    assert(!project_boot_session(1));
+    project_load(3);
+    assert(d->step[0].vel == 62 && str_eq(proj_name, "SECOND"));
+    drum_mute[PROJ_TRACK_DRUMS] = 255;
+    project_load(2);
+    check_drum_pattern(d->step);
+    assert(!memcmp(d->step, expected, sizeof expected));
+    assert(!proj_changed() && !drum_mute[PROJ_TRACK_DRUMS] &&
+           song.g[G_BPM] == 137 && song.sel == PROJ_TRACK_DRUMS &&
+           str_eq(proj_name, "DRUM TEST"));
+    for (unsigned lane = 0; lane < NLANE; ++lane)
+        assert(d->p[P_LN0 + lane] == 127 - 13 * lane);
+    assert(trk[PROJ_TRACK_RINGS].step[0].note[0] == 60 &&
+           trk[PROJ_TRACK_RINGS].step[0].vel == 78);
+    puts("RIC drums: all eight lanes, accents, velocity, ratchet/nudge/chance and slot isolation");
+    check_drum_playback();
+    puts("RIC drums: restored normal and accented hits reach the actual voice velocity");
+
+    /* Every accent and velocity field independently influences the real signature. */
+    proj_kept_now();
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        grid_acc(d, lane, lane, 1);
+        assert(proj_changed());
+        grid_acc(d, lane, lane, 0);
+        assert(!proj_changed());
+        d->step[lane].vel = (uint8_t)(drum_vel[lane] ^ 1u);
+        assert(proj_changed());
+        d->step[lane].vel = drum_vel[lane];
+        assert(!proj_changed());
+    }
+    /* First autosave baseline is the manually loaded project, so make it explicit. */
+    proj_kept_now();
+    as.saved = as.seen = autosave_sig();
+    as.t = fm1_ms;
+    grid_acc(d, 0, 0, 1);
+    run_ms(9000);
+    assert(!as.writes);
+    run_ms(1500);
+    assert(as.writes == 1);
+    d->step[1].vel = 55;
+    run_ms(70000);
+    assert(as.writes == 2);
+    power_on();
+    assert(project_boot_session(1));
+    assert(d->step[0].acc == 1 && d->step[1].vel == 55 && !proj_changed());
+    assert(d->step[16].vel == 41 && d->step[16].acc == 128);
+    run_ms(120000);
+    assert(!as.writes && as_erases == 2);
+    puts("RIC drums: isolated accent and velocity edits autosave and restore from boot");
+    assert(!project_new());
+    for (unsigned i = 0; i < NSTEP; ++i)
+        assert(!d->step[i].hit && !d->step[i].acc);
+    assert(!proj_changed());
+    project_load(2);
+    check_drum_pattern(d->step);
+    puts("RIC drums: new project clears pattern without deleting saved slots");
+}
+
 int main(void)
 {
     static const uint16_t defaults[16] = {
@@ -242,5 +391,6 @@ int main(void)
     run_ms(120000);
     assert(!as.writes && as_erases == 1);
     puts("RIC persistence: effects-only autosave, restored baseline, crash and opt-out");
+    drum_project_test();
     return 0;
 }
