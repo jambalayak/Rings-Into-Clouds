@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: mixed routing capture gating
+
+- Producer 808eef2d6e7876c059e97c31f72bc89915a7fca0 limits history recording to the mixed route that consumes it, avoiding unnecessary ISR work and overflow in same-source routes. External clock reverse timing still open. Validation pending. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: reverse mixed internal clock
 
 - Producer a1f2f74ff94d632fd916da28d594fcea4f4a574c resolves internal Standard strums using Marbles pitch history at staged offsets. External clock and deferred boundary reverse routing still use prior latch and require correction; no UI activation. Host and target validation pending. Protected refs unchanged.
