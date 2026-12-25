@@ -850,23 +850,29 @@ static int reverse_mixed_strum_transaction_test(void)
         ric_rings_event_transaction_storage.sequencer.count == 0u &&
         ric_seq_owner[p].owner.count == 0u);
     bad += check("Reverse mixed pitch history accepts later publication",
+        ric_pitch_history_add(&ric_marbles_pitch_history, 17u, 70u) &&
+        ric_pitch_history_add(&ric_marbles_pitch_history, 12u, 68u) &&
         ric_pitch_history_add(&ric_marbles_pitch_history, 8u, 65u) &&
-        ric_pitch_history_add(&ric_marbles_pitch_history, 17u, 70u));
+        ric_pitch_history_add(&ric_marbles_pitch_history, 28u, 72u));
     ric_reverse_strum_flush();
     bad += check("Reverse mixed strum replay validates and releases owner",
         ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
-        ric_rings_event_transaction_storage.sequencer.count == 5u &&
+        ric_rings_event_transaction_storage.sequencer.count == 6u &&
         ric_seq_owner[p].owner.count == 0u);
-    if (ric_rings_event_transaction_storage.sequencer.count == 5u) {
+    if (ric_rings_event_transaction_storage.sequencer.count == 6u) {
         g = ric_rings_event_transaction_storage.sequencer.groups;
-        bad += check("Reverse mixed exact-offset pitch, same-owner ratchet, changed-pitch reallocation",
+        bad += check("Reverse mixed pitch precedes ratchet, keeps owner and updates release",
             g[0].kind == RIC_RINGS_NOTE_ON && g[0].notes[0] == 65u && g[0].sample_offset == 8u &&
             g[1].kind == RIC_RINGS_NOTE_RETRIGGER && g[1].notes[0] == 65u && g[1].sample_offset == 10u &&
-            g[1].owner_id == g[0].owner_id &&
-            g[2].kind == RIC_RINGS_NOTE_OFF && g[2].notes[0] == 65u && g[2].sample_offset == 17u &&
-            g[3].kind == RIC_RINGS_NOTE_ON && g[3].notes[0] == 70u && g[3].sample_offset == 17u &&
-            g[3].owner_id != g[0].owner_id &&
-            g[4].kind == RIC_RINGS_NOTE_OFF && g[4].notes[0] == 70u && g[4].sample_offset == 23u);
+            g[2].kind == RIC_RINGS_NOTE_PITCH && g[2].notes[0] == 68u && g[2].sample_offset == 12u &&
+            g[2].velocity == 0u &&
+            g[3].kind == RIC_RINGS_NOTE_PITCH && g[3].notes[0] == 70u && g[3].sample_offset == 17u &&
+            g[3].velocity == 0u &&
+            g[4].kind == RIC_RINGS_NOTE_RETRIGGER && g[4].notes[0] == 70u && g[4].sample_offset == 17u &&
+            g[5].kind == RIC_RINGS_NOTE_OFF && g[5].notes[0] == 70u && g[5].sample_offset == 23u &&
+            g[1].owner_id == g[0].owner_id && g[2].owner_id == g[0].owner_id &&
+            g[3].owner_id == g[0].owner_id && g[4].owner_id == g[0].owner_id &&
+            g[5].owner_id == g[0].owner_id);
     }
     ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
     ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, &step_note, 1u, 96u);
@@ -884,6 +890,80 @@ static int reverse_mixed_strum_transaction_test(void)
         ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
         ric_rings_event_transaction_storage.sequencer.count == 1u &&
         g[0].notes[0] == 73u && g[0].sample_offset == 0u);
+    /* A block with no trigger still retunes a held singleton. Offset-zero
+     * publication supersedes the initial latch; duplicate pitch is silent. */
+    uint16_t owner = ric_seq_owner[p].owner.owner_id;
+    uint16_t allocator_before = rings_sequencer_owner_allocator.last;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 60u);
+    bad += check("Reverse mixed history folds duplicate offset and accepts out-of-order pitch",
+        ric_pitch_history_add(&ric_marbles_pitch_history, 15u, 76u) &&
+        ric_pitch_history_add(&ric_marbles_pitch_history, 0u, 74u) &&
+        ric_pitch_history_add(&ric_marbles_pitch_history, 9u, 76u) &&
+        ric_pitch_history_add(&ric_marbles_pitch_history, 0u, 75u));
+    ric_reverse_strum_flush();
+    g = ric_rings_event_transaction_storage.sequencer.groups;
+    bad += check("Reverse mixed pitch-only block does not trigger or acquire owner",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u &&
+        g[0].kind == RIC_RINGS_NOTE_PITCH && g[0].sample_offset == 0u &&
+        g[0].notes[0] == 75u && g[0].owner_id == owner && !g[0].velocity &&
+        g[1].kind == RIC_RINGS_NOTE_PITCH && g[1].sample_offset == 9u &&
+        g[1].notes[0] == 76u && g[1].owner_id == owner && !g[1].velocity &&
+        ric_seq_owner[p].owner.notes[0] == 76u &&
+        rings_sequencer_owner_allocator.last == allocator_before);
+
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 76u);
+    ric_seq_event_offset[p] = 15u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_SLIDE, &step_note, 1u, 96u);
+    bad += check("Reverse mixed legato update receives selected pitch",
+        ric_pitch_history_add(&ric_marbles_pitch_history, 15u, 77u));
+    ric_seq_event_offset[p] = 22u;
+    ric_seq_stage_release(t);
+    ric_reverse_strum_flush();
+    g = ric_rings_event_transaction_storage.sequencer.groups;
+    bad += check("Reverse mixed slide retains gate then releases new pitch",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u &&
+        g[0].kind == RIC_RINGS_NOTE_PITCH && g[0].notes[0] == 77u &&
+        g[0].sample_offset == 15u && g[0].owner_id == owner &&
+        g[1].kind == RIC_RINGS_NOTE_OFF && g[1].notes[0] == 77u &&
+        g[1].sample_offset == 22u && g[1].owner_id == owner &&
+        !ric_seq_owner[p].owner.count);
+
+    /* Preserve an existing Standard chord across pitch-source switching:
+     * only a new explicit strum can replace it with a singleton. */
+    ric_routing_block = 0u;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    const uint8_t chord[2] = {48u, 52u};
+    ric_seq_event_offset[p] = 0u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, chord, 2u, 96u);
+    owner = ric_seq_owner[p].owner.owner_id;
+    ric_routing_block = RIC_ROUTING_PITCH;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 61u);
+    bad += check("Reverse mixed chord route receives pitch",
+        ric_pitch_history_add(&ric_marbles_pitch_history, 5u, 66u));
+    ric_reverse_strum_flush();
+    bad += check("Reverse mixed route switch does not retune or reset old chord",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u &&
+        ric_seq_owner[p].owner.owner_id == owner && ric_seq_owner[p].owner.count == 2u &&
+        ric_seq_owner[p].owner.notes[0] == 48u);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 66u);
+    ric_seq_event_offset[p] = 20u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, &step_note, 1u, 96u);
+    ric_reverse_strum_flush();
+    g = ric_rings_event_transaction_storage.sequencer.groups;
+    bad += check("Reverse mixed explicit strum replaces old chord only at its sample",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 2u &&
+        g[0].kind == RIC_RINGS_NOTE_OFF && g[0].owner_id == owner &&
+        g[0].note_count == 2u && g[0].sample_offset == 20u &&
+        g[1].kind == RIC_RINGS_NOTE_ON && g[1].notes[0] == 66u &&
+        g[1].sample_offset == 20u && g[1].owner_id != owner);
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
     for (uint32_t i = 0; i <= RIC_PITCH_HISTORY_CAPACITY; ++i) {
         ric_seq_event_offset[p] = i;

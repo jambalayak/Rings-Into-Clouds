@@ -263,14 +263,59 @@ static int ric_seq_stage_or_defer(uint32_t p, uint8_t transition,
     return ric_seq_stage_now(p, transition, notes, note_count, velocity, offset);
 }
 
+/* A route switch may leave a Standard chord sounding. Pitch is then
+ * latch-only until the next explicit strum selects a singleton owner. Never
+ * broadcast a pitch change to a chord, MIDI/keyboard or a released tail. */
+static int ric_reverse_stage_pitch(uint32_t p, uint8_t note, uint32_t offset)
+{
+    const ric_rings_seq_owner_state_t *owner = &ric_seq_owner[p].owner;
+    if (owner->count > 1u && owner->count <= RIC_RINGS_SEQ_OWNER_MAX_NOTES &&
+        owner->owner_id && ric_rings_seq_owner_notes_valid(owner->notes, owner->count))
+        return 1;
+    if (!ric_rings_seq_event_producer_stage_pitch(
+            &ric_rings_event_transaction_storage, &ric_seq_owner[p], note, offset)) {
+        ric_rings_event_fail_closed();
+        return 0;
+    }
+    return 1;
+}
+
 static void ric_reverse_strum_flush(void)
 {
-    uint32_t i, p = live_project_track(0u);
-    for (i = 0u; i < ric_reverse_strum_count && !ric_rings_event_transaction_storage.failed_closed; ++i) {
-        const ric_reverse_strum_t *e = &ric_reverse_strums[i];
-        uint8_t note = ric_pitch_history_at(&ric_marbles_pitch_history, e->offset);
+    uint32_t i = 0u, h = 0u, p = live_project_track(0u);
+    const ric_pitch_history_t *history = &ric_marbles_pitch_history;
+    uint8_t note = history->initial;
+    if ((ric_routing_block & (RIC_ROUTING_PITCH | RIC_ROUTING_STRUM)) != RIC_ROUTING_PITCH ||
+        ric_rings_event_transaction_storage.failed_closed) {
+        ric_reverse_strum_count = 0u;
+        return;
+    }
+    /* The selected pitch at the block boundary is already latched; an
+     * explicit offset-zero publication supersedes it, not a second retune. */
+    if (history->count && history->offset[0] == 0u)
+        note = history->note[h++];
+    if (!ric_reverse_stage_pitch(p, note, 0u)) {
+        ric_reverse_strum_count = 0u;
+        return;
+    }
+    /* Both input lists are bounded and chronological. Pitch must precede all
+     * equal-offset strum intents; pitch alone never allocates or excites.
+     * Continue publishing pitch even when the strum queue is empty. */
+    while ((i < ric_reverse_strum_count || h < history->count) &&
+           !ric_rings_event_transaction_storage.failed_closed) {
+        if (h < history->count &&
+            (i >= ric_reverse_strum_count || history->offset[h] <= ric_reverse_strums[i].offset)) {
+            note = history->note[h];
+            if (!ric_reverse_stage_pitch(p, note, history->offset[h++])) break;
+            continue;
+        }
+        const ric_reverse_strum_t *e = &ric_reverse_strums[i++];
         uint8_t release = e->transition == RIC_RINGS_SEQ_TRANSITION_RELEASE;
         uint8_t transition = ric_seq_resolve_transition(p, e->transition, &note, 1u);
+        /* A held legato step must not emit duplicate NOTE_ON for an owner
+         * that was just retuned. An ownerless slide is still a normal onset.
+         * Existing multi-note owners are left alone until an explicit strum. */
+        if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE) continue;
         if (!ric_seq_stage_now(p, transition, release ? 0 : &note,
                 release ? 0u : 1u, e->velocity, e->offset))
             break;

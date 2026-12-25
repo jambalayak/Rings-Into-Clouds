@@ -19,26 +19,27 @@ static inline int ric_pitch_history_add(ric_pitch_history_t *h, uint32_t offset,
 {
     uint32_t i;
     if (offset > UINT16_MAX || note > 127u) return 0;
-    for (i = 0u; i < h->count; ++i)
-        if (h->offset[i] == offset) {
-            h->note[i] = note;
-            return 1;
-        }
+    for (i = 0u; i < h->count && h->offset[i] < offset; ++i) {}
+    if (i < h->count && h->offset[i] == offset) {
+        h->note[i] = note;
+        return 1;
+    }
     if (h->count >= RIC_PITCH_HISTORY_CAPACITY) return 0;
-    h->offset[h->count] = (uint16_t)offset;
-    h->note[h->count++] = note;
+    /* Keep chronological order without a second history buffer or sort pass. */
+    for (uint32_t j = h->count; j > i; --j) {
+        h->offset[j] = h->offset[j - 1u];
+        h->note[j] = h->note[j - 1u];
+    }
+    h->offset[i] = (uint16_t)offset;
+    h->note[i] = note;
+    ++h->count;
     return 1;
 }
 static inline uint8_t ric_pitch_history_at(const ric_pitch_history_t *h, uint32_t offset)
 {
-    uint32_t i, best = 0u;
-    uint8_t found = 0u, note = h->initial;
-    for (i = 0u; i < h->count; ++i)
-        if (h->offset[i] <= offset && (!found || h->offset[i] >= best)) {
-            best = h->offset[i];
-            note = h->note[i];
-            found = 1u;
-        }
-    return note;
+    uint32_t i = h->count;
+    while (i)
+        if (h->offset[--i] <= offset) return h->note[i];
+    return h->initial;
 }
 #endif
