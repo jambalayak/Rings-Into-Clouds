@@ -327,3 +327,60 @@ jobs:
           if errors:
               raise SystemExit("polled panel diagnostic link checks failed: " + "; ".join(errors))
           PY
+
+      - name: Link TIMER4-polled dry Rings panel profile (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+          FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+        run: |
+          .venv/bin/python - <<'PY'
+          import tools.build as b
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          for note in notes:
+              print("DRY CHECK:", note)
+          if b"DRY TEST " not in image or b"DRY TEST: KEYS ONLY" not in image:
+              errors.append("dry diagnostic UI markers absent")
+          for name in (
+              "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+              "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+              "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+              "c1text.bin", "felucca.dis",
+          ):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("dry panel diagnostic link checks failed: " + "; ".join(errors))
+          PY
+
+      - name: Link TIMER5 IRQ independent-frame probe (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_TIMER5_PROBE_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+        run: |
+          .venv/bin/python - <<'PY'
+          import tools.build as b
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          for note in notes:
+              print("IRQ PROBE CHECK:", note)
+          if b"IRQ TEST " not in image or b"PANEL TEST: NO AUDIO" not in image:
+              errors.append("IRQ probe UI markers absent")
+          for name in (
+              "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+              "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+              "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+              "c1text.bin", "felucca.dis",
+          ):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("IRQ probe diagnostic link checks failed: " + "; ".join(errors))
+          PY

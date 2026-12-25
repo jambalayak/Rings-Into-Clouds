@@ -185,7 +185,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     /* PLAY cannot be serviced with events_block intentionally suspended. */
     if (pressed & (1u << panel.btn[B_PLAY])) {
         pressed &= ~(1u << panel.btn[B_PLAY]);
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+        ui_message("DRY TEST: KEYS ONLY");
+#else
         ui_message("PANEL TEST: NO AUDIO");
+#endif
         ric_ui.draw_dirty = 1u;
     }
 #endif
@@ -624,6 +628,16 @@ static void ric_ui_draw(void)
 #if FELUCCA_RIC_PANEL_DIAG
     static uint32_t last_panel_second = UINT32_MAX;
     uint32_t panel_second = fm1_ms / 1000u;
+#if FELUCCA_RIC_TIMER5_PROBE_DIAG
+    /* Refresh independently of the IRQ's clock so a frozen TIMER5 counter
+     * is distinguishable from a frozen display. */
+    static uint32_t probe_last_ticks;
+    uint32_t probe_ticks = fm1_ticks();
+    if ((uint32_t)(probe_ticks - probe_last_ticks) >= 1000000u * FM1_TICKS_PER_US) {
+        probe_last_ticks = probe_ticks;
+        ric_ui.draw_dirty = 1u;
+    }
+#endif
     if (ric_ui.page == RIC_UI_PERFORMANCE && panel_second != last_panel_second) {
         last_panel_second = panel_second;
         ric_ui.draw_dirty = 1u;
@@ -751,7 +765,17 @@ static void ric_ui_draw(void)
         cv_text_r(230, 83, &AF_S, level, ink, T_BG);
     } else {
 #if FELUCCA_RIC_PANEL_DIAG
-#if FELUCCA_RIC_PANEL_POLL_DIAG
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+        char heartbeat[24] = "DRY TEST ";
+        ric_ui_format_i32(heartbeat + 9, (int32_t)panel_second);
+#elif FELUCCA_RIC_TIMER5_PROBE_DIAG
+        char heartbeat[24] = "IRQ TEST ";
+        char timer4_seconds[12];
+        ric_ui_format_i32(heartbeat + 9, (int32_t)panel_second);
+        ric_ui_format_i32(timer4_seconds, (int32_t)(probe_ticks / (1000000u * FM1_TICKS_PER_US)));
+        ric_ui_append(heartbeat, sizeof heartbeat, " / ");
+        ric_ui_append(heartbeat, sizeof heartbeat, timer4_seconds);
+#elif FELUCCA_RIC_PANEL_POLL_DIAG
         char heartbeat[24] = "POLL TEST ";
         ric_ui_format_i32(heartbeat + 10, (int32_t)panel_second);
 #else

@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Effects: per-track distortion and insert processing, then stereo mix and master protection. */
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+#if !FELUCCA_RIC_PANEL_DIAG || !FELUCCA_RIC_PANEL_POLL_DIAG || !FELUCCA_RIC_RUNTIME || !FELUCCA_RIC_EVENT_STAGING
+#error "Dry Rings diagnostic requires silent-panel infrastructure, TIMER4 polling and owner staging"
+#endif
+/* Keep the full route linked while selecting the fixed diagnostic path. */
+static volatile uint8_t ric_dry_panel_diag = 1u;
+#endif
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
  * make-up gain (straight into tanh over the full band, it would sound like a
@@ -727,6 +734,33 @@ static void mix_block(int32_t *out, uint32_t n)
     for (i = 0; i < n; i++)
         mix_l[i] = mix_r[i] = 0;
     events_block(n);
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_dry_panel_diag) {
+        /* Manual Rings only, using the real owner consumer and validated
+         * stereo conversion. No track inserts, drums, CPU2, Clouds, reverb
+         * or performance FX. Respect master pot and output protection. */
+        track_t *t = &trk[PROJ_TRACK_RINGS];
+        const float *left = 0, *right = 0;
+        uint32_t frames = 0u, active = 0u;
+        if (ric_audio_consumer_process(0, n, &left, &right, &frames, &active) == 0 &&
+            frames == n) {
+            int32_t peak = ric_rings_render_mix_stereo(
+                mix_l, mix_r, left, right, ric_rings_stereo_mid_scratch,
+                ric_rings_stereo_side_scratch, n, LEVEL_Q12[t->p[P_LEVEL] & 127],
+                t->p[P_PAN], 0u);
+            if (peak >= 0 && peak > t->peak) t->peak = peak;
+        }
+        mg = (int32_t)song.master_q12;
+        for (i = 0; i < n; ++i) {
+            int32_t l = ((mix_l[i] >> 2) * mg) >> 10;
+            int32_t r = ((mix_r[i] >> 2) * mg) >> 10;
+            master_out(&l, &r);
+            out[2u * i] = l;
+            out[2u * i + 1u] = r;
+        }
+        return;
+    }
+#endif
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
 #if FELUCCA_CPU2
 #if FELUCCA_RIC_RUNTIME

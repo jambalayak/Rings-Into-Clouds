@@ -84,13 +84,25 @@ static void audio_block(
 #if FELUCCA_RIC_PANEL_DIAG && FELUCCA_RIC_RUNTIME
     /* Keep ALNK0/DMA acknowledgements and TIMER5 scanning alive, but do not
      * run the sequencer or DSP while isolating main-context panel response. */
-    if (ric_panel_diag) {
+    if (ric_panel_diag
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+        && !ric_dry_panel_diag
+#endif
+    ) {
         for (i = 0; i < 2u * n; ++i) out[i] = 0;
         return;
     }
 #endif
     ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();
     mix_block(out, n);
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_dry_panel_diag) {
+        /* The dry mixer already applied master protection. Send only to the
+         * DAC, without reverb staging, USB audio, scope or click work. */
+        for (i = 0; i < 2u * n; ++i) out[i] *= 1 << OUT_SHIFT;
+        return;
+    }
+#endif
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     /* The union is a real DMA sub-block object; no aliasing cast or new
      * scratch allocation is needed. Reverb is master-bus, after both tracks. */

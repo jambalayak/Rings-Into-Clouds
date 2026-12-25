@@ -40,6 +40,9 @@ extern void isr_timer5(void);
 #ifndef FELUCCA_RIC_PANEL_POLL_DIAG
 #define FELUCCA_RIC_PANEL_POLL_DIAG 0
 #endif
+#if FELUCCA_RIC_TIMER5_PROBE_DIAG && (!FELUCCA_RIC_PANEL_DIAG || FELUCCA_RIC_PANEL_POLL_DIAG || !FELUCCA_RIC_RUNTIME)
+#error "TIMER5 probe requires silent RIC panel mode with IRQ scanning"
+#endif
 #if FELUCCA_RIC_PANEL_POLL_DIAG
 #if !FELUCCA_RIC_PANEL_DIAG || !FELUCCA_RIC_RUNTIME
 #error "Polled panel diagnostic requires silent RIC panel mode"
@@ -252,8 +255,10 @@ static void fm1_main(void)
     scrn.idle = fm1_ms;                        /* (MENU > SCREEN OFF: from here) */
 
     for (;;) {
-#if FELUCCA_RIC_PANEL_POLL_DIAG
+#if FELUCCA_RIC_PANEL_POLL_DIAG || FELUCCA_RIC_TIMER5_PROBE_DIAG
         uint32_t frame_ticks = fm1_ticks();
+#endif
+#if FELUCCA_RIC_PANEL_POLL_DIAG
         panel_poll_diag();
 #endif
         uint32_t m = fm1_ms;
@@ -357,10 +362,12 @@ static void fm1_main(void)
         ui_leds();
         ui_draw();
         felucca_dbg.stage = 9;
-#if FELUCCA_RIC_PANEL_POLL_DIAG
+#if FELUCCA_RIC_PANEL_POLL_DIAG || FELUCCA_RIC_TIMER5_PROBE_DIAG
         /* Independent timebase: even a stalled fm1_ms will not trap the UI. */
         while ((uint32_t)(fm1_ticks() - frame_ticks) < 15000u * FM1_TICKS_PER_US) {
+#if FELUCCA_RIC_PANEL_POLL_DIAG
             panel_poll_diag();
+#endif
 #else
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
 #endif

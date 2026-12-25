@@ -1397,6 +1397,18 @@ static void key_on(uint32_t k, track_t *t)
 {
     uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, mc = trk_midi_ch(trk_index(t)), vel = kb_vel;
     kb_chn[k] = 0;
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_dry_panel_diag) {
+        ric_rings_keyboard_staged[k] = 0u;
+        if (t == &trk[PROJ_TRACK_RINGS] && n) {
+            ric_rings_stage_keyboard(k, ric_rings_event_transaction_storage.keyboard.block_samples,
+                                     RIC_RINGS_NOTE_ON, (uint8_t)vel, kb_chord[k], n);
+            ric_rings_keyboard_staged[k] = 1u;
+            kb_chn[k] = (uint8_t)n;
+        }
+        return; /* no legacy voices, ARP, recording or MIDI output */
+    }
+#endif
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_keyboard_staged[k] = 0u;
     if (project_live_part(trk_index(t)) == LIVE_PART_RINGS && !t->p[P_AMODE] && n) {
@@ -1433,6 +1445,9 @@ static void key_off(uint32_t k, track_t *t)
     }
 #endif
     kb_chn[k] = 0;
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_dry_panel_diag) return;
+#endif
     for (i = 0; i < n; i++) {
         uint32_t x = kb_chord[k][i];
         if (midi_local_held(t, x))
@@ -2554,6 +2569,29 @@ static void events_block(uint32_t n)
     ric_rings_note_event_batch_init(&ric_rings_note_events, n);
 #if FELUCCA_RIC_EVENT_STAGING
     ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, n);
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_dry_panel_diag) {
+        /* This profile consumes panel keyboard edges only. Discard external
+         * MIDI as the sole consumer; never start transport or audition. */
+        transport_req = 0u;
+        aud_req = 0u;
+        song.playing = 0u;
+        mi_r = mi_w;
+        midi_in_overflow = 0u;
+        if (panic_req) {
+            ric_rings_event_request_release_all(&ric_rings_event_transaction_storage);
+            panic_req = 0u;
+            memset(ric_rings_keyboard_staged, 0, sizeof ric_rings_keyboard_staged);
+        }
+        keyboard_block();
+        if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {
+            ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
+            (void)ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage);
+            memset(ric_rings_keyboard_staged, 0, sizeof ric_rings_keyboard_staged);
+        }
+        return;
+    }
+#endif
     ric_pitch_history_begin(&ric_marbles_pitch_history, marbles_pitch_latched);
     ric_pitch_history_begin(&ric_standard_pitch_history, ric_standard_pitch_latched);
     ric_mixed_strum_count = 0u;
