@@ -336,13 +336,16 @@ jobs:
           FELUCCA_RIC_PANEL_DRY_DIAG: "1"
           FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
         run: |
+          .venv/bin/python -m unittest discover -s tests -p test_ric_dry_signal_path.py
           .venv/bin/python - <<'PY'
           import tools.build as b
           image, syms, dis, rt = b.build_app()
           errors, notes = b.check(image, syms, dis, rt)
           for note in notes:
               print("DRY CHECK:", note)
-          if b"DRY TEST " not in image or b"DAC TEST: HOLD PLAY" not in image:
+          if any(marker not in image for marker in (
+              b"DRY TEST ", b"DAC TEST: HOLD PLAY", b"CFG", b"RAW", b"DMA", b"IPND",
+          )):
               errors.append("dry diagnostic UI markers absent")
           for name in (
               "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",

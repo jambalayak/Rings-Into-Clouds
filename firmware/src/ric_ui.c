@@ -708,6 +708,9 @@ static void ric_ui_draw(void)
     cv_text(10, 7, &AF_M, "RESONANT SKY", T_TEXT);
     cv_text_r(230, 9, &AF_S, status, ink, T_SURF);
     cv_text_fit(10, 42, &AF_M, ric_ui_page_name(), T_THEME, T_BG, 220);
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    if (ric_ui.page != RIC_UI_PERFORMANCE)
+#endif
     cv_text_r(230, 63, &AF_S, ric_ui.active_track ? "TRACK 2 / DRUMS" : "TRACK 1 / RINGS", T_MID, T_BG);
     if (ric_ui.page == RIC_UI_CLOUDS) {
         cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
@@ -778,6 +781,15 @@ static void ric_ui_draw(void)
         cv_text(110, 65, &AF_S, "ERR", T_MID);
         ric_ui_format_i32(dry_value, (int32_t)ric_dry_errors);
         cv_text(140, 65, &AF_S, dry_value, T_MID);
+        const char *dma_names[] = {"CFG", "RAW", "DMA", "IPND"};
+        uint8_t dma_vals[] = {ric_dry_dma_cfg, ric_dry_raw_pending,
+                              ric_dry_dma_halves, ric_dry_irq_pending};
+        for (uint32_t j = 0u; j < 4u; ++j) {
+            int32_t x = 5 + (int32_t)j * 59;
+            cv_text(x, 94, &AF_S, dma_names[j], T_MID);
+            ric_ui_format_i32(dry_value, dma_vals[j]);
+            cv_text_fit(x, 108, &AF_S, dry_value, T_TEXT, T_BG, 55);
+        }
 #elif FELUCCA_RIC_TIMER5_PROBE_DIAG
         char heartbeat[24] = "IRQ TEST ";
         char timer4_seconds[12];

@@ -51,5 +51,32 @@ class DrySignalPath(unittest.TestCase):
                      "ric_dry_half_entries", "ric_dry_audio_entries"):
             self.assertIn(name, ui)
 
+    def test_independent_dma_snapshot(self):
+        audio = (SRC / "audio.c").read_text()
+        start = audio.index("static void ric_dry_sample_audio_entry(void)")
+        end = audio.index("static void audio_init(void)", start)
+        block = audio[start:end]
+        self.assertIn("#if FELUCCA_RIC_PANEL_DRY_DIAG", audio[:start].split("extern void isr_alnk0(void);")[-1])
+        for register in ("FM1_ALNK_CON0", "FM1_ALNK_LEN", "FM1_ALNK_ADR3",
+                         "FM1_VEC[FM1_IRQ_ALNK0]", "FM1_ICFG(FM1_IRQ_ALNK0)",
+                         "fm1_icfg()", "FM1_IPND(", "fm1_audio_pending()"):
+            self.assertIn(register, block)
+        for bit in (1, 2, 4, 8, 16, 32):
+            self.assertIn(f"cfg |= {bit}u", block)
+        self.assertIn("ric_dry_raw_pending |= fm1_audio_pending() & 0xF0u", block)
+        self.assertIn("ric_dry_dma_halves |=", block)
+        self.assertIn("ric_dry_irq_pending |=", block)
+        self.assertNotRegex(block, r"FM1_[A-Z0-9_]+\s*(?:[|&^+\-]?=)(?!=)")
+        for forbidden in ("fm1_audio_ack", "fm1_irq_on(", "fm1_irq_off(",
+                          "fm1_irq_mask(", "fm1_irq_attach(", "audio_block("):
+            self.assertNotIn(forbidden, block)
+        main = (SRC / "main.c").read_text()
+        self.assertIn("#if FELUCCA_RIC_PANEL_DRY_DIAG\n        ric_dry_sample_audio_entry();\n#endif", main)
+        ui = (SRC / "ric_ui.c").read_text()
+        for label, name in zip(("CFG", "RAW", "DMA", "IPND"),
+                ("ric_dry_dma_cfg", "ric_dry_raw_pending", "ric_dry_dma_halves", "ric_dry_irq_pending")):
+            self.assertIn(f'"{label}"', ui)
+            self.assertIn(name, ui)
+
 if __name__ == "__main__":
     unittest.main()

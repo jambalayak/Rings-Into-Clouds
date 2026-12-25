@@ -261,6 +261,9 @@ static void fm1_main(void)
 #if FELUCCA_RIC_PANEL_POLL_DIAG
         panel_poll_diag();
 #endif
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+        ric_dry_sample_audio_entry();
+#endif
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
 #ifdef KT_ROWKEYS
