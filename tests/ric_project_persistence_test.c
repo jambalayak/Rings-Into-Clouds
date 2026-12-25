@@ -65,7 +65,9 @@ static void fl_plain_window_init(void) {}
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/rings_clouds_abi.h"
 static ric_clouds_params_t published_clouds;
-static uint32_t sends, prepares, published_chord;
+static uint32_t sends, prepares, published_chord, published_model;
+static ric_rings_performance_t published_performance;
+static ric_rings_patch_t published_patch;
 static uint16_t reverb[3];
 static uint32_t reverb_bypass;
 int32_t ric_clouds_get_params(ric_clouds_params_t *p) { (void)p; return -1; }
@@ -73,7 +75,8 @@ int32_t ric_clouds_set_params(const ric_clouds_params_t *p) { published_clouds =
 void ric_clouds_prepare(void) { prepares++; }
 int32_t ric_rings_publish_controls(uint32_t model, const ric_rings_performance_t *p,
                                    const ric_rings_patch_t *patch)
-{ (void)model; (void)patch; published_chord = (uint32_t)p->chord; return 0; }
+{ published_model = model; published_performance = *p; published_patch = *patch;
+  published_chord = (uint32_t)p->chord; return 0; }
 int32_t ric_reverb_set_params(uint16_t f, uint16_t d, uint16_t m, uint32_t b)
 { reverb[0] = f; reverb[1] = d; reverb[2] = m; reverb_bypass = b; return 0; }
 int32_t ric_reverb_set_sends(uint32_t r, uint32_t d) { sends = r | (d << 16); return 0; }
@@ -416,6 +419,74 @@ static void marbles_project_test(void)
     puts("RIC Marbles: flash slot, isolated autosave changes, torn-write recovery and new project");
 }
 
+static void rings_project_test(void)
+{
+    static const uint32_t slots[4] = {3, 127, 0, 99};
+    memset(nor, 0xFF, sizeof nor);
+    erases = as_erases = 0;
+    power_on();
+    assert(!project_boot_session(1));
+    track_t *t = &trk[PROJ_TRACK_RINGS];
+    t->p[P_SLEN] = 5;
+    for (unsigned model = 0; model < RIC_RINGS_PARAMETER_MODEL_COUNT; ++model) {
+        ric_ui.rings_model = (uint8_t)model;
+        assert(ric_rings_parameter_patch_from_slots(&ric_ui.patch, slots[0], slots[1], slots[2], slots[3]));
+        assert(ric_rings_parameter_performance_from_slots(&ric_ui.performance, -17, 1, 111));
+        ric_ui.performance.chord = 10;
+        ric_ui.rings_dirty = 1;
+        ric_ui_publish();
+        assert(proj_changed());
+        assert(!project_save_as(0, "RINGS TEST"));
+        ric_ui.rings_model = (uint8_t)((model + 1) % 5);
+        ric_ui.performance.tonic = 24;
+        ric_ui.patch.structure = 1.0f;
+        ric_ui.rings_dirty = 1;
+        ric_ui_publish();
+        ui.cursor = NSTEP - 1;
+        memset(proj_slot, 0, sizeof proj_slot);
+        project_load(0);
+        assert(!proj_changed() && ric_ui.rings_model == model && published_model == model);
+        assert(t->p[P_E0] == model && t->p[P_E1] == -17 && t->p[P_E2] == slots[0] &&
+               t->p[P_E3] == slots[1] && t->p[P_E4] == slots[2] && t->p[P_E5] == slots[3] &&
+               t->p[P_E6] == 1 && t->p[P_E7] == 111);
+        assert(published_performance.tonic == -17.0f && published_performance.internal_strum &&
+               published_performance.fm == 111.0f / 127.0f && published_chord == 10);
+        assert(published_patch.structure == slots[0] / 127.0f &&
+               published_patch.brightness == slots[1] / 127.0f &&
+               published_patch.damping == slots[2] / 127.0f &&
+               published_patch.position == slots[3] / 127.0f);
+        assert(t->p[P_SLEN] == 5 && ui.cursor == 4);
+    }
+    puts("RIC Rings: all five models, eight engine parameters, chord and short-pattern cursor restore");
+    /* Reject saving while playing, and retain the existing flash project on a failed overwrite. */
+    uint32_t before = erases;
+    song.playing = 1;
+    assert(project_save_as(0, "BUSY") != 0 && erases == before);
+    song.playing = 0;
+    ric_ui.rings_model = 0;
+    ric_ui.rings_dirty = 1;
+    ric_ui_publish();
+    fail_after = 2;
+    assert(project_save_as(0, "TORN") != 0);
+    fail_after = -1;
+    memset(proj_slot, 0, sizeof proj_slot);
+    project_load(0);
+    assert(ric_ui.rings_model == 4 && str_eq(proj_name, "RINGS TEST"));
+    /* RAM-only fallback still loads saved parameters, but cannot promise a cold boot. */
+    flash_ok = 0;
+    ric_ui.rings_model = 2;
+    ric_ui.rings_dirty = 1;
+    ric_ui_publish();
+    assert(!project_save_as(1, "RAM TEST"));
+    ric_ui.rings_model = 1;
+    ric_ui.rings_dirty = 1;
+    ric_ui_publish();
+    project_load(1);
+    assert(ric_ui.rings_model == 2 && str_eq(proj_name, "RAM TEST"));
+    flash_ok = 1;
+    puts("RIC Rings: busy save refusal, torn manual-save recovery and RAM-only fallback");
+}
+
 int main(void)
 {
     static const uint16_t defaults[16] = {
@@ -519,5 +590,6 @@ int main(void)
     puts("RIC persistence: effects-only autosave, restored baseline, crash and opt-out");
     drum_project_test();
     marbles_project_test();
+    rings_project_test();
     return 0;
 }
