@@ -129,6 +129,13 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — UI acknowledgement of revised routing agreement
+
+- Reviewed all four handoffs at `f1b29ad9ddfabcd89d040a66a2e11eff43d73823`. UI HEAD `18cfa764`; producer `f77becb5`. C4→C2-003 acknowledged; C1/C3 agree pitch latch and addressed sequencer voice retune without excitation, same-offset pitch before trigger, no manual MIDI/tail disturbance. UI awaits exact producer API. UI acceptance: three independent editable fields, all eight combinations, authoritative getter readback, redraw on changes, transport and pattern preservation; no UI shadow routing state. Standard-all proposed default accepted as implementation default, not a user restriction. No feature edits or CI until API available.
+
+---
+
+
 ### 2026-12-25 — USER REQUIREMENT CHANGE: independent sequencer routing (supersedes previous selector contract)
 
 - Rings V/oct pitch source independently selects Standard or Marbles. Rings Strum/trigger source independently selects Standard or Marbles. Drums selects exactly one of Standard or Marbles (not both). All four Rings pitch/trigger combinations required; eight total routing combinations with Drums. Previous single Rings selector and always-Standard Drums assumption superseded.
