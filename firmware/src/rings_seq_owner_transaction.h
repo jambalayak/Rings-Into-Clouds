@@ -31,15 +31,15 @@ static inline int ric_rings_seq_owner_stage_plan(
         uint8_t group_kind;
         uint16_t owner_id = plan->ops[i].owner_id;
         uint8_t op_kind = plan->ops[i].kind;
-        if (!owner_id ||
-            (op_kind != RIC_RINGS_SEQ_OWNER_OFF &&
-             op_kind != RIC_RINGS_SEQ_OWNER_ON &&
-             op_kind != RIC_RINGS_SEQ_OWNER_RETRIGGER))
-            return 0;
-        group_kind = op_kind == RIC_RINGS_SEQ_OWNER_OFF
-            ? RIC_RINGS_NOTE_OFF
-            : op_kind == RIC_RINGS_SEQ_OWNER_RETRIGGER
-                ? RIC_RINGS_NOTE_RETRIGGER : RIC_RINGS_NOTE_ON;
+        if (!owner_id) return 0;
+        switch (op_kind) {
+        case RIC_RINGS_SEQ_OWNER_OFF: group_kind=RIC_RINGS_NOTE_OFF; break;
+        case RIC_RINGS_SEQ_OWNER_ON: group_kind=RIC_RINGS_NOTE_ON; break;
+        case RIC_RINGS_SEQ_OWNER_RETRIGGER: group_kind=RIC_RINGS_NOTE_RETRIGGER; break;
+        case RIC_RINGS_SEQ_OWNER_PITCH: group_kind=RIC_RINGS_NOTE_PITCH; break;
+        case RIC_RINGS_SEQ_OWNER_CHORD_SLIDE: group_kind=RIC_RINGS_NOTE_CHORD_SLIDE; break;
+        default: return 0;
+        }
         while (j < plan->count && plan->ops[j].owner_id == owner_id &&
                plan->ops[j].kind == op_kind) {
             if (note_count >= RIC_RINGS_SEQ_OWNER_MAX_NOTES ||
@@ -51,7 +51,8 @@ static inline int ric_rings_seq_owner_stage_plan(
         if (!ric_rings_note_group_build(&groups[group_count],
                 tx->sequencer.block_samples, sample_offset, group_kind,
                 RIC_RINGS_NOTE_SOURCE_SEQUENCER, owner_id,
-                group_kind == RIC_RINGS_NOTE_OFF ? 0u : velocity,
+                (group_kind == RIC_RINGS_NOTE_OFF || group_kind == RIC_RINGS_NOTE_PITCH)
+                    ? 0u : velocity,
                 notes, note_count))
             return 0;
         ++group_count;

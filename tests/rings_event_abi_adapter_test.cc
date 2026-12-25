@@ -4,6 +4,7 @@
 #include <string.h>
 #include "rings_event_abi_adapter.h"
 #include "rings_note_group_source.h"
+#include "rings_seq_event_producer.h"
 
 static int failures;
 static uint32_t g_tail_drained[4] = {};
@@ -268,7 +269,62 @@ static void test_slide_capacity_failure_is_atomic(void) {
   CHECK(memcmp(&cursor,&cursor_before,sizeof(cursor))==0);
 }
 
+/* Drive the real producer, rather than constructing slide groups by hand.
+ * One owner survives a reordered chord, ratchet, growth, shrink and release. */
+static void test_producer_slide_chain_to_public_abi(void) {
+  using namespace ric::rings_event;
+  ric_rings_seq_event_producer_t producer = {};
+  ric_rings_owner_allocator_t ids = {};
+  ric_rings_seq_event_producer_init(&producer);
+  ric_rings_owner_allocator_init(&ids);
+  ric_rings_event_transaction_t tx = {};
+  GroupAllocatorState allocator = {};
+  CHECK(GroupAllocatorInit(&allocator,4u));
+  const uint8_t first[]={60u,64u}, reordered[]={64u,60u},
+    expanded[]={64u,67u,71u}, reduced[]={69u}, single[]={72u};
+  ric_rings_event_transaction_init(&tx,64u);
+  CHECK(ric_rings_seq_event_producer_stage_live(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_NOTE,first,2u,1u,100u));
+  const uint16_t owner=producer.owner.owner_id;
+  CHECK(ric_rings_seq_event_producer_stage_live(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_SLIDE,reordered,2u,4u,100u));
+  CHECK(tx.sequencer.count==1u);
+  CHECK(ric_rings_seq_event_producer_stage_live(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_RATCHET,reordered,2u,7u,110u));
+  CHECK(ric_rings_seq_event_producer_stage_shared(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_SLIDE,expanded,3u,11u,100u));
+  CHECK(ric_rings_seq_event_producer_stage_live(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_SLIDE,reduced,1u,20u,100u));
+  CHECK(ric_rings_seq_event_producer_stage_live(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_SLIDE,single,1u,30u,100u));
+  CHECK(ric_rings_seq_event_producer_stage_shared(&tx,&producer,&ids,
+      RIC_RINGS_SEQ_TRANSITION_RELEASE,0,0u,40u,0u));
+  CHECK(ids.last==owner && producer.owner.count==0u);
+  CHECK(ric_rings_event_transaction_validate(&tx));
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx,&cursor);
+  TransactionAbiScratch scratch = {};
+  size_t count=0u;
+  CHECK(BuildAbiCommandsFromTransaction(tx,&cursor,&allocator,&scratch,&count));
+  CHECK(count==11u);
+  if(count!=11u) return;
+  const uint8_t offsets[]={1u,1u,7u,7u,11u,11u,20u,20u,20u,30u,40u};
+  for(size_t i=0;i<count;++i) {
+    CHECK(scratch.abi[i].owner_id==owner);
+    CHECK(scratch.abi[i].sample_offset==offsets[i]);
+    CHECK(!scratch.abi[i].reset_before_note_on);
+  }
+  CHECK(scratch.abi[2].kind==RIC_RINGS_ABI_RETRIGGER &&
+        scratch.abi[3].kind==RIC_RINGS_ABI_RETRIGGER);
+  CHECK(scratch.abi[4].kind==RIC_RINGS_ABI_PITCH &&
+        scratch.abi[5].kind==RIC_RINGS_ABI_NOTE_ON);
+  CHECK(scratch.abi[9].kind==RIC_RINGS_ABI_PITCH && scratch.abi[9].note==72u);
+  CHECK(scratch.abi[10].kind==RIC_RINGS_ABI_NOTE_OFF && scratch.abi[10].note==72u);
+  for(size_t i=0;i<4u;++i) CHECK(!allocator.voices[i].owned);
+}
+
 int main(void) {
+  test_producer_slide_chain_to_public_abi();
   test_slide_capacity_failure_is_atomic();
   test_mixed_slide_to_public_abi();
   test_pitch_group_to_public_abi();

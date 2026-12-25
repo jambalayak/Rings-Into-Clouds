@@ -311,8 +311,7 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
 }
 
 // An explicit chord slide names the complete destination pitch set for an
-// already held sequencer owner. This is an isolated allocation plan, not a
-// new producer group encoding yet. Retained common notes emit no command;
+// already held sequencer owner. Retained common notes emit no command;
 // unmatched existing lanes are retuned in lane order; surplus old lanes
 // release naturally, and surplus destination notes acquire new lanes.
 // Each action addresses a different lane (at most four actions).

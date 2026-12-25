@@ -14,10 +14,11 @@ int main(void)
     step(&s,RIC_RINGS_SEQ_TRANSITION_NOTE,10,a,3,&p);
     assert(p.count==3&&s.owner_id==10&&s.count==3);
     step(&s,RIC_RINGS_SEQ_TRANSITION_SLIDE,10,b,3,&p);
-    assert(p.count==4&&p.ops[0].kind==RIC_RINGS_SEQ_OWNER_ON&&p.ops[0].note==64);
-    assert(p.ops[1].kind==RIC_RINGS_SEQ_OWNER_ON&&p.ops[1].note==67);
-    assert(p.ops[2].kind==RIC_RINGS_SEQ_OWNER_ON&&p.ops[2].note==71);
-    assert(p.ops[3].kind==RIC_RINGS_SEQ_OWNER_OFF&&p.ops[3].note==60&&p.ops[3].owner_id==10);
+    assert(p.count==3&&p.ops[0].kind==RIC_RINGS_SEQ_OWNER_CHORD_SLIDE&&p.ops[0].note==64);
+    assert(p.ops[1].kind==RIC_RINGS_SEQ_OWNER_CHORD_SLIDE&&p.ops[1].note==67);
+    assert(p.ops[2].kind==RIC_RINGS_SEQ_OWNER_CHORD_SLIDE&&p.ops[2].note==71);
+    assert(p.ops[2].owner_id==10);
+    assert(ric_rings_seq_owner_plan(&s,RIC_RINGS_SEQ_TRANSITION_SLIDE,11,b,3,&p)==RIC_RINGS_SEQ_OWNER_INVALID);
     step(&s,RIC_RINGS_SEQ_TRANSITION_TIE,0,0,0,&p);
     assert(!p.count&&s.owner_id==10&&s.count==3);
     step(&s,RIC_RINGS_SEQ_TRANSITION_RATCHET,10,b,3,&p);

@@ -38,16 +38,13 @@ int main(void)
     assert(ric_rings_seq_owner_apply(&state,RIC_RINGS_SEQ_TRANSITION_SLIDE,
         7u,slide,3u,&plan)==RIC_RINGS_SEQ_OWNER_OK);
     assert(ric_rings_seq_owner_stage_plan(&tx,9u,&plan,100u));
-    assert(tx.sequencer.count==2u);
+    assert(tx.sequencer.count==1u);
     assert(ric_rings_event_transaction_validate(&tx));
     ric_rings_event_cursor_init(&tx,&cursor);
     assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
-    assert(action.group.kind==RIC_RINGS_NOTE_ON && action.group.owner_id==7u);
+    assert(action.group.kind==RIC_RINGS_NOTE_CHORD_SLIDE && action.group.owner_id==7u);
     assert(action.group.note_count==3u && action.group.notes[0]==64u &&
            action.group.notes[1]==67u && action.group.notes[2]==71u);
-    assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
-    assert(action.group.kind==RIC_RINGS_NOTE_OFF && action.group.owner_id==7u);
-    assert(action.group.note_count==1u && action.group.notes[0]==60u);
     assert(!ric_rings_event_transaction_next(&tx,&cursor,&action));
 
     ric_rings_event_transaction_init(&tx,32u);
@@ -88,7 +85,7 @@ int main(void)
     assert(!ric_rings_seq_owner_stage_plan(&tx,0u,&plan,100u));
     assert(tx.sequencer.count==0u);
 
-    /* Changed-chord fallback used by production: complete OFF then fresh ON
+    /* Ordinary new NOTE: complete OFF then fresh ON
      * at the same sample, with no duplicate live owner acquisition. */
     {
         ric_rings_seq_event_producer_t producer;
@@ -132,11 +129,16 @@ int main(void)
         assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
             RIC_RINGS_SEQ_TRANSITION_SLIDE,reordered,3u,2u,96u));
         assert(tx.sequencer.count==1u && p.owner.owner_id==old && ids.last==old);
+        assert(p.owner.notes[0]==67u && p.owner.notes[1]==60u && p.owner.notes[2]==64u);
+        assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
+            RIC_RINGS_SEQ_TRANSITION_RATCHET,reordered,3u,2u,96u));
+        assert(tx.sequencer.count==2u && tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_RETRIGGER);
+        assert(p.owner.owner_id==old && ids.last==old);
         assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
             RIC_RINGS_SEQ_TRANSITION_SLIDE,slide,3u,3u,96u));
-        assert(tx.sequencer.count==2u && p.owner.owner_id==old);
-        assert(tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_CHORD_SLIDE);
-        assert(tx.sequencer.groups[1].sample_offset==3u);
+        assert(tx.sequencer.count==3u && p.owner.owner_id==old);
+        assert(tx.sequencer.groups[2].kind==RIC_RINGS_NOTE_CHORD_SLIDE);
+        assert(tx.sequencer.groups[2].sample_offset==3u);
         assert(ric_rings_event_transaction_validate(&tx));
         ric_rings_event_transaction_init(&tx,64u);
         assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
@@ -150,6 +152,35 @@ int main(void)
         assert(!ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
             RIC_RINGS_SEQ_TRANSITION_SLIDE,&next,1u,64u,96u));
         assert(ric_rings_event_transaction_validate(&tx));
+    }
+
+    /* A full queue must not advance either the held chord or shared ID.
+     * A silent reorder, however, needs no event slot. */
+    {
+        ric_rings_seq_event_producer_t p;
+        ric_rings_owner_allocator_t ids;
+        ric_rings_note_group_t filler;
+        const uint8_t reordered[]={67u,60u,64u};
+        uint8_t single=48u;
+        uint32_t i;
+        ric_rings_seq_event_producer_init(&p);
+        ric_rings_owner_allocator_init(&ids);
+        ric_rings_event_transaction_init(&tx,32u);
+        assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,1u,96u));
+        ric_rings_event_transaction_init(&tx,32u);
+        assert(ric_rings_note_group_build(&filler,32u,0u,RIC_RINGS_NOTE_ON,
+            RIC_RINGS_NOTE_SOURCE_SEQUENCER,99u,80u,&single,1u));
+        for(i=0u;i<RIC_RINGS_SEQ_GROUP_CAPACITY;i++)
+            assert(ric_rings_event_push_sequencer(&tx,&filler));
+        assert(ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
+            RIC_RINGS_SEQ_TRANSITION_SLIDE,reordered,3u,2u,96u));
+        assert(tx.sequencer.count==RIC_RINGS_SEQ_GROUP_CAPACITY);
+        assert(!ric_rings_seq_event_producer_stage_live(&tx,&p,&ids,
+            RIC_RINGS_SEQ_TRANSITION_SLIDE,slide,3u,3u,96u));
+        assert(tx.failed_closed && tx.release_all && ids.last==1u);
+        assert(p.owner.owner_id==1u && p.owner.count==3u &&
+            p.owner.notes[0]==67u && p.owner.notes[1]==60u && p.owner.notes[2]==64u);
     }
 
     /* Combined adapter commits owner state only after all groups fit. */
@@ -202,6 +233,7 @@ int main(void)
             RIC_RINGS_SEQ_TRANSITION_SLIDE,next_chord,3u,12u,100u));
         assert(producer.owner.owner_id==owner_id &&
                producer.owner.count==3u && producer.owner.notes[2]==71u);
+        assert(tx.sequencer.count==1u && tx.sequencer.groups[0].kind==RIC_RINGS_NOTE_CHORD_SLIDE);
         assert(ric_rings_event_transaction_validate(&tx));
 
         ric_rings_event_transaction_init(&tx,64u);

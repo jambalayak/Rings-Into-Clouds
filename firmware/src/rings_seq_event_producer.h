@@ -89,39 +89,14 @@ static inline int ric_rings_seq_event_producer_stage_live(
     ric_rings_owner_allocator_t *allocator, uint8_t transition,
     const uint8_t *notes, uint32_t count, uint32_t offset, uint8_t velocity)
 {
-    uint32_t i, j;
     if (!tx || !producer || !allocator || tx->failed_closed ||
         tx->sequencer.overflow || offset >= tx->sequencer.block_samples)
         return 0;
-    if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE) {
-        const ric_rings_seq_owner_state_t *owner = &producer->owner;
-        if (!count || !ric_rings_seq_owner_notes_valid(notes,count) ||
-            !ric_rings_seq_owner_notes_valid(owner->notes,owner->count) ||
-            ((owner->count == 0u) != (owner->owner_id == 0u))) return 0;
-        if (owner->count == 1u && count == 1u)
-            return ric_rings_seq_event_producer_stage_pitch(tx,producer,notes[0],offset);
-        if (owner->count == count) {
-            for (i=0u;i<count;++i) {
-                for (j=0u;j<owner->count && notes[i]!=owner->notes[j];++j) {}
-                if (j==owner->count) break;
-            }
-            if (i==count) return 1;
-        }
-        if (owner->count) {
-            ric_rings_note_group_t group;
-            if (!ric_rings_note_group_build(&group,tx->sequencer.block_samples,
-                offset,RIC_RINGS_NOTE_CHORD_SLIDE,RIC_RINGS_NOTE_SOURCE_SEQUENCER,
-                owner->owner_id,velocity,notes,count)) return 0;
-            if (!ric_rings_event_push_sequencer(tx,&group)) {
-                ric_rings_event_transaction_fail_closed(tx);
-                return 0;
-            }
-            for (i=0u;i<count;++i) producer->owner.notes[i]=notes[i];
-            producer->owner.count=(uint8_t)count;
-            return 1;
-        }
-        transition=RIC_RINGS_SEQ_TRANSITION_NOTE;
-    }
+    /* Ownerless legato is an ordinary onset; held slides use the same
+     * validated plan as the shared and standalone producer entry points. */
+    if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE &&
+        !producer->owner.count && !producer->owner.owner_id)
+        transition = RIC_RINGS_SEQ_TRANSITION_NOTE;
     return ric_rings_seq_event_producer_stage_shared(tx,producer,allocator,
         transition,notes,count,offset,velocity);
 }
