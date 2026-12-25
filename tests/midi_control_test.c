@@ -816,6 +816,94 @@ static int seq_production_deferred_block_end_test(void)
 #endif
 }
 
+static int reverse_mixed_strum_transaction_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    const uint8_t step_note = 48u;
+    track_t *t;
+    ric_rings_note_group_t *g;
+    midi_test_reset();
+    t = &trk[live_project_track(0u)];
+    uint32_t p = trk_index(t);
+    ric_rings_seq_event_producer_init(&ric_seq_owner[p]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_routing_block = RIC_ROUTING_PITCH;
+    song.g[G_CLOCK] = 1u;
+    ric_rings_staging_active = 1u;
+    ric_reverse_strum_count = 0u;
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 60u);
+
+    /* External clock produces Standard intents before Marbles pitch history.
+     * Intentionally enqueue out of order; an equal-offset pitch must win. */
+    ric_seq_event_offset[p] = 17u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_RATCHET, &step_note, 1u, 96u);
+    ric_seq_event_offset[p] = 8u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, &step_note, 1u, 96u);
+    ric_seq_event_offset[p] = 10u;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_RATCHET, &step_note, 1u, 96u);
+    ric_seq_event_offset[p] = 23u;
+    ric_seq_stage_release(t);
+    bad += check("Reverse mixed strums defer owner mutations until pitch capture",
+        ric_reverse_strum_count == 4u &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u &&
+        ric_seq_owner[p].owner.count == 0u);
+    bad += check("Reverse mixed pitch history accepts later publication",
+        ric_pitch_history_add(&ric_marbles_pitch_history, 8u, 65u) &&
+        ric_pitch_history_add(&ric_marbles_pitch_history, 17u, 70u));
+    ric_reverse_strum_flush();
+    bad += check("Reverse mixed strum replay validates and releases owner",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 5u &&
+        ric_seq_owner[p].owner.count == 0u);
+    if (ric_rings_event_transaction_storage.sequencer.count == 5u) {
+        g = ric_rings_event_transaction_storage.sequencer.groups;
+        bad += check("Reverse mixed exact-offset pitch, same-owner ratchet, changed-pitch reallocation",
+            g[0].kind == RIC_RINGS_NOTE_ON && g[0].notes[0] == 65u && g[0].sample_offset == 8u &&
+            g[1].kind == RIC_RINGS_NOTE_RETRIGGER && g[1].notes[0] == 65u && g[1].sample_offset == 10u &&
+            g[1].owner_id == g[0].owner_id &&
+            g[2].kind == RIC_RINGS_NOTE_OFF && g[2].notes[0] == 65u && g[2].sample_offset == 17u &&
+            g[3].kind == RIC_RINGS_NOTE_ON && g[3].notes[0] == 70u && g[3].sample_offset == 17u &&
+            g[3].owner_id != g[0].owner_id &&
+            g[4].kind == RIC_RINGS_NOTE_OFF && g[4].notes[0] == 70u && g[4].sample_offset == 23u);
+    }
+    ric_seq_event_offset[p] = RIC_SEQ_EVENT_DEFERRED;
+    ric_seq_stage_transition(t, RIC_RINGS_SEQ_TRANSITION_NOTE, &step_note, 1u, 96u);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    ric_pitch_history_begin(&ric_marbles_pitch_history, 70u);
+    ric_seq_pending_flush();
+    bad += check("Reverse mixed boundary intent stays deferred until next block pitch",
+        ric_reverse_strum_count == 1u &&
+        ric_rings_event_transaction_storage.sequencer.count == 0u);
+    bad += check("Reverse mixed boundary receives new offset-zero pitch",
+        ric_pitch_history_add(&ric_marbles_pitch_history, 0u, 73u));
+    ric_reverse_strum_flush();
+    g = ric_rings_event_transaction_storage.sequencer.groups;
+    bad += check("Reverse mixed boundary resolves at actual next-block sample",
+        ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage) &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u &&
+        g[0].notes[0] == 73u && g[0].sample_offset == 0u);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, 64u);
+    for (uint32_t i = 0; i <= RIC_PITCH_HISTORY_CAPACITY; ++i) {
+        ric_seq_event_offset[p] = i;
+        ric_seq_stage_release(t);
+    }
+    bad += check("Reverse mixed bounded queue fails closed on overflow",
+        ric_rings_event_transaction_storage.failed_closed);
+    ric_reverse_strum_flush();
+    ric_rings_seq_owner_state_init(&ric_seq_owner[p].owner);
+    ric_seq_pending_count[p] = 0u;
+    ric_rings_staging_active = 0u;
+    ric_routing_block = 0u;
+    song.g[G_CLOCK] = 0u;
+    song.playing = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 static int marbles_production_trigger_transaction_test(void)
 {
 #if FELUCCA_RIC_EVENT_STAGING
@@ -2365,6 +2453,6 @@ int main(void)
 {
     int bad = rings_sequencer_source_selector_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+              arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + reverse_mixed_strum_transaction_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
