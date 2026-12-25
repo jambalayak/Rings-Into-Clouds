@@ -327,10 +327,17 @@ static void ric_audio_poll_diag(void)
     fm1_audio_ack_aux(p);
     uint32_t b;
     for (b = 0; b < HALF_FRAMES; b += CTL) {
+        if (fm1_audio_free_half() != half) {
+            ++ric_dry_poll_late;
+            return; /* preserve the next pending half; never continue stale writes */
+        }
         audio_block(&abuf.blocks[half * (HALF_FRAMES / CTL) + b / CTL], CTL);
     }
+    if (fm1_audio_free_half() != half) {
+        ++ric_dry_poll_late;
+        return;
+    }
     fm1_audio_ack_half();
-    if (fm1_audio_free_half() != half) ++ric_dry_poll_late;
 }
 #endif
 
