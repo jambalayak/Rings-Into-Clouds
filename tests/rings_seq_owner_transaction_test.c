@@ -88,6 +88,34 @@ int main(void)
     assert(!ric_rings_seq_owner_stage_plan(&tx,0u,&plan,100u));
     assert(tx.sequencer.count==0u);
 
+    /* Changed-chord fallback used by production: complete OFF then fresh ON
+     * at the same sample, with no duplicate live owner acquisition. */
+    {
+        ric_rings_seq_event_producer_t producer;
+        uint16_t old_owner;
+        ric_rings_seq_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,first,3u,2u,96u));
+        old_owner=producer.owner.owner_id;
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,slide,3u,17u,100u));
+        assert(producer.owner.owner_id!=old_owner);
+        assert(tx.sequencer.count==2u);
+        assert(ric_rings_event_transaction_validate(&tx));
+        ric_rings_event_cursor_init(&tx,&cursor);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.group.kind==RIC_RINGS_NOTE_OFF &&
+               action.group.owner_id==old_owner && action.sample_offset==17u &&
+               action.group.note_count==3u);
+        assert(ric_rings_event_transaction_next(&tx,&cursor,&action));
+        assert(action.group.kind==RIC_RINGS_NOTE_ON &&
+               action.group.owner_id==producer.owner.owner_id &&
+               action.sample_offset==17u && action.group.note_count==3u);
+        assert(!ric_rings_event_transaction_next(&tx,&cursor,&action));
+    }
+
     /* Combined adapter commits owner state only after all groups fit. */
     {
         ric_rings_seq_owner_state_t atomic_state;
