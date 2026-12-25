@@ -374,6 +374,10 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case RIC_UI_SEQUENCER:
             if (!ric_ui.sequencer_edit) (void)ric_ui_routing_step(id, knobs[id]);
             else if (id == 0u && knobs[id]) cursor_set((int32_t)ui.cursor + knobs[id]);
+            else if (ric_ui.active_track && id >= 2u && knobs[id] && !chain_busy()) {
+                if (id == 2u) ui.lane = (uint8_t)ric_ui_int_step(ui.lane, knobs[id], 0, NLANE - 1);
+                else grid_edit(2u, knobs[id]);
+            }
             else if (id == 1u && knobs[id] && !chain_busy() && !fm1_in.notes) {
                 int32_t len = ric_ui_int_step(TSEL->p[P_SLEN], knobs[id], 1, NSTEP);
                 if (len != TSEL->p[P_SLEN]) {
@@ -468,7 +472,24 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     song.grid = ric_ui.active_track ? 1u : 0u;
     if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit &&
         (song.rec & step_record_mask & (1u << song.sel)) && !chain_busy())
-        seq_entry(notes);
+        {
+            if (ric_ui.active_track) {
+                for (uint32_t k = 0; k < 27u; ++k) {
+                    if (!(notes & (1u << k))) continue;
+                    uint32_t p = key_place(k);
+                    if (key_black(k)) {
+                        if (p < NLANE) ui.lane = (uint8_t)p;
+                    } else {
+                        uint32_t step = ui.bank * 16u + p;
+                        if (step >= (uint32_t)TSEL->p[P_SLEN] || step >= NSTEP) continue;
+                        step_undo_take(TSEL, 0x1000u | ui.lane);
+                        grid_hit(TSEL, step, ui.lane, !((step_lanes(&TSEL->step[step]) >> ui.lane) & 1u));
+                        motion_undo_done(TSEL);
+                        cursor_set(step);
+                    }
+                }
+            } else seq_entry(notes);
+        }
     else ui.entry_open = 0;
     if (pressed || notes || select_delta || algo_delta || preset_delta ||
         knobs[0] || knobs[1] || knobs[2] || knobs[3]) {
@@ -574,7 +595,9 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
             str_cpy(labels[0], "STEP", 12); ric_ui_format_i32(values[0], ui.cursor + 1u);
             str_cpy(labels[1], "LENGTH", 12); ric_ui_format_i32(values[1], TSEL->p[P_SLEN]);
             str_cpy(labels[2], "RECORD", 12); str_cpy(values[2], (song.rec & (1u << song.sel)) ? "ARMED" : "OFF", 16);
-            str_cpy(labels[3], "ENTRY", 12); str_cpy(values[3], "KEYS", 16);
+            str_cpy(labels[3], ric_ui.active_track ? "LANE" : "ENTRY", 12);
+            if (ric_ui.active_track) ric_ui_format_i32(values[3], ui.lane + 1u);
+            else str_cpy(values[3], "KEYS", 16);
             break;
         }
         str_cpy(labels[0], "RINGS V/OCT", 12);
@@ -659,7 +682,7 @@ static void ric_ui_draw(void)
     if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit) {
         uint32_t sig = steps_hash(TSEL) + (uint32_t)TSEL->p[P_SLEN] * 13u +
             (song.playing ? TSEL->seq_idx : 255u) * 97u + ui.cursor * 3001u +
-            (uint32_t)song.rec * 7121u;
+            (uint32_t)song.rec * 7121u + ui.lane * 131u;
         if (sig != last_pattern_sig) {
             last_pattern_sig = sig;
             ric_ui.draw_dirty = 1u;
@@ -708,7 +731,21 @@ static void ric_ui_draw(void)
     } else if (ric_ui.page == RIC_UI_SEQUENCER) {
         if (ric_ui.sequencer_edit) {
             uint32_t base = (ui.cursor / 16u) * 16u;
-            for (i = 0; i < 16u; ++i) {
+            if (ric_ui.active_track) {
+                for (uint32_t lane = 0; lane < NLANE; ++lane) {
+                    for (i = 0; i < 16u; ++i) {
+                        uint32_t step = base + i;
+                        uint16_t fill = T_SURF;
+                        if (step < (uint32_t)TSEL->p[P_SLEN] && step < NSTEP &&
+                            (step_lanes(&TSEL->step[step]) & (1u << lane))) fill = ink;
+                        cv_rect(10 + i * 14, 70 + lane * 6, 11, 4, fill);
+                    }
+                    if (lane == ui.lane) cv_rect(3, 70 + lane * 6, 4, 4, ink);
+                }
+                cv_rect(10 + (ui.cursor % 16u) * 14, 119, 11, 2, T_TEXT);
+                if (song.playing && TSEL->seq_idx / 16u == ui.cursor / 16u)
+                    cv_rect(10 + (TSEL->seq_idx % 16u) * 14, 67, 11, 2, ink);
+            } else for (i = 0; i < 16u; ++i) {
                 uint32_t step = base + i;
                 int32_t x = 8 + (int32_t)i * 14;
                 uint16_t fill = T_SURF;
@@ -757,7 +794,7 @@ static void ric_ui_draw(void)
 
     }
     if (ric_ui.page == RIC_UI_SEQUENCER)
-        cv_text_fit(9, 94, &AF_S, ric_ui.sequencer_edit ? "K1 STEP  K2 LEN  EDIT CLEAR  REC ARM" : "K1-K3 SOURCE  SELECT: PATTERN", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, ric_ui.sequencer_edit ? (ric_ui.active_track ? "K1 STEP K2 LEN K3 LANE K4 HIT" : "K1 STEP  K2 LEN  EDIT CLEAR  REC ARM") : "K1-K3 SOURCE  SELECT: PATTERN", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
         cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "RUN ON   REC: HOLD   PLAY: TRANSPORT" :
                     "RUN OFF   REC: RUN   PLAY: TRANSPORT", T_MID, T_BG, 222);
