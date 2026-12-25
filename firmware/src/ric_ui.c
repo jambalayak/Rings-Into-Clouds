@@ -540,6 +540,15 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
     }
 }
 
+static uint8_t ric_ui_message_changed(const char *a, const char *b, uint32_t size)
+{
+    for (uint32_t i = 0; i < size; ++i) {
+        if (a[i] != b[i]) return 1u;
+        if (!a[i]) return 0u;
+    }
+    return 0u;
+}
+
 static void ric_ui_draw(void)
 {
     static uint8_t last_playing = 0xFFu;
@@ -564,7 +573,7 @@ static void ric_ui_draw(void)
         ric_ui.draw_dirty = 1u;
         last_master = song.master_q12;
     }
-    if (ui.msg_t && strcmp(ui.msg, last_msg) != 0) {
+    if (ui.msg_t && ric_ui_message_changed(ui.msg, last_msg, sizeof last_msg)) {
         str_cpy(last_msg, ui.msg, sizeof last_msg);
         ric_ui.draw_dirty = 1u;
     } else if (!ui.msg_t && last_msg[0]) {
