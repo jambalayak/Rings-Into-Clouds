@@ -2002,7 +2002,7 @@ static void seq_tick(track_t *t, uint32_t n)
 {
     if (song.g[G_CLOCK])
         n = midi_grid_advance(&midi_seq_grid[trk_index(t)], n, (uint32_t)t->p[P_SDIV]);
-    seq_tick_phase(t, n, NULL);
+    seq_tick_phase(t, n, 0);
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-4 (0) channels 1..4 their parts (5..16 never get
@@ -2376,7 +2376,7 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
                     &midi_seq_segment[trk_index(t)]);
             else
                 seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
-                    (uint32_t)t->p[P_SDIV]), NULL);
+                    (uint32_t)t->p[P_SDIV]), 0);
         }
     }
 #else
@@ -2392,7 +2392,7 @@ static void rings_external_clock_segment(uint32_t grid_n, uint32_t gate_samples,
                 &midi_seq_segment[trk_index(t)]);
         else
             seq_tick_phase(t, midi_grid_advance(&midi_seq_grid[trk_index(t)], grid_n,
-                (uint32_t)t->p[P_SDIV]), NULL);
+                (uint32_t)t->p[P_SDIV]), 0);
     }
 #endif
     if (song.playing)
