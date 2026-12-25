@@ -33,5 +33,21 @@ int main(void){
  assert(a.write==b.write&&a.phase==b.phase&&a.input_frames==b.input_frames&&a.output_frames==b.output_frames);
  }
  }
- puts("FIR stereo wrap equivalence: PASS");return 0;
+ for(uint8_t d=0;d<2;++d){
+ ric_rate_mono_converter_t a={0};ric_rate_converter_t b={0};
+ ric_rate_mono_up_converter_t up={0};
+ ric_rate_mono_converter_init(&a,d);ric_rate_converter_init(&b,d);ric_rate_mono_up_converter_init(&up);
+ for(unsigned i=0;i<20000;++i){
+ rng=rng*1664525u+1013904223u;float l=(float)(rng>>16)/32768.0f-1.0f;
+ if(i%1000>=800)l=0;
+ float x[2],u[2],v[2],z[2];
+ uint32_t n=ric_rate_mono_converter_push(&a,l,x),m=reference(&b,l,l,u,v);
+ assert(n==m);assert(!memcmp(x,u,n*sizeof(float)));assert(a.write==b.write&&a.phase==b.phase);
+ if(!d){
+ uint32_t k=ric_rate_mono_up_converter_push(&up,l,z);
+ assert(k==m);assert(!memcmp(z,u,k*sizeof(float)));assert(up.phase==b.phase);
+ }
+ }
+ }
+ puts("FIR stereo and mono wrap equivalence: PASS");return 0;
 }
