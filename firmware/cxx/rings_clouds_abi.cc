@@ -198,7 +198,7 @@ static void ric_clouds_apply_pending(uint32_t prepare_mode)
     dsp->dry_wet = p.dry_wet;
     dsp->stereo_spread = p.stereo_spread;
     dsp->feedback = p.feedback;
-    dsp->reverb = p.reverb;
+    dsp->reverb = 0.0f; /* Only the shared master reverb is enabled. */
     clouds_processor()->set_freeze(p.freeze != 0u);
     clouds_processor()->set_bypass(p.bypass != 0u);
     if (prepare_mode) {
@@ -714,7 +714,7 @@ extern "C" int32_t ric_clouds_set_params(const ric_clouds_params_t *params)
         return -1;
     const float values[] = {params->position, params->size, params->pitch,
         params->density, params->texture, params->dry_wet,
-        params->stereo_spread, params->feedback, params->reverb};
+        params->stereo_spread, params->feedback, 0.0f};
     for (uint32_t i = 0; i < 9u; ++i)
         if (!(values[i] == values[i]) || values[i] > 1000000.0f || values[i] < -1000000.0f)
             return -1;
