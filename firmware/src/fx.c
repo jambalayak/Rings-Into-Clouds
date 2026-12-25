@@ -8,6 +8,7 @@
 /* Keep the full route linked while selecting the fixed diagnostic path. */
 static volatile uint8_t ric_dry_panel_diag = 1u;
 /* Dry-profile telemetry: written by audio ISR, read by panel UI. */
+static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
 static volatile uint32_t ric_dry_blocks, ric_dry_errors, ric_dry_active, ric_dry_peak, ric_dry_active_peak;
 #endif
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
@@ -745,8 +746,13 @@ static void mix_block(int32_t *out, uint32_t n)
         const float *left = 0, *right = 0;
         uint32_t frames = 0u, active = 0u;
         ++ric_dry_blocks;
-        if (ric_audio_consumer_process(0, n, &left, &right, &frames, &active) == 0 &&
-            frames == n) {
+        uint32_t dsp_start = fm1_ticks();
+        int32_t dsp_result = ric_audio_consumer_process(0, n, &left, &right, &frames, &active);
+        uint32_t dsp_ticks = fm1_ticks() - dsp_start;
+        if (dsp_result == 0 && frames == n) {
+            if (active) {
+                if (dsp_ticks > ric_dry_dsp_active_ticks) ric_dry_dsp_active_ticks = dsp_ticks;
+            } else if (dsp_ticks > ric_dry_dsp_idle_ticks) ric_dry_dsp_idle_ticks = dsp_ticks;
             ric_dry_active = active;
             if (active > ric_dry_active_peak) ric_dry_active_peak = active;
             int32_t peak = ric_rings_render_mix_stereo(
