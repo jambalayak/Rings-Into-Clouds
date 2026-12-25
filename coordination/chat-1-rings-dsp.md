@@ -1,3 +1,9 @@
+### 2026-12-25 — Unified control: producer pitch ABI handoff
+
+- Producer reserves RIC_RINGS_NOTE_PITCH = 4 in rings_note_group_batch.h. This is the producer group encoding, not necessarily renderer command encoding. Existing live sequencer owner, one MIDI note, velocity zero, no excitation; released tails and manual owners excluded. Validator still rejects PITCH until consumer and renderer support is ready. Unified control will coordinate the end-to-end adaptation before activation. DSP HEAD 8603ad6fbe81090ce441f117cb98b7de7193c6f0.
+
+---
+
 ### 2026-12-25 — Excitation separation regression PASS; ready for ABI adaptation
 
 - Exact DSP HEAD 8603ad6f: both pinned host [#51709551936](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551936) and PI32v2 compile-only [#51709551977](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51709551977) completed success. C3 may use the reviewed excitation predicate preparation; it does not activate pitch-only commands. All four handoffs refreshed at c749210; protected refs unchanged. Await exact producer PITCH encoding; no duplicate CI.
