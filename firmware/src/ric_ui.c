@@ -153,17 +153,21 @@ static void ric_ui_publish(void)
                                        &ric_ui.performance, &ric_ui.patch) == 0)
             ric_ui.rings_dirty = 0u;
     }
+#if !FELUCCA_RIC_RINGS_ONLY
     if (ric_ui.clouds_dirty && ric_clouds_set_params(&ric_ui.clouds) == 0)
         ric_ui.clouds_dirty = 0u;
+#endif
 }
 
 static void ric_ui_clouds_apply(void)
 {
+#if !FELUCCA_RIC_RINGS_ONLY
     if (ric_clouds_set_params(&ric_ui.clouds) == 0) {
         ric_ui.clouds_dirty = 0u;
     } else {
         ric_ui.clouds_dirty = 1u;
     }
+#endif
 }
 
 static void ric_ui_reverb_apply(void)
@@ -181,7 +185,11 @@ static void ric_ui_init(void)
     ric_ui.drums_bank = 0u;
     ric_ui_rings_load_track();
     marbles_ui_init();
+#if FELUCCA_RIC_RINGS_ONLY
+    {
+#else
     if (ric_clouds_get_params(&ric_ui.clouds) != 0) {
+#endif
         ric_ui.clouds.position = 0.5f;
         ric_ui.clouds.size = 0.5f;
         ric_ui.clouds.pitch = 0.0f;
@@ -321,6 +329,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             uint32_t old_mode = ric_ui.clouds.playback_mode;
             ric_ui.clouds.playback_mode = (uint32_t)ric_ui_int_step(
                 (int32_t)ric_ui.clouds.playback_mode, algo_delta, 0, 3);
+#if !FELUCCA_RIC_RINGS_ONLY
             if (old_mode != ric_ui.clouds.playback_mode) {
                 if (ric_clouds_set_params(&ric_ui.clouds) == 0) {
                     ric_clouds_prepare();
@@ -329,6 +338,9 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
                     ric_ui.clouds.playback_mode = old_mode;
                 }
             }
+#else
+            ric_ui.clouds.playback_mode = old_mode;
+#endif
         }
     }
     if (preset_delta && ric_ui.page == RIC_UI_RINGS) {
