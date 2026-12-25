@@ -419,7 +419,9 @@ bool Part::ProcessWithVoiceCommands(
           scratch.modal[event_count].reset = 0u;
           ++event_count;
         }
-        if (performance_state.internal_exciter) {
+        if (performance_state.internal_exciter &&
+            (command.kind == kVoiceCommandNoteOn ||
+             command.kind == kVoiceCommandRetrigger)) {
           const float event_cutoff = min(
               event_frequency * SemitonesToRatio((cutoff - 0.5f) * 96.0f),
               0.499f);
@@ -454,7 +456,9 @@ bool Part::ProcessWithVoiceCommands(
             performance_state.tonic + performance_state.fm;
         const float event_frequency =
             SemitonesToRatio(event_note - 69.0f) * a3;
-        const uint8_t trigger = performance_state.internal_exciter ? 1u : 0u;
+        const uint8_t trigger = performance_state.internal_exciter &&
+            (command.kind == kVoiceCommandNoteOn ||
+             command.kind == kVoiceCommandRetrigger) ? 1u : 0u;
         if (event_count &&
             scratch.fm[event_count - 1].sample_offset ==
                 command.sample_offset) {
@@ -510,7 +514,8 @@ bool Part::ProcessWithVoiceCommands(
         size_t trigger_count = 0;
         for (size_t i = 0; i < lane_count; ++i) {
           const VoiceCommand& command = lane_commands[i];
-          if (command.kind == kVoiceCommandNoteOff) continue;
+          if (command.kind != kVoiceCommandNoteOn &&
+              command.kind != kVoiceCommandRetrigger) continue;
           const float event_note = static_cast<float>(command.note) +
               performance_state.tonic + performance_state.fm;
           const float event_frequency =
