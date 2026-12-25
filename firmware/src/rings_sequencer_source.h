@@ -50,6 +50,9 @@ static inline uint8_t ric_routing_with_source(uint8_t routing,
         : (uint8_t)(routing & ~destination);
 }
 
+/* Requested snapshot, not necessarily applied to the current audio block. */
+uint8_t ric_routing_requested_get(void);
+
 uint8_t ric_rings_sequencer_source_get(void);
 int ric_rings_sequencer_source_set(uint8_t source);
 
