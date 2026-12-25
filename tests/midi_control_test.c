@@ -2283,6 +2283,16 @@ static int rings_sequencer_source_selector_test(void)
     events_block(CTL);
     bad += check("switching back restores Standard Rings without resetting transport",
         ric_rings_standard_producer_enabled(rings) && song.playing);
+    ric_routing_block = RIC_ROUTING_DRUMS;
+    bad += check("Marbles drums exclude Standard drum clock and arp but preserve Rings",
+        !ric_rings_standard_producer_enabled(drums) &&
+        !ric_rings_standard_clock_enabled(drums) &&
+        ric_rings_standard_clock_enabled(rings));
+    ric_routing_block = RIC_ROUTING_STRUM;
+    bad += check("Standard pitch clock continues with Marbles strum",
+        ric_rings_standard_clock_enabled(rings) &&
+        !ric_rings_standard_producer_enabled(rings));
+    ric_routing_block = 0u;
     song.playing = 0u;
     ric_rings_staging_active = 0u;
     return bad;
