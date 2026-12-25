@@ -331,7 +331,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         }
     }
     if (algo_delta) {
-        if (ric_ui.page == RIC_UI_RINGS) {
+        if (ric_ui.page == RIC_UI_SEQUENCER && !fm1_in.notes && !TSEL->nheld) {
+            ric_ui.active_track = ric_ui_two_bank_step(ric_ui.active_track, algo_delta);
+            song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
+            cursor_fix();
+        } else if (ric_ui.page == RIC_UI_RINGS) {
             ric_ui.rings_model = (uint8_t)ric_ui_int_step(ric_ui.rings_model, algo_delta, 0, 4);
             ric_ui.rings_dirty = 1u;
         } else if (ric_ui.page == RIC_UI_CLOUDS) {
@@ -370,6 +374,17 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case RIC_UI_SEQUENCER:
             if (!ric_ui.sequencer_edit) (void)ric_ui_routing_step(id, knobs[id]);
             else if (id == 0u && knobs[id]) cursor_set((int32_t)ui.cursor + knobs[id]);
+            else if (id == 1u && knobs[id] && !chain_busy() && !fm1_in.notes) {
+                int32_t len = ric_ui_int_step(TSEL->p[P_SLEN], knobs[id], 1, NSTEP);
+                if (len != TSEL->p[P_SLEN]) {
+                    step_undo_take(TSEL, 0);
+                    uint32_t f = motion_guard();
+                    TSEL->p[P_SLEN] = (int16_t)len;
+                    cursor_fix();
+                    motion_unguard(f);
+                    motion_undo_done(TSEL);
+                }
+            }
             break;
         case RIC_UI_DRUMS: ric_ui_drums_knob(id, knobs[id]); break;
         case RIC_UI_EFFECTS: ric_ui_effects_knob(id, knobs[id]); break;
@@ -396,7 +411,19 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case B_SCL: ric_ui_set_page(RIC_UI_CLOUDS); break;
         case B_LFO: ric_ui_set_page(RIC_UI_MARBLES); break;
         case B_SEQ: ric_ui_set_page(RIC_UI_SEQUENCER); break;
-        case B_EDIT: ric_ui_set_page(RIC_UI_DRUMS); break;
+        case B_EDIT:
+            if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit) {
+                if (!chain_busy() && !fm1_in.notes) {
+                    step_undo_take(TSEL, 0);
+                    uint32_t f = motion_guard();
+                    step_clear(&TSEL->step[ui.cursor]);
+                    motion_unguard(f);
+                    (void)motion_clear_locks(TSEL, ui.cursor);
+                    motion_undo_done(TSEL);
+                    cursor_set(ui.cursor + 1);
+                }
+            } else ric_ui_set_page(RIC_UI_DRUMS);
+            break;
         case B_FX: ric_ui_set_page(RIC_UI_EFFECTS); break;
         case B_GLO: ric_ui_set_page(RIC_UI_GLOBAL); break;
         case B_PLAY:
@@ -545,7 +572,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
     case RIC_UI_SEQUENCER:
         if (ric_ui.sequencer_edit) {
             str_cpy(labels[0], "STEP", 12); ric_ui_format_i32(values[0], ui.cursor + 1u);
-            str_cpy(labels[1], "TRACK", 12); str_cpy(values[1], ric_ui.active_track ? "DRUMS" : "RINGS", 16);
+            str_cpy(labels[1], "LENGTH", 12); ric_ui_format_i32(values[1], TSEL->p[P_SLEN]);
             str_cpy(labels[2], "RECORD", 12); str_cpy(values[2], (song.rec & (1u << song.sel)) ? "ARMED" : "OFF", 16);
             str_cpy(labels[3], "ENTRY", 12); str_cpy(values[3], "KEYS", 16);
             break;
@@ -669,7 +696,21 @@ static void ric_ui_draw(void)
         cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
         cv_text_r(230, 78, &AF_S, ric_ui.clouds.freeze ? "FREEZE ON" : "FREEZE OFF", ink, T_BG);
     } else if (ric_ui.page == RIC_UI_SEQUENCER) {
-        cv_text_fit(10, 83, &AF_S, "K1 PITCH  K2 STRUM  K3 DRUMS", T_MID, T_BG, 220);
+        if (ric_ui.sequencer_edit) {
+            uint32_t base = (ui.cursor / 16u) * 16u;
+            for (i = 0; i < 16u; ++i) {
+                uint32_t step = base + i;
+                int32_t x = 8 + (int32_t)i * 14;
+                uint16_t fill = T_SURF;
+                if (step < (uint32_t)TSEL->p[P_SLEN] && step < NSTEP) {
+                    const step_t *st = &TSEL->step[step];
+                    if (st->time == ST_NOTE && st->n) fill = ink;
+                    else if (st->time != ST_REST) fill = T_MID;
+                }
+                cv_rect(x, 82, 11, 16, fill);
+                if (step == ui.cursor) cv_rect(x, 100, 11, 3, T_TEXT);
+            }
+        } else cv_text_fit(10, 83, &AF_S, "K1 PITCH  K2 STRUM  K3 DRUMS", T_MID, T_BG, 220);
     } else if (ric_ui.page == RIC_UI_MARBLES) {
         cv_text_fit(10, 83, &AF_S, "SOURCE ROUTING: SEQ PAGE", T_MID, T_BG, 220);
     } else if (ric_ui.page == RIC_UI_RINGS) {
@@ -704,7 +745,7 @@ static void ric_ui_draw(void)
 
     }
     if (ric_ui.page == RIC_UI_SEQUENCER)
-        cv_text_fit(9, 94, &AF_S, "K1-K3: SOURCE   PLAY: TRANSPORT", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, ric_ui.sequencer_edit ? "K1 STEP  K2 LEN  EDIT CLEAR  REC ARM" : "K1-K3 SOURCE  SELECT: PATTERN", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
         cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "RUN ON   REC: HOLD   PLAY: TRANSPORT" :
                     "RUN OFF   REC: RUN   PLAY: TRANSPORT", T_MID, T_BG, 222);
