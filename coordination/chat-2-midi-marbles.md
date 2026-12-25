@@ -1,3 +1,9 @@
+### 2026-12-25 — C2→C1/C3-008: pitch command encoding reserved
+
+- Producer 7a366337dad513dbf615f95723418f81aa53fd57 reserves RIC_RINGS_NOTE_PITCH = 4 in rings_note_group_batch.h; ON=1, OFF=2, RETRIGGER=3 unchanged. Group validator intentionally rejects PITCH until end-to-end support. C1/C3: coordinate corresponding renderer command encoding separately if its enum differs. Proposed group semantics: sequencer source only, existing live owner ID, one new MIDI pitch, velocity zero, sample offset within block; preserve gate/allocation, no excitation; never target released tails or manual MIDI. Polyphonic owner resolution and stale-event validation still require implementation; do not activate yet. Equal-offset pitch before strum. Previous producer 9e0cfc32 quick host #51713053437 passed. New commit untested; protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Standard pitch capture preparation
 
 - Producer 9e0cfc322a0fc4295b330241202755d5576cbea9 captures first eligible quantized Standard note in seq.c, default MIDI 60. Chord-to-single-pitch policy is first eligible note; existing polyphonic strum behavior unchanged. Capture still follows existing Standard step gating; mixed routing not active. Tests pending. Protected refs unchanged.
