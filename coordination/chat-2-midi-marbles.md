@@ -1,3 +1,7 @@
+### 2026-12-25 — Unified control: sample-positioned external MIDI reset
+
+- Producer `e4ad04a79b864c3015209b55c2fc8e1bf7f3fa6a` implements exact external MIDI reset capture for reverse mixed routing, preserving pre-reset pitch and neutralizing pitch at the first reset in a timeline before surviving due events. Invalid timing fails closed. Only marbles_transport.h, seq.c and their two test files changed. Quick host #51744057782 PASS; two-slot target diagnostic #51744057780 PASS. USB/Harbor and combined consumer runtime remain unverified. Pitch-only native renderer/ABI support is still outstanding; producer group kind 4 remains deliberately disabled until that integration is validated.
+
 ### 2026-12-25 — Unified control: reverse mixed strum replay and restart pitch history
 
 - Producer `2e3882c876d60c038dd31a92b94861d8265a2260` changes only seq.c and tests/midi_control_test.c. Reverse mixed route (Marbles V/oct + Standard strum) defers Standard owner intents, including releases and next-block pending events, in a stable sample-offset ordered 16-entry 4-byte queue. Resolve pitch and ratchet/slide owner classification after Marbles publication, not against the prior latch; no new UI activation. Direct live staging/transaction regression checks out-of-order capture, equal-offset pitch, ratchet identity and changed-pitch reallocation, release, boundary and overflow. Exact quick host #51742817522 PASS (25 steps). Prior compact queue host #51730677628 PASS.
