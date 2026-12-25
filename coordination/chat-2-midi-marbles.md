@@ -1,3 +1,9 @@
+### 2026-12-25 — Drum release ownership regression
+
+- Host #51718152494 passed on 33848638. Producer 7cbf95501503a09c626bcff0c37b58bbb99d80c1 adds focused overlapping drum ARP ownership predicate assertion for sequencer release. Actual drum audio and manual MIDI overlap remain unverified; new host run pending. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Guard Marbles drum dispatch
 
 - Host #51717966073 passed on 4fc4c18a. Producer 338486383331e8b83ca31c74c21cfaea418bba7a suppresses drum dispatch when transport stopped or control event queue publication fails. New host validation pending; sample timing and drum ownership still require dedicated coverage. Protected refs unchanged.
