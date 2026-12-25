@@ -21,6 +21,7 @@ typedef struct {
     uint8_t project_pending;
     uint8_t project_pending_slot;
     uint8_t project_pending_used;
+    uint8_t project_pending_dirty;
     uint8_t rings_model;
     uint8_t rings_dirty;
     uint8_t clouds_dirty;
