@@ -118,6 +118,21 @@ int main(void)
     assert(!ric_rings_note_group_batch_push(&batch, &onset));
     assert(batch.count == 0u && !batch.overflow);
 
+    /* Only a singleton sequencer owner can be retuned without velocity. */
+    ric_rings_note_group_batch_init(&batch, 64u);
+    ric_rings_note_group_t pitch = group(12u, RIC_RINGS_NOTE_PITCH,
+        RIC_RINGS_NOTE_SOURCE_SEQUENCER, 0u, 60u);
+    assert(!ric_rings_note_group_valid(&pitch, 64u));
+    pitch.note_count = 1u;
+    assert(ric_rings_note_group_batch_push(&batch, &pitch));
+    bad = pitch; bad.source = RIC_RINGS_NOTE_SOURCE_MIDI;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+    bad = pitch; bad.velocity = 1u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+    bad = pitch; bad.owner_id = 0u;
+    assert(!ric_rings_note_group_batch_push(&batch, &bad));
+    assert(batch.count == 1u && batch.groups[0].kind == RIC_RINGS_NOTE_PITCH);
+
     puts("Rings grouped note-event batch tests passed");
     return 0;
 }

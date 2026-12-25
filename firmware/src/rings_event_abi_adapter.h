@@ -40,6 +40,7 @@ inline bool BuildAbiCommandsFromTransaction(
   ric_rings_event_cursor_t check_cursor = *cursor;
   GroupAllocatorState check_allocator = *allocator;
   size_t required = 0u;
+  VoiceCommandPitchOrder order = {};
   for (;;) {
     VoiceCommand action_commands[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
     size_t action_count = 0u;
@@ -54,7 +55,9 @@ inline bool BuildAbiCommandsFromTransaction(
       const VoiceCommand& command = action_commands[i];
       if (command.kind == kVoiceCommandStrum ||
           command.kind < kVoiceCommandNoteOn ||
-          command.kind > kVoiceCommandRetrigger ||
+          (command.kind > kVoiceCommandRetrigger && command.kind != kVoiceCommandPitch) ||
+          !AcceptVoiceCommandPitchOrder(&order, command.sample_offset,
+                                        command.kind, command.voice) ||
           command.reset_before_note_on > 1u ||
           (command.reset_before_note_on &&
            (command.kind != kVoiceCommandNoteOn ||

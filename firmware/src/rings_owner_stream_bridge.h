@@ -38,7 +38,7 @@ struct OwnerStreamOps {
 struct PendingVoiceCommand {
   uint16_t owner_id;
   uint8_t sample_offset;
-  /* kind: bits 0..1, source: bits 2..4, voice: bits 5..6,
+  /* kind: bits 0..1 (0 = native PITCH 5), source: bits 2..4, voice: bits 5..6,
    * reset_before_note_on: bit 7. */
   uint8_t flags;
   uint8_t note;
@@ -56,7 +56,8 @@ typedef char pending_strum_event_size_check[
     sizeof(PendingStrumEvent) == 2u ? 1 : -1];
 
 inline uint8_t OwnerStreamPendingKind(const PendingVoiceCommand& pending) {
-  return static_cast<uint8_t>(pending.flags & 0x03u);
+  const uint8_t compact = static_cast<uint8_t>(pending.flags & 0x03u);
+  return compact ? compact : static_cast<uint8_t>(RIC_RINGS_ABI_PITCH);
 }
 inline uint8_t OwnerStreamPendingSource(const PendingVoiceCommand& pending) {
   return static_cast<uint8_t>((pending.flags >> 2u) & 0x07u);
@@ -73,7 +74,8 @@ inline PendingVoiceCommand OwnerStreamPackPending(
   pending.owner_id = command.owner_id;
   pending.sample_offset = offset;
   pending.flags = static_cast<uint8_t>(
-      (command.kind & 0x03u) | ((command.source & 0x07u) << 2u) |
+      (command.kind == RIC_RINGS_ABI_PITCH ? 0u : (command.kind & 0x03u)) |
+      ((command.source & 0x07u) << 2u) |
       ((command.voice & 0x03u) << 5u) |
       ((command.reset_before_note_on & 0x01u) << 7u));
   pending.note = command.note;
@@ -168,6 +170,7 @@ inline bool OwnerStreamBuildPendingCommands(
   ric_rings_event_cursor_t check_cursor = {};
   GroupAllocatorState check_allocator = *allocator;
   size_t required = 0u;
+  VoiceCommandPitchOrder order = {};
   for (;;) {
     VoiceCommand action_commands[RIC_RINGS_NOTE_GROUP_MAX_NOTES] = {};
     size_t action_count = 0u;
@@ -180,7 +183,10 @@ inline bool OwnerStreamBuildPendingCommands(
       const VoiceCommand& command = action_commands[i];
       if (command.kind == kVoiceCommandStrum) continue;
       if (command.kind < kVoiceCommandNoteOn ||
-          command.kind > kVoiceCommandRetrigger ||
+          (command.kind > kVoiceCommandRetrigger && command.kind != kVoiceCommandPitch) ||
+          command.sample_offset > UINT8_MAX ||
+          !AcceptVoiceCommandPitchOrder(&order, command.sample_offset,
+                                        command.kind, command.voice) ||
           command.reset_before_note_on > 1u ||
           (command.reset_before_note_on &&
            (command.kind != kVoiceCommandNoteOn ||
@@ -644,6 +650,7 @@ inline int32_t OwnerStreamProcess(
   uint64_t active_chunk = UINT64_MAX;
   uint16_t chunk_commands = 0u;
   bool reset_seen[kGroupAllocatorVoices] = {};
+  VoiceCommandPitchOrder mapped_order = {};
   while (old_i < old_pending_count || new_i < new_count) {
     uint16_t frame;
     uint8_t reset_before_note_on, kind, voice;
@@ -673,7 +680,8 @@ inline int32_t OwnerStreamProcess(
         reset_seen[voice] = false;
     }
     if (++chunk_commands > kLaneDispatchMaxCommands ||
-        reset_before_note_on > 1u)
+        reset_before_note_on > 1u ||
+        !AcceptVoiceCommandPitchOrder(&mapped_order, frame, kind, voice))
       return -1;
     if (reset_before_note_on) {
       if (kind != RIC_RINGS_ABI_NOTE_ON ||

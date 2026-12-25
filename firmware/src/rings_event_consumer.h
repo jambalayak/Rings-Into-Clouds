@@ -46,6 +46,30 @@ struct VoiceCommand {
   uint8_t reset_before_note_on;
 };
 
+// A pitch update cannot follow a same-sample excitation on its lane:
+// frequency-event coalescing would otherwise overwrite that trigger pitch.
+// Track this in each transaction preflight and again after rate mapping.
+struct VoiceCommandPitchOrder {
+  uint16_t offset;
+  uint8_t triggered_lanes;
+};
+
+inline bool AcceptVoiceCommandPitchOrder(VoiceCommandPitchOrder* order,
+    uint16_t offset, uint8_t kind, uint8_t voice) {
+  if (order->offset != offset) {
+    order->offset = offset;
+    order->triggered_lanes = 0u;
+  }
+  if (kind == kVoiceCommandStrum) return true;
+  if (voice >= kGroupAllocatorVoices) return false;
+  const uint8_t bit = static_cast<uint8_t>(1u << voice);
+  if (kind == kVoiceCommandPitch)
+    return (order->triggered_lanes & bit) == 0u;
+  if (kind == kVoiceCommandNoteOn || kind == kVoiceCommandRetrigger)
+    order->triggered_lanes = static_cast<uint8_t>(order->triggered_lanes | bit);
+  return true;
+}
+
 // Consume exactly one globally ordered transaction action.
 // Returns 1 when an action was consumed, 0 at end-of-block, and -1 on error.
 // On error, cursor, allocator, output array, and output_count remain unchanged.
@@ -81,7 +105,8 @@ inline int ConsumeNextAction(
     uint8_t command_kind = action.group.kind == RIC_RINGS_NOTE_ON
         ? kVoiceCommandNoteOn
         : (action.group.kind == RIC_RINGS_NOTE_OFF
-            ? kVoiceCommandNoteOff : kVoiceCommandRetrigger);
+            ? kVoiceCommandNoteOff : (action.group.kind == RIC_RINGS_NOTE_PITCH
+                ? kVoiceCommandPitch : kVoiceCommandRetrigger));
     for (size_t i = 0; i < allocation.count; ++i) {
       VoiceCommand& command = pending[pending_count++];
       command.sample_offset = action.sample_offset;
@@ -183,6 +208,7 @@ inline int ConsumeTransaction(
   ric_rings_event_cursor_t check_cursor = *cursor;
   GroupAllocatorState check_allocator = *allocator;
   size_t required = 0u;
+  VoiceCommandPitchOrder order = {};
   for (;;) {
     VoiceCommand action_output[4] = {};
     size_t action_count = 0u;
@@ -193,6 +219,11 @@ inline int ConsumeTransaction(
     if (result == 0) break;
     if (action_count > output_capacity - *output_count - required)
       return -1;
+    for (size_t i = 0u; i < action_count; ++i) {
+      const VoiceCommand& command = action_output[i];
+      if (!AcceptVoiceCommandPitchOrder(&order, command.sample_offset,
+                                       command.kind, command.voice)) return -1;
+    }
     required += action_count;
   }
 

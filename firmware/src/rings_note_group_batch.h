@@ -16,6 +16,8 @@ extern "C" {
 /* RETRIGGER rearticulates an already-owned pitch without changing ownership.
  * Owner IDs are local to source and stable from ON through OFF/tie chains. */
 enum { RIC_RINGS_NOTE_RETRIGGER = 3u };
+/* Producer-only encoding; native ABI PITCH is 5, STRUM is 4. */
+enum { RIC_RINGS_NOTE_PITCH = 4u };
 
 typedef struct {
     uint16_t sample_offset;
@@ -47,13 +49,16 @@ static inline int ric_rings_note_group_valid(
         group->sample_offset >= block_samples || !group->owner_id ||
         (group->kind != RIC_RINGS_NOTE_ON &&
          group->kind != RIC_RINGS_NOTE_OFF &&
-         group->kind != RIC_RINGS_NOTE_RETRIGGER) ||
+         group->kind != RIC_RINGS_NOTE_RETRIGGER &&
+         group->kind != RIC_RINGS_NOTE_PITCH) ||
         group->source < RIC_RINGS_NOTE_SOURCE_MIDI ||
         group->source > RIC_RINGS_NOTE_SOURCE_ARPEGGIATOR ||
         !group->note_count || group->note_count > RIC_RINGS_NOTE_GROUP_MAX_NOTES ||
         group->velocity > 127u ||
-        (group->kind == RIC_RINGS_NOTE_OFF && group->velocity != 0u) ||
-        (group->kind != RIC_RINGS_NOTE_OFF && group->velocity == 0u))
+        ((group->kind == RIC_RINGS_NOTE_OFF || group->kind == RIC_RINGS_NOTE_PITCH)
+            ? group->velocity != 0u : group->velocity == 0u) ||
+        (group->kind == RIC_RINGS_NOTE_PITCH &&
+         (group->source != RIC_RINGS_NOTE_SOURCE_SEQUENCER || group->note_count != 1u)))
         return 0;
     for (i = 0; i < group->note_count; ++i) {
         uint32_t j;

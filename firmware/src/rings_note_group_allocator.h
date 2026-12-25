@@ -182,6 +182,9 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
                                      GroupAllocation* allocation) {
   if (!state || !allocation || !GroupAllocatorValid(*state) ||
       !ric_rings_note_group_valid(&group, block_samples)) return false;
+  if (group.kind == RIC_RINGS_NOTE_PITCH)
+    return GroupAllocatorRetuneSequencerOwner(state, group.source,
+        group.owner_id, group.notes[0], allocation);
   // Validate incoming physical owner IDs as well as saved allocator state.
   // GroupAllocatorValid() cannot check a new event before it is allocated.
   if ((group.source == RIC_RINGS_NOTE_SOURCE_MIDI &&

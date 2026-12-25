@@ -168,7 +168,36 @@ static void test_dsp_tail_confirmation_gates_allocator_reuse(void) {
   CHECK(!allocator.voices[1].tail_active);
 }
 
+static void test_pitch_group_to_public_abi(void) {
+  using namespace ric::rings_event;
+  ric_rings_event_transaction_t tx = {};
+  ric_rings_event_transaction_init(&tx, 32u);
+  GroupAllocatorState allocator = {};
+  CHECK(GroupAllocatorInit(&allocator, 2u));
+  ric_rings_note_group_t on = {};
+  on.owner_id = 71u; on.kind = RIC_RINGS_NOTE_ON;
+  on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  on.note_count = 1u; on.velocity = 100u; on.notes[0] = 60u;
+  auto pitch = on; pitch.kind = RIC_RINGS_NOTE_PITCH;
+  pitch.velocity = 0u; pitch.sample_offset = 7u; pitch.notes[0] = 67u;
+  CHECK(ric_rings_event_push_sequencer(&tx, &on));
+  CHECK(ric_rings_event_push_sequencer(&tx, &pitch));
+  CHECK(ric_rings_event_transaction_validate(&tx));
+  ric_rings_event_cursor_t cursor = {};
+  ric_rings_event_cursor_init(&tx, &cursor);
+  TransactionAbiScratch scratch = {};
+  size_t count = 0;
+  CHECK(BuildAbiCommandsFromTransaction(tx, &cursor, &allocator, &scratch, &count));
+  CHECK(count == 2u && scratch.abi[1].kind == RIC_RINGS_ABI_PITCH &&
+        scratch.abi[1].sample_offset == 7u && scratch.abi[1].owner_id == 71u &&
+        scratch.abi[1].note == 67u && scratch.abi[1].velocity == 0u &&
+        scratch.abi[1].reset_before_note_on == 0u &&
+        scratch.abi[1].trigger_mask == 0u && scratch.abi[1].voice == 0u);
+  CHECK(allocator.voices[0].note == 67u && !allocator.voices[1].owned);
+}
+
 int main(void) {
+  test_pitch_group_to_public_abi();
   test_note_group_to_public_abi();
   test_off_uses_saved_owner_voice_mapping();
   test_rejects_global_strum_without_committing();

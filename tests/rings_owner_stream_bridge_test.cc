@@ -72,7 +72,9 @@ static int32_t process_owner(
   for (uint32_t i = 0; i < command_count; ++i) {
     assert(commands && commands[i].sample_offset < frames);
     assert(commands[i].kind == RIC_RINGS_ABI_NOTE_ON ||
-           commands[i].kind == RIC_RINGS_ABI_NOTE_OFF);
+           commands[i].kind == RIC_RINGS_ABI_NOTE_OFF ||
+           commands[i].kind == RIC_RINGS_ABI_PITCH ||
+           commands[i].kind == RIC_RINGS_ABI_RETRIGGER);
     assert(probe.command_count < 128u);
     const uint32_t at = probe.command_count++;
     probe.command_frame[at] = probe.frames + commands[i].sample_offset;
@@ -676,7 +678,68 @@ static void test_marbles_queue_modulates_rings_and_drains_overflow(void) {
   assert(fabsf(probe.process_brightness[0] - 0.5f) < 1.0e-4f);
 }
 
+static void test_stream_pitch_and_one_shot_then_delayed_pitch() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[
+      RIC_RINGS_OWNER_PENDING_MAX - RIC_RINGS_OWNER_PENDING_RAM_CAPACITY] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  auto* tx = OwnerStreamBeginTransaction(&storage);
+  ric_rings_event_transaction_init(tx, 32u);
+  ric_rings_note_group_t on = {};
+  on.owner_id = 501u; on.kind = RIC_RINGS_NOTE_ON;
+  on.source = RIC_RINGS_NOTE_SOURCE_SEQUENCER;
+  on.note_count = 1u; on.velocity = 100u; on.notes[0] = 60u;
+  auto pitch = on; pitch.kind = RIC_RINGS_NOTE_PITCH; pitch.sample_offset = 10u;
+  pitch.velocity = 0u; pitch.notes[0] = 67u;
+  auto shot = on; shot.owner_id = 502u; shot.sample_offset = 10u;
+  auto off = shot; off.kind = RIC_RINGS_NOTE_OFF; off.velocity = 0u;
+  assert(ric_rings_event_push_sequencer(tx, &on));
+  assert(ric_rings_event_push_sequencer(tx, &pitch));
+  assert(ric_rings_event_push_sequencer(tx, &shot));
+  assert(ric_rings_event_push_sequencer(tx, &off));
+  assert(ric_rings_event_push_strum(tx, 10u, RIC_RINGS_STRUM_T1));
+  assert(ric_rings_event_transaction_validate(tx));
+  float input[32] = {};
+  probe = {};
+  const uint64_t first = ric_rate_event_frame(0u, 0u);
+  probe.frames = (first / RIC_RATE_PART_MAX_FRAMES) * RIC_RATE_PART_MAX_FRAMES;
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  const uint64_t at = ric_rate_event_frame(10u, 0u);
+  assert(probe.command_count == 4u && probe.command_kind[1] == RIC_RINGS_ABI_PITCH &&
+         probe.command_kind[2] == RIC_RINGS_ABI_NOTE_ON &&
+         probe.command_kind[3] == RIC_RINGS_ABI_NOTE_OFF);
+  assert(probe.command_frame[1] == at && probe.command_frame[2] == at &&
+         probe.command_frame[3] == at && probe.strum_frame[0] == at);
+  assert(stream.allocator.voices[0].owned && stream.allocator.voices[0].note == 67u &&
+         !stream.allocator.voices[1].owned && stream.allocator.voices[1].tail_active);
+  tx = OwnerStreamBeginTransaction(&storage);
+  ric_rings_event_transaction_init(tx, 32u);
+  pitch.sample_offset = 31u; pitch.notes[0] = 72u;
+  assert(ric_rings_event_push_sequencer(tx, &pitch));
+  assert(ric_rings_event_transaction_validate(tx));
+  const uint64_t delayed = ric_rate_event_frame(63u, 0u);
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(stream.pending_count == 1u);
+  assert(OwnerStreamPendingKind(*OwnerStreamPendingAt(&stream, 0u)) == RIC_RINGS_ABI_PITCH);
+  tx = OwnerStreamBeginTransaction(&storage);
+  ric_rings_event_transaction_init(tx, 32u);
+  assert(ric_rings_event_transaction_validate(tx));
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 32u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == 32);
+  assert(stream.pending_count == 0u && probe.command_count == 5u &&
+         probe.command_kind[4] == RIC_RINGS_ABI_PITCH &&
+         probe.command_frame[4] == delayed && stream.allocator.voices[0].note == 72u);
+}
+
 int main() {
+  test_stream_pitch_and_one_shot_then_delayed_pitch();
   test_cpu1_dispatch_discards_partial_output_and_closes_modulation();
   ric::rings_event::PendingVoiceCommand stream_overflow[64] = {};
   ric::rings_event::PendingVoiceCommand duplicate_overflow[64] = {};

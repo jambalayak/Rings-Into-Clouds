@@ -273,7 +273,58 @@ void TestWholeTransactionSemanticFailureIsAtomic() {
           "whole-transaction failure partially committed caller state/output");
 }
 
+void TestPitchTransactionChronology() {
+  for (unsigned mode = 0u; mode < 3u; ++mode) {
+    ric_rings_event_transaction_t tx = {};
+    ric_rings_event_transaction_init(&tx, 32u);
+    auto on = Group(RIC_RINGS_NOTE_ON, 91u, 60u, 0u);
+    on.note_count = 1u;
+    auto pitch = on; pitch.kind = RIC_RINGS_NOTE_PITCH;
+    pitch.velocity = 0u; pitch.sample_offset = 7u; pitch.notes[0] = 67u;
+    auto trigger = pitch; trigger.kind = RIC_RINGS_NOTE_RETRIGGER;
+    trigger.velocity = 100u;
+    if (mode == 2u) pitch.owner_id++;
+    // In reversed case RETRIGGER still addresses the current pitch.
+    if (mode == 1u) trigger.notes[0] = 60u;
+    Require(ric_rings_event_push_sequencer(&tx, &on), "stage singleton");
+    if (mode == 1u)
+      Require(ric_rings_event_push_sequencer(&tx, &trigger), "stage early trigger");
+    Require(ric_rings_event_push_sequencer(&tx, &pitch), "stage pitch");
+    if (mode == 0u)
+      Require(ric_rings_event_push_sequencer(&tx, &trigger), "stage coincident trigger");
+    Require(ric_rings_event_transaction_validate(&tx), "validate pitch plan");
+    GroupAllocatorState allocator = {};
+    Require(GroupAllocatorInit(&allocator, 2u), "pitch allocator init");
+    const auto before_allocator = allocator;
+    ric_rings_event_cursor_t cursor = {};
+    ric_rings_event_cursor_init(&tx, &cursor);
+    const auto before_cursor = cursor;
+    VoiceCommand output[4]; std::memset(output, 0x5a, sizeof(output));
+    VoiceCommand before[4]; std::memcpy(before, output, sizeof(before));
+    size_t count = 0u;
+    const int status = ConsumeTransaction(tx, &cursor, &allocator, output, 4u, &count);
+    if (mode == 0u) {
+      Require(status == 1 && count == 3u &&
+              output[1].kind == kVoiceCommandPitch && output[1].note == 67u &&
+              output[1].velocity == 0u && output[1].reset_before_note_on == 0u &&
+              output[1].voice == output[0].voice &&
+              output[2].kind == kVoiceCommandRetrigger &&
+              output[1].sample_offset == output[2].sample_offset,
+              "pitch-only group lost identity, ordering or no-trigger semantics");
+      Require(allocator.voices[0].note == 67u && !allocator.voices[1].owned,
+              "pitch-only group changed lane ownership");
+    } else {
+      Require(status == -1 && count == 0u &&
+              std::memcmp(&allocator, &before_allocator, sizeof(allocator)) == 0 &&
+              std::memcmp(&cursor, &before_cursor, sizeof(cursor)) == 0 &&
+              std::memcmp(output, before, sizeof(output)) == 0,
+              "invalid pitch plan partially mutated consumer state");
+    }
+  }
+}
+
 int main() {
+  TestPitchTransactionChronology();
   TestOrderedChordStrumAndRelease();
   TestOutputCapacityFailureIsAtomic();
   TestReleaseAllPreservesAllTails();
