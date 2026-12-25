@@ -342,7 +342,7 @@ jobs:
           errors, notes = b.check(image, syms, dis, rt)
           for note in notes:
               print("DRY CHECK:", note)
-          if b"DRY TEST " not in image or b"DRY TEST: KEYS ONLY" not in image:
+          if b"DRY TEST " not in image or b"DAC TEST: HOLD PLAY" not in image:
               errors.append("dry diagnostic UI markers absent")
           for name in (
               "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
