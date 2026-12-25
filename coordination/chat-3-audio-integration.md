@@ -1,3 +1,9 @@
+### 2026-12-25 — RESONANT SKY product identity
+
+- User selected **RESONANT SKY** and the short description: Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.
+- Integration HEAD `59fba5b07facc3023c091db09318dbd57b8ab5c0`; README `492f3e503aedcd594787f567d02262a6ba9fd2b6`, runtime UI header `3283029b1323ea2ddb00084ffbe562997ef1634c`, runtime-only boot splash `59fba5b07facc3023c091db09318dbd57b8ab5c0`. README corrects outdated engine scope to Rings/drums and bypassable Clouds/master reverb. Stock Felucca splash and attribution retained, package identity, save format, identifiers and repository/branch names unchanged.
+- Previous Project panel target link workflow #51780522691 completed successfully for both diagnostic and strict production candidate; previous quick host #51780528683 and target compile-only #51780522677 passed. New branding changes committed; Harbor screen/boot appearance and fresh CI remain unverified. No merge, release, package or flash.
+
 ### 2026-12-25 — Production Project page / physical SAVE panel path implemented
 
 - Integration HEAD `476cc504ac14dde3aaa0f23fa70d7ffeed822775`. All handoffs refreshed; protected refs main 662cf04 and development ef68828 unchanged. No merge/release/package/flash.
