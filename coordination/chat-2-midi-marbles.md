@@ -1,3 +1,9 @@
+### 2026-12-25 — Unified control: selector isolation regression
+
+- Host #51720517602 passed on 1646f14e. Producer 73aa4f547f5328a457b5fc5af0185d918074adc2 adds direct regression for preserving Marbles drums when switching legacy Rings selector in both directions. New test pending. All four feature refs and protected refs refreshed; no activation or merge.
+
+---
+
 ### 2026-12-25 — Preserve drum source in legacy Rings setter
 
 - Host #51720229761 and #51720329193 passed. Producer 1646f14e293e9aa7764b8438c4901029e26333d4 preserves independent drum bit when legacy Rings selector changes both Rings bits, using atomic compare/exchange. Target atomic support and new host validation pending. Independent write API still not exposed; sample ordering pending. Protected refs unchanged.
