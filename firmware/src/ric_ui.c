@@ -768,6 +768,13 @@ static void ric_ui_draw(void)
 #if FELUCCA_RIC_PANEL_DRY_DIAG
         char heartbeat[24] = "DRY TEST ";
         ric_ui_format_i32(heartbeat + 9, (int32_t)panel_second);
+        char dry_value[16];
+        cv_text(10, 65, &AF_S, "BLOCK", T_MID);
+        ric_ui_format_i32(dry_value, (int32_t)ric_dry_blocks);
+        cv_text(47, 65, &AF_S, dry_value, T_MID);
+        cv_text(110, 65, &AF_S, "ERR", T_MID);
+        ric_ui_format_i32(dry_value, (int32_t)ric_dry_errors);
+        cv_text(140, 65, &AF_S, dry_value, T_MID);
 #elif FELUCCA_RIC_TIMER5_PROBE_DIAG
         char heartbeat[24] = "IRQ TEST ";
         char timer4_seconds[12];
