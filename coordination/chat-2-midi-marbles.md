@@ -1,3 +1,9 @@
+### 2026-12-25 — Independent routing regression coverage
+
+- Producer 4fc4c18ae7e9cf765b743a53a947abc66c04358a adds host assertions for exclusive drum clock/ARP gating and Standard pitch clock with Marbles strum. Initial drum dispatch host #51717878106 in progress at check; new test run pending. No UI activation. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Initial Marbles drum dispatch
 
 - Producer a489b4bb5bf54e3a614af8fa5fe70cf6dc144aa0 dispatches T1/T2/T3 to first three existing drum lanes at velocity 100 only when Marbles drums selected, using existing note dispatch and sequencer-owned release. Mapping is provisional; verify ownership and drum one-shot behavior, timing and target build before UI activation. Prior cleanup host #51717316678 passed. New tests pending. Protected refs unchanged.
