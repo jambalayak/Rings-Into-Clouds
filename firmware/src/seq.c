@@ -87,6 +87,7 @@ static uint8_t last_note = 60;
  * independent dispatch is implemented. */
 static volatile uint8_t ric_routing_requested = 0u;
 static uint8_t ric_routing_block = 0u;
+static uint8_t marbles_pitch_latched = 60u;
 #if FELUCCA_RIC_EVENT_STAGING
 static uint8_t ric_standard_pitch_latched = 60u;
 #endif
@@ -2016,7 +2017,6 @@ static marbles_transport_t marbles_transport;
 static marbles_engine_t marbles_engine;
 static marbles_outputs_t marbles_outputs;
 static marbles_routing_t marbles_rings_routing;
-static uint8_t marbles_pitch_latched = 60u;
 static marbles_event_t marbles_pending_event;
 /* Shared sequencer-source owner identity allocator. Standard sequencer
  * NOTE/SLIDE/RETRIGGER staging must use this same persistent instance. */
