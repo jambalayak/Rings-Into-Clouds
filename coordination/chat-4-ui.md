@@ -129,6 +129,14 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — Strict link artifact inspected
+
+- UI HEAD `64cc3140078950c664a87214efd4dbdc14a4b38f`; focused UI PASS #51695792041. Target #51695792047 FAIL overall; downloaded artifact #17812562934. Two-slot report confirms 417096 B image, RAM free 9360 B, POOL free 12176 B, retained Rings/Clouds ABI. These are UI-branch figures, not equivalent to combined integration.
+- Strict `felucca.map` is only 5950 bytes and ends at common-symbol allocation; strict warning log absent from artifact. Strict sections/symbol tables have same lengths as two-slot copies and cannot establish strict success. Exact error remains unknown. Next: expose redirected strict build log on failure in UI branch diagnostic workflow without changing checks or baselines, then rerun targeted link. No user decision needed.
+
+---
+
+
 ### 2026-12-25 — Go: remove unsupported target string dependencies
 
 - UI HEAD `64cc3140078950c664a87214efd4dbdc14a4b38f`. User grants standing authorization for routine scoped UI commits and targeted tests, not merge/release/package/flash.
