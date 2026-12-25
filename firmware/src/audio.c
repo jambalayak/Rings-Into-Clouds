@@ -69,6 +69,7 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 
 #if FELUCCA_RIC_PANEL_DRY_DIAG
 static volatile uint8_t ric_dry_dac_probe;
+static volatile uint32_t ric_dry_dac_peak;
 static volatile uint32_t ric_dry_irq_entries, ric_dry_half_entries, ric_dry_audio_entries;
 static volatile uint32_t ric_dry_pending_seen, ric_dry_audio_init_stage;
 /* Main-loop observations only: distinct from ISR-owned counters above. */
@@ -120,7 +121,14 @@ static void audio_block(
                 out[2u * i] = out[2u * i + 1u] = sample;
             }
         }
-        for (i = 0; i < 2u * n; ++i) out[i] *= 1 << OUT_SHIFT;
+        for (i = 0; i < 2u * n; ++i) {
+            out[i] *= 1 << OUT_SHIFT;
+            if (!ric_dry_dac_probe) {
+                uint32_t sample = (uint32_t)out[i];
+                uint32_t magnitude = out[i] < 0 ? 0u - sample : sample;
+                if (magnitude > ric_dry_dac_peak) ric_dry_dac_peak = magnitude;
+            }
+        }
         return;
     }
 #endif
