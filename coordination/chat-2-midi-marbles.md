@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: Standard pitch capture
+
+- Producer 062dba202594ae7a7039a77cee5460d38981390f records Standard pitch at existing staged offsets; deferred boundary pitch becomes next block initial pitch. Marbles capture host #51725798409 passed. New validation pending; chronological strum dispatch and reset/audition edge cases remain open. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: live Marbles pitch capture
 
 - Producer bedb080b4818c79eb9d4788ff6cfd49a9c70539c initializes Marbles pitch history at audio block start and records actual event sample offsets, failing closed on overflow. Lookup dispatch and Standard capture still pending; no mixed UI activation. History regression #51725650271 passed. Protected refs unchanged.
