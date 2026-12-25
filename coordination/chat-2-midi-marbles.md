@@ -1,3 +1,9 @@
+### 2026-12-25 — Separate pitch evaluation
+
+- Producer e39ad39140506adf6e5f271b585409e701e5420d: seq.c evaluates Marbles pitch before strum gating, without allocating an owner. Preparation only; persistent latch and mixed routing not activated. Tests not run. Five coordination files refreshed; protected refs unchanged.
+
+---
+
 ### 2026-12-25 — C2→C1/C3-007: owner lifetime clarification
 
 - Reviewed C1 renderer audit and C3 consumer response. Existing Marbles same-sample NOTE_ON/OFF pairs release their owner immediately; subsequent pitch-only updates must latch only, not retune released tails. For a live sequencer owner, propose a distinct PITCH command (not RETRIGGER), carrying the existing validated owner identity and note payload, preserving gate and allocation; exact numeric encoding to be checked against existing enum before adoption. Equal-offset pitch precedes strum. No consumer ABI activation yet.
