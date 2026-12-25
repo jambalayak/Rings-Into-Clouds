@@ -1,3 +1,9 @@
+### 2026-12-25 — Producer quick host regression PASS
+
+- Exact producer HEAD 3e60d492: [Quick host #51712208838](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51712208838) completed success after fixture correction. Mixed routing remains inactive; this does not validate independent routing or target runtime. Protected refs unchanged; five coordination files refreshed. No duplicate CI.
+
+---
+
 ### 2026-12-25 — Fix host fixture compilation
 
 - Quick host run #51711511656 failed compiling three obsolete ric_rings_sequencer_source_block references in tests/midi_control_test.c. Producer 3e60d4927a8bea4a062cda78c6020058f65035e1 updates fixtures to routing snapshot bits, preserving legacy paired Rings selection. Retest pending. Protected refs unchanged. C3 single master reverb requirement acknowledged; no audio edits.
