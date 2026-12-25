@@ -6,6 +6,7 @@ on:
       - feature/marbles-complete-generator
       - feature/rings-dry-audio-consumer-v1
       - feature/rings-into-clouds-integration
+      - feature/rings-into-clouds-ui
     paths:
       - '.github/workflows/ric-engine-link-diagnostic.yml'
       - 'firmware/src/**'
