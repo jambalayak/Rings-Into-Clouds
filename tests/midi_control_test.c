@@ -2818,6 +2818,24 @@ static int ric_drum_grid_test(void)
             !(step_accents(&t->step[0]) & (1u << lane)));
     }
     bad += check("Drum grid last removed hit restores rest", t->step[0].time == ST_REST);
+    for (unsigned lane = 0; lane < NLANE; ++lane) grid_hit(t, 0, lane, 1);
+    t->step[0].vel = 83u;
+    for (unsigned lane = 0; lane < NLANE; ++lane) {
+        grid_acc(t, 0, lane, 2u);
+        bad += check("Drum accent toggle affects only selected lane",
+            step_accents(&t->step[0]) == (1u << lane) &&
+            step_lanes(&t->step[0]) == 255u);
+        bad += check("Drum accent preserves shared step velocity",
+            t->step[0].vel == 83u);
+        grid_acc(t, 0, lane, 2u);
+        bad += check("Drum accent second toggle clears accent only",
+            !step_accents(&t->step[0]) && step_lanes(&t->step[0]) == 255u);
+    }
+    grid_acc(t, 1, 7, 1u);
+    bad += check("Drum accent on empty step creates only selected hit",
+        step_lanes(&t->step[1]) == 128u && step_accents(&t->step[1]) == 128u &&
+        t->step[0].vel == 83u && !step_accents(&t->step[0]));
+
     midi_test_reset();
     return bad;
 }
