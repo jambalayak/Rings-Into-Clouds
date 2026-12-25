@@ -232,6 +232,64 @@ int main(void)
             assert(standard.owner.owner_id==2u && shared.last==2u);
         }
     }
+    {
+        ric_rings_seq_event_producer_t producer;
+        ric_rings_seq_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx,64u);
+        assert(ric_rings_seq_event_producer_stage_pitch(&tx,&producer,60u,2u));
+        assert(tx.sequencer.count==0u && !producer.owner.owner_id);
+        uint8_t one=60u;
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,&one,1u,3u,96u));
+        const uint16_t owner=producer.owner.owner_id;
+        const uint16_t allocator_last=producer.allocator.last;
+        assert(ric_rings_seq_event_producer_stage_pitch(&tx,&producer,67u,7u));
+        assert(tx.sequencer.count==2u && tx.sequencer.groups[1].kind==RIC_RINGS_NOTE_PITCH &&
+               tx.sequencer.groups[1].owner_id==owner &&
+               tx.sequencer.groups[1].sample_offset==7u &&
+               tx.sequencer.groups[1].velocity==0u &&
+               tx.sequencer.groups[1].notes[0]==67u);
+        assert(producer.owner.owner_id==owner && producer.owner.notes[0]==67u &&
+               producer.allocator.last==allocator_last);
+        assert(ric_rings_seq_event_producer_stage_pitch(&tx,&producer,67u,8u));
+        assert(tx.sequencer.count==2u); /* unchanged pitch emits nothing */
+        one=67u;
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_RATCHET,&one,1u,7u,96u));
+        assert(tx.sequencer.groups[2].kind==RIC_RINGS_NOTE_RETRIGGER);
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_RELEASE,0,0u,12u,0u));
+        assert(tx.sequencer.groups[3].kind==RIC_RINGS_NOTE_OFF &&
+               tx.sequencer.groups[3].notes[0]==67u);
+        assert(ric_rings_seq_event_producer_stage_pitch(&tx,&producer,72u,13u));
+        assert(tx.sequencer.count==4u && !producer.owner.owner_id);
+        assert(ric_rings_event_transaction_validate(&tx));
+
+        ric_rings_event_transaction_init(&tx,64u);
+        one=60u;
+        assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+            RIC_RINGS_SEQ_TRANSITION_NOTE,&one,1u,3u,96u));
+        assert(!ric_rings_seq_event_producer_stage_pitch(&tx,&producer,67u,64u));
+        assert(producer.owner.notes[0]==60u);
+        {
+            ric_rings_note_group_t filler=tx.sequencer.groups[0];
+            uint32_t k;
+            for(k=tx.sequencer.count;k<RIC_RINGS_SEQ_GROUP_CAPACITY;k++)
+                assert(ric_rings_event_push_sequencer(&tx,&filler));
+            assert(!ric_rings_seq_event_producer_stage_pitch(&tx,&producer,67u,7u));
+            assert(producer.owner.notes[0]==60u && tx.failed_closed);
+        }
+        ric_rings_seq_event_producer_init(&producer);
+        ric_rings_event_transaction_init(&tx,64u);
+        {
+            const uint8_t two[2]={60u,64u};
+            assert(ric_rings_seq_event_producer_stage(&tx,&producer,
+                RIC_RINGS_SEQ_TRANSITION_NOTE,two,2u,3u,96u));
+            assert(!ric_rings_seq_event_producer_stage_pitch(&tx,&producer,67u,7u));
+            assert(producer.owner.count==2u && producer.owner.notes[0]==60u &&
+                   tx.sequencer.count==1u);
+        }
+    }
     puts("Rings sequencer owner transaction adapter: PASS");
     return 0;
 }
