@@ -1,3 +1,9 @@
+### 2026-12-25 — Guard Marbles drum dispatch
+
+- Host #51717966073 passed on 4fc4c18a. Producer 338486383331e8b83ca31c74c21cfaea418bba7a suppresses drum dispatch when transport stopped or control event queue publication fails. New host validation pending; sample timing and drum ownership still require dedicated coverage. Protected refs unchanged.
+
+---
+
 ### 2026-12-25 — Independent routing regression coverage
 
 - Producer 4fc4c18ae7e9cf765b743a53a947abc66c04358a adds host assertions for exclusive drum clock/ARP gating and Standard pitch clock with Marbles strum. Initial drum dispatch host #51717878106 in progress at check; new test run pending. No UI activation. Protected refs unchanged.
