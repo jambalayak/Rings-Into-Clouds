@@ -98,9 +98,16 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
                                           * looked (ui_input.c midi_follow: the track's light, AUTO SELECT;
                                           * ui.c scr_input: MENU > MIDI > SCREEN WAKE +MIDI) */
 
+/* Read-only snapshot for UI/integration inspection. Independent writes are
+ * deliberately deferred until all three dispatch paths are implemented. */
+uint8_t ric_routing_requested_get(void)
+{
+    return __atomic_load_n(&ric_routing_requested, __ATOMIC_ACQUIRE);
+}
+
 uint8_t ric_rings_sequencer_source_get(void)
 {
-    return ric_routing_source(__atomic_load_n(&ric_routing_requested, __ATOMIC_ACQUIRE), RIC_ROUTING_STRUM);
+    return ric_routing_source(ric_routing_requested_get(), RIC_ROUTING_STRUM);
 }
 
 int ric_rings_sequencer_source_set(uint8_t source)
