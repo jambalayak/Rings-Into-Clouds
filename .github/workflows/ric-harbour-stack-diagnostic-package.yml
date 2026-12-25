@@ -126,10 +126,24 @@ jobs:
           if missing:
               raise SystemExit("Rings runtime symbols missing from linked image: " + ", ".join(missing))
 
+          # Static evidence that the linked image contains the product UI, not just DSP.
+          # A Harbor session is still required to verify rendering and input behavior.
+          app = Path("build/felucca.bin").read_bytes()
+          ui_markers = (
+              "RESONANT SKY",
+              "SAVE: WRITE    OCT+: LOAD",
+              "UNSAVED CHANGES WILL BE LOST",
+              "OCT+ CONFIRM   OCT- CANCEL",
+          )
+          missing_ui = [marker for marker in ui_markers if marker.encode("ascii") + b"\0" not in app]
+          if missing_ui:
+              raise SystemExit("RESONANT SKY UI strings missing from linked image: " + ", ".join(missing_ui))
+
           package = Path("build/felucca.fwsc")
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
-              "FM-1 Harbour diagnostic package — Rings + Clouds runtime",
+              "RESONANT SKY — FM-1 Harbour diagnostic package",
+              "Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.",
               "Purpose: test the complete integrated Rings/Marbles/Drums/Clouds/reverb runtime in Harbour; Clouds starts bypassed for the first controlled audio/UI check.",
               "Source branch: " + __import__("os").environ.get("GITHUB_REF_NAME", "unknown"),
               "Source commit: " + __import__("os").environ.get("GITHUB_SHA", "unknown"),
@@ -137,6 +151,8 @@ jobs:
               "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
               "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
               "Linked runtime symbols: " + ", ".join(required),
+              "Linked UI string markers: " + " | ".join(ui_markers),
+              "UI string markers are static evidence only, not a rendered-screen or physical-control test.",
               "No release identity or release workflow was used.",
               "Stack watermark instrumentation is not enabled in this package; target frame reports are static evidence only.",
               "This artifact is for Harbour diagnostic testing only. Do not install or flash to hardware.",
