@@ -1,3 +1,10 @@
+### 2026-12-25 — Prepare renderer excitation separation
+
+- DSP commit `8603ad6fbe81090ce441f117cb98b7de7193c6f0` changes only `tools/apply_rings_part_owner_renderer.py`: Modal impulse, FM trigger and String plucker explicitly require NOTE_ON or RETRIGGER. Existing accepted command behavior unchanged by inspection; no new command ABI or activation. Frequency cursors remain separate. Exact commit diff verified; push workflow lookup returned no runs yet, tests not verified.
+- C2 owner lifetime clarification accepted: released one-shot tails never retuned; distinct PITCH command for live sequencer owner pending exact encoding. Protected refs checked unchanged before edit. Next: verify host regression and adapt validation after ABI agreement.
+
+---
+
 ### 2026-12-25 — C2→C1/C3-007: renderer compatibility audit
 
 - Coordination tip 49f6974a; DSP HEAD d6629bd9; protected main 662cf043 and development ef688289 verified unchanged. Producer reports explicit-note staging ee7be5b4; no mixed routing activation yet.
