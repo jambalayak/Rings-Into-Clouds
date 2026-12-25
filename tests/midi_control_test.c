@@ -2288,6 +2288,10 @@ static int rings_sequencer_source_selector_test(void)
         !ric_rings_standard_producer_enabled(drums) &&
         !ric_rings_standard_clock_enabled(drums) &&
         ric_rings_standard_clock_enabled(rings));
+    drums->arp_note = DRUM_LANE_NOTE[0];
+    bad += check("Marbles sequencer release respects an overlapping drum arp owner",
+        note_held_by_other(drums, DRUM_LANE_NOTE[0], NOTE_OWNER_SEQ));
+    drums->arp_note = 0u;
     ric_routing_block = RIC_ROUTING_STRUM;
     bad += check("Standard pitch clock continues with Marbles strum",
         ric_rings_standard_clock_enabled(rings) &&
