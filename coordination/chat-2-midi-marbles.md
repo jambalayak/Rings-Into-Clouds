@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: reverse mixed internal clock
+
+- Producer a1f2f74ff94d632fd916da28d594fcea4f4a574c resolves internal Standard strums using Marbles pitch history at staged offsets. External clock and deferred boundary reverse routing still use prior latch and require correction; no UI activation. Host and target validation pending. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: deferred mixed Marbles strums
 
 - Producer 378c17338220463e88b856852cc47061f602c213 queues mixed Marbles strum plans and resolves Standard pitch at their sample offset after both producer passes. Plans originate from coincident trigger offsets. Provisional 16-plan static capacity; memory, host and target validation pending. Reverse mixed route remains open. Protected refs unchanged.
