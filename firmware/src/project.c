@@ -1488,6 +1488,15 @@ static int autosave_boot(int allowed)
     return rc;
 }
 
+/* Shared boot entry: initialise effect defaults before deriving the autosave baseline. */
+static int project_boot_session(int allowed)
+{
+#if FELUCCA_RIC_RUNTIME
+    ric_ui_init();
+#endif
+    return autosave_boot(allowed);
+}
+
 #if FELUCCA_FLASH
 _Static_assert(sizeof(project_store_t) <= ST_PAYLOAD_MAX, "project does not fit one flash sector");
 _Static_assert(sizeof(persist_t) <= ST_PAYLOAD_MAX, "settings do not fit one flash sector");
