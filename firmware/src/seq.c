@@ -1380,6 +1380,9 @@ static __attribute__((noinline)) void kt_block(void)
 static void seq_start(void)
 {
     uint32_t i;
+#if FELUCCA_RIC_EVENT_STAGING
+    ric_standard_pitch_latched = 60u;
+#endif
     midi_grid_reset();
     motion_begin();
     chain_start();
@@ -2134,6 +2137,9 @@ static void marbles_stage_control_event(uint32_t sample_offset, uint32_t block_s
 
 static void marbles_generator_reset(void)
 {
+#if FELUCCA_RIC_EVENT_STAGING
+    marbles_pitch_latched = 60u;
+#endif
     marbles_engine_init(&marbles_engine, 0x52494331u);
     marbles_pending_event = marbles_engine_next(&marbles_engine, &marbles_ui, div_samples(2u));
     marbles_interval_samples = marbles_pending_event.interval_samples;
