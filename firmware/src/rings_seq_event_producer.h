@@ -82,6 +82,37 @@ static inline int ric_rings_seq_event_producer_stage_pitch(
     return 1;
 }
 
+/* Production slide policy: preserve singleton pitch and unchanged chords;
+ * changed polyphonic groups require a fresh atomic owner acquisition. */
+static inline int ric_rings_seq_event_producer_stage_live(
+    ric_rings_event_transaction_t *tx, ric_rings_seq_event_producer_t *producer,
+    ric_rings_owner_allocator_t *allocator, uint8_t transition,
+    const uint8_t *notes, uint32_t count, uint32_t offset, uint8_t velocity)
+{
+    uint32_t i, j;
+    if (!tx || !producer || !allocator || tx->failed_closed ||
+        tx->sequencer.overflow || offset >= tx->sequencer.block_samples)
+        return 0;
+    if (transition == RIC_RINGS_SEQ_TRANSITION_SLIDE) {
+        const ric_rings_seq_owner_state_t *owner = &producer->owner;
+        if (!count || !ric_rings_seq_owner_notes_valid(notes,count) ||
+            !ric_rings_seq_owner_notes_valid(owner->notes,owner->count) ||
+            ((owner->count == 0u) != (owner->owner_id == 0u))) return 0;
+        if (owner->count == 1u && count == 1u)
+            return ric_rings_seq_event_producer_stage_pitch(tx,producer,notes[0],offset);
+        if (owner->count == count) {
+            for (i=0u;i<count;++i) {
+                for (j=0u;j<owner->count && notes[i]!=owner->notes[j];++j) {}
+                if (j==owner->count) break;
+            }
+            if (i==count) return 1;
+        }
+        transition=RIC_RINGS_SEQ_TRANSITION_NOTE;
+    }
+    return ric_rings_seq_event_producer_stage_shared(tx,producer,allocator,
+        transition,notes,count,offset,velocity);
+}
+
 /* Standalone compatibility wrapper for isolated producers and host tests. */
 static inline int ric_rings_seq_event_producer_stage(
     ric_rings_event_transaction_t *tx,
