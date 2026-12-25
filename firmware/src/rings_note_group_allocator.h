@@ -368,7 +368,11 @@ inline bool GroupAllocatorSlideSequencerChord(
     const uint8_t lane = remaining_lanes[used++];
     pending.voices[lane].note = notes[n];
     matched[n] = true;
-    result.actions[result.count++] = {RIC_RINGS_NOTE_PITCH, lane, notes[n], 0u};
+    ChordSlideAction& action = result.actions[result.count++];
+    action.kind = RIC_RINGS_NOTE_PITCH;
+    action.voice = lane;
+    action.note = notes[n];
+    action.reset_before_note_on = 0u;
   }
 
   // If the chord shrinks, release only surplus lanes. No damping change or
@@ -376,7 +380,11 @@ inline bool GroupAllocatorSlideSequencerChord(
   for (; used < remaining_count; ++used) {
     const uint8_t lane = remaining_lanes[used];
     GroupVoice& voice = pending.voices[lane];
-    result.actions[result.count++] = {RIC_RINGS_NOTE_OFF, lane, voice.note, 0u};
+    ChordSlideAction& action = result.actions[result.count++];
+    action.kind = RIC_RINGS_NOTE_OFF;
+    action.voice = lane;
+    action.note = voice.note;
+    action.reset_before_note_on = 0u;
     voice.owned = 0u;
     voice.owner_id = 0u;
     voice.source = 0u;
@@ -415,8 +423,11 @@ inline bool GroupAllocatorSlideSequencerChord(
     voice.quiet_blocks = 0u;
     voice.age = pending.next_age++;
     if (!pending.next_age) pending.next_age = 1u;
-    result.actions[result.count++] = {RIC_RINGS_NOTE_ON,
-        static_cast<uint8_t>(lane), notes[n], reset};
+    ChordSlideAction& action = result.actions[result.count++];
+    action.kind = RIC_RINGS_NOTE_ON;
+    action.voice = static_cast<uint8_t>(lane);
+    action.note = notes[n];
+    action.reset_before_note_on = reset;
   }
   if (!GroupAllocatorValid(pending)) return false;
   *state = pending;
