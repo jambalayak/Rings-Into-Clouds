@@ -2266,6 +2266,20 @@ static int rings_sequencer_source_selector_test(void)
         ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_STANDARD) &&
         ric_routing_requested_get() == RIC_ROUTING_DRUMS);
     __atomic_store_n(&ric_routing_requested, 0u, __ATOMIC_RELEASE);
+    for (uint8_t routing = 0u; routing <= RIC_ROUTING_MASK; ++routing) {
+        for (uint8_t dest = 1u; dest <= RIC_ROUTING_DRUMS; dest <<= 1u) {
+            for (uint8_t source = 0u; source <= 1u; ++source) {
+                __atomic_store_n(&ric_routing_requested, routing, __ATOMIC_RELEASE);
+                bad += check("Independent setter preserves other destinations",
+                    ric_routing_requested_set_source(dest, source) &&
+                    ric_routing_requested_get() == (source ? (routing | dest) : (routing & ~dest)));
+            }
+        }
+    }
+    bad += check("Independent setter rejects invalid destination and source",
+        !ric_routing_requested_set_source(3u, 0u) &&
+        !ric_routing_requested_set_source(RIC_ROUTING_PITCH, 2u));
+    __atomic_store_n(&ric_routing_requested, 0u, __ATOMIC_RELEASE);
     bad += check("Rings sequencer source defaults to Standard",
         ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_STANDARD);
     bad += check("Rings sequencer source rejects invalid selector values",
