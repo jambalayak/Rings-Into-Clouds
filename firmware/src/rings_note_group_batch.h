@@ -16,6 +16,9 @@ extern "C" {
 /* RETRIGGER rearticulates an already-owned pitch without changing ownership.
  * Owner IDs are local to source and stable from ON through OFF/tie chains. */
 enum { RIC_RINGS_NOTE_RETRIGGER = 3u };
+/* Reserved for coordinated pitch-only owner retuning. Not accepted by
+ * group validation until the producer and consumer support it end to end. */
+enum { RIC_RINGS_NOTE_PITCH = 4u };
 
 typedef struct {
     uint16_t sample_offset;
