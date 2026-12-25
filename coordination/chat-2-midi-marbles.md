@@ -1,3 +1,9 @@
+### 2026-12-25 — Persistent Marbles pitch capture
+
+- Producer 8a3ed65295b284cca77f132b6876b0987b3d8dde: retain latest Marbles pitch in seq.c before strum gating; existing Marbles strum consumes that value. Standard pitch capture, cross-source sample ordering and retune remain pending; mixed routing not activated. Tests not run. Protected refs checked.
+
+---
+
 ### 2026-12-25 — Separate pitch evaluation
 
 - Producer e39ad39140506adf6e5f271b585409e701e5420d: seq.c evaluates Marbles pitch before strum gating, without allocating an owner. Preparation only; persistent latch and mixed routing not activated. Tests not run. Five coordination files refreshed; protected refs unchanged.
