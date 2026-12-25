@@ -94,6 +94,10 @@ static void power_on(void)
     memset(&ui, 0, sizeof ui);
     memset(&ric_ui, 0, sizeof ric_ui);
     memset(&published_clouds, 0, sizeof published_clouds);
+    memset(&marbles_ui, 0, sizeof marbles_ui);
+    marbles_ui_ready = 0;
+    for (uint8_t dest = 1; dest <= RIC_ROUTING_DRUMS; dest <<= 1)
+        assert(ric_routing_requested_set_source(dest, RIC_RINGS_SEQUENCER_STANDARD));
     memset(proj_slot, 0, sizeof proj_slot);
     memset(proj_name, 0, sizeof proj_name);
     sends = prepares = published_chord = 0;
@@ -290,6 +294,128 @@ static void drum_project_test(void)
     puts("RIC drums: new project clears pattern without deleting saved slots");
 }
 
+static void set_routing(uint8_t mask)
+{
+    for (uint8_t dest = 1; dest <= RIC_ROUTING_DRUMS; dest <<= 1)
+        assert(ric_routing_requested_set_source(dest, ric_routing_source(mask, dest)));
+}
+
+static void expect_marbles(const marbles_control_t *m, uint8_t route)
+{
+    assert(!memcmp(marbles_ui.value, m->value, sizeof m->value));
+    assert(marbles_ui.enabled == m->enabled && ric_routing_requested_get() == route);
+}
+
+static void marbles_project_test(void)
+{
+    static project_t p;
+    static project_store_t raw;
+    marbles_control_t def, edited;
+    uint16_t words[RIC_MARBLES_PROJECT_WORDS];
+    marbles_control_init(&def);
+    memset(nor, 0xFF, sizeof nor);
+    erases = as_erases = 0;
+    power_on();
+    assert(!project_boot_session(1));
+    expect_marbles(&def, 0);
+    assert(!proj_changed());
+    /* All eight control values, enabled and each selector influence autosave independently. */
+    for (unsigned i = 0; i < MARBLES_PARAM_COUNT; ++i) {
+        marbles_ui.value[i] ^= 1u;
+        assert(proj_changed() && autosave_sig() != as.saved);
+        marbles_ui.value[i] ^= 1u;
+        assert(!proj_changed() && autosave_sig() == as.saved);
+    }
+    marbles_control_toggle_enabled(&marbles_ui);
+    assert(proj_changed());
+    marbles_control_toggle_enabled(&marbles_ui);
+    for (uint8_t bit = 1; bit <= RIC_ROUTING_DRUMS; bit <<= 1) {
+        set_routing(bit);
+        assert(proj_changed() && autosave_sig() != as.saved);
+        set_routing(0);
+        assert(!proj_changed() && autosave_sig() == as.saved);
+    }
+    marbles_ui.bank = MARBLES_BANK_CLOCK;
+    assert(!proj_changed()); /* navigation is intentionally excluded */
+    edited = def;
+    for (unsigned i = 0; i < MARBLES_PARAM_COUNT; ++i)
+        edited.value[i] = (uint16_t)(65535u - i * 7919u);
+    edited.enabled = 0;
+    /* Test all independent combinations via the production FUN10 pack/import/restore. */
+    for (uint8_t route = 0; route <= RIC_ROUTING_MASK; ++route) {
+        memcpy(marbles_ui.value, edited.value, sizeof edited.value);
+        marbles_ui.enabled = edited.enabled;
+        set_routing(route);
+        project_capture(&p);
+        assert(proj_pack(&raw, &p) && proj_import(&p, &raw, sizeof raw));
+        assert(ric_marbles_project_decode(p.fm6[0] + RIC_MARBLES_PROJECT_OFFSET, words));
+        assert(words[MARBLES_PARAM_COUNT] == 0 && words[MARBLES_PARAM_COUNT + 1] == route);
+        marbles_control_init(&marbles_ui);
+        set_routing(route ^ RIC_ROUTING_MASK);
+        assert(!project_restore_runtime(&p));
+        expect_marbles(&edited, route);
+        assert(!proj_changed());
+    }
+    puts("RIC Marbles: all eight routing combinations and ten persisted fields");
+    set_routing(5);
+    ric_ui.reverb_mix = 2345;
+    assert(!project_save_as(0, "MARBLES FX"));
+    power_on();
+    assert(!project_boot_session(1));
+    project_load(0);
+    expect_marbles(&edited, 5);
+    assert(ric_ui.reverb_mix == 2345 && !proj_changed());
+
+    /* Save a previous FX-only FUN10 (no second extension); retain the effects and default Marbles. */
+    project_capture(&p);
+    memset(p.fm6[0] + RIC_MARBLES_PROJECT_OFFSET, 0, RIC_MARBLES_PROJECT_BYTES);
+    p.sum = proj_sum(&p);
+    assert(proj_pack(&raw, &p) && proj_import(&p, &raw, sizeof raw));
+    assert(!project_restore_runtime(&p));
+    expect_marbles(&def, 0);
+    assert(ric_ui.reverb_mix == 2345 && !proj_changed());
+    /* A tagged but semantically invalid route must also fall back atomically. */
+    words[MARBLES_PARAM_COUNT + 1] = 8;
+    ric_marbles_project_encode(p.fm6[0] + RIC_MARBLES_PROJECT_OFFSET, words);
+    p.sum = proj_sum(&p);
+    assert(proj_pack(&raw, &p) && proj_import(&p, &raw, sizeof raw));
+    assert(!project_restore_runtime(&p));
+    expect_marbles(&def, 0);
+    assert(ric_ui.reverb_mix == 2345);
+    puts("RIC Marbles: earlier FX-only / invalid extension defaults without losing effects");
+
+    /* No other state changes: a route and control edit get separate autosaves. */
+    as.saved = as.seen = autosave_sig();
+    as.t = fm1_ms;
+    set_routing(6);
+    run_ms(10500);
+    assert(as.writes == 1);
+    marbles_ui.value[MARBLES_CLOCK_RATE] = 1234;
+    run_ms(70000);
+    assert(as.writes == 2);
+    power_on();
+    assert(project_boot_session(1));
+    assert(ric_routing_requested_get() == 6 && marbles_ui.value[MARBLES_CLOCK_RATE] == 1234 &&
+           ric_ui.reverb_mix == 2345 && !proj_changed());
+    run_ms(120000);
+    assert(!as.writes);
+    /* Torn autosave must leave the previous complete record in charge. */
+    marbles_ui.value[MARBLES_CLOCK_RATE] = 5678;
+    fail_after = 2;
+    run_ms(10500);
+    assert(as.err);
+    fail_after = -1;
+    power_on();
+    assert(project_boot_session(1));
+    assert(marbles_ui.value[MARBLES_CLOCK_RATE] == 1234 && ric_routing_requested_get() == 6);
+    assert(!project_new());
+    expect_marbles(&def, 0);
+    assert(!proj_changed());
+    project_load(0);
+    expect_marbles(&edited, 5);
+    puts("RIC Marbles: flash slot, isolated autosave changes, torn-write recovery and new project");
+}
+
 int main(void)
 {
     static const uint16_t defaults[16] = {
@@ -392,5 +518,6 @@ int main(void)
     assert(!as.writes && as_erases == 1);
     puts("RIC persistence: effects-only autosave, restored baseline, crash and opt-out");
     drum_project_test();
+    marbles_project_test();
     return 0;
 }
