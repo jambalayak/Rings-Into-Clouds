@@ -99,6 +99,16 @@ static void audio_block(
     if (ric_dry_panel_diag) {
         /* The dry mixer already applied master protection. Send only to the
          * DAC, without reverb staging, USB audio, scope or click work. */
+        /* Hold PLAY for a quiet DAC-only probe, bypassing the Rings mixer.
+         * No persistent setting, and release immediately restores dry audio. */
+        if (fm1_in.buttons & (1u << panel.btn[B_PLAY])) {
+            static uint32_t phase;
+            for (i = 0; i < n; ++i) {
+                int32_t sample = (phase & 32u) ? 512 : -512;
+                ++phase;
+                out[2u * i] = out[2u * i + 1u] = sample;
+            }
+        }
         for (i = 0; i < 2u * n; ++i) out[i] *= 1 << OUT_SHIFT;
         return;
     }
