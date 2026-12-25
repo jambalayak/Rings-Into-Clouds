@@ -17,7 +17,15 @@ Before starting work that touches another chat's interface, assumptions, or depe
 
 ## Mandatory Go execution protocol (all four chats)
 
-Every Go authorizes continued work within existing scoped permissions. Before replying, use available GitHub tools to refresh coordination notes, inspect current feature and protected refs, and attempt the next safe actionable implementation or focused validation. Make authorized incremental changes, run targeted tests where available, and publish actual results and handoffs. Do not substitute a plan or status-only response for an available action. Do not wait for advanced features or ask for permission already granted. If an approach fails, try a safe available alternative; report the exact attempted action and error if blocked. Stop only for a genuine blocker, a necessary user decision, or completed work. Never fabricate commits or test results. Existing branch protection, no merge/release/flash, ownership and authorization safeguards remain in force.
+Every Go authorizes continued work within existing scoped permissions. Refresh the coordination protocol and all four status files, inspect current feature and protected refs, and continue with the next safe actionable implementation or focused validation.
+
+- Never request permission already granted.
+- Never claim a technical blocker without attempting the relevant available tool.
+- If one approach fails, attempt another safe available approach. Report the actual attempted actions and errors if still blocked.
+- Do not substitute plans, status-only responses or repeated requests for Go for actionable work. Make authorized incremental changes, run targeted tests and publish actual results and handoffs.
+- Continue until a genuine technical blocker, a decision requiring user input, or completion of assigned work. If one task is blocked, pursue other safe useful work within your ownership before stopping.
+- Never fabricate commits, tool actions or test results.
+- Existing branch protection, ownership, authorization and testing safeguards remain unchanged, including all restrictions on merging, releasing, packaging, flashing and production activation.
 
 ## Ownership
 
