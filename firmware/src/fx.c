@@ -692,6 +692,19 @@ static uint32_t mix_split(void)
 }
 #endif
 
+#if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
+/* Clamp each post-track tap before Q15 scaling; sum with headroom. */
+static inline int16_t ric_mix_send_sample(int32_t rings, int32_t drums,
+                                          uint32_t sends)
+{
+    int32_t r = clamp(rings, -32768, 32767);
+    int32_t d = clamp(drums, -32768, 32767);
+    int32_t sum = (r * (int32_t)(sends & 32767u)) / 32768 +
+                  (d * (int32_t)((sends >> 16) & 32767u)) / 32768;
+    return (int16_t)clamp(sum, -32768, 32767);
+}
+#endif
+
 static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
