@@ -3,6 +3,7 @@
  * UART parser, ownership model, sequencer, voice renderer and UI source. */
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
+#include "rings_sequencer_source.h"
 
 static void midi_test_reset(void)
 {
@@ -15,6 +16,8 @@ static void midi_test_reset(void)
     mi_r = mi_w = 0; midi_in_overflow = 0; midi_beat_samples = 0;
     fm1_in.notes = kb_prev = 0; fm1_ms = 0; song.sel = 0;
     memset(song.mch, 0, sizeof song.mch); song.g[G_ROUTE] = 0; midi_seen = 0; memset(midi_lit_ms, 0, sizeof midi_lit_ms);
+    (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_STANDARD);
+    ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_STANDARD;
     events_block(CTL);
 }
 static void queued(uint32_t st, uint32_t d1, uint32_t d2, uint32_t source)
@@ -819,6 +822,8 @@ static int marbles_production_trigger_transaction_test(void)
     ric_rings_note_group_t *groups;
     uint16_t owner_t1, owner_t3;
     midi_test_reset();
+    (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES);
+    ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_MARBLES;
     marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
     marbles_outputs_init(&marbles_outputs, 0x4D415242u);
@@ -889,6 +894,8 @@ static int marbles_production_external_clock_transaction_test(void)
     ric_rings_note_group_t *groups;
     uint16_t owner_t1, owner_t3;
     midi_test_reset();
+    (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES);
+    ric_rings_sequencer_source_block = RIC_RINGS_SEQUENCER_MARBLES;
     marbles_runtime_event_queue_init(&marbles_runtime_event_queue);
     marbles_runtime_output_snapshot = (marbles_runtime_output_snapshot_t){0};
     marbles_outputs_init(&marbles_outputs, 0x4D415242u);
@@ -2232,9 +2239,61 @@ static int pc_test(void)
     bad += check("  MIDI LEARN waiting: a PC is not taken for a CC, it loads", ok);
     return bad;
 }
+
+static int rings_sequencer_source_selector_test(void)
+{
+#if FELUCCA_RIC_EVENT_STAGING
+    int bad = 0;
+    track_t *rings, *drums;
+    const uint8_t note = 64u;
+    midi_test_reset();
+    rings = &trk[live_project_track(0u)];
+    drums = &trk[live_project_track(1u)];
+    bad += check("Rings sequencer source defaults to Standard",
+        ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_STANDARD);
+    bad += check("Rings sequencer source rejects invalid selector values",
+        !ric_rings_sequencer_source_set(2u) &&
+        ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_STANDARD);
+    ric_rings_seq_event_producer_init(&ric_seq_owner[trk_index(rings)]);
+    ric_rings_owner_allocator_init(&rings_sequencer_owner_allocator);
+    ric_rings_event_transaction_init(&ric_rings_event_transaction_storage, CTL);
+    ric_rings_staging_active = 1u;
+    ric_seq_event_offset[trk_index(rings)] = 0u;
+    bad += check("Standard Rings owner fixture stages a held owner",
+        ric_seq_stage_now(trk_index(rings), RIC_RINGS_SEQ_TRANSITION_NOTE,
+            &note, 1u, 96u, 0u));
+    ric_rings_staging_active = 0u;
+    rings->seq_n = 1u;
+    rings->seq_notes[0] = note;
+    bad += check("Marbles selection is accepted from the UI/main context",
+        ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_MARBLES) &&
+        ric_rings_sequencer_source_get() == RIC_RINGS_SEQUENCER_MARBLES);
+    song.playing = 1u;
+    events_block(CTL);
+    bad += check("source transition releases the outgoing Standard Rings owner",
+        ric_rings_event_transaction_storage.validated &&
+        ric_rings_event_transaction_storage.sequencer.count == 1u &&
+        ric_rings_event_transaction_storage.sequencer.groups[0].kind == RIC_RINGS_NOTE_OFF &&
+        ric_rings_event_transaction_storage.sequencer.groups[0].owner_id != 0u &&
+        !rings->seq_n);
+    bad += check("Marbles mode suppresses standard Rings producers but leaves Drums standard",
+        !ric_rings_standard_producer_enabled(rings) &&
+        ric_rings_standard_producer_enabled(drums));
+    (void)ric_rings_sequencer_source_set(RIC_RINGS_SEQUENCER_STANDARD);
+    events_block(CTL);
+    bad += check("switching back restores Standard Rings without resetting transport",
+        ric_rings_standard_producer_enabled(rings) && song.playing);
+    song.playing = 0u;
+    ric_rings_staging_active = 0u;
+    return bad;
+#else
+    return 0;
+#endif
+}
+
 int main(void)
 {
-    int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
+    int bad = rings_sequencer_source_selector_test() + controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) +
               clock_same_block_transport() + clock_metronome_start_continue() + clock_arp_and_boundaries() +
               arp_ext_stop_test() + marbles_production_trigger_transaction_test() + marbles_production_external_clock_transaction_test() + arp_production_external_crossing_test() + seq_production_ratchet_sample_offset_test() + seq_production_nudge_sample_offset_test() + seq_production_owner_transaction_test() + seq_production_tie_slide_transaction_test() + seq_production_deferred_block_end_test() + arp_production_owner_transaction_test() + cc123_source_isolation_test() + cc121_source_isolation_test() + cross_source_pitch_ownership_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;

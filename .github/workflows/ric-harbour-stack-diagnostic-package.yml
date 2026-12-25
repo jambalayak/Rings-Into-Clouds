@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
-      - feature/rings-into-clouds-integration
+      # Integration packages require explicit workflow_dispatch approval.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
       - 'tools/build.py'
