@@ -93,6 +93,8 @@ on:
       - 'tests/ric_project_persistence_test.c'
       - 'tests/ric_ui_state_test.c'
       - 'firmware/src/ric_ui_project_state.h'
+      - 'firmware/src/ric_ui_project_panel.h'
+      - 'firmware/src/ric_ui_state.h'
       - 'firmware/src/ric_effects_project_codec.h'
       - 'firmware/src/ric_ui.c'
   workflow_dispatch:
