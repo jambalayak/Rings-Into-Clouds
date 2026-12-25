@@ -98,6 +98,25 @@ inline int ConsumeNextAction(
 
   if (action.kind == RIC_RINGS_ACTION_NOTE_GROUP) {
     pending_batch_kind = kVoiceBatchNoteGroup;
+    if (action.group.kind == RIC_RINGS_NOTE_CHORD_SLIDE) {
+      ChordSlideAllocation slide = {};
+      if (!GroupAllocatorSlideSequencerChord(&next_allocator,
+          action.group.source, action.group.owner_id, action.group.notes,
+          action.group.note_count, &slide)) return -1;
+      for (size_t i = 0; i < slide.count; ++i) {
+        const ChordSlideAction& step = slide.actions[i];
+        VoiceCommand& command = pending[pending_count++];
+        command.sample_offset = action.sample_offset;
+        command.owner_id = action.group.owner_id;
+        command.source = action.group.source;
+        command.voice = step.voice;
+        command.note = step.note;
+        command.kind = step.kind == RIC_RINGS_NOTE_PITCH ? kVoiceCommandPitch :
+            step.kind == RIC_RINGS_NOTE_OFF ? kVoiceCommandNoteOff : kVoiceCommandNoteOn;
+        command.velocity = step.kind == RIC_RINGS_NOTE_ON ? action.group.velocity : 0u;
+        command.reset_before_note_on = step.reset_before_note_on;
+      }
+    } else {
     GroupAllocation allocation = {};
     if (!GroupAllocatorApplyGroup(
             &next_allocator, action.group, transaction.midi.block_samples,
@@ -122,6 +141,7 @@ inline int ConsumeNextAction(
           break;
         }
       }
+    }
     }
   } else if (action.kind == RIC_RINGS_ACTION_STRUM) {
     pending_batch_kind = kVoiceBatchStrum;
