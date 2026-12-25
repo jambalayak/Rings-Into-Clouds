@@ -16,6 +16,7 @@ enum {
     RIC_UI_DRUMS,
     RIC_UI_EFFECTS,
     RIC_UI_GLOBAL,
+    RIC_UI_PROJECT,
     RIC_UI_PAGE_COUNT
 };
 
