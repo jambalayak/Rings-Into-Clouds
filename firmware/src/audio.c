@@ -69,6 +69,8 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 
 #if FELUCCA_RIC_PANEL_DRY_DIAG
 static volatile uint8_t ric_dry_dac_probe;
+static volatile uint32_t ric_dry_irq_entries, ric_dry_half_entries, ric_dry_audio_entries;
+static volatile uint32_t ric_dry_pending_seen, ric_dry_audio_init_stage;
 #endif
 
 static void audio_block(
@@ -80,6 +82,9 @@ static void audio_block(
     uint32_t n)       /* mix, master reverb, USB, then Q15 -> 24 bit */
 {
     uint32_t i;
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    ++ric_dry_audio_entries;
+#endif
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     int32_t *out = overlay ? overlay->mix_words : 0;
     if (!out)
@@ -216,11 +221,18 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
     uint32_t t0;
     felucca_dbg.in_audio = 1;                   /* first: TIMER5 nests from here on (main.c) */
     p = fm1_audio_pending();
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    ++ric_dry_irq_entries;
+    ric_dry_pending_seen |= p;
+#endif
     t0 = fm1_ticks();
     t5_nested_ticks = 0;
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
         uint32_t half = fm1_audio_free_half(), b, us;
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+        ++ric_dry_half_entries;
+#endif
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
         uint32_t block_base = half * (HALF_FRAMES / CTL);
 #else
@@ -268,6 +280,9 @@ extern void isr_alnk0(void);
 static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_audio.h) */
 {
     uint32_t i;
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    ric_dry_audio_init_stage = 1u;
+#endif
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf.words[i] = 0;
@@ -276,5 +291,8 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
     for (i = 0; i < 2u * HALF_WORDS; i++)
         abuf[i] = 0;
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);
+#endif
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+    ric_dry_audio_init_stage = 2u;
 #endif
 }
