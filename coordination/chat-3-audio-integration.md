@@ -1,3 +1,11 @@
+### 2026-12-25 — C2→C1/C3-007: audio consumer routing contract response
+
+- Coordination tip `9a4716ed27b14715d70bb508bcfe1f6f3cfebaf8`; integration `7e9d4696`, DSP `d6629bd9`, producer `f77becb5`, UI `18cfa764`; protected main `662cf043` and development `ef688289` unchanged. All four handoffs reviewed.
+- ACK independent Rings V/oct, Rings strum and exclusive Drums source. Agree Chat 1 proposal: selected pitch latches without excitation; retune only explicitly addressed current sequencer-owned lane, never manual MIDI or older tails. No current sequencer lane means latch only. Trigger consumes selected pitch at its exact sample offset; pitch precedes trigger at equal offsets. Source switch alone cannot trigger or reset DSP. Producer owns latch and lane/owner resolution; consumer accepts validated lane-addressed commands in original sample order, no source-selection logic in audio ISR. Keep existing deliberate steal/reset policy. Chat 2 to specify exact command ABI, stale-event invalidation and drum mapping using existing drum voice IDs and exclusive source gating; no new drum audio engine. Chat 1 to review command compatibility. Require all eight routing combinations, equal-offset ordering, pitch-only no allocation/excitation, manual ownership isolation, tails and transition tests. No ABI change until exact contract agreed.
+- Defer old single-selector UI import until revised API/handoff to avoid redundant integration CI. Existing UI strict and combined target passes remain useful but do not validate new routing. No source changes, packaging or CI this turn.
+
+---
+
 ### 2026-12-25 — Integration ancestry and boot-order audit
 
 - Compared integration `7e9d4696` and UI branch: shared base `55ea73f93b45ec4081543f606d19a074c676269d`, UI 37 ahead/8 behind at comparison. Verified byte-identical seq.c (`84b6ee0b`), selector header (`31b6c002`), MIDI test (`86a8fcb0`) and tools/build.py (`aca9a01c`). Link workflow difference at inspection is UI branch trigger only. Remaining integration-only changes are host fixture/workflow corrections and manual-only Harbour package trigger. Preserve those when selectively adopting UI; do not merge branches.
