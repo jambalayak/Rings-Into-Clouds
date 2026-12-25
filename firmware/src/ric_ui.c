@@ -361,6 +361,17 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
          * on every model (Feedback on FM Voice). */
         ric_ui.patch.position = ric_ui_unit_step(ric_ui.patch.position, preset_delta);
         ric_ui.rings_dirty = 1u;
+    } else if (preset_delta && ric_ui.page == RIC_UI_SEQUENCER &&
+               ric_ui.sequencer_edit && ric_ui.active_track && !chain_busy()) {
+        step_t *st = &TSEL->step[ui.cursor];
+        if (step_lanes(st)) {
+            int32_t vel = ric_ui_int_step(st->vel ? st->vel : 100, preset_delta, 1, 127);
+            step_undo_take(TSEL, 0);
+            uint32_t f = motion_guard();
+            st->vel = (uint8_t)vel;
+            motion_unguard(f);
+            motion_undo_done(TSEL);
+        }
     } else if (preset_delta && ric_ui.page == RIC_UI_DRUMS) {
         track_t *t = ric_ui_drums_track();
         t->p[P_LEVEL] = (int16_t)ric_ui_int_step(t->p[P_LEVEL], preset_delta, 0, 127);
@@ -457,6 +468,13 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             } else if (ric_ui.page == RIC_UI_EFFECTS) {
                 ric_ui.reverb_bypass = (uint8_t)!ric_ui.reverb_bypass;
                 ric_ui_reverb_apply();
+            }
+            break;
+        case B_OCTDN:
+            if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit && ric_ui.active_track && !chain_busy()) {
+                step_undo_take(TSEL, 0x1000u | ui.lane);
+                grid_acc(TSEL, ui.cursor, ui.lane, 2u);
+                motion_undo_done(TSEL);
             }
             break;
         case B_OCTUP:
@@ -739,6 +757,9 @@ static void ric_ui_draw(void)
                         if (step < (uint32_t)TSEL->p[P_SLEN] && step < NSTEP &&
                             (step_lanes(&TSEL->step[step]) & (1u << lane))) fill = ink;
                         cv_rect(10 + i * 14, 70 + lane * 6, 11, 4, fill);
+                        if (step < (uint32_t)TSEL->p[P_SLEN] && step < NSTEP &&
+                            (step_accents(&TSEL->step[step]) & (1u << lane)))
+                            cv_rect(10 + i * 14, 70 + lane * 6, 3, 4, T_TEXT);
                     }
                     if (lane == ui.lane) cv_rect(3, 70 + lane * 6, 4, 4, ink);
                 }
@@ -793,7 +814,13 @@ static void ric_ui_draw(void)
         cv_text_fit(x + 5, 37, &AF_M, values[i], T_TEXT, T_SURF, 46);
 
     }
-    if (ric_ui.page == RIC_UI_SEQUENCER)
+    if (ric_ui.page == RIC_UI_SEQUENCER && ric_ui.sequencer_edit && ric_ui.active_track) {
+        char vel[16];
+        ric_ui_format_i32(vel, TSEL->step[ui.cursor].vel);
+        cv_text(9, 84, &AF_S, "PRESET: VEL  OCT-: ACC", T_MID);
+        cv_text_r(230, 84, &AF_S, vel, ink, T_BG);
+        cv_text_fit(9, 99, &AF_S, "K1 STEP K2 LEN K3 LANE K4 HIT", T_MID, T_BG, 222);
+    } else if (ric_ui.page == RIC_UI_SEQUENCER)
         cv_text_fit(9, 94, &AF_S, ric_ui.sequencer_edit ? (ric_ui.active_track ? "K1 STEP K2 LEN K3 LANE K4 HIT" : "K1 STEP  K2 LEN  EDIT CLEAR  REC ARM") : "K1-K3 SOURCE  SELECT: PATTERN", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
         cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "RUN ON   REC: HOLD   PLAY: TRANSPORT" :
