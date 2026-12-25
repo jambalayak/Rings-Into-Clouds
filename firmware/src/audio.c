@@ -11,6 +11,14 @@
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling (M0f ran clean at -18 dBFS) */
 #include "rings_stereo_render.h"
 #include "rings_audio_q15_overlay.h"
+#ifndef FELUCCA_RIC_PANEL_DIAG
+#define FELUCCA_RIC_PANEL_DIAG 0
+#endif
+#if FELUCCA_RIC_PANEL_DIAG && FELUCCA_RIC_RUNTIME
+/* Volatile keeps the normal render path linked for a controlled comparison.
+ * The diagnostic never changes the flag at runtime. */
+static volatile uint8_t ric_panel_diag = 1u;
+#endif
 _Static_assert(CTL == RIC_AUDIO_Q15_MAX_FRAMES,
                "FM-1 audio block must match the bounded Q15 effect scratch");
 #ifndef RIC_AUDIO_BLOCK_START_TICKS
@@ -72,6 +80,14 @@ static void audio_block(
     int32_t *out = overlay ? overlay->mix_words : 0;
     if (!out)
         return;
+#endif
+#if FELUCCA_RIC_PANEL_DIAG && FELUCCA_RIC_RUNTIME
+    /* Keep ALNK0/DMA acknowledgements and TIMER5 scanning alive, but do not
+     * run the sequencer or DSP while isolating main-context panel response. */
+    if (ric_panel_diag) {
+        for (i = 0; i < 2u * n; ++i) out[i] = 0;
+        return;
+    }
 #endif
     ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();
     mix_block(out, n);
