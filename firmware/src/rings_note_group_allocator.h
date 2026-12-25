@@ -310,6 +310,120 @@ inline bool GroupAllocatorApplyGroup(GroupAllocatorState* state,
   return true;
 }
 
+// An explicit chord slide names the complete destination pitch set for an
+// already held sequencer owner. This is an isolated allocation plan, not a
+// new producer group encoding yet. Retained common notes emit no command;
+// unmatched existing lanes are retuned in lane order; surplus old lanes
+// release naturally, and surplus destination notes acquire new lanes.
+// Each action addresses a different lane (at most four actions).
+struct ChordSlideAction {
+  uint8_t kind;  // producer note-group kind, not the native command encoding
+  uint8_t voice;
+  uint8_t note;
+  uint8_t reset_before_note_on;
+};
+struct ChordSlideAllocation {
+  uint8_t count;
+  ChordSlideAction actions[kGroupAllocatorVoices];
+};
+
+inline bool GroupAllocatorSlideSequencerChord(
+    GroupAllocatorState* state, uint8_t source, uint16_t owner_id,
+    const uint8_t* notes, uint8_t note_count, ChordSlideAllocation* allocation) {
+  if (!state || !allocation || !GroupAllocatorValid(*state) ||
+      source != RIC_RINGS_NOTE_SOURCE_SEQUENCER || !owner_id ||
+      !notes || !note_count || note_count > state->polyphony) return false;
+  for (size_t n = 0; n < note_count; ++n) {
+    if (notes[n] > 127u) return false;
+    for (size_t j = 0; j < n; ++j)
+      if (notes[j] == notes[n]) return false;
+  }
+
+  GroupAllocatorState pending = *state;
+  ChordSlideAllocation result = {};
+  uint8_t remaining_lanes[kGroupAllocatorVoices] = {};
+  size_t remaining_count = 0u;
+  bool matched[kGroupAllocatorVoices] = {};
+  bool owner_found = false;
+  // Match common pitches first, independent of destination chord ordering.
+  for (size_t i = 0; i < pending.polyphony; ++i) {
+    const GroupVoice& voice = pending.voices[i];
+    if (!voice.owned || voice.source != source || voice.owner_id != owner_id)
+      continue;
+    owner_found = true;
+    size_t n = 0u;
+    while (n < note_count && notes[n] != voice.note) ++n;
+    if (n < note_count)
+      matched[n] = true;
+    else
+      remaining_lanes[remaining_count++] = static_cast<uint8_t>(i);
+  }
+  if (!owner_found) return false;
+
+  // Pair unmatched held lanes with unmatched new pitches. This is a true
+  // legato retune: preserve the resonator, age, gate and LFO state.
+  size_t used = 0u;
+  for (size_t n = 0; n < note_count && used < remaining_count; ++n) {
+    if (matched[n]) continue;
+    const uint8_t lane = remaining_lanes[used++];
+    pending.voices[lane].note = notes[n];
+    matched[n] = true;
+    result.actions[result.count++] = {RIC_RINGS_NOTE_PITCH, lane, notes[n], 0u};
+  }
+
+  // If the chord shrinks, release only surplus lanes. No damping change or
+  // tail reuse is implicit in a release; the DSP still owns the tail.
+  for (; used < remaining_count; ++used) {
+    const uint8_t lane = remaining_lanes[used];
+    GroupVoice& voice = pending.voices[lane];
+    result.actions[result.count++] = {RIC_RINGS_NOTE_OFF, lane, voice.note, 0u};
+    voice.owned = 0u;
+    voice.owner_id = 0u;
+    voice.source = 0u;
+    voice.note = 0u;
+  }
+
+  // Growth and shrink cannot both require surplus actions in one transition.
+  // Prefer drained slots, then the oldest released tail exactly as NOTE_ON.
+  // Never take an unrelated held owner under this isolated slide policy.
+  for (size_t n = 0; n < note_count; ++n) {
+    if (matched[n]) continue;
+    size_t lane = pending.polyphony;
+    for (size_t i = 0; i < pending.polyphony; ++i)
+      if (!pending.voices[i].owned && !pending.voices[i].tail_active) {
+        lane = i;
+        break;
+      }
+    if (lane == pending.polyphony) {
+      for (size_t i = 0; i < pending.polyphony; ++i) {
+        const GroupVoice& voice = pending.voices[i];
+        if (voice.owned || !voice.tail_active || !voice.age) continue;
+        if (lane == pending.polyphony ||
+            static_cast<int32_t>(voice.age - pending.voices[lane].age) < 0)
+          lane = i;
+      }
+    }
+    if (lane == pending.polyphony || result.count >= kGroupAllocatorVoices)
+      return false;
+    GroupVoice& voice = pending.voices[lane];
+    const uint8_t reset = voice.tail_active;
+    voice.owner_id = owner_id;
+    voice.source = source;
+    voice.note = notes[n];
+    voice.owned = 1u;
+    voice.tail_active = 1u;
+    voice.quiet_blocks = 0u;
+    voice.age = pending.next_age++;
+    if (!pending.next_age) pending.next_age = 1u;
+    result.actions[result.count++] = {RIC_RINGS_NOTE_ON,
+        static_cast<uint8_t>(lane), notes[n], reset};
+  }
+  if (!GroupAllocatorValid(pending)) return false;
+  *state = pending;
+  *allocation = result;
+  return true;
+}
+
 // Channel-scoped MIDI bulk release addresses the original MIDI source-note
 // owner, not the expanded chord pitches. Release every tone belonging to each
 // selected owner while retaining DSP tails. A local copy keeps rejection atomic.

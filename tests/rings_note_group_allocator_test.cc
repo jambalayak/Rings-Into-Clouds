@@ -596,9 +596,133 @@ void TestRetuneSequencerOwnerWithoutAllocation() {
           "pitch-only retune targeted released tail");
 }
 
+void TestChordSlideCompletePitchSet() {
+  // Exercise every nonempty old/destination subset of four pitches,
+  // including overlap, reorder, disjoint sets, growth and shrink.
+  for (unsigned old_mask = 1u; old_mask < 16u; ++old_mask) {
+    for (unsigned next_mask = 1u; next_mask < 16u; ++next_mask) {
+      GroupAllocatorState state = {};
+      GroupAllocation ordinary = {};
+      ChordSlideAllocation slide = {};
+      Require(GroupAllocatorInit(&state, 4u), "slide init");
+      auto on = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 42u, 0u);
+      on.note_count = 0u;
+      uint8_t next_notes[4] = {}, next_count = 0u;
+      for (unsigned j = 0; j < 4u; ++j) {
+        if (old_mask & (1u << j)) on.notes[on.note_count++] = 60u + j;
+        // Reverse the destination order to ensure common notes match by pitch.
+        if (next_mask & (1u << (3u - j))) next_notes[next_count++] = 63u - j;
+      }
+      Require(GroupAllocatorApplyGroup(&state, on, 24u, &ordinary), "slide setup");
+      const auto before = state;
+      Require(GroupAllocatorSlideSequencerChord(&state, on.source, on.owner_id,
+                  next_notes, next_count, &slide), "valid chord slide rejected");
+      Require(slide.count <= 4u && GroupAllocatorValid(state), "invalid slide result");
+      unsigned seen = 0u, touched_lanes = 0u;
+      for (unsigned i = 0; i < state.polyphony; ++i) {
+        const auto& voice = state.voices[i];
+        if (voice.owned) {
+          Require(voice.owner_id == 42u && voice.source == on.source &&
+                  voice.note >= 60u && voice.note <= 63u,
+                  "slide changed owner or pitch domain");
+          seen |= 1u << (voice.note - 60u);
+        }
+        const auto& old = before.voices[i];
+        if (old.owned && (next_mask & (1u << (old.note - 60u))))
+          Require(std::memcmp(&old, &voice, sizeof(voice)) == 0,
+                  "common chord pitch retriggered or moved lanes");
+      }
+      Require(seen == next_mask, "slide produced wrong destination chord");
+      unsigned retunes = 0u, releases = 0u, onsets = 0u;
+      for (unsigned j = 0; j < slide.count; ++j) {
+        const auto& action = slide.actions[j];
+        Require(action.voice < state.polyphony &&
+                !(touched_lanes & (1u << action.voice)) &&
+                !action.reset_before_note_on, "unexpected duplicate lane or reset");
+        touched_lanes |= 1u << action.voice;
+        const auto& old = before.voices[action.voice];
+        const auto& now = state.voices[action.voice];
+        if (action.kind == RIC_RINGS_NOTE_PITCH) {
+          ++retunes;
+          auto expected = old; expected.note = action.note;
+          Require(old.owned && std::memcmp(&expected, &now, sizeof(now)) == 0,
+                  "legato chord retune disturbed gate/age/tail");
+        } else if (action.kind == RIC_RINGS_NOTE_OFF) {
+          ++releases;
+          Require(old.owned && !now.owned && now.tail_active &&
+                  now.age == old.age && action.note == old.note,
+                  "slide release cut tail or released wrong note");
+        } else {
+          ++onsets;
+          Require(action.kind == RIC_RINGS_NOTE_ON && !old.tail_active &&
+                  !old.owned && now.owned && now.note == action.note,
+                  "slide expansion failed to allocate drained lane");
+        }
+      }
+      unsigned removed = 0u, added = 0u;
+      for (unsigned j = 0; j < 4u; ++j) {
+        if ((old_mask & ~next_mask) & (1u << j)) ++removed;
+        if ((next_mask & ~old_mask) & (1u << j)) ++added;
+      }
+      const unsigned paired = removed < added ? removed : added;
+      Require(retunes == paired && releases == removed - paired &&
+              onsets == added - paired, "nonminimal chord slide action count");
+      auto off = on; off.kind = RIC_RINGS_NOTE_OFF; off.velocity = 0u;
+      off.note_count = next_count;
+      for (unsigned j = 0; j < next_count; ++j) off.notes[j] = next_notes[j];
+      Require(GroupAllocatorApplyGroup(&state, off, 24u, &ordinary),
+              "whole-owner release did not resolve destination pitches");
+    }
+  }
+  std::puts("225 complete chord-slide pitch-set combinations passed");
+}
+
+void TestChordSlideTailAndAtomicRejection() {
+  GroupAllocatorState state = {};
+  GroupAllocation ordinary = {};
+  ChordSlideAllocation slide = {};
+  Require(GroupAllocatorInit(&state, 4u), "tail slide init");
+  const auto manual = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_MIDI, 42u, 36u);
+  const auto seq = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_SEQUENCER, 42u, 60u);
+  auto tail = Group(RIC_RINGS_NOTE_ON, RIC_RINGS_NOTE_SOURCE_KEYBOARD, 3u, 48u, 49u, 2u);
+  Require(GroupAllocatorApplyGroup(&state, manual, 24u, &ordinary) &&
+          GroupAllocatorApplyGroup(&state, seq, 24u, &ordinary) &&
+          GroupAllocatorApplyGroup(&state, tail, 24u, &ordinary), "tail slide setup");
+  tail.kind = RIC_RINGS_NOTE_OFF; tail.velocity = 0u;
+  Require(GroupAllocatorApplyGroup(&state, tail, 24u, &ordinary), "release two tails");
+  const auto original_manual = state.voices[0];
+  const uint8_t growth[] = {60u, 67u, 71u};
+  Require(GroupAllocatorSlideSequencerChord(&state, seq.source, seq.owner_id,
+              growth, 3u, &slide), "slide expansion into released tails failed");
+  Require(slide.count == 2u && slide.actions[0].voice == 2u &&
+          slide.actions[1].voice == 3u && slide.actions[0].reset_before_note_on &&
+          slide.actions[1].reset_before_note_on &&
+          slide.actions[0].kind == RIC_RINGS_NOTE_ON &&
+          slide.actions[1].kind == RIC_RINGS_NOTE_ON,
+          "tail expansion failed to mark oldest released lanes for explicit reset");
+  Require(std::memcmp(&state.voices[0], &original_manual, sizeof(original_manual)) == 0,
+          "slide disturbed colliding manual source/owner ID");
+  const auto before = state;
+  const auto prior_slide = slide;
+  const uint8_t overfull[] = {60u, 64u, 67u, 71u};
+  const uint8_t duplicate[] = {60u, 60u};
+  const uint8_t invalid[] = {128u};
+  Require(!GroupAllocatorSlideSequencerChord(&state, seq.source, seq.owner_id, overfull, 4u, &slide) &&
+          !GroupAllocatorSlideSequencerChord(&state, seq.source, seq.owner_id, duplicate, 2u, &slide) &&
+          !GroupAllocatorSlideSequencerChord(&state, seq.source, seq.owner_id, invalid, 1u, &slide) &&
+          !GroupAllocatorSlideSequencerChord(&state, seq.source, 99u, growth, 3u, &slide) &&
+          !GroupAllocatorSlideSequencerChord(&state, manual.source, manual.owner_id, growth, 3u, &slide) &&
+          !GroupAllocatorSlideSequencerChord(&state, seq.source, seq.owner_id, growth, 0u, &slide) &&
+          std::memcmp(&state, &before, sizeof(state)) == 0 &&
+          std::memcmp(&slide, &prior_slide, sizeof(slide)) == 0,
+          "invalid or over-capacity slide changed state/output");
+}
+
 }  // namespace
 
 int main() {
+  TestChordSlideCompletePitchSet();
+  TestChordSlideTailAndAtomicRejection();
   TestRetuneSequencerOwnerWithoutAllocation();
   TestChordAllocatesAtomically();
   TestInsufficientCapacityDoesNotPartiallyAllocate();
