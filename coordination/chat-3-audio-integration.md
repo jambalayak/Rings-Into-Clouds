@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: master send API regression
+
+- Integration 8751c055f41943a2da53b9367b849a1d9904286e adds host assertions for zero default and independent full-scale Rings/Drums send publication. Producer selector regression #51721122421 passed. New host validation pending; live mixer wiring still open. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Master reverb send control API
 
 - Five coordination files and seven refs refreshed at 947f281c; protected refs unchanged. Wet-only regression host #51712959050 passed on 8ea0714. New commits 60a03b85 and bce9d50e declare and implement ric_reverb_set_sends(rings_q15, drums_q15), range 0..32767, and ric_reverb_get_sends() packed Rings low 16 bits, Drums high 16 bits. Atomic pair, default zero sends. Chat 4 may use this contract once selectively imported; live mixer not wired yet. Preserve CPU2 drum path and CPU1 fallback. New API tests pending. No merge/package.
