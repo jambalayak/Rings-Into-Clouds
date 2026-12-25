@@ -331,8 +331,6 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         if (ric_ui.page == RIC_UI_RINGS) {
             ric_ui.rings_model = (uint8_t)ric_ui_int_step(ric_ui.rings_model, algo_delta, 0, 4);
             ric_ui.rings_dirty = 1u;
-        } else if (ric_ui.page == RIC_UI_SEQUENCER) {
-            (void)ric_ui_sequencer_source_step(algo_delta);
         } else if (ric_ui.page == RIC_UI_CLOUDS) {
             uint32_t old_mode = ric_ui.clouds.playback_mode;
             ric_ui.clouds.playback_mode = (uint32_t)ric_ui_int_step(
@@ -366,6 +364,14 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case RIC_UI_RINGS: ric_ui_rings_knob(id, knobs[id]); break;
         case RIC_UI_CLOUDS: ric_ui_clouds_knob(id, knobs[id]); break;
         case RIC_UI_MARBLES: ric_ui_marbles_knob(id, knobs[id]); break;
+        case RIC_UI_SEQUENCER:
+            if (id < 3u && knobs[id]) {
+                uint8_t dest = (uint8_t)(1u << id);
+                uint8_t current = ric_routing_source(ric_routing_requested_get(), dest);
+                uint8_t next = (uint8_t)ric_ui_int_step(current, knobs[id], 0, 1);
+                if (next != current) (void)ric_routing_requested_set_source(dest, next);
+            }
+            break;
         case RIC_UI_DRUMS: ric_ui_drums_knob(id, knobs[id]); break;
         case RIC_UI_EFFECTS: ric_ui_effects_knob(id, knobs[id]); break;
         case RIC_UI_GLOBAL:
@@ -522,10 +528,12 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[3], "STEPS", 12); ric_ui_format_i32(values[3], (int32_t)marbles_control_steps(&marbles_ui));
         break;
     case RIC_UI_SEQUENCER:
-        str_cpy(labels[0], "RINGS SRC", 12); str_cpy(values[0], ric_ui_sequencer_source_name(), 16);
-        str_cpy(labels[1], "TRANSPORT", 12); str_cpy(values[1], song.playing ? "PLAY" : "STOP", 16);
-        str_cpy(labels[2], "TRACK", 12); str_cpy(values[2], ric_ui.active_track ? "DRUMS" : "RINGS", 16);
-        str_cpy(labels[3], "MARBLES", 12); str_cpy(values[3], marbles_ui.enabled ? "RUN" : "HOLD", 16);
+        str_cpy(labels[0], "RINGS V/OCT", 12);
+        str_cpy(labels[1], "RINGS STRUM", 12);
+        str_cpy(labels[2], "DRUM SRC", 12);
+        for (i = 0; i < 3u; ++i)
+            str_cpy(values[i], ric_routing_source(ric_routing_requested_get(), (uint8_t)(1u << i)) ? "MARBLES" : "STANDARD", 16);
+        str_cpy(labels[3], "TRANSPORT", 12); str_cpy(values[3], song.playing ? "PLAY" : "STOP", 16);
         break;
     case RIC_UI_DRUMS: {
         track_t *t = ric_ui_drums_track();
@@ -592,7 +600,7 @@ static void ric_ui_draw(void)
         last_playing = (uint8_t)song.playing;
     }
     if (ric_ui.page == RIC_UI_SEQUENCER || ric_ui.page == RIC_UI_MARBLES) {
-        uint8_t source = ric_rings_sequencer_source_get();
+        uint8_t source = ric_routing_requested_get();
         if (last_source != source) {
             last_source = source;
             ric_ui.draw_dirty = 1u;
@@ -639,7 +647,7 @@ static void ric_ui_draw(void)
         cv_text(10, 78, &AF_S, ric_ui.clouds.bypass ? "BYPASS ON" : "BYPASS OFF", ink);
         cv_text_r(230, 78, &AF_S, ric_ui.clouds.freeze ? "FREEZE ON" : "FREEZE OFF", ink, T_BG);
     } else if (ric_ui.page == RIC_UI_SEQUENCER) {
-        cv_text_fit(10, 83, &AF_S, "DRUMS ALWAYS USE STANDARD", T_MID, T_BG, 220);
+        cv_text_fit(10, 83, &AF_S, "K1 PITCH  K2 STRUM  K3 DRUMS", T_MID, T_BG, 220);
     } else if (ric_ui.page == RIC_UI_MARBLES) {
         cv_text(10, 83, &AF_S, "RINGS SOURCE:", T_MID);
         cv_text_r(230, 83, &AF_S, ric_ui_sequencer_source_name(), ink, T_BG);
@@ -675,7 +683,7 @@ static void ric_ui_draw(void)
 
     }
     if (ric_ui.page == RIC_UI_SEQUENCER)
-        cv_text_fit(9, 94, &AF_S, "ALGO: RINGS SOURCE   PLAY: TRANSPORT", T_MID, T_BG, 222);
+        cv_text_fit(9, 94, &AF_S, "K1-K3: SOURCE   PLAY: TRANSPORT", T_MID, T_BG, 222);
     else if (ric_ui.page == RIC_UI_MARBLES)
         cv_text_fit(9, 94, &AF_S, marbles_ui.enabled ? "RUN ON   REC: HOLD   PLAY: TRANSPORT" :
                     "RUN OFF   REC: RUN   PLAY: TRANSPORT", T_MID, T_BG, 222);
