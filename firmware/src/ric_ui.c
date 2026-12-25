@@ -207,8 +207,7 @@ static void ric_ui_init(void)
     }
     /* The shared master reverb is the only exposed reverb. */
     ric_ui.clouds.reverb = 0.0f;
-    /* Clouds Pitch is native semitones; zero is neutral (not the ABI's 0.5 default). */
-    ric_ui.clouds.pitch = 0.0f;
+    /* Preserve the backend pitch on successful parameter read; fallback above is neutral. */
     ric_ui.clouds_dirty = 1u;
     ric_ui.reverb_feedback = 24576u;
     ric_ui.reverb_damping = 12000u;
