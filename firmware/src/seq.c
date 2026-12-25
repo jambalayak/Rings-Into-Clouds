@@ -109,6 +109,23 @@ uint8_t ric_routing_requested_get(void)
     return __atomic_load_n(&ric_routing_requested, __ATOMIC_ACQUIRE);
 }
 
+/* Internal independent publication; UI exposure waits for sample-order validation. */
+int ric_routing_requested_set_source(uint8_t destination, uint8_t source)
+{
+    uint8_t old, next;
+    if ((destination != RIC_ROUTING_PITCH &&
+         destination != RIC_ROUTING_STRUM &&
+         destination != RIC_ROUTING_DRUMS) ||
+        source > RIC_RINGS_SEQUENCER_MARBLES)
+        return 0;
+    old = ric_routing_requested_get();
+    do {
+        next = ric_routing_with_source(old, destination, source);
+    } while (!__atomic_compare_exchange_n(&ric_routing_requested, &old, next,
+        0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
+    return 1;
+}
+
 uint8_t ric_rings_sequencer_source_get(void)
 {
     return ric_routing_source(ric_routing_requested_get(), RIC_ROUTING_STRUM);
