@@ -1,10 +1,11 @@
-name: RIC Harbour Rings and Clouds runtime diagnostic package
+name: RESONANT SKY exclusive polled ALNK0 dry Rings Harbor diagnostic package
 
 on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
-      # Integration packages require explicit workflow_dispatch approval.
+      - feature/rings-into-clouds-integration
+      # One-time exact commit-message approval below.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
       - 'tools/build.py'
@@ -33,12 +34,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ric-harbour-rings-clouds-diagnostic-${{ github.ref }}
+  group: ric-resonant-sky-dry-diagnostic-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-diagnostic-package:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/rings-into-clouds-integration'
+    if: github.event_name == 'push' && github.ref_name == 'feature/rings-into-clouds-integration' && github.event.head_commit.message == 'Authorized one-time RESONANT SKY FIR performance diagnostic'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -49,6 +50,11 @@ jobs:
       FELUCCA_SLICE: "0"
       FELUCCA_STACK_WATERMARK_DIAG: "0"
       FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+      FELUCCA_RIC_PANEL_DIAG: "1"
+      FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+      FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+      FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+      FELUCCA_RIC_TIMER5_PROBE_DIAG: "0"
     steps:
       - name: Check out approved Chat 3 feature branch and pinned submodules
         uses: actions/checkout@v7
@@ -64,6 +70,20 @@ jobs:
           test "${FELUCCA_CPU2}" = 1
           test "${FELUCCA_SLICE}" = 0
           test "${FELUCCA_RIC_CLOUDS_DIAG_BYPASS}" = 1
+          test "${FELUCCA_RIC_PANEL_DIAG}" = 1
+          test "${FELUCCA_RIC_PANEL_POLL_DIAG}" = 1
+          test "${FELUCCA_RIC_PANEL_DRY_DIAG}" = 1
+          test "${FELUCCA_RIC_AUDIO_POLL_DIAG}" = 1
+          test "${FELUCCA_RIC_TIMER5_PROBE_DIAG}" = 0
+          test "$(git cat-file -p HEAD | sed -n 's/^parent //p')" = "bab46cc96dd54d59573ad9865b5f1575f470cb1f"
+
+      - name: Run dedicated dry signal path regressions
+        run: python3 -m unittest discover -s tests -p test_ric_dry_signal_path.py -v
+
+      - name: Verify bit-exact FIR wrap equivalence
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off tests/ric_fir_wrap_equivalence.c -o /tmp/ric_fir_wrap_equivalence
+          /tmp/ric_fir_wrap_equivalence
 
       - name: Prepare Python build dependencies
         run: |
@@ -100,11 +120,11 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: "Build diagnostic comparison: Rings + reverb, Clouds initially bypassed"
+      - name: "Build exclusive polled ALNK0 dry Rings diagnostic"
         run: |
           set -euo pipefail
           mkdir -p build
-          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-rings-clouds-diagnostic-build.log
+          .venv/bin/python -m tools.build 2>&1 | tee build/resonant-sky-dry-diagnostic-build.log
           test -s build/felucca.fwsc
           test -s build/felucca.bin
           python3 - <<'PY'
@@ -134,22 +154,26 @@ jobs:
               "SAVE: WRITE    OCT+: LOAD",
               "UNSAVED CHANGES WILL BE LOST",
               "OCT+ CONFIRM   OCT- CANCEL",
+              "DAC TEST: HOLD PLAY",
           )
           missing_ui = [marker for marker in ui_markers if marker.encode("ascii") + b"\0" not in app]
           if missing_ui:
               raise SystemExit("RESONANT SKY UI strings missing from linked image: " + ", ".join(missing_ui))
 
+          if any(marker not in app for marker in (b"POLL AUDIO ", b"CFG", b"RAW", b"DMA", b"LATE", b"ACT", b"IDLE", b"DSP", b"DAC")):
+              raise SystemExit("Missing polled audio diagnostic markers")
+
           package = Path("build/felucca.fwsc")
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
-              "RESONANT SKY — FM-1 Harbour diagnostic package",
+              "RESONANT SKY — exclusive polled ALNK0 dry Rings Harbor diagnostic package",
               "Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.",
-              "Purpose: test the complete integrated Rings/Marbles/Drums/Clouds/reverb runtime in Harbour; Clouds starts bypassed for the first controlled audio/UI check.",
+              "Purpose: test manual Rings keybed notes with the proven TIMER4-polled panel scanner. Transport, drums, Clouds, reverb and USB audio are intentionally disabled.",
               "Source branch: " + __import__("os").environ.get("GITHUB_REF_NAME", "unknown"),
               "Source commit: " + __import__("os").environ.get("GITHUB_SHA", "unknown"),
-              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1; FELUCCA_RIC_PANEL_DIAG=1; FELUCCA_RIC_PANEL_POLL_DIAG=1; FELUCCA_RIC_PANEL_DRY_DIAG=1; FELUCCA_RIC_TIMER5_PROBE_DIAG=0; FELUCCA_RIC_AUDIO_POLL_DIAG=1.",
               "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
-              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
+              "ALNK0 IRQ masked; main-loop polling exclusively services DMA halves. TIMER5 IRQ masked, TIMER4 schedules the existing panel scanner, and manual Rings owner commands run through the dry stereo consumer to the DAC with master volume and protection. POLL AUDIO heartbeat should advance; hold PLAY for the quiet DAC probe and observe keyboard and mixer telemetry.",
               "Linked runtime symbols: " + ", ".join(required),
               "Linked UI string markers: " + " | ".join(ui_markers),
               "UI string markers are static evidence only, not a rendered-screen or physical-control test.",
@@ -160,17 +184,17 @@ jobs:
               f"Size: {package.stat().st_size} bytes",
               f"SHA256: {digest}",
           ]
-          Path("build/harbour-rings-clouds-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
+          Path("build/resonant-sky-dry-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
           print("\n".join(manifest))
           PY
 
-      - name: Upload Harbour Rings and Clouds diagnostic package
+      - name: Upload exclusive polled ALNK0 dry Rings RESONANT SKY diagnostic package
         uses: actions/upload-artifact@v4
         with:
-          name: fm1-harbour-rings-clouds-runtime-diagnostic
+          name: resonant-sky-peak-voice-dac-harbor-diagnostic
           path: |
             build/felucca.fwsc
-            build/harbour-rings-clouds-diagnostic-manifest.txt
-            build/harbour-rings-clouds-diagnostic-build.log
+            build/resonant-sky-dry-diagnostic-manifest.txt
+            build/resonant-sky-dry-diagnostic-build.log
           if-no-files-found: error
           retention-days: 14
