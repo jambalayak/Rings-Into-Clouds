@@ -768,6 +768,13 @@ extern "C" int32_t ric_reverb_process(const int16_t *input, int16_t *output, uin
     return ric_stereo_reverb_process(&ric_stereo_reverb_storage, input, output, frames);
 }
 
+extern "C" int32_t ric_reverb_process_wet(const int16_t *input, int16_t *output, uint32_t frames)
+{
+    if (!ric_dsp_initialised)
+        return -1;
+    return ric_stereo_reverb_process_wet(&ric_stereo_reverb_storage, input, output, frames);
+}
+
 extern "C" void ric_reverb_clear(void)
 {
     if (ric_dsp_initialised)
