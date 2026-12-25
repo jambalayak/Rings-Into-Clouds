@@ -117,6 +117,30 @@ int main(void) {
     assert(ric_clouds_set_params(&saved) == 0);
     ric_clouds_prepare();
 
+    /* A send bus must never leak its dry input into the wet return. */
+    {
+        int16_t send[64] = {};
+        int16_t wet[64] = {};
+        send[0] = 24000;
+        send[1] = -16000;
+        ric_reverb_clear();
+        assert(ric_reverb_set_params(24576u, 12000u, 32767u, 0u) == 0);
+        assert(ric_reverb_process_wet(send, wet, 32u) == 0);
+        for (uint32_t i = 0; i < 64u; ++i) assert(wet[i] == 0);
+        send[0] = send[1] = 0;
+        bool heard_tail = false;
+        for (uint32_t block = 0; block < 40u; ++block) {
+            assert(ric_reverb_process_wet(send, wet, 32u) == 0);
+            for (uint32_t i = 0; i < 64u; ++i)
+                if (wet[i] != 0) heard_tail = true;
+        }
+        assert(heard_tail);
+        assert(ric_reverb_set_params(24576u, 12000u, 32767u, 1u) == 0);
+        send[0] = 24000;
+        assert(ric_reverb_process_wet(send, send, 32u) == 0);
+        for (uint32_t i = 0; i < 64u; ++i) assert(send[i] == 0);
+    }
+
     puts("CPU1 Rings consumer init, empty and owner-paired trigger dispatch, Clouds and master reverb passed.");
     return 0;
 }
