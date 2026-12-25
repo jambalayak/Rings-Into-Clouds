@@ -6,6 +6,9 @@ on:
       - 'firmware/src/rings_seq_event_producer.h'
       - 'firmware/src/rings_seq_owner*.h'
       - 'tests/rings_seq_owner_transaction_test.c'
+      - 'tests/rings_event_consumer_test.cc'
+      - 'firmware/src/rings_event_consumer.h'
+      - 'firmware/src/rings_note_group*.h'
       - '.github/workflows/rings-seq-owner-targeted.yml'
   workflow_dispatch:
 permissions:
@@ -20,3 +23,7 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/rings_seq_owner_transaction_test.c -o /tmp/rings_seq_owner_test
           /tmp/rings_seq_owner_test
+      - name: Compile and execute transaction consumer regression
+        run: |
+          c++ -std=c++11 -O2 -Wall -Wextra -Werror -I. tests/rings_event_consumer_test.cc -o /tmp/rings_event_consumer_test
+          /tmp/rings_event_consumer_test
