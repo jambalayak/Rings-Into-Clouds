@@ -365,12 +365,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case RIC_UI_CLOUDS: ric_ui_clouds_knob(id, knobs[id]); break;
         case RIC_UI_MARBLES: ric_ui_marbles_knob(id, knobs[id]); break;
         case RIC_UI_SEQUENCER:
-            if (id < 3u && knobs[id]) {
-                uint8_t dest = (uint8_t)(1u << id);
-                uint8_t current = ric_routing_source(ric_routing_requested_get(), dest);
-                uint8_t next = (uint8_t)ric_ui_int_step(current, knobs[id], 0, 1);
-                if (next != current) (void)ric_routing_requested_set_source(dest, next);
-            }
+            (void)ric_ui_routing_step(id, knobs[id]);
             break;
         case RIC_UI_DRUMS: ric_ui_drums_knob(id, knobs[id]); break;
         case RIC_UI_EFFECTS: ric_ui_effects_knob(id, knobs[id]); break;
@@ -571,7 +566,7 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[0], "ACTIVE", 12); str_cpy(values[0], ric_ui.active_track ? "TRACK 2" : "TRACK 1", 16);
         str_cpy(labels[1], "PLAY", 12); str_cpy(values[1], song.playing ? "ON" : "OFF", 16);
         str_cpy(labels[2], "MARBLES", 12); str_cpy(values[2], marbles_ui.enabled ? "RUN" : "HOLD", 16);
-        str_cpy(labels[3], "RINGS SRC", 12); str_cpy(values[3], ric_ui_sequencer_source_name(), 16);
+        str_cpy(labels[3], "ROUTING", 12); str_cpy(values[3], "SEQ PAGE", 16);
         break;
     }
 }
@@ -649,8 +644,7 @@ static void ric_ui_draw(void)
     } else if (ric_ui.page == RIC_UI_SEQUENCER) {
         cv_text_fit(10, 83, &AF_S, "K1 PITCH  K2 STRUM  K3 DRUMS", T_MID, T_BG, 220);
     } else if (ric_ui.page == RIC_UI_MARBLES) {
-        cv_text(10, 83, &AF_S, "RINGS SOURCE:", T_MID);
-        cv_text_r(230, 83, &AF_S, ric_ui_sequencer_source_name(), ink, T_BG);
+        cv_text_fit(10, 83, &AF_S, "SOURCE ROUTING: SEQ PAGE", T_MID, T_BG, 220);
     } else if (ric_ui.page == RIC_UI_RINGS) {
         char extra[24];
         str_cpy(extra, ric_ui.rings_model == 3u ? "FB " : "POS ", sizeof extra);
