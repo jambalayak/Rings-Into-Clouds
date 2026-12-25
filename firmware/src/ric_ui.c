@@ -198,11 +198,12 @@ static void ric_ui_init(void)
         ric_ui.clouds.dry_wet = 0.5f;
         ric_ui.clouds.stereo_spread = 0.5f;
         ric_ui.clouds.feedback = 0.0f;
-        ric_ui.clouds.reverb = 0.0f;
         ric_ui.clouds.freeze = 0u;
         ric_ui.clouds.playback_mode = RIC_CLOUDS_MODE_GRANULAR;
         ric_ui.clouds.bypass = 1u;
     }
+    /* The shared master reverb is the only exposed reverb. */
+    ric_ui.clouds.reverb = 0.0f;
     /* Clouds Pitch is native semitones; zero is neutral (not the ABI's 0.5 default). */
     ric_ui.clouds.pitch = 0.0f;
     ric_ui.clouds_dirty = 1u;
@@ -287,11 +288,6 @@ static void ric_ui_effects_knob(uint32_t knob, int32_t delta)
                 ric_ui.reverb_damping, delta, 32767u); break;
     case 2: ric_ui.reverb_mix = ric_ui_q15_step(
                 ric_ui.reverb_mix, delta, 32767u); break;
-    case 3:
-        ric_ui.clouds.reverb = ric_ui_unit_step(ric_ui.clouds.reverb, delta);
-        ric_ui.clouds_dirty = 1u;
-        ric_ui_clouds_apply();
-        return;
     default: return;
     }
     ric_ui_reverb_apply();
@@ -535,7 +531,6 @@ static void ric_ui_display_values(char labels[4][12], char values[4][16])
         str_cpy(labels[0], "FEEDBACK", 12); ric_ui_format_percent(values[0], (uint32_t)ric_ui.reverb_feedback * 100u / 32768u);
         str_cpy(labels[1], "DAMPING", 12); ric_ui_format_percent(values[1], (uint32_t)ric_ui.reverb_damping * 100u / 32768u);
         str_cpy(labels[2], "MIX", 12); ric_ui_format_percent(values[2], (uint32_t)ric_ui.reverb_mix * 100u / 32768u);
-        str_cpy(labels[3], "CLOUDS REV", 12); ric_ui_format_unit(values[3], ric_ui.clouds.reverb);
         break;
     case RIC_UI_GLOBAL:
         str_cpy(labels[0], "BPM", 12); ric_ui_format_i32(values[0], song.g[G_BPM]);
@@ -641,6 +636,7 @@ static void ric_ui_draw(void)
     cv_begin(240u, 116u, T_BG);
     for (i = 0; i < 4u; ++i) {
         int32_t x = 5 + (int32_t)i * 59;
+        if (!labels[i][0]) continue;
         cv_rrect(x, 4, 55, 78, 6, T_SURF, T_BG);
         cv_text_fit(x + 5, 13, &AF_S, labels[i], ink, T_SURF, 46);
         cv_text_fit(x + 5, 37, &AF_M, values[i], T_TEXT, T_SURF, 46);
