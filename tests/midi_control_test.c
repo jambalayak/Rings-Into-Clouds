@@ -2760,6 +2760,32 @@ static int ric_standard_recording_test(void)
     bad += check("LIVE REC late onset quantises across pattern wrap",
         t->step[0].time == ST_NOTE && t->step[0].note[0] == 67u);
     rec_release(t, 67u);
+    /* Physical key scan -> keyboard_block -> key_on -> live recorder. */
+    midi_test_reset();
+    song.sel = PROJ_TRACK_RINGS;
+    song.grid = 0u;
+    t = &trk[song.sel];
+    t->p[P_SLEN] = 16;
+    t->p[P_AMODE] = 0;
+    t->p[P_CHRD] = CH_OFF;
+    for (unsigned i = 0; i < 16; ++i) step_clear(&t->step[i]);
+    step_record_mask = 0;
+    song.rec = (uint8_t)(1u << song.sel);
+    seq_start();
+    events_block(CTL);
+    uint32_t expected = kb_map(t, 0u);
+    fm1_in.notes = 1u;
+    events_block(CTL);
+    unsigned captured = 0;
+    for (unsigned i = 0; i < 16; ++i)
+        for (unsigned j = 0; j < t->step[i].n; ++j)
+            captured += t->step[i].time == ST_NOTE && t->step[i].note[j] == expected;
+    bad += check("LIVE REC physical keyboard captures one mapped note", captured == 1u);
+    fm1_in.notes = 0u;
+    events_block(CTL);
+    bad += check("LIVE REC physical key release ends recorded hold", !t->rh_n);
+    seq_stop();
+    events_block(CTL);
 
     song.rec = 0;
     bad += check("Disarming prevents live recording", !rec_on(t));
