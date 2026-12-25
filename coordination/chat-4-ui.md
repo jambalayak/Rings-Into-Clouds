@@ -129,6 +129,13 @@ Protect `main` and `rings-into-clouds-development`. No automatic commits or push
 
 ## Update log
 
+### 2026-12-25 — Strict diagnostic logging corrected
+
+- UI HEAD `bba553dd3d91ee1c3a82d497730456485049b870`: only `.github/workflows/ric-engine-link-diagnostic.yml` changed. Strict Python command now prints redirected log on failure and uploads raw warning log. No validation threshold, build flag or firmware source changed. Await exact-HEAD target run; no manual duplicate run requested.
+
+---
+
+
 ### 2026-12-25 — Strict link artifact inspected
 
 - UI HEAD `64cc3140078950c664a87214efd4dbdc14a4b38f`; focused UI PASS #51695792041. Target #51695792047 FAIL overall; downloaded artifact #17812562934. Two-slot report confirms 417096 B image, RAM free 9360 B, POOL free 12176 B, retained Rings/Clouds ABI. These are UI-branch figures, not equivalent to combined integration.
