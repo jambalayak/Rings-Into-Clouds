@@ -55,7 +55,11 @@ inline bool InitLaneCommandCursor(const LaneCommandSchedule* schedule,
           schedule->ordered[i - expected_batch_index];
       if (command.batch_count != active_batch_count ||
           command.sample_offset != first.sample_offset ||
-          command.kind != first.kind ||
+          (command.kind != first.kind &&
+           !(first.batch_kind == kVoiceBatchNoteGroup &&
+             first.source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+             first.kind != kVoiceCommandRetrigger &&
+             command.kind != kVoiceCommandRetrigger)) ||
           command.batch_kind != first.batch_kind) return false;
     }
     if (command.kind == kVoiceCommandStrum) {
@@ -150,7 +154,11 @@ inline LaneCommandCursorResult ConsumeLaneCommandBatchAtSample(
   for (uint8_t i = 0; i < count; ++i) {
     const VoiceCommand& item = cursor->schedule->ordered[cursor->next_index + i];
     if (item.sample_offset != sample_offset || item.batch_count != count ||
-        item.batch_index != i || item.kind != first.kind ||
+        item.batch_index != i || (item.kind != first.kind &&
+         !(first.batch_kind == kVoiceBatchNoteGroup &&
+           first.source == RIC_RINGS_NOTE_SOURCE_SEQUENCER &&
+           first.kind != kVoiceCommandRetrigger &&
+           item.kind != kVoiceCommandRetrigger)) ||
         item.batch_kind != first.batch_kind) return kLaneCursorInvalid;
   }
   for (uint8_t i = 0; i < count; ++i)
