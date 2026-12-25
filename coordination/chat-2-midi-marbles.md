@@ -1,3 +1,8 @@
+### 2026-12-25 — Unified control: chronological pitch history
+
+- Producer 5cb9e1c17529c5bb522ce685891385299a49b314 adds bounded 16-event pitch history with arbitrary publication order, same-offset replacement, initial pitch fallback and explicit overflow rejection. Not yet wired into dispatch; capacity provisional pending event-bound and memory validation. Selector regression #51724413082 passed. Protected refs unchanged.
+
+---
 ### 2026-12-25 — Unified control: routing API and exhaustive setter regression
 
 - Producer 38368f4b80797ecc5370d47c4c6ed496229fee57 declares independent setter; 43bd7517860d0407b53bba0064587df684e1dacd exercises all eight snapshots, three destinations, two sources and invalid arguments. Validation pending; UI activation and chronological mixed routing remain open. Protected refs unchanged.
