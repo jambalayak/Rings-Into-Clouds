@@ -39,6 +39,7 @@ int main(void) {
     assert(rings_out != 0 && rings_aux != 0);
     assert(output_frames == 32u);
     assert(rings_active == 0u);
+    assert(ric_audio_consumer_lane_counts() == 0u);
     assert(ric_audio_consumer_faulted() == 0u);
     assert(ric_rings_get_model() == 3u);
 
@@ -84,6 +85,10 @@ int main(void) {
     assert(rings_out != 0 && rings_aux != 0);
     assert(output_frames == 32u);
     assert(rings_active == 1u);
+    /* One-shot triggers release their owners but leave natural DSP tails. */
+    const uint32_t counts = ric_audio_consumer_lane_counts();
+    assert((counts & 255u) == 0u);
+    assert((counts >> 8) > 0u && (counts >> 8) <= 4u);
     assert(ric_audio_consumer_faulted() == 0u);
     {
         float peak = 0.0f;
