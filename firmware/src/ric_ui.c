@@ -881,8 +881,8 @@ static void ric_ui_draw(void)
         uint8_t dma_vals[] = {ric_dry_dma_cfg, ric_dry_raw_pending,
                               ric_dry_dma_halves, ric_dry_irq_pending};
 #endif
-        for (uint32_t j = 0u; j < 4u; ++j) {
-            int32_t x = 5 + (int32_t)j * 59;
+        for (uint32_t j = 0u; j < 5u; ++j) {
+            int32_t x = 5 + (int32_t)j * 47;
             cv_text(x, 94, &AF_S, dma_names[j], T_MID);
             ric_ui_format_i32(dry_value, dma_vals[j]);
             cv_text_fit(x, 108, &AF_S, dry_value, T_TEXT, T_BG, 55);
@@ -954,12 +954,12 @@ static void ric_ui_draw(void)
         const char *entry_names[] = {"IDLE", "DSP", "PROF", "HALF", "ENTRY"};
         uint32_t entry_vals[] = {ric_dry_dsp_idle_ticks / FM1_TICKS_PER_US, ric_dry_dsp_active_ticks / FM1_TICKS_PER_US,
                                  ric_dry_profile_blocks, ric_dry_half_entries, ric_dry_audio_entries};
-        const char *stage_names[] = {"UP", "STRUM", "PART", "DOWN"};
+        const char *stage_names[] = {"UP", "STRUM", "PART", "DOWN", "TAIL"};
         for (uint32_t j = 0; j < 4u; ++j) {
             int32_t x = 5 + (int32_t)j * 59;
             cv_text(x, 46, &AF_S, stage_names[j], T_MID);
             ric_ui_format_i32(value, (int32_t)(ric_dry_stage_peak[j] / FM1_TICKS_PER_US));
-            cv_text_fit(x, 57, &AF_S, value, T_TEXT, T_BG, 55);
+            cv_text_fit(x, 57, &AF_S, value, T_TEXT, T_BG, 45);
         }
         for (uint32_t j = 0; j < 5u; ++j) {
             int32_t x = 5 + (int32_t)j * 47;
