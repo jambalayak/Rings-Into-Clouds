@@ -220,7 +220,11 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
     if (algo_delta) {
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         if (ric_ui.page == RIC_UI_GLOBAL) {
+#if FELUCCA_RIC_PERF_EXCITE
+            ric_dry_perf_view = (uint8_t)((ric_dry_perf_view + 1u) % 4u);
+#else
             ric_dry_perf_view ^= 1u;
+#endif
             ric_ui.draw_dirty = 1u;
         } else
 #endif
@@ -340,12 +344,18 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         case B_REC:
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
             if (ric_ui.page == RIC_UI_GLOBAL && ric_dry_perf_view) {
+#if FELUCCA_RIC_PERF_EXCITE
+                /* One-shot timeline: never mix ON/OFF samples in a window. */
+                ric_ui.draw_dirty = 1u;
+                break;
+#else
                 ric_dry_profile_enabled ^= 1u;
                 /* Start a fresh window for the newly selected profile. */
                 ric_dry_perf_windows[ric_dry_profile_enabled][0] = (ric_perf_window_t){0};
                 ric_dry_perf_windows[ric_dry_profile_enabled][1] = (ric_perf_window_t){0};
                 ric_ui.draw_dirty = 1u;
                 break;
+#endif
             }
 #endif
             if (ric_ui.page == RIC_UI_SEQUENCER) {
@@ -1002,8 +1012,40 @@ static void ric_ui_draw(void)
     else if (ric_ui.page == RIC_UI_GLOBAL) {
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         char diagnostic[20];
+#if FELUCCA_RIC_PERF_EXCITE
+        if (ric_dry_perf_view >= 2u) {
+            cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "LANES us PROFILE ON" : "LANES us PROFILE OFF", T_TEXT, T_BG, 230);
+            cv_text_fit(5, 16, &AF_S, ric_dry_perf_view == 2u ? "LANE  N   DSP  PART  DOWN  TAIL" : "LANE  N   UP  STRUM  BLK  REJ", T_MID, T_BG, 230);
+            const char *names[] = {"0", "1", "2", "3", "4", "REL", "MIX"};
+            for (uint32_t j = 0; j < RIC_PERF_LANE_CLASSES; ++j) {
+                const ric_perf_lane_window_t *w = &ric_bench_lane_windows[j];
+                uint32_t n = w->block.count;
+                uint32_t v[] = {n, n ? w->block.dsp_sum / n / FM1_TICKS_PER_US : 0u,
+                    n ? w->stage_sum[2] / n / FM1_TICKS_PER_US : 0u,
+                    n ? w->stage_sum[3] / n / FM1_TICKS_PER_US : 0u,
+                    n ? w->stage_sum[4] / n / FM1_TICKS_PER_US : 0u};
+                if (ric_dry_perf_view == 3u) {
+                    v[1] = n ? w->stage_sum[0] / n / FM1_TICKS_PER_US : 0u;
+                    v[2] = n ? w->stage_sum[1] / n / FM1_TICKS_PER_US : 0u;
+                    v[3] = n ? w->block.block_sum / n / FM1_TICKS_PER_US : 0u;
+                    v[4] = w->block.outliers;
+                }
+                int32_t y = 25 + (int32_t)j * 11;
+                cv_text_fit(5, y, &AF_S, names[j], T_MID, T_BG, 33);
+                for (uint32_t k = 0; k < 5u; ++k) {
+                    ric_ui_format_i32(diagnostic, v[k]);
+                    cv_text_fit(41 + (int32_t)k * 39, y, &AF_S, diagnostic, T_TEXT, T_BG, 37);
+                }
+            }
+            cv_text_fit(5, 103, &AF_S, "REL: TAIL ONLY  MIX: BOTH", T_MID, T_BG, 230);
+        } else
+#endif
         if (ric_dry_perf_view) {
+#if FELUCCA_RIC_PERF_EXCITE
+            cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "PROFILE ON  BOOT FIXED" : "PROFILE OFF  BOOT FIXED", T_TEXT, T_BG, 230);
+#else
             cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "PROFILE ON  REC: OFF" : "PROFILE OFF  REC: ON", T_TEXT, T_BG, 230);
+#endif
             cv_text_fit(5, 17, &AF_S, "MODE      N     DSPus  BLKus  MAX", T_MID, T_BG, 230);
             cv_text_fit(5, 103, &AF_S, "ALGO: GAPS  GLO: SNAPSHOT", T_MID, T_BG, 230);
             for (uint32_t j = 0; j < 4u; ++j) {

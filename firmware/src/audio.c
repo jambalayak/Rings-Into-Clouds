@@ -152,9 +152,16 @@ static void audio_block(
             }
         }
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
-        if (ric_dry_last_valid && !ric_dry_dac_probe)
+        if (ric_dry_last_valid && !ric_dry_dac_probe) {
+            uint32_t elapsed = fm1_ticks() - ric_audio_block_start_ticks;
             ric_perf_record(&ric_dry_perf_windows[ric_dry_profile_enabled][!!ric_dry_active],
-                            ric_dry_last_dsp, fm1_ticks() - ric_audio_block_start_ticks);
+                            ric_dry_last_dsp, elapsed);
+#if FELUCCA_RIC_PERF_EXCITE
+            if (ric_bench_last_class < RIC_PERF_LANE_CLASSES)
+                ric_perf_record_lane(&ric_bench_lane_windows[ric_bench_last_class],
+                                     ric_dry_last_dsp, elapsed, ric_dry_stage_total);
+#endif
+        }
 #endif
         return;
     }

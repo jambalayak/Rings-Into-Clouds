@@ -19,6 +19,7 @@ on:
       - 'tests/ric_fir_wrap_equivalence.c'
       - 'tests/ric_audio_poll_gate_test.c'
       - 'tests/ric_fir_performance.c'
+      - 'tests/ric_perf_lane_window_test.c'
       - 'firmware/engines/**'
       - 'firmware/app.ld'
       - 'firmware/cxx/**'
@@ -479,7 +480,7 @@ jobs:
           reserves = [m for m in reserves if m]
           if len(reserves) != 1 or int(reserves[0][1]) < 4096 or int(reserves[0][2]) < 8192:
               errors.append("excitation candidate below RAM/POOL reserve")
-          for symbol in ("ric_audio_consumer_lane_counts", "ric_bench_active_hist"):
+          for symbol in ("ric_audio_consumer_lane_counts", "ric_bench_active_hist", "ric_bench_lane_windows"):
               if not any(symbol in line for line in syms.splitlines()):
                   errors.append("missing excitation telemetry symbol: " + symbol)
           for name in ("felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
@@ -492,6 +493,54 @@ jobs:
           if errors:
               raise SystemExit("; ".join(errors))
           PY
+
+      - name: Link excitation isolation variants individually (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+          FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+          FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+          FELUCCA_RIC_PERF_EXCITE: "1"
+        run: |
+          set -euo pipefail
+          for mode in LCD_OFF SCAN_OFF PROFILE_OFF; do
+            export RIC_TEST_MODE="$mode"
+            export "FELUCCA_RIC_PERF_${mode}=1"
+            .venv/bin/python - <<'PYISO'
+          import os, re
+          import tools.build as b
+          mode = os.environ["RIC_TEST_MODE"]
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          errors += b.mmio_check()
+          for note in notes:
+              print("ISOLATION", mode, note)
+          reserves = [re.search(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", n) for n in notes]
+          reserves = [m for m in reserves if m]
+          if len(reserves) != 1 or int(reserves[0][1]) < 4096 or int(reserves[0][2]) < 8192:
+              errors.append(mode + ": below RAM/POOL reserve")
+          for symbol in ("ric_audio_consumer_lane_counts", "ric_bench_active_hist"):
+              if not any(l.split() and l.split()[-1] == symbol for l in syms.splitlines()):
+                  errors.append(mode + ": missing " + symbol)
+          if mode != "LCD_OFF":
+              if not any(l.split() and l.split()[-1] == "ric_bench_lane_windows" for l in syms.splitlines()):
+                  errors.append(mode + ": missing per-lane measurement windows")
+          if mode == "PROFILE_OFF" and b"LANES us PROFILE OFF" not in image:
+              errors.append("profile-off marker absent")
+          for name in ("felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+                       "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+                       "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+                       "c1text.bin", "felucca.dis"):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("; ".join(errors))
+          PYISO
+            unset "FELUCCA_RIC_PERF_${mode}"
+          done
 
       - name: Benchmark 128 and 256 half-buffer deadlines (host simulation)
         run: python3 tests/test_ric_dry_signal_path.py

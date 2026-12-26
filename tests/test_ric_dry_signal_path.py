@@ -549,7 +549,7 @@ int main(void) {
         import subprocess
         import tempfile
         fx = (SRC / "fx.c").read_text()
-        start = fx.index("static uint8_t ric_dry_profile_enabled")
+        start = fx.index("#ifndef FELUCCA_RIC_PERF_PROFILE_OFF")
         end = fx.index("\n}", fx.index("void ric_dry_stage_end", start)) + 2
         hooks = fx[start:end]
         reset = fx[fx.index("        for (uint32_t stage = 0; stage < 5u; ++stage) ric_dry_stage_total"):fx.index("        uint32_t dsp_start = fm1_ticks();")]
@@ -625,6 +625,24 @@ int main(void) {
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_lane_window_classification_and_accounting(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "lane_windows"
+            src = Path(__file__).with_name("ric_perf_lane_window_test.c")
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+        fx = (SRC / "fx.c").read_text()
+        audio = (SRC / "audio.c").read_text()
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn("ric_perf_lane_class(counts)", fx)
+        self.assertIn("ric_perf_record_lane(&ric_bench_lane_windows[ric_bench_last_class]", audio)
+        self.assertIn("One-shot timeline: never mix ON/OFF samples", ui)
+        self.assertIn("FELUCCA_RIC_PERF_PROFILE_OFF", fx)
+        self.assertIn("LANES us PROFILE OFF", ui)
 
     def test_executable_excitation_timeline(self):
         import subprocess

@@ -15,12 +15,20 @@ static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
 static ric_perf_window_t ric_dry_panel_windows[2];
 #if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
 static volatile uint32_t ric_bench_active_hist[5];
+static ric_perf_lane_window_t ric_bench_lane_windows[RIC_PERF_LANE_CLASSES];
+static uint8_t ric_bench_last_class;
 #endif /* [full, scan-only] */
 static ric_perf_window_t ric_dry_perf_windows[2][2]; /* [profiling][active] */
 static uint32_t ric_dry_last_dsp;
 static uint8_t ric_dry_last_valid, ric_dry_perf_view;
 #endif
-static uint8_t ric_dry_profile_enabled = 1u;
+#ifndef FELUCCA_RIC_PERF_PROFILE_OFF
+#define FELUCCA_RIC_PERF_PROFILE_OFF 0
+#endif
+#if FELUCCA_RIC_PERF_PROFILE_OFF && (!FELUCCA_RIC_PERF_EXCITE || !FELUCCA_RIC_AUDIO_POLL_DIAG)
+#error "Boot profile-off requires deterministic polled excitation benchmark"
+#endif
+static uint8_t ric_dry_profile_enabled = !FELUCCA_RIC_PERF_PROFILE_OFF;
 static uint32_t ric_dry_stage_start[5], ric_dry_stage_total[5];
 static volatile uint32_t ric_dry_profile_blocks;
 static volatile uint32_t ric_dry_overrange_samples;
@@ -791,6 +799,7 @@ static void mix_block(int32_t *out, uint32_t n)
             const uint32_t counts = ric_audio_consumer_lane_counts();
             const uint32_t lanes = (counts & 255u) + ((counts >> 8) & 255u);
             if (lanes <= 4u) ++ric_bench_active_hist[lanes];
+            ric_bench_last_class = (uint8_t)ric_perf_lane_class(counts);
 #endif
             ric_dry_active = active;
             if (active > ric_dry_active_peak) ric_dry_active_peak = active;
