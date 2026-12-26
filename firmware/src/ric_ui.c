@@ -991,6 +991,15 @@ static void ric_ui_draw(void)
             ric_ui_format_i32(diagnostic, ric_dry_phase_gap[j] / FM1_TICKS_PER_US);
             cv_text_fit(x, y + 12, &AF_S, diagnostic, T_TEXT, T_BG, 75);
         }
+        str_cpy(diagnostic, "SCANus ", sizeof diagnostic);
+        ric_ui_format_i32(diagnostic + 7, ric_dry_scan_peak / FM1_TICKS_PER_US);
+        cv_text_fit(163, 33, &AF_S, diagnostic, T_MID, T_BG, 75);
+        str_cpy(diagnostic, "SCANlate ", sizeof diagnostic);
+        ric_ui_format_i32(diagnostic + 9, ric_dry_scan_late);
+        cv_text_fit(5, 61, &AF_S, diagnostic, T_MID, T_BG, 114);
+        str_cpy(diagnostic, "PRIME ", sizeof diagnostic);
+        ric_ui_format_i32(diagnostic + 6, ric_dry_poll_prime);
+        cv_text_fit(125, 61, &AF_S, diagnostic, T_MID, T_BG, 110);
         str_cpy(diagnostic, "WAITus ", sizeof diagnostic);
         ric_ui_format_i32(diagnostic + 7, ric_dry_lcd_wait_peak / FM1_TICKS_PER_US);
         cv_text_fit(5, 82, &AF_S, diagnostic, T_MID, T_BG, 114);

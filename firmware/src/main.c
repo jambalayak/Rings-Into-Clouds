@@ -50,17 +50,42 @@ extern void isr_timer5(void);
 /* Main-context diagnostic: at most one scan per 100 us, never replay a
  * burst of late columns. TIMER5 IRQ is masked, so the poll owns the scan.
  * Mask CPU IRQs during the service just as for the normal ISR, then resume. */
-static void panel_poll_diag(void)
+static void panel_poll_diag_service(uint8_t scan_only)
 {
     static uint32_t last;
-    uint32_t now = fm1_ticks();
-    if ((uint32_t)(now - last) < 100u * FM1_TICKS_PER_US)
+    static uint8_t started;
+    uint32_t now = fm1_ticks(), gap = now - last;
+    if (started && gap < 100u * FM1_TICKS_PER_US) {
+        /* LCD/audio scan-only calls must not starve deferred USB. */
+        if (!scan_only && timer5_usb_owed) {
+            fm1_irq_off();
+            timer5_flush_deferred();
+            fm1_irq_on();
+        }
         return;
+    }
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    if (started) {
+        if (gap > ric_dry_scan_peak) ric_dry_scan_peak = gap;
+        if (gap > 300u * FM1_TICKS_PER_US) ++ric_dry_scan_late;
+    }
+#endif
+    started = 1u;
     last = now;
     fm1_irq_off();
-    fm1_timer5_irq();
+    fm1_timer5_service(scan_only);
     fm1_irq_on();
 }
+static void panel_poll_diag(void)
+{
+    panel_poll_diag_service(0u);
+}
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+static void panel_poll_diag_scan(void)
+{
+    panel_poll_diag_service(1u);
+}
+#endif
 #endif
 
 static void timer5_start(void)                 /* OSC /4 = 6 MHz, PRD 600 -> 10 kHz */

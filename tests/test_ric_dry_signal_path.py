@@ -93,15 +93,15 @@ class DrySignalPath(unittest.TestCase):
         poll = audio[audio.index("static void ric_audio_poll_diag(void)"):audio.index("static void audio_init(void)")]
         self.assertLess(poll.index("fm1_audio_pending()"), poll.index("if (!(p & FM1_AUDIO_HALF)) return;"))
         self.assertLess(poll.index("ric_audio_poll_accept(&last, half)"), poll.index("audio_block("))
-        self.assertLess(poll.index("audio_block("), poll.index("fm1_audio_ack_half()"))
+        self.assertLess(poll.index("fm1_audio_ack_half()"), poll.index("audio_block("))
         self.assertNotIn("fm1_alnk0_irq(", poll)
         self.assertNotIn("++ric_dry_irq_entries", poll)
         self.assertIn("ric_dry_poll_late", poll)
         self.assertIn("audio_block(&ric_dry_poll_stage[b], CTL)", poll)
         self.assertNotIn("audio_block(&abuf", poll)
-        self.assertLess(poll.index("audio_block(&ric_dry_poll_stage"),
-                        poll.index("volatile int32_t *dst = abuf"))
-        self.assertLess(poll.index("dst[w] = ric_dry_poll_stage"),
+        self.assertLess(poll.index("volatile int32_t *dst = abuf"),
+                        poll.index("audio_block(&ric_dry_poll_stage"))
+        self.assertLess(poll.index("dst[w] = publish ? ric_dry_poll_stage"),
                         poll.index("fm1_audio_ack_half()"))
         self.assertIn("ric_dry_poll_half_peak", poll)
         self.assertIn("ric_dry_poll_gap_peak", poll)
@@ -147,6 +147,9 @@ class DrySignalPath(unittest.TestCase):
 #define DAC_TICKS 544u
 #define FM1_TICKS_PER_US 24u
 #define FM1_AUDIO_HALF 128u
+#define FELUCCA_RIC_PANEL_POLL_DIAG 1
+static uint32_t scans;
+static void panel_poll_diag_scan(void) { ++scans; }
 #define PERIOD (HALF_FRAMES * DAC_TICKS)
 typedef struct { int32_t mix_words[2u * CTL]; } ric_audio_q15_overlay_t;
 static struct { ric_audio_q15_overlay_t blocks[2u * HALF_FRAMES / CTL]; } abuf;
@@ -177,78 +180,75 @@ static void expect_half(uint32_t half, int32_t value) {
         checks = r"""
 int main(void) {
     (void)ric_dry_ui_draw_peak;
-    // Unknown initial pending cannot publish or render.
+    (void)ric_dry_scan_peak; (void)ric_dry_scan_late;
     now = 20; pending = FM1_AUDIO_HALF; cost = 1000;
     ric_audio_poll_diag();
     assert(felucca_dbg.stage == 9u);
     assert(ric_dry_poll_late == 1 && renders == 0 && acks == 0);
     expect_half(0, 0); expect_half(1, 0);
     now = PERIOD - 50; ric_audio_poll_diag();
-    assert(ric_dry_poll_late == 1 && renders == 0); // sticky pending
     now = PERIOD + 10; ric_audio_poll_diag();
-    assert(renders == 4 && acks == 1 && ric_dry_poll_published == 1);
-    assert(ric_dry_poll_half_peak == 4000 && ric_dry_poll_gap_peak > 0);
-    expect_half(0, 0);
-    for (uint32_t b = 0; b < 4; ++b)
-        for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
-
-    // Rendering crosses a boundary: full-half time is recorded but DMA
-    // remains byte-identical and the next pending interrupt is not acked.
+    assert(renders == 4 && acks == 1 && ric_dry_poll_published == 0);
+    assert(ric_dry_poll_prime == 1 && scans == 7);
+    expect_half(0, 0); expect_half(1, 0);
     now = 2 * PERIOD - 50; ric_audio_poll_diag();
-    now = 2 * PERIOD + 10; pending = FM1_AUDIO_HALF; cost = PERIOD / 4 + 100;
-    ric_audio_poll_diag();
-    assert(felucca_dbg.stage == 9u);
-    assert(renders == 8 && acks == 1 && pending == FM1_AUDIO_HALF);
-    assert(ric_dry_poll_late == 2 && ric_dry_poll_half_peak == PERIOD + 400);
-    expect_half(0, 0);
+    now = 2 * PERIOD + 10; pending = FM1_AUDIO_HALF;
+    cost = PERIOD / 4 + 100; ric_audio_poll_diag();
+    assert(renders == 8 && acks == 2 && ric_dry_poll_published == 1);
+    assert(ric_dry_poll_half_peak == PERIOD + 400);
+    expect_half(1, 0);
     for (uint32_t b = 0; b < 4; ++b)
         for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
+            assert(abuf.blocks[b].mix_words[w] == 1000 + (int32_t)b);
+    // A slightly late render can still publish within the following half.
+    pending = FM1_AUDIO_HALF; cost = 1000; ric_audio_poll_diag();
+    assert(renders == 12 && acks == 3 && ric_dry_poll_published == 2);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[4 + b].mix_words[w] == 1004 + (int32_t)b);
 
-    // Reacquire only from a fresh observed boundary after the overrun.
-    ric_audio_poll_diag(); // unknown half after long render
-    assert(ric_dry_poll_late == 3 && renders == 8 && acks == 1);
-    now = 4 * PERIOD - 50; ric_audio_poll_diag();
-    now = 4 * PERIOD + 10; cost = 1000; ric_audio_poll_diag();
-    assert(renders == 12 && acks == 2 && ric_dry_poll_published == 2);
-    for (uint32_t b = 0; b < 4; ++b)
-        for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[b].mix_words[w] == 1008 + (int32_t)b);
-    // A full render may finish on the correct half but too close to the
-    // boundary for the reserved publication window. Do not touch DMA.
-    now = 5 * PERIOD - 50; ric_audio_poll_diag();
-    now = 5 * PERIOD + 10; pending = FM1_AUDIO_HALF;
-    cost = (PERIOD - 1000u) / 4u; ric_audio_poll_diag();
-    assert(renders == 16 && acks == 2 && ric_dry_poll_late == 4);
-    for (uint32_t b = 0; b < 4; ++b)
-        for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
-
-    // Two flips during synthesis have the same free-half bit. Time alone
-    // must reject the stale result, including the ACK.
-    now = 6 * PERIOD - 50; ric_audio_poll_diag();
-    now = 6 * PERIOD + 10; cost = PERIOD / 2 + 100; ric_audio_poll_diag();
-    assert(renders == 20 && acks == 2 && ric_dry_poll_late == 5);
-    for (uint32_t b = 0; b < 4; ++b)
-        for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[b].mix_words[w] == 1008 + (int32_t)b);
-
-    // Simulated preemption during publication: stop at the very next
-    // bounded copy check, never acknowledge, never write subsequent blocks.
-    // The already-copied first block cannot be rolled back safely.
+    // Two periods elapsed without a poll: sticky pending is not freshness.
+    now = 6 * PERIOD + 20; pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
+    assert(renders == 12 && acks == 3 && ric_dry_poll_late == 2);
+    now = 7 * PERIOD - 50; ric_audio_poll_diag();
+    now = 7 * PERIOD + 10; ric_audio_poll_diag();
+    assert(renders == 16 && acks == 4 && ric_dry_poll_prime == 2);
+    expect_half(1, 0); // recovery primes silence, not stale audio
+    // Preemption after first bounded copy: no ACK, no further writes/render.
+    now = 8 * PERIOD - 50; ric_audio_poll_diag();
+    now = 8 * PERIOD + 10; pending = FM1_AUDIO_HALF;
+    jump_on_read = reads + 4;
     ric_audio_poll_diag();
-    now = 9 * PERIOD - 50; ric_audio_poll_diag();
-    now = 9 * PERIOD + 10; cost = 1000;
-    jump_on_read = reads + 5;
-    ric_audio_poll_diag();
-    assert(felucca_dbg.stage == 9u);
-    assert(renders == 24 && acks == 2 && ric_dry_poll_late == 6);
-    for (uint32_t w = 0; w < 64; ++w)
-        assert(abuf.blocks[4].mix_words[w] == 1020);
+    assert(felucca_dbg.stage == 9u && renders == 16 && acks == 4);
+    assert(ric_dry_poll_published == 2 && ric_dry_poll_late == 3);
+    for (uint32_t w = 0; w < 64; ++w) assert(abuf.blocks[0].mix_words[w] == 1012);
     for (uint32_t b = 1; b < 4; ++b)
         for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
+            assert(abuf.blocks[b].mix_words[w] == 1000 + (int32_t)b);
+    // Recover from the interruption, then a render taking >2 periods is discarded.
+    now = 9 * PERIOD + 50; ric_audio_poll_diag();
+    now = 10 * PERIOD - 50; ric_audio_poll_diag();
+    now = 10 * PERIOD + 10; cost = PERIOD / 2 + 100; ric_audio_poll_diag();
+    assert(renders == 20 && acks == 5 && ric_dry_poll_published == 2);
+    assert(ric_dry_poll_late == 5);
+    expect_half(0, 0); expect_half(1, 0);
+
+    // Same pending after a long render, then a fresh transition observed
+    // too late for the conservative copy reserve: reject without touching DMA.
+    pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
+    now = 13 * PERIOD + 10; ric_audio_poll_diag();
+    assert(renders == 20 && acks == 5 && pending == FM1_AUDIO_HALF);
+    assert(ric_dry_poll_late == 6);
+    expect_half(0, 0); expect_half(1, 0);
+    now = 14 * PERIOD - 50; ric_audio_poll_diag();
+    now = 14 * PERIOD + 10; cost = 1000; ric_audio_poll_diag();
+    assert(renders == 24 && acks == 6 && ric_dry_poll_prime == 4);
+    now = 15 * PERIOD - 50; ric_audio_poll_diag();
+    now = 15 * PERIOD + 10; pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
+    assert(renders == 28 && acks == 7 && ric_dry_poll_published == 3);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[4+b].mix_words[w] == 1020 + (int32_t)b);
 
     // Phase boundary polls account the elapsed gap to the phase ending.
     // Check wrap, repeated observations, and that no audio is generated.
@@ -278,6 +278,67 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+
+    def test_executable_cooperative_panel_cadence(self):
+        import subprocess
+        import tempfile
+        main = (SRC / "main.c").read_text()
+        a = main.index("static void panel_poll_diag_service(")
+        b = main.index("\n#endif\n#endif\n", a) + len("\n#endif")
+        timer = (SRC / "timer5.c").read_text()
+        prelude = r"""
+#include <stdint.h>
+#include <assert.h>
+#define FM1_TICKS_PER_US 1u
+#define FELUCCA_RIC_AUDIO_POLL_DIAG 1
+#define FELUCCA_UART 1
+#define FELUCCA_UAC 1
+static uint32_t now, scans, acks, usb, uart, uac, fm1_ms, t5_nested_ticks;
+static uint32_t ric_dry_scan_peak, ric_dry_scan_late, masked;
+static struct { uint32_t timer_irqs, in_audio, nested; } felucca_dbg;
+static uint32_t fm1_ticks(void) { return now; }
+static void fm1_irq_off(void) { assert(!masked); masked = 1; }
+static void fm1_irq_on(void) { assert(masked); masked = 0; }
+static void fm1_timer5_ack(void) { assert(masked); ++acks; }
+static void fm1_input_tick(void) { assert(masked); ++scans; }
+static void usb_poll(void) { assert(masked); ++usb; }
+static void uart_midi_poll(void) { ++uart; }
+static void uac_service(void) { ++uac; }
+"""
+        checks = r"""
+int main(void) {
+    now = 100; panel_poll_diag_scan();
+    assert(scans == 1 && acks == 1 && usb == 0 && timer5_usb_owed);
+    now = 120; panel_poll_diag(); // flush owed USB without double scanning
+    assert(scans == 1 && usb == 1 && !timer5_usb_owed && !masked);
+    now = 199; panel_poll_diag_scan(); assert(scans == 1);
+    now = 200; panel_poll_diag_scan(); assert(scans == 2);
+    now = 300; panel_poll_diag_scan(); assert(scans == 3 && uart == 1);
+    now = 1100; panel_poll_diag_scan(); // no catch-up burst
+    assert(scans == 4 && ric_dry_scan_late == 1 && ric_dry_scan_peak == 800);
+    assert(fm1_ms == 1 && usb == 1 && !felucca_dbg.nested);
+    now = 1200; panel_poll_diag_scan();
+    now = 1300; panel_poll_diag_scan();
+    assert(scans == 6 && timer5_usb_owed && usb == 1);
+    panel_poll_diag(); assert(scans == 6 && usb == 2 && !timer5_usb_owed);
+    // The upstream IRQ path still handles nested UART/UAC and defers USB.
+    for (unsigned i = 0; i < 5; ++i) {
+        now += 100; felucca_dbg.in_audio = 1;
+        fm1_irq_off(); fm1_timer5_irq(); fm1_irq_on();
+    }
+    assert(felucca_dbg.nested == 5 && uac == 1 && usb == 2 && timer5_usb_owed);
+    felucca_dbg.in_audio = 0;
+    panel_poll_diag(); assert(usb == 3 && !timer5_usb_owed && !masked);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "panel.c"
+            exe = Path(d) / "panel"
+            src.write_text(prelude + timer + main[a:b] + checks)
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
 
     def test_cooperative_lcd_wait(self):
         import subprocess

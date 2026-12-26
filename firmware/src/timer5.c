@@ -11,9 +11,16 @@
  * The USB audio stream cannot wait for the render (one packet per 1 ms frame, a render takes up to
  * ~5 ms): uac_service also runs nested. It touches only EP4 (INDEX is set on every access) and the
  * consumer side of the audio ring, and usb_poll never runs nested, so the two never interleave. */
-void fm1_timer5_irq(void)
+static uint32_t timer5_usb_owed;
+static void timer5_flush_deferred(void)
 {
-    static uint32_t sub, owed;
+    if (timer5_usb_owed & 1u)
+        usb_poll();
+    timer5_usb_owed = 0;
+}
+static inline void fm1_timer5_service(uint8_t scan_only)
+{
+    static uint32_t sub;
     uint32_t t0 = fm1_ticks(), usb_due = sub % 5u == 0u;
     fm1_timer5_ack();
     felucca_dbg.timer_irqs++;
@@ -28,7 +35,7 @@ void fm1_timer5_irq(void)
         }
     }
     if (usb_due)
-        owed |= 1u;                             /* 2 kHz: all USB SIE traffic lives here */
+        timer5_usb_owed |= 1u;                             /* 2 kHz: all USB SIE traffic lives here */
 #if FELUCCA_UART
     if (sub % 5u == 2u)
         uart_midi_poll();                       /* 2 kHz, including during audio: <= 2 new wire bytes per poll */
@@ -44,7 +51,10 @@ void fm1_timer5_irq(void)
         t5_nested_ticks += fm1_ticks() - t0;
         return;
     }
-    if (owed & 1u)
-        usb_poll();
-    owed = 0;
+    if (!scan_only) timer5_flush_deferred();
+}
+
+void fm1_timer5_irq(void)
+{
+    fm1_timer5_service(0u);
 }

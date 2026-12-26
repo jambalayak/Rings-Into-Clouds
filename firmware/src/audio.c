@@ -327,7 +327,11 @@ static ric_audio_q15_overlay_t ric_dry_poll_stage[HALF_FRAMES / CTL];
 _Static_assert(sizeof(ric_dry_poll_stage) == HALF_WORDS * sizeof(int32_t),
                "staging must be exactly one DMA half");
 static ric_audio_poll_clock_t ric_dry_poll_clock;
-static uint32_t ric_dry_poll_late, ric_dry_poll_published;
+static uint32_t ric_dry_poll_late, ric_dry_poll_published, ric_dry_poll_prime;
+static uint32_t ric_dry_scan_peak, ric_dry_scan_late;
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+static void panel_poll_diag_scan(void);
+#endif
 static uint32_t ric_dry_poll_half_peak, ric_dry_poll_gap_peak;
 static uint32_t ric_dry_ui_draw_peak;
 /* Entry-to-entry peaks by main-context phase. A gap includes the prior
@@ -358,12 +362,14 @@ static inline int ric_dry_poll_can_publish(uint32_t half, uint32_t epoch,
         half, epoch, fm1_ticks(), RIC_POLL_HALF_TICKS, reserve);
 }
 
-/* Diagnostic-only, exclusive main-context service. Render a complete half
- * away from DMA. Publish only in the SAME observed epoch, with time left
- * for the bounded copy. Never replay a rejected or ambiguous half. */
+/* One-half render-ahead, exclusive main-context service. Commit the previous
+ * render first, then fill the same staging storage for the next boundary.
+ * A missed or ambiguous boundary discards staging rather than replaying it. */
 static void ric_audio_poll_diag(void)
 {
     static uint8_t last = RIC_AUDIO_POLL_NO_HALF;
+    static uint8_t ready, source_half;
+    static uint32_t source_epoch;
     uint32_t start = fm1_ticks();
     if (ric_dry_poll_seen) {
         uint32_t gap = start - ric_dry_poll_previous;
@@ -374,6 +380,9 @@ static void ric_audio_poll_diag(void)
     ric_dry_poll_previous = start;
     ric_dry_poll_seen = 1u;
 
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+    panel_poll_diag_scan();
+#endif
     uint8_t p = fm1_audio_pending();
     uint32_t half = ric_dry_poll_observe();
     if (!(p & FM1_AUDIO_HALF)) return;
@@ -383,45 +392,53 @@ static void ric_audio_poll_diag(void)
     fm1_audio_ack_aux(p);
 
     uint32_t epoch = ric_dry_poll_clock.epoch_start;
-    if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_COPY_RESERVE)) {
-        ++ric_dry_poll_late;
-        return;
-    }
-
-    /* Complete all four control blocks so HALF time measures full work,
-     * even if the render overruns. Never render directly into abuf. */
-    /* Retained .noinit stage: volatile writes survive optimization. */
     volatile uint32_t *breadcrumb = &felucca_dbg.stage;
     uint32_t prior_stage = *breadcrumb;
-    uint32_t b;
-    for (b = 0; b < HALF_FRAMES / CTL; ++b) {
-        *breadcrumb = 20u + b;
-        audio_block(&ric_dry_poll_stage[b], CTL);
-    }
-    *breadcrumb = 24u;
-
     if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_COPY_RESERVE))
         goto late;
-    for (b = 0; b < HALF_FRAMES / CTL; ++b) {
-        /* Recheck between bounded copies; the reserve is an estimate,
-         * not an atomic DMA transaction or a guarantee against preemption. */
+
+    /* Only the immediately following half may consume this render. The
+     * age bound also rejects an aliased half after multiple transitions. */
+    int publish = ready && source_half != half && source_epoch != epoch &&
+        fm1_ticks() - source_epoch < 2u * RIC_POLL_HALF_TICKS;
+    *breadcrumb = 24u;
+    for (uint32_t b = 0; b < HALF_FRAMES / CTL; ++b) {
         if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_BLOCK_RESERVE))
             goto late;
         *breadcrumb = 25u + b;
         volatile int32_t *dst = abuf.blocks[half * (HALF_FRAMES / CTL) + b].mix_words;
         for (uint32_t w = 0; w < 2u * CTL; ++w)
-            dst[w] = ric_dry_poll_stage[b].mix_words[w];
+            dst[w] = publish ? ric_dry_poll_stage[b].mix_words[w] : 0;
     }
+    if (!publish && ready) ++ric_dry_poll_late;
+    ready = 0;
     *breadcrumb = 29u;
     if (!ric_dry_poll_can_publish(half, epoch, 0u))
         goto late;
     fm1_audio_ack_half();
-    ++ric_dry_poll_published;
+    if (publish) ++ric_dry_poll_published;
+    else ++ric_dry_poll_prime;
+
+    /* No DMA writes during synthesis. Observe each completed control block
+     * so an overrun cannot hide a boundary merely by returning the same bit. */
+    for (uint32_t b = 0; b < HALF_FRAMES / CTL; ++b) {
+        *breadcrumb = 20u + b;
+        audio_block(&ric_dry_poll_stage[b], CTL);
+#if FELUCCA_RIC_PANEL_POLL_DIAG
+        panel_poll_diag_scan();
+#endif
+        (void)ric_dry_poll_observe();
+    }
+    source_half = (uint8_t)half;
+    source_epoch = epoch;
+    ready = fm1_ticks() - epoch < 2u * RIC_POLL_HALF_TICKS;
+    if (!ready) ++ric_dry_poll_late;
     goto timed;
 
 late:
-    /* Do not acknowledge the next pending half or retry old audio.
-     * If a copy itself overran, partial publication may have occurred. */
+    /* A copy interrupted by DMA movement may be partial; do not ACK the
+     * new pending half or replay the interrupted render. */
+    ready = 0;
     ++ric_dry_poll_late;
 timed:
     *breadcrumb = prior_stage;
