@@ -1,3 +1,9 @@
+## 2026-12-27 — Locus working foundation implemented and original reference verified
+
+- Dedicated `feature/resonant-sky-locus-foundation` created from `c0c4e3bf7c354f7bf8b70d302efaecbb577eca43`; exact source `c76385794448a1f688e302674468ca41469696dd`. Commit `a4cc206616b6fb7d0fed5341f2c59843c0739e42` adds compile-only verification, key-only PCM test, branch docs.
+- [52021920829](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52021920829) successful. Host idle peak 0, key peak 2045, 96768 stereo frames at 48077 Hz; delta energy 12365331403. Linked ALNK IRQ, core1 run/wait, render, prepare, timing, Rings Part and Clouds GranularProcessor. App 187768 B, flash free 393796 B, RAM free 3580 B, POOL free 23224 B, loader OTA 6996 B; RAM reserve fails 4096 B by 516 B. App SHA-256 e2a67497937c901eb32c057d741b901ee32642371d10aa2b00e93625e14d72b3. Verification ZIP independently downloaded; SHA-256 edfd88279f11e2f12bd667698706dcdadbd51d2fa87dfc82a80161e41b9f5348. No FWSC package. Upstream working package only user-reported; rebuilt playback not yet confirmed.
+- `6e385f8bf8f70526db6608939a47a53e006e5d53` adds separate placement-only storage buffer experiment; CPU byte SPI access, pool cleared on startup, no DSP alterations, strict reserve and bit-identical host WAV gates. Results pending. Do not treat host PCM as Harbor proof.
+
 ## 2026-12-27 — Locus v0.2 confirmed playable in Harbor; proposed working foundation
 
 - User confirms https://github.com/stevexfer/FM1_Locus/releases/tag/v0.2 works well in Harbor. Exact tag c76385794448a1f688e302674468ca41469696dd; upstream release package locus-0.2.fwsc, identity FM-1_902, 610152 B. User's Harbor hash not yet captured. MODFM1 recovery evidence and branches preserved.
