@@ -1,8 +1,5 @@
 name: RESonant Sky Resonator stage 1 package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-integration]
-    paths: ['.github/workflows/locus-resonator-stage1-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
