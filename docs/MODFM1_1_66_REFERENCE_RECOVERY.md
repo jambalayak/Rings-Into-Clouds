@@ -28,3 +28,7 @@ MODFM1's release README identifies newer panel setup and two flash parts (0x8560
 4. Restore playable dry Rings on the proven platform before integrating other models, polyphony, Clouds/Sky, Orbiter, Drums, or final UI. Preserve upstream DSP and compare PCM; no permanent quality reductions.
 
 The previous packaging workflow must remain manual-only. No package creation, deployment or flash in the reference compile workflow.
+
+## Verified reference CI result
+
+[Workflow 52017038252](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52017038252), job 160832389178: all steps passed, including exact inputs, bundled checksum, original rack_host (all passed), hash-checked SDK, compile-only guard, target and loader link, FPU single-precision-only check, native boot decoder, register-access checks, release identity FM-1_78016600 and no generated .fwsc. App image 580612 B / 581564 B slot (952 B free), RAM 87028 / 98304 B (11276 free), POOL 334864 / 344064 B (9200 free), RAM code 3684 / 32768 B. Packed boot images 4616 -> 2152 B. Loader image 15976 B, OTA 13660 B; old failed builds loader image 9636 B, OTA 8340 B. This reference satisfies the project minimum RAM and POOL reserve floors but has almost no flash space; replace unrelated engine/features rather than append. These are link/build checks, not a verified byte-identical rebuilt package or test of the user's specific MODFM1 binary.
