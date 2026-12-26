@@ -507,12 +507,12 @@ static void trk_note_off_owned(track_t *t, uint32_t note, uint32_t owner);
 #if FELUCCA_RIC_EVENT_STAGING
 /* Diagnostic-only producer handoff: keep the complete physical-key owner
  * transition even when legacy voice dispatch coalesces an overlapping pitch. */
-static void ric_rings_stage_keyboard(uint32_t key, uint32_t block_samples,
+static void ric_rings_stage_keyboard_at(uint32_t key, uint32_t block_samples, uint32_t offset,
                                      uint8_t kind, uint8_t velocity,
                                      const uint8_t *notes, uint32_t note_count)
 {
     ric_rings_note_group_t group;
-    if (!ric_rings_note_group_build_keyboard(&group, block_samples, 0u, kind,
+    if (!ric_rings_note_group_build_keyboard(&group, block_samples, offset, kind,
             (uint8_t)key, velocity, notes, note_count)) {
         ric_rings_event_transaction_storage.keyboard.count = 0u;
         ric_rings_event_transaction_storage.keyboard.overflow = 1u;
@@ -520,6 +520,12 @@ static void ric_rings_stage_keyboard(uint32_t key, uint32_t block_samples,
         return;
     }
     (void)ric_rings_event_push_keyboard(&ric_rings_event_transaction_storage, &group);
+}
+static void ric_rings_stage_keyboard(uint32_t key, uint32_t block_samples,
+                                     uint8_t kind, uint8_t velocity,
+                                     const uint8_t *notes, uint32_t note_count)
+{
+    ric_rings_stage_keyboard_at(key, block_samples, 0u, kind, velocity, notes, note_count);
 }
 #endif
 
