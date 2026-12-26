@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Compile/link the exact Locus reference without creating a firmware container."""
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+
+PIN = "c76385794448a1f688e302674468ca41469696dd"
+
+
+def symbol(syms, name):
+    matches = re.findall(r"^([0-9a-f]+) .*\s" + re.escape(name) + r"$", syms, re.M)
+    if len(matches) != 1:
+        raise RuntimeError(f"expected one symbol {name}: {matches}")
+    return int(matches[0], 16)
+
+
+def run(root, strict):
+    head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if head != PIN:
+        raise RuntimeError(f"unexpected upstream: {head}")
+    subprocess.run(["git", "-C", str(root), "diff", "--exit-code", "HEAD", "--", "firmware", "third_party", "tools"], check=True)
+    # Native builder functions, not a second implementation of the firmware.
+    spec = importlib.util.spec_from_file_location("locus_upstream_build", root / "tools/build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    build.set_app("locus")
+    build.set_fs("48")
+    build.PRODUCT = "FM-1_902"
+    build.VERSION = "0.2"
+    build.fm1pkg_make.SDK = None
+    for rel, expected in build.SDK_SHA256.items():
+        actual = hashlib.sha256(build.fm1pkg_make.sdk_file(rel)).hexdigest()
+        if actual != expected:
+            raise RuntimeError(f"SDK checksum mismatch: {rel}: {actual}")
+    build.OUT.mkdir(parents=True, exist_ok=True)
+    if list(build.OUT.rglob("*.fwsc")):
+        raise RuntimeError("unexpected pre-existing firmware container")
+    with ThreadPoolExecutor(2) as ex:
+        gen = ex.submit(build.generate)
+        loader = ex.submit(build.build_loader)
+        gen.result()
+        ota = loader.result()
+    img, syms, dis, rt, headers = build.build_app()
+    errors, notes = build.check(img, syms, dis, rt, headers)
+    errors += build.mmio_check()
+    for note in notes:
+        print("ok", note)
+    if errors:
+        raise RuntimeError(errors)
+    # Require real linked integration entry points, not strings in source.
+    linked = {name: hex(symbol(syms, name)) for name in (
+        "fm1_alnk0_irq", "fw_core1_run", "fw_core1_wait",
+        "le_render", "le_prepare", "le_load_us")}
+    for name in ("Part7Process", "GranularProcessor7Process"):
+        if name not in syms:
+            raise RuntimeError(f"missing linked DSP {name}")
+    ram = symbol(syms, "_bss_end") - 0x01C08000
+    pool = symbol(syms, "_pool_end") - symbol(syms, "_pool_start")
+    result = {
+        "source": head, "app_bytes": len(img), "app_slot": build.APP_SLOT,
+        "flash_free": build.APP_SLOT - len(img), "ram_used": ram,
+        "ram_free": 98304 - ram, "pool_used": pool, "pool_free": 344064 - pool,
+        "loader_ota_bytes": len(ota), "app_sha256": hashlib.sha256(img).hexdigest(),
+        "loader_ota_sha256": hashlib.sha256(ota).hexdigest(), "linked": linked,
+        "project_reserves_pass": (98304 - ram >= 4096 and 344064 - pool >= 8192),
+    }
+    if min(result["flash_free"], result["ram_free"], result["pool_free"]) < 0:
+        raise RuntimeError("region overflow")
+    print(json.dumps(result, indent=2))
+    (build.OUT / "resonant-sky-reference.json").write_text(json.dumps(result, indent=2) + "\n")
+    if list(build.OUT.rglob("*.fwsc")):
+        raise RuntimeError("unexpected package generation")
+    if not result["project_reserves_pass"]:
+        print("::warning::Untouched reference below project reserve floor; no integration/package gate passed")
+        if strict:
+            raise RuntimeError("project reserve floor violated")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("--require-project-reserves", action="store_true")
+    args = parser.parse_args()
+    run(args.reference.resolve(), args.require_project_reserves)
