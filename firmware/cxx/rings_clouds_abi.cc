@@ -21,6 +21,12 @@
 #include "rings_product_config.h"
 #include "rings_event_transaction_storage.h"
 #include "rings_lane_command_dispatch.h"
+#if FELUCCA_RIC_PANEL_DRY_DIAG
+extern "C" void ric_dry_stage_begin(uint32_t);
+extern "C" void ric_dry_stage_end(uint32_t);
+#define RIC_OWNER_PROFILE_BEGIN(stage) ric_dry_stage_begin(stage)
+#define RIC_OWNER_PROFILE_END(stage) ric_dry_stage_end(stage)
+#endif
 #include "rings_owner_stream_bridge.h"
 #include "marbles_rings_runtime_bindings.h"
 #include "rings_cpu1_dispatch.h"  /* compile-only: disabled CPU1 caller contract; no live callsite */
