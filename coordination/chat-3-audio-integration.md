@@ -1,3 +1,7 @@
+## 2026-12-27 — MODFM1 screenshot shows UI and Harbor dropout warning
+
+- User reports original file does not work; screenshot 4771.png shows entry 543 with populated MODFM1 interface and Harbor larger-buffer recommendation (not black at capture). Exact loaded hash, audible notes and response/stability unconfirmed. Do not interpret displayed 20% as a measured firmware performance guarantee or infer cause from dropout alert. Test identical firmware with unchanged settings except Harbor's larger-buffer option and collect health report; compare desktop if needed. Docs 62f3c343c23c106e9cd537904501c5bf93f11302; no code/firmware changes, packaging stays manual-only.
+
 ## 2026-12-27 — User identified exact MODFM1 working path; delivered bytes independently confirmed
 
 - User identifies `prebuilt/modfm1-1.66/fm1rack-1.66.fwsc` as prior working file. Archive source, rebuilt artifact and freshly materialized saved Library file compare byte-for-byte (616816 B, SHA-256 64ff04873c0c2495fecda1f78e2232cc05317a2f458846eaddbead46a4f84bb7). No need to test random older packages now. Identical bytes with original basename supplied directly from archive, no build. Need Harbor report/hash for prior installed working entry and same-file import; if difference persists analyze import/state, clock and emulator compatibility before DSP. Docs 33a1d7c3470ccbc7817fbc7c4454126ac9c68b08; manual-only packaging and all code unchanged.
