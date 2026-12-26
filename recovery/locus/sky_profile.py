@@ -10,6 +10,7 @@ APP = "firmware/apps/locus/app.c"
 HEADER = "firmware/apps/locus/locus.h"
 CLOUDS = "third_party/eurorack/clouds/dsp/granular_processor.cc"
 CORRELATOR = "third_party/eurorack/clouds/dsp/correlator.cc"
+WINDOW = "third_party/eurorack/clouds/dsp/window.h"
 
 def replace(s, a, b):
     a, b = a.encode(), b.encode()
@@ -75,7 +76,13 @@ def expected(root):
     correlator = replace(correlator,
         "    destination_bits |= destination[i + 1] >> (32 - offset_bits);",
         "    if (offset_bits) destination_bits |= destination[i + 1] >> (32 - offset_bits);")
-    return {ENGINE: engine, APP: app, HEADER: header, CLOUDS: clouds, CORRELATOR: correlator}
+    # WSOLA schedules a fresh window through Start(). Init marks it done;
+    # without clearing these two flags OverlapAdd returns without rendering.
+    window = stage1.git(root, "show", f"HEAD:{WINDOW}")
+    window = replace(window,
+        "    phase_ = 0;\n    regenerated_ = false;",
+        "    phase_ = 0;\n    done_ = false;\n    half_ = false;\n    regenerated_ = false;")
+    return {ENGINE: engine, APP: app, HEADER: header, CLOUDS: clouds, CORRELATOR: correlator, WINDOW: window}
 
 def verify(root, apply=False):
     if apply:
@@ -87,7 +94,7 @@ def verify(root, apply=False):
     original = stage1.git(root, "show", f"HEAD:{storage.PATH}")
     assert original.count(storage.OLD) == 1
     assert (root/storage.PATH).read_bytes() == original.replace(storage.OLD,storage.NEW)
-    assert set(stage1.git(root, "diff", "--name-only", "HEAD", "--", "firmware", "third_party", "tools", "host").decode().splitlines()) == {ENGINE, APP, HEADER, CLOUDS, CORRELATOR, storage.PATH}
+    assert set(stage1.git(root, "diff", "--name-only", "HEAD", "--", "firmware", "third_party", "tools", "host").decode().splitlines()) == {ENGINE, APP, HEADER, CLOUDS, CORRELATOR, WINDOW, storage.PATH}
     assert not stage1.git(root, "ls-files", "--others", "--exclude-standard", "--", "firmware", "third_party", "tools", "host")
 
 if __name__ == "__main__":
