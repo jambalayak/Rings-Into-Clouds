@@ -1005,6 +1005,7 @@ static void ric_ui_draw(void)
         if (ric_dry_perf_view) {
             cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "PROFILE ON  REC: OFF" : "PROFILE OFF  REC: ON", T_TEXT, T_BG, 230);
             cv_text_fit(5, 17, &AF_S, "MODE      N     DSPus  BLKus  MAX", T_MID, T_BG, 230);
+            cv_text_fit(5, 120, &AF_S, "ALGO: GAPS  GLO: SNAPSHOT", T_MID, T_BG, 230);
             for (uint32_t j = 0; j < 4u; ++j) {
                 const ric_perf_window_t *w = &ric_dry_perf_windows[j / 2u][j % 2u];
                 const char *names[] = {"OFF I", "OFF A", "ON I", "ON A"};
