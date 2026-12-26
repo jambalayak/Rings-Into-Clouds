@@ -41,13 +41,17 @@ def compare_dry(output):
     return results
 
 def commands(mode, toggle):
-    lines = ["master 800", "frames 10", "btn FX", "frames 1", "btn FX up", "frames 2"]
+    # A sustained, controlled test signal fills the effect buffer; route USB
+    # only to Sky (no direct USB or Rings excitation). Also play real Rings notes.
+    lines = ["master 800", "frames 10", "btn SCL", "frames 1", "btn SCL up", "frames 2",
+             "knob K2 18", "frames 5", "btn FX", "frames 1", "btn FX up", "frames 2"]
     for _ in range(mode):
         lines += ["knob SELECT 1", "frames 2"]
-    lines += ["frames 30", "btn EDIT", "frames 1", "btn EDIT up", "frames 5"]
+    lines += ["knob K1 -13", "knob K2 6", "knob K3 8", "frames 30",
+              "btn EDIT", "frames 1", "btn EDIT up", "usbtone 220 -12", "frames 200"]
     for note in (7,11,14,9,16,12,7,14,11,16,9,12):
         lines += [f"key {note} down","frames 2",f"key {note} up","frames 8"]
-    lines += ["btn REC","frames 1","btn REC up","frames 25",
+    lines += ["btn REC","frames 1","btn REC up","frames 10","usbtone 0","frames 8",
               "btn FX","frames 1","btn FX up","frames 2"] # Sky Blend page
     # Mode zero also verifies the K4 explicit BYPASS/ON enum, others EDIT.
     if mode == 0:
@@ -92,7 +96,7 @@ def check_dynamic(a,b,mode):
         last = ramp
     assert [v for _,v in changes] == [240,0,240], (mode,changes)
     resumed = changes[-1][0]
-    assert any(m[:2] != m[2:] for m in bm[resumed:resumed+8000]), ("no resumed wet tail",mode)
+    assert any(m[:2] != m[2:] for m in bm[resumed:resumed+8000]), ("no resumed wet tail",mode, max(abs(x) for v in br[resumed:resumed+8000] for x in v[3:]), max(abs(x) for v in br for x in v[3:]))
     assert any(m[:2] != m[2:] for m in am[changes[1][0]:resumed]), ("no wet signal during bypass",mode)
     return {"mode":mode,"frames":len(br),"ramps_completed":[v for _,v in changes],"wet_tail_resumed":True,
             "raw_clouds_match":True,"raw_rings_match":True,"bypass_exact_dry":True}
