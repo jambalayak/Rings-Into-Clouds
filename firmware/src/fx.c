@@ -10,6 +10,7 @@ static volatile uint8_t ric_dry_panel_diag = 1u;
 /* Dry-profile telemetry: written by audio ISR, read by panel UI. */
 static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
 static uint32_t ric_dry_stage_start[4];
+static volatile uint32_t ric_dry_overrange_samples;
 static volatile uint32_t ric_dry_stage_peak[4];
 void ric_dry_stage_begin(uint32_t stage) { ric_dry_stage_start[stage] = fm1_ticks(); }
 void ric_dry_stage_end(uint32_t stage) {
@@ -776,6 +777,9 @@ static void mix_block(int32_t *out, uint32_t n)
         for (i = 0; i < n; ++i) {
             int32_t l = ((mix_l[i] >> 2) * mg) >> 10;
             int32_t r = ((mix_r[i] >> 2) * mg) >> 10;
+            /* Count pre-protection Q15 excursions without changing audio. */
+            ric_dry_overrange_samples += (l > 32767 || l < -32768);
+            ric_dry_overrange_samples += (r > 32767 || r < -32768);
             master_out(&l, &r);
             out[2u * i] = l;
             out[2u * i + 1u] = r;
