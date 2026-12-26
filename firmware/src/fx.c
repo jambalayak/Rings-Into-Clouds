@@ -12,6 +12,7 @@ static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
 #include "ric_perf_window.h"
 /* Only the exclusive main-context diagnostic may change this flag. */
+static ric_perf_window_t ric_dry_panel_windows[2]; /* [full, scan-only] */
 static ric_perf_window_t ric_dry_perf_windows[2][2]; /* [profiling][active] */
 static uint32_t ric_dry_last_dsp;
 static uint8_t ric_dry_last_valid, ric_dry_perf_view;
