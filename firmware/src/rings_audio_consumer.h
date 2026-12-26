@@ -19,6 +19,8 @@ int32_t ric_audio_consumer_process(const float *input, uint32_t input_frames,
 uint32_t ric_audio_consumer_faulted(void);
 /* CPU1 context: 0 healthy; 1 merge, 2 input rate, 3 strummer,
  * 4 dispatch, 5 renderer, 6 drain, 7 output rate. */
+/* Low byte: owned lanes; next byte: released undrained lanes. */
+uint32_t ric_audio_consumer_lane_counts(void);
 uint32_t ric_audio_consumer_fault_stage(void);
 #ifdef __cplusplus
 }
