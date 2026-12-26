@@ -11,7 +11,7 @@ gen = ["make_units.py"]
 o2 = ["rings_backend.cc", "units/*.cc"]
 o2_cflags = ["-std=gnu++11", "-DTEST", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off", "-fdata-sections"]
 include = ["../../third_party/eurorack"]
-device_include = ["../../firmware/cxx"]
+device_include = ["target_include", "../../firmware/cxx"]
 licence = "MPL-2.0"
 tagline = "RESONANT SKY recovery: original mono Rings STRING"
 credits = "Mutable Instruments Rings (MIT), fm1-base (MPL-2.0)"
