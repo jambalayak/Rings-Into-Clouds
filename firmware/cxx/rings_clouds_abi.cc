@@ -336,6 +336,11 @@ extern "C" int32_t ric_audio_consumer_process(
     return 0;
 }
 
+extern "C" uint32_t ric_audio_consumer_lane_counts(void)
+{
+    return ric::rings_event::OwnerStreamLaneCounts(&ric_owner_stream_storage);
+}
+
 extern "C" uint32_t ric_audio_consumer_fault_stage(void)
 {
     return ric_owner_stream_storage.faulted;
