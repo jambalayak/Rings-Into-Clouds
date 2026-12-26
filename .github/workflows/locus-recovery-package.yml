@@ -1,8 +1,5 @@
 name: Locus recovery package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-foundation]
-    paths: ['.github/workflows/locus-recovery-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
