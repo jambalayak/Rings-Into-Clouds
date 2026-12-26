@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Measure final post-limiter stereo OUT/AUX peaks from the production owner renderer.
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -77,6 +78,8 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
   for (size_t i = 0; i < kSamples; ++i)
     input[i] = 0.035f * std::sin(static_cast<float>(i) * 0.137f);
 
+  using Clock = std::chrono::steady_clock;
+  uint64_t held_ns = 0, held_peak_ns = 0;
   float max_out = 0.0f, max_aux = 0.0f;
   // Keep all owners held and render 64 consecutive blocks so resonators reach
   // their sustained response; capture final output only after the Part limiter.
@@ -85,9 +88,17 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
     std::memset(aux, 0, sizeof(aux));
     const LaneCommandSchedule& schedule =
         block == 0u ? note_schedule : empty_schedule;
-    Require(part->ProcessWithVoiceCommands(
-                performance, patch, input, out, aux, kSamples, schedule),
-            "owner renderer rejected valid peak-measurement block");
+    const auto begin = Clock::now();
+    const bool ok = part->ProcessWithVoiceCommands(
+                performance, patch, input, out, aux, kSamples, schedule);
+    const auto end = Clock::now();
+    Require(ok, "owner renderer rejected valid peak-measurement block");
+    const uint64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin).count();
+    // Exclude attack block from held-state timing, keep all existing peak checks.
+    if (block) {
+      held_ns += ns;
+      if (ns > held_peak_ns) held_peak_ns = ns;
+    }
 
     float actual_out = 0.0f, actual_aux = 0.0f;
     for (size_t i = 0; i < kSamples; ++i) {
@@ -112,6 +123,37 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
   std::printf("PEAK %s poly=%u patch=%s OUT=%.9g AUX=%.9g\n",
               model_name, static_cast<unsigned>(polyphony), patch_name,
               static_cast<double>(max_out), static_cast<double>(max_aux));
+
+  // Use exactly the same owner identities and patch; release with zero input.
+  // This measures the first 64 release blocks, not the end of every tail.
+  LaneCommandSchedule release_schedule = {};
+  for (uint8_t voice = 0; voice < polyphony; ++voice) {
+    commands[voice].kind = ric::rings_event::kVoiceCommandNoteOff;
+    commands[voice].velocity = 0;
+  }
+  Require(ric::rings_event::BuildLaneCommandSchedule(
+              polyphony, commands, polyphony, &release_schedule),
+          "valid release measurement schedule rejected");
+  std::memset(input, 0, sizeof(input));
+  uint64_t release_ns = 0, release_peak_ns = 0;
+  for (size_t block = 0; block < 64u; ++block) {
+    const auto begin = Clock::now();
+    const bool ok = part->ProcessWithVoiceCommands(performance, patch,
+        input, out, aux, kSamples, block ? empty_schedule : release_schedule);
+    const auto end = Clock::now();
+    Require(ok, "release measurement rejected");
+    const uint64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin).count();
+    if (block) {
+      release_ns += ns;
+      if (ns > release_peak_ns) release_peak_ns = ns;
+    }
+    for (size_t i = 0; i < kSamples; ++i)
+      Require(std::isfinite(out[i]) && std::isfinite(aux[i]), "non-finite release sample");
+  }
+  std::printf("HOST PART PERF model=%s poly=%u patch=%s frames=%zu held_mean_ns=%llu held_peak_ns=%llu release_mean_ns=%llu release_peak_ns=%llu\n",
+      model_name, static_cast<unsigned>(polyphony), patch_name, kSamples,
+      static_cast<unsigned long long>(held_ns / 63u), static_cast<unsigned long long>(held_peak_ns),
+      static_cast<unsigned long long>(release_ns / 63u), static_cast<unsigned long long>(release_peak_ns));
 }
 }  // namespace
 

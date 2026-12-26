@@ -58,7 +58,7 @@ jobs:
           /tmp/ric_fir_wrap_equivalence
           python3 tools/generate_rings_float_fir.py --check
           for mode in 0 1; do
-            cc -std=c11 -Os -Wall -Wextra -Werror -ffp-contract=off -DRIC_RATE_FIR_PRECOMPUTED=$mode tests/ric_fir_performance.c -o /tmp/ric_fir_bench_$mode
+            cc -std=c11 -Os -Wall -Wextra -Werror -ffp-contract=off -DRIC_RATE_FIR_PRECOMPUTED=$mode -Ifirmware/src tests/ric_fir_performance.c -o /tmp/ric_fir_bench_$mode
             /tmp/ric_fir_bench_$mode | tee /tmp/ric_fir_bench_$mode.txt
           done
           old_hash="$(sed -n 's/.*hash=\([0-9a-f]*\).*/\1/p' /tmp/ric_fir_bench_0.txt)"
