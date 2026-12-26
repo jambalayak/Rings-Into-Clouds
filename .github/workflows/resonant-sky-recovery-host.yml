@@ -9,7 +9,7 @@ permissions:
 jobs:
   host:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,3 +37,47 @@ jobs:
         run: |
           .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py recovery/foundation --host
           .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py recovery/rings --host
+      - name: Install JieLi toolchain
+        run: bash tools/get_toolchain.sh
+      - name: Install pinned AC79 SDK
+        run: |
+          git clone --depth 1 --single-branch --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+          echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Enable compile-link-only gate on pinned platform
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".recovery-reference/fm1-base/tools/build.py")
+          s = p.read_text()
+          old = '    with ThreadPoolExecutor(2) as ex:'
+          end = '    img, syms, dis, rt = build_app()'
+          assert s.count(old) == 1 and s.count(end) == 1
+          start = s.index(old)
+          s = s[:start] + '    generate()\n' + s[s.index(end, start):]
+          anchor = '    def on(key, env, default):'
+          assert s.count(anchor) == 1
+          s = s.replace(anchor, '    return 0  # recovery: no loader or package\n' + anchor)
+          p.write_text(s)
+          PY
+      - name: Target compile and link both recovery apps
+        run: |
+          set -euo pipefail
+          for app in foundation rings; do
+            .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py "recovery/$app" 2>&1 | tee "$app-target.log"
+          done
+      - name: Enforce linked RAM and POOL reserves
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          for app in ("foundation", "rings"):
+              matches = re.findall(r"RAM \.data\+\.bss (\d+) B of (\d+); pool (\d+) B of (\d+)", Path(f"{app}-target.log").read_text())
+              assert len(matches) == 1, (app, matches)
+              used, total, pool, capacity = map(int, matches[0])
+              assert total == 96*1024 and capacity == 0x54000, (app, total, capacity)
+              assert 0 < used <= total and 0 <= pool <= capacity
+              print(f"{app}: RAM free {total-used} B; POOL free {capacity-pool} B")
+              assert total-used >= 4096 and capacity-pool >= 8192, app
+              assert not list(Path(f"recovery/{app}/build").glob("*.fwsc")), "Unexpected package"
+          PY
