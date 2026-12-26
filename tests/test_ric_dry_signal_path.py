@@ -626,6 +626,24 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    def test_executable_scan_isolation(self):
+        import subprocess
+        import tempfile
+        timer = (SRC / "timer5.c").read_text()
+        start = timer.index("#if FELUCCA_RIC_AUDIO_POLL_DIAG && FELUCCA_RIC_PERF_SCAN_OFF")
+        end = timer.index("#endif", start) + len("#endif")
+        program = "#include <assert.h>\nstatic unsigned scans;\nvoid fm1_input_tick(void) { ++scans; }\nint main(void) {\n" + timer[start:end] + "\nassert(scans == EXPECT); return 0; }\n"
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "scan.c"
+            exe = Path(d) / "scan"
+            src.write_text(program)
+            for diag, off, expected in ((0, 0, 1), (1, 0, 1), (1, 1, 0)):
+                subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                f"-DFELUCCA_RIC_AUDIO_POLL_DIAG={diag}",
+                                f"-DFELUCCA_RIC_PERF_SCAN_OFF={off}", f"-DEXPECT={expected}",
+                                str(src), "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)
+
     def test_executable_lcd_isolation(self):
         import subprocess
         import tempfile
