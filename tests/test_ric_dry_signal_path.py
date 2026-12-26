@@ -347,6 +347,8 @@ int main(void) {
         prelude = r"""
 #include <stdint.h>
 #include <assert.h>
+#include "ric_perf_window.h"
+static ric_perf_window_t ric_dry_panel_windows[2];
 #define FM1_TICKS_PER_US 1u
 #define FELUCCA_RIC_AUDIO_POLL_DIAG 1
 #define FELUCCA_UART 1
@@ -387,6 +389,10 @@ int main(void) {
     assert(felucca_dbg.nested == 5 && uac == 1 && usb == 2 && timer5_usb_owed);
     felucca_dbg.in_audio = 0;
     panel_poll_diag(); assert(usb == 3 && !timer5_usb_owed && !masked);
+    assert(ric_dry_panel_windows[1].count == 6);
+    assert(ric_dry_panel_windows[0].count == 0);
+    now += 100; panel_poll_diag();
+    assert(ric_dry_panel_windows[0].count == 1);
     return 0;
 }
 """
@@ -395,7 +401,7 @@ int main(void) {
             exe = Path(d) / "panel"
             src.write_text(prelude + timer + main[a:b] + checks)
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            str(src), "-o", str(exe)], check=True)
+                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_cooperative_lcd_wait(self):
