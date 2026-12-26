@@ -846,9 +846,9 @@ static void ric_ui_draw(void)
 #if FELUCCA_RIC_PANEL_DRY_DIAG
     if (ric_ui.page == RIC_UI_PERFORMANCE) {
         char value[16];
-        const char *names[] = {"KEY", "EVT", "BAD", "ACT", "DAC"};
+        const char *names[] = {"KEY", "EVT", "BAD", "ACT", "DAC", "OVR"};
         uint32_t vals[] = {ric_dry_key_edges, ric_dry_events, ric_dry_invalid,
-                           ric_dry_active_peak, ric_dry_dac_peak >> OUT_SHIFT};
+                           ric_dry_active_peak, ric_dry_dac_peak >> OUT_SHIFT, ric_dry_overrange_samples};
         const char *entry_names[] = {"IDLE", "DSP", "PEND", "HALF", "ENTRY"};
         uint32_t entry_vals[] = {ric_dry_dsp_idle_ticks / FM1_TICKS_PER_US, ric_dry_dsp_active_ticks / FM1_TICKS_PER_US,
                                  ric_dry_pending_seen, ric_dry_half_entries, ric_dry_audio_entries};
@@ -865,11 +865,11 @@ static void ric_ui_draw(void)
             ric_ui_format_i32(value, (int32_t)entry_vals[j]);
             cv_text_fit(x, 80, &AF_S, value, T_TEXT, T_BG, 45);
         }
-        for (uint32_t j = 0; j < 5u; ++j) {
-            int32_t x = 5 + (int32_t)j * 47;
+        for (uint32_t j = 0; j < 6u; ++j) {
+            int32_t x = 5 + (int32_t)j * 39;
             cv_text(x, 92, &AF_S, names[j], T_MID);
             ric_ui_format_i32(value, (int32_t)vals[j]);
-            cv_text_fit(x, 103, &AF_S, value, T_TEXT, T_BG, 45);
+            cv_text_fit(x, 103, &AF_S, value, T_TEXT, T_BG, 37);
         }
     } else
 #endif
