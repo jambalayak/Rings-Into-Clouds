@@ -273,7 +273,7 @@ jobs:
         run: python3 tools/apply_rings_production_tail_energy.py
       - name: Verify exact compact delay energy arithmetic
         run: |
-          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack -Ifirmware/cxx tests/ric_compact_energy_exact_test.cc -o /tmp/ric_compact_energy_exact_test
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack -idirafter firmware/cxx tests/ric_compact_energy_exact_test.cc -o /tmp/ric_compact_energy_exact_test
           /tmp/ric_compact_energy_exact_test
       - name: Add host-only final stereo OUT/AUX peak diagnostics
         run: python3 tools/apply_rings_owner_output_peak_diagnostics.py
