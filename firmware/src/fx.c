@@ -9,13 +9,14 @@
 static volatile uint8_t ric_dry_panel_diag = 1u;
 /* Dry-profile telemetry: written by audio ISR, read by panel UI. */
 static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
-static uint32_t ric_dry_stage_start[4];
+static uint32_t ric_dry_stage_start[4], ric_dry_stage_total[4];
+static volatile uint32_t ric_dry_profile_blocks;
 static volatile uint32_t ric_dry_overrange_samples;
 static volatile uint32_t ric_dry_stage_peak[4];
 void ric_dry_stage_begin(uint32_t stage) { ric_dry_stage_start[stage] = fm1_ticks(); }
 void ric_dry_stage_end(uint32_t stage) {
     uint32_t elapsed = fm1_ticks() - ric_dry_stage_start[stage];
-    if (elapsed > ric_dry_stage_peak[stage]) ric_dry_stage_peak[stage] = elapsed;
+    ric_dry_stage_total[stage] += elapsed;
 }
 
 static volatile uint32_t ric_dry_blocks, ric_dry_errors, ric_dry_active, ric_dry_peak, ric_dry_active_peak;
@@ -755,9 +756,15 @@ static void mix_block(int32_t *out, uint32_t n)
         const float *left = 0, *right = 0;
         uint32_t frames = 0u, active = 0u;
         ++ric_dry_blocks;
+        for (uint32_t stage = 0; stage < 4u; ++stage) ric_dry_stage_total[stage] = 0u;
         uint32_t dsp_start = fm1_ticks();
         int32_t dsp_result = ric_audio_consumer_process(0, n, &left, &right, &frames, &active);
         uint32_t dsp_ticks = fm1_ticks() - dsp_start;
+        if (ric_dry_stage_total[0] || ric_dry_stage_total[1] || ric_dry_stage_total[2] || ric_dry_stage_total[3]) ++ric_dry_profile_blocks;
+        for (uint32_t stage = 0; stage < 4u; ++stage) {
+            if (ric_dry_stage_total[stage] > ric_dry_stage_peak[stage])
+                ric_dry_stage_peak[stage] = ric_dry_stage_total[stage];
+        }
         if (dsp_result == 0 && frames == n) {
             if (active) {
                 if (dsp_ticks > ric_dry_dsp_active_ticks) ric_dry_dsp_active_ticks = dsp_ticks;
