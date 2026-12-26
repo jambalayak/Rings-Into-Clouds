@@ -24,7 +24,11 @@ static inline void fm1_timer5_service(uint8_t scan_only)
     uint32_t t0 = fm1_ticks(), usb_due = sub % 5u == 0u;
     fm1_timer5_ack();
     felucca_dbg.timer_irqs++;
+#if FELUCCA_RIC_AUDIO_POLL_DIAG && FELUCCA_RIC_PERF_SCAN_OFF
+    /* Diagnostic only: keep timekeeping and transport services intact. */
+#else
     fm1_input_tick();
+#endif
     {   /* milliseconds from the 24 MHz TIMER4 (robust to a late tick) */
         static uint32_t last, acc;
         acc += t0 - last;
