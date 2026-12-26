@@ -141,6 +141,10 @@ class DrySignalPath(unittest.TestCase):
 #include <assert.h>
 #include <string.h>
 #include "ric_audio_poll_gate.h"
+#include "ric_dma_signal_diag.h"
+#define FELUCCA_RIC_PERF_EXCITE 1
+static ric_dma_signal_diag_t ric_dry_dma_signal;
+static uint32_t ric_dry_render_signal_peak;
 #ifndef HALF_FRAMES
 #define HALF_FRAMES 128u
 #endif
@@ -172,6 +176,7 @@ static void audio_block(ric_audio_q15_overlay_t *o, uint32_t n) {
     assert(n == CTL);
     assert(felucca_dbg.stage == (HALF_FRAMES == 128u ? 20u : 60u) + renders % BLOCKS);
     for (uint32_t i = 0; i < 2u * CTL; ++i) o->mix_words[i] = 1000 + (int32_t)renders;
+    ric_dry_render_signal_peak = 1000u + renders;
     ++renders; now += cost;
 }
 static void expect_half(uint32_t half, int32_t value) {
@@ -182,6 +187,7 @@ static void expect_half(uint32_t half, int32_t value) {
 """
         checks = r"""
 int main(void) {
+    assert(ric_c_float_runtime_probe());
     (void)ric_dry_ui_draw_peak;
     (void)ric_dry_scan_peak; (void)ric_dry_scan_late;
     now = 20; pending = FM1_AUDIO_HALF; cost = 1000;
@@ -193,6 +199,8 @@ int main(void) {
     now = PERIOD + 10; ric_audio_poll_diag();
     assert(renders == 1u * BLOCKS && acks == 1 && ric_dry_poll_published == 0);
     assert(ric_dry_poll_prime == 1 && scans == 3u + BLOCKS);
+    assert(ric_dry_dma_signal.rendered == 1 && !ric_dry_dma_signal.published &&
+           !ric_dry_dma_signal.discarded && ric_dry_dma_signal.pending_peak == 999u + BLOCKS);
     expect_half(0, 0); expect_half(1, 0);
     now = 2 * PERIOD - 50; ric_audio_poll_diag();
     now = 2 * PERIOD + 10; pending = FM1_AUDIO_HALF;
@@ -224,6 +232,8 @@ int main(void) {
     ric_audio_poll_diag();
     assert(felucca_dbg.stage == 9u && renders == 4u * BLOCKS && acks == 4);
     assert(ric_dry_poll_published == 2 && ric_dry_poll_late == 3);
+    assert(ric_dry_dma_signal.rendered == 4 && ric_dry_dma_signal.published == 2 &&
+           ric_dry_dma_signal.discarded == 2 && !ric_dry_dma_signal.pending_peak);
     for (uint32_t w = 0; w < 64; ++w) assert(abuf.blocks[0].mix_words[w] == 1000 + (int32_t)(3u * BLOCKS));
     for (uint32_t b = 1; b < BLOCKS; ++b)
         for (uint32_t w = 0; w < 64; ++w)
@@ -234,6 +244,8 @@ int main(void) {
     now = 10 * PERIOD + 10; cost = 2u * PERIOD / BLOCKS + 100; ric_audio_poll_diag();
     assert(renders == 5u * BLOCKS && acks == 5 && ric_dry_poll_published == 2);
     assert(ric_dry_poll_late == 5);
+    assert(ric_dry_dma_signal.rendered == 5 && ric_dry_dma_signal.published == 2 &&
+           ric_dry_dma_signal.discarded == 3 && !ric_dry_dma_signal.pending_peak);
     expect_half(0, 0); expect_half(1, 0);
 
     // Same pending after a long render, then a fresh transition observed
@@ -253,6 +265,9 @@ int main(void) {
         for (uint32_t w = 0; w < 64; ++w)
             assert(abuf.blocks[BLOCKS+b].mix_words[w] == 1000 + (int32_t)(5u * BLOCKS) + (int32_t)b);
 
+    assert(ric_dry_dma_signal.rendered == 7 && ric_dry_dma_signal.published == 3 &&
+           ric_dry_dma_signal.discarded == 3 && ric_dry_dma_signal.pending_peak);
+    assert(ric_dry_dma_signal.published_peak == 999u + 6u * BLOCKS);
     // Phase boundary polls account the elapsed gap to the phase ending.
     // Check wrap, repeated observations, and that no audio is generated.
     pending = 0; ric_dry_poll_seen = 0;
@@ -280,6 +295,7 @@ int main(void) {
 #include <stdio.h>
 #include <time.h>
 int main(void) {
+    assert(ric_c_float_runtime_probe());
     (void)ric_dry_ui_draw_peak;
     (void)ric_dry_scan_peak; (void)ric_dry_scan_late;
     (void)ric_audio_poll_phase;
@@ -306,6 +322,9 @@ int main(void) {
     assert(frames == 4096u * CTL);
     assert(ric_dry_poll_late == 0 && ric_dry_poll_prime == 1);
     assert(ric_dry_poll_published == 4096u / BLOCKS);
+    assert(ric_dry_dma_signal.published == 4096u / BLOCKS &&
+           ric_dry_dma_signal.rendered == 4096u / BLOCKS + 1 &&
+           !ric_dry_dma_signal.discarded && ric_dry_dma_signal.pending_peak);
     printf("DMA benchmark frames=%u published=%u late=%u hash=%08x host_seconds=%.6f\n",
            frames, ric_dry_poll_published, ric_dry_poll_late, hash,
            (double)(clock() - began) / CLOCKS_PER_SEC);
@@ -818,6 +837,58 @@ int main(void) {
         self.assertIn("fm1_ticks() - ric_dry_stage_start[stage]", fx)
         self.assertIn('{"UP", "STRUM", "PART", "DOWN", "TAIL"}', ui)
         self.assertIn("ric_dry_stage_peak[j] / FM1_TICKS_PER_US", ui)
+
+    def test_signal_accounting_and_runtime_float_probe(self):
+        import subprocess
+        import tempfile
+        audio = (SRC / "audio.c").read_text()
+        block = audio[audio.index("        for (i = 0; i < 2u * n; ++i) {",
+                                  audio.index("mix_block(out, n);")):
+                      audio.index("        if (ric_dry_last_valid")]
+        self.assertLess(block.index("if (!ric_dry_dac_probe)"),
+                        block.index("ric_dry_render_signal_peak = magnitude"))
+        self.assertIn("ric_dry_float_probe_ok = ric_c_float_runtime_probe();", audio)
+        poll = audio[audio.index("static void ric_audio_poll_diag(void)"):
+                     audio.index("static void ric_audio_poll_phase")]
+        self.assertLess(poll.index("fm1_audio_ack_half();"),
+                        poll.index("ric_dma_signal_resolve(&ric_dry_dma_signal, publish);"))
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn('"C FLOAT: PASS"', ui)
+        self.assertIn('"AUD LOST"', ui)
+        program = r"""
+#include <assert.h>
+#include "ric_dma_signal_diag.h"
+int main(void) {
+    ric_dma_signal_diag_t s = {0};
+    assert(ric_c_float_runtime_probe());
+    ric_dma_signal_rendered(&s, 0);
+    ric_dma_signal_resolve(&s, 1);
+    assert(s.rendered == 0 && s.published == 0 && s.discarded == 0);
+    ric_dma_signal_rendered(&s, 99);
+    ric_dma_signal_resolve(&s, 0);
+    ric_dma_signal_resolve(&s, 1);
+    assert(s.rendered == 1 && s.discarded == 1 && !s.published_peak);
+    ric_dma_signal_rendered(&s, 20);
+    ric_dma_signal_resolve(&s, 1);
+    ric_dma_signal_rendered(&s, 10);
+    ric_dma_signal_resolve(&s, 1);
+    assert(s.rendered == 3 && s.published == 2 && s.published_peak == 20);
+    ric_dma_signal_rendered(&s, 400);
+    ric_dma_signal_rendered(&s, 5);
+    assert(s.rendered == 5 && s.published == 2 && s.discarded == 2 &&
+           s.pending_peak == 5 && s.published_peak == 20);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "signal.c"
+            exe = Path(d) / "signal"
+            src.write_text(program)
+            for opt in ("-O0", "-O2", "-Os"):
+                subprocess.run(["cc", "-std=c11", opt, "-Wall", "-Wextra",
+                                "-Werror", "-ffp-contract=off", "-I", str(SRC),
+                                str(src), "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)
 
     def test_peak_telemetry(self):
         fx = (SRC / "fx.c").read_text()

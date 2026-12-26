@@ -76,6 +76,11 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 #if FELUCCA_RIC_PANEL_DRY_DIAG
 static volatile uint8_t ric_dry_dac_probe;
 static volatile uint32_t ric_dry_dac_peak;
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+#include "ric_dma_signal_diag.h"
+static ric_dma_signal_diag_t ric_dry_dma_signal;
+static uint32_t ric_dry_render_signal_peak, ric_dry_float_probe_ok;
+#endif
 static volatile uint32_t ric_dry_irq_entries, ric_dry_half_entries, ric_dry_audio_entries;
 static volatile uint32_t ric_dry_pending_seen, ric_dry_audio_init_stage;
 /* Main-loop observations only: distinct from ISR-owned counters above. */
@@ -153,6 +158,10 @@ static void audio_block(
                 uint32_t sample = (uint32_t)out[i];
                 uint32_t magnitude = out[i] < 0 ? 0u - sample : sample;
                 if (magnitude > ric_dry_dac_peak) ric_dry_dac_peak = magnitude;
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+                if (magnitude > ric_dry_render_signal_peak)
+                    ric_dry_render_signal_peak = magnitude;
+#endif
             }
         }
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
@@ -451,11 +460,15 @@ static void ric_audio_poll_diag(void)
             dst[w] = publish ? ric_dry_poll_stage[b].mix_words[w] : 0;
     }
     if (!publish && ready) ++ric_dry_poll_late;
-    ready = 0;
     *breadcrumb = 29u;
     if (!ric_dry_poll_can_publish(half, epoch, 0u))
         goto late;
     fm1_audio_ack_half();
+#if FELUCCA_RIC_PERF_EXCITE
+    ric_dma_signal_resolve(&ric_dry_dma_signal, publish);
+    ric_dry_render_signal_peak = 0u;
+#endif
+    ready = 0;
     if (publish) ++ric_dry_poll_published;
     else ++ric_dry_poll_prime;
 
@@ -472,6 +485,10 @@ static void ric_audio_poll_diag(void)
     source_half = (uint8_t)half;
     source_epoch = epoch;
     ready = fm1_ticks() - epoch < 2u * RIC_POLL_HALF_TICKS;
+#if FELUCCA_RIC_PERF_EXCITE
+    ric_dma_signal_rendered(&ric_dry_dma_signal, ric_dry_render_signal_peak);
+    if (!ready) ric_dma_signal_resolve(&ric_dry_dma_signal, 0);
+#endif
     if (!ready) ++ric_dry_poll_late;
     goto timed;
 
@@ -479,6 +496,9 @@ late:
     /* A copy interrupted by DMA movement may be partial; do not ACK the
      * new pending half or replay the interrupted render. */
     ready = 0;
+#if FELUCCA_RIC_PERF_EXCITE
+    ric_dma_signal_resolve(&ric_dry_dma_signal, 0);
+#endif
     ++ric_dry_poll_late;
 timed:
     *breadcrumb = prior_stage;
@@ -503,6 +523,9 @@ static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_
     uint32_t i;
 #if FELUCCA_RIC_PANEL_DRY_DIAG
     ric_dry_audio_init_stage = 1u;
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+    ric_dry_float_probe_ok = ric_c_float_runtime_probe();
+#endif
 #endif
 #if FELUCCA_RIC_EVENT_STAGING && FELUCCA_RIC_RUNTIME
     for (i = 0; i < 2u * HALF_WORDS; i++)

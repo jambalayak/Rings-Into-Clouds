@@ -221,7 +221,7 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         if (ric_ui.page == RIC_UI_GLOBAL) {
 #if FELUCCA_RIC_PERF_EXCITE
-            ric_dry_perf_view = (uint8_t)((ric_dry_perf_view + 1u) % 4u);
+            ric_dry_perf_view = (uint8_t)((ric_dry_perf_view + 1u) % 5u);
 #else
             ric_dry_perf_view ^= 1u;
 #endif
@@ -1013,7 +1013,26 @@ static void ric_ui_draw(void)
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         char diagnostic[20];
 #if FELUCCA_RIC_PERF_EXCITE
-        if (ric_dry_perf_view >= 2u) {
+        if (ric_dry_perf_view == 4u) {
+            /* Manual snapshot. All fields copied before any text rendering. */
+            const uint32_t values[] = {ric_dry_audio_entries, ric_dry_poll_published,
+                ric_dry_dma_signal.rendered, ric_dry_dma_signal.published,
+                ric_dry_dma_signal.discarded, ric_dry_dma_signal.pending_peak != 0u,
+                ric_dry_dma_signal.published_peak >> OUT_SHIFT,
+                ric_dry_dac_peak >> OUT_SHIFT};
+            const char *names[] = {"ENTRY", "PUB", "SYNTH", "AUD PUB",
+                "AUD LOST", "PENDING", "PUB PEAK", "GEN PEAK"};
+            cv_text_fit(5, 3, &AF_S, ric_dry_float_probe_ok ?
+                "C FLOAT: PASS" : "C FLOAT: FAIL", T_TEXT, T_BG, 230);
+            for (uint32_t j = 0; j < 8u; ++j) {
+                int32_t x = 5 + (int32_t)(j % 3u) * 79;
+                int32_t y = 19 + (int32_t)(j / 3u) * 26;
+                cv_text_fit(x, y, &AF_S, names[j], T_MID, T_BG, 75);
+                ric_ui_format_i32(diagnostic, values[j]);
+                cv_text_fit(x, y + 11, &AF_S, diagnostic, T_TEXT, T_BG, 75);
+            }
+            cv_text_fit(5, 103, &AF_S, "GLO: REFRESH  ALGO: NEXT", T_MID, T_BG, 230);
+        } else if (ric_dry_perf_view >= 2u) {
             cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "LANES us PROFILE ON" : "LANES us PROFILE OFF", T_TEXT, T_BG, 230);
             cv_text_fit(5, 16, &AF_S, ric_dry_perf_view == 2u ? "LANE  N   DSP  PART  DOWN  TAIL" : "LANE  N   UP  STRUM  BLK  REJ", T_MID, T_BG, 230);
             const char *names[] = {"0", "1", "2", "3", "4", "REL", "MIX"};
