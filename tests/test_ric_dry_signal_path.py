@@ -546,16 +546,18 @@ int main(void) {
         start = fx.index("static uint8_t ric_dry_profile_enabled")
         end = fx.index("\n}", fx.index("void ric_dry_stage_end", start)) + 2
         hooks = fx[start:end]
-        reset = fx[fx.index("        for (uint32_t stage = 0; stage < 4u; ++stage) ric_dry_stage_total"):fx.index("        uint32_t dsp_start = fm1_ticks();")]
+        reset = fx[fx.index("        for (uint32_t stage = 0; stage < 5u; ++stage) ric_dry_stage_total"):fx.index("        uint32_t dsp_start = fm1_ticks();")]
         publish = fx[fx.index("        if (ric_dry_stage_total[0]"):fx.index("        if (dsp_result == 0 && frames == n)")]
         program = "#include <stdint.h>\n#include <assert.h>\nstatic uint32_t now;\nstatic uint32_t fm1_ticks(void) { return now; }\n" + hooks + "\nint main(void) {\n" + reset + """
         now = 0xfffffff0u;
         ric_dry_stage_begin(2); now += 24; ric_dry_stage_end(2);
         ric_dry_stage_begin(2); now += 48; ric_dry_stage_end(2);
         ric_dry_stage_begin(0); now += 12; ric_dry_stage_end(0);
+        ric_dry_stage_begin(4); now += 31; ric_dry_stage_end(4);
         """ + publish + """
         assert(ric_dry_stage_peak[2] == 72 && ric_dry_stage_peak[0] == 12);
         assert(ric_dry_profile_blocks == 1);
+        assert(ric_dry_stage_peak[4] == 31);
         """ + reset + publish + """
         assert(ric_dry_stage_peak[2] == 72 && ric_dry_profile_blocks == 1);
         ric_dry_profile_enabled = 0;
