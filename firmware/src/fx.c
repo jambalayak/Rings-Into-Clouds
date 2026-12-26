@@ -783,6 +783,12 @@ static void mix_block(int32_t *out, uint32_t n)
             if (active) {
                 if (dsp_ticks > ric_dry_dsp_active_ticks) ric_dry_dsp_active_ticks = dsp_ticks;
             } else if (dsp_ticks > ric_dry_dsp_idle_ticks) ric_dry_dsp_idle_ticks = dsp_ticks;
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+            /* Count reported active lanes, not scheduled note owners. */
+            static volatile uint32_t ric_bench_active_hist[5];
+            if (active <= 4u) ++ric_bench_active_hist[active];
+            (void)ric_bench_active_hist[0];
+#endif
             ric_dry_active = active;
             if (active > ric_dry_active_peak) ric_dry_active_peak = active;
             int32_t peak = ric_rings_render_mix_stereo(
