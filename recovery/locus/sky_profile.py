@@ -8,6 +8,7 @@ import storage_pool_variant as storage
 ENGINE = stage1.ENGINE
 APP = "firmware/apps/locus/app.c"
 HEADER = "firmware/apps/locus/locus.h"
+CLOUDS = "third_party/eurorack/clouds/dsp/granular_processor.cc"
 
 def replace(s, a, b):
     a, b = a.encode(), b.encode()
@@ -61,7 +62,13 @@ def expected(root):
         ("fw_led_button(FW_BTN_EDIT, page == P_SEQ && (in->held & FW_BIT(FW_BTN_EDIT)));", "fw_led_button(FW_BTN_EDIT, ((page == P_LOC_A || page == P_LOC_B) && le_sky_enabled) ||\n                  (page == P_SEQ && (in->held & FW_BIT(FW_BTN_EDIT))));"),
     ]:
         app = replace(app, old, new)
-    return {ENGINE: engine, APP: app, HEADER: header}
+    # Native interpolation assumes an index strictly below the last entry.
+    # At 100% wet the mathematically correct endpoint is table[16], not [17].
+    clouds = stage1.git(root, "show", f"HEAD:{CLOUDS}")
+    clouds = replace(clouds,
+        "    float fade_in = Interpolate(lut_xfade_in, dry_wet, 16.0f);\n    float fade_out = Interpolate(lut_xfade_out, dry_wet, 16.0f);",
+        "    float fade_in = dry_wet >= 1.0f ? lut_xfade_in[16] : Interpolate(lut_xfade_in, dry_wet, 16.0f);\n    float fade_out = dry_wet >= 1.0f ? lut_xfade_out[16] : Interpolate(lut_xfade_out, dry_wet, 16.0f);")
+    return {ENGINE: engine, APP: app, HEADER: header, CLOUDS: clouds}
 
 def verify(root, apply=False):
     if apply:
@@ -73,7 +80,7 @@ def verify(root, apply=False):
     original = stage1.git(root, "show", f"HEAD:{storage.PATH}")
     assert original.count(storage.OLD) == 1
     assert (root/storage.PATH).read_bytes() == original.replace(storage.OLD,storage.NEW)
-    assert set(stage1.git(root, "diff", "--name-only", "HEAD", "--", "firmware", "third_party", "tools", "host").decode().splitlines()) == {ENGINE, APP, HEADER, storage.PATH}
+    assert set(stage1.git(root, "diff", "--name-only", "HEAD", "--", "firmware", "third_party", "tools", "host").decode().splitlines()) == {ENGINE, APP, HEADER, CLOUDS, storage.PATH}
     assert not stage1.git(root, "ls-files", "--others", "--exclude-standard", "--", "firmware", "third_party", "tools", "host")
 
 if __name__ == "__main__":
