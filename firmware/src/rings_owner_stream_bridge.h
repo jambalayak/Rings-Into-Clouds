@@ -945,7 +945,10 @@ inline int32_t OwnerStreamProcess(
   s->rings_frames += converted;
   /* Pending future commands do not suppress drain feedback for unrelated
    * released lanes. The allocator helper skips logically owned lanes. */
-  if (!GroupAllocatorMarkDspDrainedLanes(&next_allocator)) return -1;
+  RIC_OWNER_PROFILE_BEGIN(4);
+  const bool drained_ok = GroupAllocatorMarkDspDrainedLanes(&next_allocator);
+  RIC_OWNER_PROFILE_END(4);
+  if (!drained_ok) return -1;
   RIC_OWNER_PROFILE_BEGIN(3);
   s->faulted = kOwnerFaultOutputRate;
   if (all_chunks_silent && !s->output_silence_remaining) {
