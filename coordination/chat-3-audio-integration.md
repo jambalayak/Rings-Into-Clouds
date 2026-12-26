@@ -1,3 +1,10 @@
+## 2026-12-27 — Exact MODFM1 release reference, after black-screen recovery
+
+- Authorized package workflow [51953006879](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51953006879) completed successfully, but user reports both foundation and mono Rings packages show black screen and no sound in Harbor. User confirms original MODFM1 package works well. This supersedes the pending runtime status below.
+- Uploaded MODFM1 archive HEAD 883cb8adf8941c5fdb75cd874223b2c9809e35ae; release candidate 1.66 commit 9b6fe64d11b457f4946deb99d13274313fcc3221, bundled package SHA-256 64ff04873c0c2495fecda1f78e2232cc05317a2f458846eaddbead46a4f84bb7. Actual user-tested MODFM1 package hash/version not confirmed.
+- Older recovery fm1-base pin 2d8ed74 was not the current release's platform: 1.66 pins 0a31f39f6cf4d263e34debda6ebf03375c799ffb (newer panel and both flash parts), eurorack f4cfa7697095a28d292bff758beb51deb49b5a86, packed boot, CPU2 with fallback and USB audio. This mismatch is evidence, not a proven root cause.
+- Recovery commit 02b6d14268b362e2632f63175726d023aa40e0c4 restores manual-only packaging and adds original release host execution + compile/link-only workflow (original loader and boot-pack checks; no new .fwsc). Details: docs/MODFM1_1_66_REFERENCE_RECOVERY.md. YAML and embedded Python syntax validated locally; target CI not yet verified. Do not resume incremental DSP patches on the failed platform. Next: verify reference CI, then user-authorized unchanged reference package as control, then incremental minimal app changes; preserve full DSP, all workstream branches and frozen integration.
+
 ## 2026-12-27 — Authorized recovery packages
 
 - User explicitly authorized both diagnostic packages. Commit 9b355094088ab338b994dac88562f517e8c6e14b adds separate branch-restricted packaging workflow, preserving compile-only workflow, exact pins, host regressions, math dependencies and memory gates. Full platform loader/package path enabled; named artifacts and SHA256SUMS uploaded only after gates pass. CI pending; no flash/release. Existing MODFM1 reference Harbor listening still outstanding.
