@@ -626,6 +626,25 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    def test_executable_lcd_isolation(self):
+        import subprocess
+        import tempfile
+        main = (SRC / "main.c").read_text()
+        start = main.index("#if FELUCCA_RIC_AUDIO_POLL_DIAG && FELUCCA_RIC_PERF_LCD_OFF")
+        end = main.index("#if FELUCCA_RIC_AUDIO_POLL_DIAG\n        uint32_t draw_ticks", start)
+        gate = main[start:end]
+        program = "#include <assert.h>\nstatic unsigned draws;\nvoid ui_draw(void) { ++draws; }\nint main(void) {\n" + gate + "\nassert(draws == EXPECT); return 0; }\n"
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "lcd_gate.c"
+            exe = Path(d) / "lcd_gate"
+            src.write_text(program)
+            for diag, off, expected in ((0, 0, 1), (1, 0, 1), (1, 1, 0)):
+                subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                f"-DFELUCCA_RIC_AUDIO_POLL_DIAG={diag}",
+                                f"-DFELUCCA_RIC_PERF_LCD_OFF={off}", f"-DEXPECT={expected}",
+                                str(src), "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)
+
     def test_stage_profiling(self):
         bridge = (SRC / "rings_owner_stream_bridge.h").read_text()
         abi = (SRC.parent / "cxx" / "rings_clouds_abi.cc").read_text()
