@@ -318,35 +318,101 @@ static void ric_dry_sample_audio_entry(void)
 #error "Polled audio diagnostic requires typed Rings DMA blocks"
 #endif
 #include "ric_audio_poll_gate.h"
-static uint32_t ric_dry_poll_late;
-/* Diagnostic-only main-context service. One real pending half at a time,
- * never simulate an IRQ or replay a backlog. A sticky pending bit cannot
- * render the same observed half twice. The LCD can delay polling, so this
- * is explicitly not a real-time production scheduler. */
+#define RIC_POLL_HALF_TICKS (HALF_FRAMES * DAC_TICKS)
+/* Allow 128 us for the bounded 1 KiB publication and final ack. This is a
+ * conservative diagnostic estimate, NOT a measured hardware WCET. */
+#define RIC_POLL_COPY_RESERVE (128u * FM1_TICKS_PER_US)
+#define RIC_POLL_BLOCK_RESERVE (32u * FM1_TICKS_PER_US)
+static ric_audio_q15_overlay_t ric_dry_poll_stage[HALF_FRAMES / CTL];
+_Static_assert(sizeof(ric_dry_poll_stage) == HALF_WORDS * sizeof(int32_t),
+               "staging must be exactly one DMA half");
+static ric_audio_poll_clock_t ric_dry_poll_clock;
+static uint32_t ric_dry_poll_late, ric_dry_poll_published;
+static uint32_t ric_dry_poll_half_peak, ric_dry_poll_gap_peak;
+static uint32_t ric_dry_poll_previous;
+static uint8_t ric_dry_poll_seen;
+
+/* Bracket the MMIO sample: pre-read ticks bound the previous observation,
+ * post-read ticks bound the current age. No new MMIO register assumptions. */
+static inline uint32_t ric_dry_poll_observe(void)
+{
+    uint32_t before = fm1_ticks();
+    uint32_t half = fm1_audio_free_half();
+    uint32_t after = fm1_ticks();
+    ric_audio_poll_observe(&ric_dry_poll_clock, half, before, after, RIC_POLL_HALF_TICKS);
+    return half;
+}
+
+static inline int ric_dry_poll_can_publish(uint32_t half, uint32_t epoch,
+                                          uint32_t reserve)
+{
+    uint32_t observed = ric_dry_poll_observe();
+    return observed == half && ric_audio_poll_window(&ric_dry_poll_clock,
+        half, epoch, fm1_ticks(), RIC_POLL_HALF_TICKS, reserve);
+}
+
+/* Diagnostic-only, exclusive main-context service. Render a complete half
+ * away from DMA. Publish only in the SAME observed epoch, with time left
+ * for the bounded copy. Never replay a rejected or ambiguous half. */
 static void ric_audio_poll_diag(void)
 {
     static uint8_t last = RIC_AUDIO_POLL_NO_HALF;
+    uint32_t start = fm1_ticks();
+    if (ric_dry_poll_seen) {
+        uint32_t gap = start - ric_dry_poll_previous;
+        if (gap > ric_dry_poll_gap_peak) ric_dry_poll_gap_peak = gap;
+    }
+    ric_dry_poll_previous = start;
+    ric_dry_poll_seen = 1u;
+
     uint8_t p = fm1_audio_pending();
+    uint32_t half = ric_dry_poll_observe();
     if (!(p & FM1_AUDIO_HALF)) return;
-    uint32_t half = fm1_audio_free_half();
     if (!ric_audio_poll_accept(&last, half)) return;
     ric_dry_pending_seen |= p;
     ++ric_dry_half_entries;
     fm1_audio_ack_aux(p);
-    uint32_t b;
-    for (b = 0; b < HALF_FRAMES; b += CTL) {
-        if (fm1_audio_free_half() != half) {
-            ++ric_dry_poll_late;
-            return; /* preserve the next pending half; never continue stale writes */
-        }
-        audio_block(&abuf.blocks[half * (HALF_FRAMES / CTL) + b / CTL], CTL);
-    }
-    if (fm1_audio_free_half() != half) {
+
+    uint32_t epoch = ric_dry_poll_clock.epoch_start;
+    if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_COPY_RESERVE)) {
         ++ric_dry_poll_late;
         return;
     }
+
+    /* Complete all four control blocks so HALF time measures full work,
+     * even if the render overruns. Never render directly into abuf. */
+    uint32_t b;
+    for (b = 0; b < HALF_FRAMES / CTL; ++b)
+        audio_block(&ric_dry_poll_stage[b], CTL);
+
+    if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_COPY_RESERVE))
+        goto late;
+    for (b = 0; b < HALF_FRAMES / CTL; ++b) {
+        /* Recheck between bounded copies; the reserve is an estimate,
+         * not an atomic DMA transaction or a guarantee against preemption. */
+        if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_BLOCK_RESERVE))
+            goto late;
+        volatile int32_t *dst = abuf.blocks[half * (HALF_FRAMES / CTL) + b].mix_words;
+        for (uint32_t w = 0; w < 2u * CTL; ++w)
+            dst[w] = ric_dry_poll_stage[b].mix_words[w];
+    }
+    if (!ric_dry_poll_can_publish(half, epoch, 0u))
+        goto late;
     fm1_audio_ack_half();
+    ++ric_dry_poll_published;
+    goto timed;
+
+late:
+    /* Do not acknowledge the next pending half or retry old audio.
+     * If a copy itself overran, partial publication may have occurred. */
+    ++ric_dry_poll_late;
+timed:
+    {
+        uint32_t elapsed = fm1_ticks() - start;
+        if (elapsed > ric_dry_poll_half_peak) ric_dry_poll_half_peak = elapsed;
+    }
 }
+
 #endif
 
 static void audio_init(void)                   /* codec and ALNK0 bring-up (fm1_audio.h) */

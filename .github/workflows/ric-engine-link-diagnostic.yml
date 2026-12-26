@@ -16,6 +16,7 @@ on:
       - 'tests/owner_stream_target_size_probe.cc'
       - 'tests/test_ric_dry_signal_path.py'
       - 'tests/ric_fir_wrap_equivalence.c'
+      - 'tests/ric_audio_poll_gate_test.c'
       - 'firmware/engines/**'
       - 'firmware/app.ld'
       - 'firmware/cxx/**'
@@ -386,6 +387,12 @@ jobs:
           errors += b.mmio_check()
           for note in notes:
               print("AUDIO POLL CHECK:", note)
+          import re
+          reserves = [re.search(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", note)
+                      for note in notes]
+          reserves = [m for m in reserves if m]
+          if len(reserves) != 1 or int(reserves[0][1]) < 4096 or int(reserves[0][2]) < 8192:
+              errors.append("polled audio diagnostic RAM/POOL reserve below 4/8 KiB or unavailable")
           for symbol in ("ric_dry_stage_begin", "ric_dry_stage_end"):
               matches = [line for line in syms.splitlines() if line.split() and line.split()[-1] == symbol]
               if not matches:
@@ -394,6 +401,7 @@ jobs:
                   print("AUDIO POLL PROFILE SYMBOL:", matches[0])
           if any(marker not in image for marker in (
               b"POLL AUDIO ", b"DAC TEST: HOLD PLAY", b"CFG", b"RAW", b"DMA", b"LATE",
+              b"Hus ", b"Gus ", b"PUB ",
           )):
               errors.append("polled audio diagnostic UI markers absent")
           for name in (

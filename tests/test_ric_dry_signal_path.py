@@ -97,12 +97,14 @@ class DrySignalPath(unittest.TestCase):
         self.assertNotIn("fm1_alnk0_irq(", poll)
         self.assertNotIn("++ric_dry_irq_entries", poll)
         self.assertIn("ric_dry_poll_late", poll)
-        guard = "if (fm1_audio_free_half() != half)"
-        self.assertEqual(poll.count(guard), 2)
-        self.assertLess(poll.index(guard), poll.index("audio_block("))
-        self.assertLess(poll.index("audio_block("), poll.rindex(guard))
-        self.assertLess(poll.rindex(guard), poll.index("fm1_audio_ack_half()"))
-        self.assertEqual(poll.count("++ric_dry_poll_late;"), 2)
+        self.assertIn("audio_block(&ric_dry_poll_stage[b], CTL)", poll)
+        self.assertNotIn("audio_block(&abuf", poll)
+        self.assertLess(poll.index("audio_block(&ric_dry_poll_stage"),
+                        poll.index("volatile int32_t *dst = abuf"))
+        self.assertLess(poll.index("dst[w] = ric_dry_poll_stage"),
+                        poll.index("fm1_audio_ack_half()"))
+        self.assertIn("ric_dry_poll_half_peak", poll)
+        self.assertIn("ric_dry_poll_gap_peak", poll)
         init = audio[audio.index("static void audio_init(void)"):]
         self.assertLess(init.rindex("fm1_audio_init("), init.index("fm1_irq_mask(FM1_IRQ_ALNK0)"))
         main = (SRC / "main.c").read_text()
@@ -117,14 +119,140 @@ class DrySignalPath(unittest.TestCase):
     def test_dma_overrun_preserves_pending_half(self):
         audio = (SRC / "audio.c").read_text()
         poll = audio[audio.index("static void ric_audio_poll_diag(void)"):audio.index("static void audio_init(void)")]
-        import re
-        exits = re.findall(r"if \(fm1_audio_free_half\(\) != half\) \{([^}]+)\}", poll)
-        self.assertEqual(len(exits), 2)
-        for body in exits:
-            self.assertIn("++ric_dry_poll_late;", body)
-            self.assertIn("return;", body)
-            self.assertNotIn("fm1_audio_ack_half", body)
         self.assertEqual(poll.count("fm1_audio_ack_half();"), 1)
+        self.assertIn("goto late;", poll)
+        self.assertNotIn("fm1_audio_ack_half", poll[poll.index("late:"):])
+        for name in ("ric_dry_poll_half_peak", "ric_dry_poll_gap_peak", "ric_dry_poll_published"):
+            self.assertIn(name, (SRC / "ric_ui.c").read_text())
+
+    def test_executable_dma_staging_and_deadlines(self):
+        import subprocess
+        import tempfile
+        audio = (SRC / "audio.c").read_text()
+        start = audio.index("#define RIC_POLL_HALF_TICKS")
+        end = audio.index("\n#endif\n\nstatic void audio_init", start)
+        # Compile the exact production service with a deterministic DMA/timer
+        # model, not a separate reimplementation. Distinct sentinel halves
+        # catch accidental writes to active DMA or discarded staging.
+        prelude = r"""
+#include <stdint.h>
+#include <assert.h>
+#include <string.h>
+#include "ric_audio_poll_gate.h"
+#define HALF_FRAMES 128u
+#define CTL 32u
+#define HALF_WORDS (HALF_FRAMES * 2u)
+#define DAC_TICKS 544u
+#define FM1_TICKS_PER_US 24u
+#define FM1_AUDIO_HALF 128u
+#define PERIOD (HALF_FRAMES * DAC_TICKS)
+typedef struct { int32_t mix_words[2u * CTL]; } ric_audio_q15_overlay_t;
+static struct { ric_audio_q15_overlay_t blocks[2u * HALF_FRAMES / CTL]; } abuf;
+static uint32_t now, cost, renders, acks, ric_dry_half_entries, ric_dry_pending_seen;
+static uint8_t pending;
+static uint32_t reads, jump_on_read;
+static uint32_t fm1_ticks(void) { return now; }
+static uint32_t fm1_audio_free_half(void) {
+    if (++reads == jump_on_read) now += PERIOD;
+    return (now / PERIOD) & 1u;
+}
+static uint8_t fm1_audio_pending(void) { return pending; }
+static void fm1_audio_ack_aux(uint8_t p) { (void)p; }
+static void fm1_audio_ack_half(void) { ++acks; pending = 0; }
+static void audio_block(ric_audio_q15_overlay_t *o, uint32_t n) {
+    assert(n == CTL);
+    for (uint32_t i = 0; i < 2u * CTL; ++i) o->mix_words[i] = 1000 + (int32_t)renders;
+    ++renders; now += cost;
+}
+static void expect_half(uint32_t half, int32_t value) {
+    for (uint32_t b = 0; b < HALF_FRAMES / CTL; ++b)
+        for (uint32_t w = 0; w < 2u * CTL; ++w)
+            assert(abuf.blocks[half * (HALF_FRAMES / CTL) + b].mix_words[w] == value);
+}
+"""
+        checks = r"""
+int main(void) {
+    // Unknown initial pending cannot publish or render.
+    now = 20; pending = FM1_AUDIO_HALF; cost = 1000;
+    ric_audio_poll_diag();
+    assert(ric_dry_poll_late == 1 && renders == 0 && acks == 0);
+    expect_half(0, 0); expect_half(1, 0);
+    now = PERIOD - 50; ric_audio_poll_diag();
+    assert(ric_dry_poll_late == 1 && renders == 0); // sticky pending
+    now = PERIOD + 10; ric_audio_poll_diag();
+    assert(renders == 4 && acks == 1 && ric_dry_poll_published == 1);
+    assert(ric_dry_poll_half_peak == 4000 && ric_dry_poll_gap_peak > 0);
+    expect_half(0, 0);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
+
+    // Rendering crosses a boundary: full-half time is recorded but DMA
+    // remains byte-identical and the next pending interrupt is not acked.
+    now = 2 * PERIOD - 50; ric_audio_poll_diag();
+    now = 2 * PERIOD + 10; pending = FM1_AUDIO_HALF; cost = PERIOD / 4 + 100;
+    ric_audio_poll_diag();
+    assert(renders == 8 && acks == 1 && pending == FM1_AUDIO_HALF);
+    assert(ric_dry_poll_late == 2 && ric_dry_poll_half_peak == PERIOD + 400);
+    expect_half(0, 0);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
+
+    // Reacquire only from a fresh observed boundary after the overrun.
+    ric_audio_poll_diag(); // unknown half after long render
+    assert(ric_dry_poll_late == 3 && renders == 8 && acks == 1);
+    now = 4 * PERIOD - 50; ric_audio_poll_diag();
+    now = 4 * PERIOD + 10; cost = 1000; ric_audio_poll_diag();
+    assert(renders == 12 && acks == 2 && ric_dry_poll_published == 2);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[b].mix_words[w] == 1008 + (int32_t)b);
+    // A full render may finish on the correct half but too close to the
+    // boundary for the reserved publication window. Do not touch DMA.
+    now = 5 * PERIOD - 50; ric_audio_poll_diag();
+    now = 5 * PERIOD + 10; pending = FM1_AUDIO_HALF;
+    cost = (PERIOD - 1000u) / 4u; ric_audio_poll_diag();
+    assert(renders == 16 && acks == 2 && ric_dry_poll_late == 4);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
+
+    // Two flips during synthesis have the same free-half bit. Time alone
+    // must reject the stale result, including the ACK.
+    now = 6 * PERIOD - 50; ric_audio_poll_diag();
+    now = 6 * PERIOD + 10; cost = PERIOD / 2 + 100; ric_audio_poll_diag();
+    assert(renders == 20 && acks == 2 && ric_dry_poll_late == 5);
+    for (uint32_t b = 0; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[b].mix_words[w] == 1008 + (int32_t)b);
+
+    // Simulated preemption during publication: stop at the very next
+    // bounded copy check, never acknowledge, never write subsequent blocks.
+    // The already-copied first block cannot be rolled back safely.
+    ric_audio_poll_diag();
+    now = 9 * PERIOD - 50; ric_audio_poll_diag();
+    now = 9 * PERIOD + 10; cost = 1000;
+    jump_on_read = reads + 5;
+    ric_audio_poll_diag();
+    assert(renders == 24 && acks == 2 && ric_dry_poll_late == 6);
+    for (uint32_t w = 0; w < 64; ++w)
+        assert(abuf.blocks[4].mix_words[w] == 1020);
+    for (uint32_t b = 1; b < 4; ++b)
+        for (uint32_t w = 0; w < 64; ++w)
+            assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
+
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "poll.c"
+            exe = Path(d) / "poll"
+            src.write_text(prelude + audio[start:end] + checks)
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
 
     def test_dry_clouds_bypass_display(self):
         ui = (SRC / "ric_ui.c").read_text()

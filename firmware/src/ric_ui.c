@@ -819,7 +819,21 @@ static void ric_ui_draw(void)
         char heartbeat[24] = "PANEL TEST ";
         ric_ui_format_i32(heartbeat + 11, (int32_t)panel_second);
 #endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        cv_text_fit(5, 78, &AF_S, heartbeat, T_MID, T_BG, 104);
+        char timing[20];
+        str_cpy(timing, "Hus ", sizeof timing);
+        ric_ui_format_i32(timing + 4, ric_dry_poll_half_peak / FM1_TICKS_PER_US);
+        cv_text_fit(110, 78, &AF_S, timing, T_MID, T_BG, 62);
+        str_cpy(timing, "Gus ", sizeof timing);
+        ric_ui_format_i32(timing + 4, ric_dry_poll_gap_peak / FM1_TICKS_PER_US);
+        cv_text_fit(174, 78, &AF_S, timing, T_MID, T_BG, 65);
+        str_cpy(timing, "PUB ", sizeof timing);
+        ric_ui_format_i32(timing + 4, ric_dry_poll_published);
+        cv_text_fit(175, 65, &AF_S, timing, T_MID, T_BG, 65);
+#else
         cv_text_fit(10, 78, &AF_S, heartbeat, T_MID, T_BG, 220);
+#endif
 #else
         cv_text_fit(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID, T_BG, 220);
 #endif
