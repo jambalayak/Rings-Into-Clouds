@@ -17,6 +17,12 @@ extern "C" {
 #include "marbles_rings_pitch_config.h"
 }
 
+/* Optional target instrumentation; host and production defaults are no-ops. */
+#ifndef RIC_OWNER_PROFILE_BEGIN
+#define RIC_OWNER_PROFILE_BEGIN(stage) ((void)0)
+#define RIC_OWNER_PROFILE_END(stage) ((void)0)
+#endif
+
 #define RIC_RINGS_OWNER_PENDING_MAX 128u
 #define RIC_RINGS_OWNER_PENDING_RAM_CAPACITY 64u
 #define RIC_RINGS_OWNER_STREAM_MAX_OUTPUT 130u
@@ -735,6 +741,7 @@ inline int32_t OwnerStreamProcess(
   s->faulted = kOwnerFaultInputRate;
   uint32_t converted = 0u, returned = 0u;
   float mono[2], left[2], right[2];
+  RIC_OWNER_PROFILE_BEGIN(0);
   const bool strummer_input_present =
       input != 0 || s->exciter_silence_remaining != 0u;
   for (uint32_t i = 0; i < input_frames; ++i) {
@@ -755,11 +762,14 @@ inline int32_t OwnerStreamProcess(
     }
   }
   if (converted != expected_rings) return -1;
+  RIC_OWNER_PROFILE_END(0);
+  RIC_OWNER_PROFILE_BEGIN(1);
   s->faulted = kOwnerFaultStrummer;
   if (ops->strummer(strummer_input_present ? workspace->exciter : 0,
                     converted, performance) != 0)
     return -1;
 
+  RIC_OWNER_PROFILE_END(1);
   uint32_t offset = 0u;
   while (offset < converted) {
     s->faulted = kOwnerFaultDispatch;
@@ -863,11 +873,13 @@ inline int32_t OwnerStreamProcess(
       }
     } else {
       s->faulted = kOwnerFaultRender;
+      RIC_OWNER_PROFILE_BEGIN(2);
       if (ops->process(&chunk_performance, &chunk_patch, workspace->exciter + offset,
                         workspace->rings_out + offset, workspace->rings_aux + offset, chunk,
                         command_count ? abi_scratch : 0, command_count,
                         strum_count ? chunk_strums : 0, strum_count) != 0)
         return -1;
+      RIC_OWNER_PROFILE_END(2);
       /* A note-on in this block makes later chunks active even though the
        * allocator snapshot is committed only after the complete block. */
       if (command_count) render_active = true;
@@ -922,6 +934,7 @@ inline int32_t OwnerStreamProcess(
   /* Pending future commands do not suppress drain feedback for unrelated
    * released lanes. The allocator helper skips logically owned lanes. */
   if (!GroupAllocatorMarkDspDrainedLanes(&next_allocator)) return -1;
+  RIC_OWNER_PROFILE_BEGIN(3);
   s->faulted = kOwnerFaultOutputRate;
   for (uint32_t i = 0; i < converted; ++i) {
     const float rings_left = workspace->rings_out[i];
@@ -952,6 +965,7 @@ inline int32_t OwnerStreamProcess(
       ++returned;
     }
   }
+  RIC_OWNER_PROFILE_END(3);
   if (returned != expected_fm) return -1;
   /* Final FM-rate stereo output remains in workspace->rings_out/aux. The
    * caller consumes it before beginning the next producer transaction. */
