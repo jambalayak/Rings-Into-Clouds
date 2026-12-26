@@ -1,3 +1,7 @@
+## 2026-12-27 — Untouched MODFM1 controls work, audio silent
+
+- User confirms “Everything works but no sound.” Original-name control now has responsive controls and visible UI but no sound; no longer a black-screen classification for this run. Check known-good LOOM-8 in same Harbor session and speaker route, export MODFM1 health report and compare desktop if necessary. Larger buffer setting and exact active hash not yet reported. Preserve project and manual-only packaging; no new build/DSP edits. Reference docs c0c4e3bf7c354f7bf8b70d302efaecbb577eca43.
+
 ## 2026-12-27 — MODFM1 screenshot shows UI and Harbor dropout warning
 
 - User reports original file does not work; screenshot 4771.png shows entry 543 with populated MODFM1 interface and Harbor larger-buffer recommendation (not black at capture). Exact loaded hash, audible notes and response/stability unconfirmed. Do not interpret displayed 20% as a measured firmware performance guarantee or infer cause from dropout alert. Test identical firmware with unchanged settings except Harbor's larger-buffer option and collect health report; compare desktop if needed. Docs 62f3c343c23c106e9cd537904501c5bf93f11302; no code/firmware changes, packaging stays manual-only.
