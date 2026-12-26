@@ -849,9 +849,9 @@ static void ric_ui_draw(void)
         const char *names[] = {"KEY", "EVT", "BAD", "ACT", "DAC", "OVR"};
         uint32_t vals[] = {ric_dry_key_edges, ric_dry_events, ric_dry_invalid,
                            ric_dry_active_peak, ric_dry_dac_peak >> OUT_SHIFT, ric_dry_overrange_samples};
-        const char *entry_names[] = {"IDLE", "DSP", "PEND", "HALF", "ENTRY"};
+        const char *entry_names[] = {"IDLE", "DSP", "PROF", "HALF", "ENTRY"};
         uint32_t entry_vals[] = {ric_dry_dsp_idle_ticks / FM1_TICKS_PER_US, ric_dry_dsp_active_ticks / FM1_TICKS_PER_US,
-                                 ric_dry_pending_seen, ric_dry_half_entries, ric_dry_audio_entries};
+                                 ric_dry_profile_blocks, ric_dry_half_entries, ric_dry_audio_entries};
         const char *stage_names[] = {"UP", "STRUM", "PART", "DOWN"};
         for (uint32_t j = 0; j < 4u; ++j) {
             int32_t x = 5 + (int32_t)j * 59;
