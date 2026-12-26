@@ -462,6 +462,19 @@ inline void OwnerStreamBindAbi(OwnerStreamOps* ops) {
 
 /* True only while a resonator lane is owned or its DSP tail has not
  * drained. Future delayed commands alone do not make this block audible. */
+/* Diagnostic snapshot: owned and released-undrained lanes are disjoint. */
+inline uint32_t OwnerStreamLaneCounts(const OwnerStream* s) {
+  if (!s || s->faulted || s->allocator.polyphony > kGroupAllocatorVoices)
+    return 0u;
+  uint32_t owned = 0u, tails = 0u;
+  for (size_t i = 0u; i < s->allocator.polyphony; ++i) {
+    const GroupVoice& voice = s->allocator.voices[i];
+    if (voice.owned) ++owned;
+    else if (voice.tail_active) ++tails;
+  }
+  return owned | (tails << 8);
+}
+
 inline bool OwnerStreamHasActiveOutput(const OwnerStream* s) {
   if (!s || s->faulted || s->allocator.polyphony > kGroupAllocatorVoices)
     return false;
