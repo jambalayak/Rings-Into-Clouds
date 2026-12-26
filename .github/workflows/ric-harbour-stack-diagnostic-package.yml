@@ -1,32 +1,13 @@
-name: RIC Harbour Rings and Clouds runtime diagnostic package
+name: RESONANT SKY baseline and hardware FPU Harbor comparison
 
 on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
-      # Integration packages require explicit workflow_dispatch approval.
+      - feature/rings-into-clouds-integration
+      # One-time exact commit-message approval below.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
-      - 'tools/build.py'
-      - 'firmware/cxx/rings_clouds_abi.cc'
-      - 'firmware/src/core.h'
-      - 'firmware/src/engines.c'
-      - 'firmware/src/voice.c'
-      - 'firmware/src/fx.c'
-      - 'firmware/src/main.c'
-      - 'firmware/src/ui.c'
-      - 'firmware/src/ui_input.c'
-      - 'firmware/src/ui_draw.c'
-      - 'firmware/src/ui_graph.c'
-      - 'firmware/src/project.c'
-      - 'firmware/src/seq.c'
-      - 'firmware/src/midi_control.c'
-      - 'firmware/src/rings_owner_stream_bridge.h'
-      - 'firmware/src/rings_stereo_reverb.c'
-      - 'firmware/src/rings_stereo_reverb.h'
-      - 'firmware/src/rings_clouds_abi.h'
-      - 'tools/apply_rings_part_owner_renderer.py'
-      - 'tests/rings_project_runtime_test.c'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +19,16 @@ concurrency:
 
 jobs:
   build-diagnostic-package:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/rings-into-clouds-integration'
+    if: github.event_name == 'push' && github.ref_name == 'feature/rings-into-clouds-integration' && github.event.head_commit.message == 'Authorized one-time RESONANT SKY baseline and hardware FPU comparison'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: baseline-Rings-excitation
+            c_fpu: "0"
+          - variant: hardware-FPU-Rings-excitation
+            c_fpu: "1"
+    name: Build diagnostic ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -49,6 +39,20 @@ jobs:
       FELUCCA_SLICE: "0"
       FELUCCA_STACK_WATERMARK_DIAG: "0"
       FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+      FELUCCA_RIC_PANEL_DIAG: "1"
+      FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+      FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+      FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+      FELUCCA_RIC_TIMER5_PROBE_DIAG: "0"
+      FELUCCA_RIC_PERF_DAC_ONLY: "0"
+      FELUCCA_RIC_PERF_EXCITE: "1"
+      FELUCCA_RIC_C_FPU: ${{ matrix.c_fpu }}
+      FELUCCA_RIC_PERF_LCD_OFF: "0"
+      FELUCCA_RIC_PERF_SCAN_OFF: "0"
+      FELUCCA_RIC_PERF_PROFILE_OFF: "0"
+      FELUCCA_RIC_DMA_256: "0"
+      RIC_VARIANT: ${{ matrix.variant }}
+      RIC_DMA_FRAMES: "128"
     steps:
       - name: Check out approved Chat 3 feature branch and pinned submodules
         uses: actions/checkout@v7
@@ -64,6 +68,35 @@ jobs:
           test "${FELUCCA_CPU2}" = 1
           test "${FELUCCA_SLICE}" = 0
           test "${FELUCCA_RIC_CLOUDS_DIAG_BYPASS}" = 1
+          test "${FELUCCA_RIC_PANEL_DIAG}" = 1
+          test "${FELUCCA_RIC_PANEL_POLL_DIAG}" = 1
+          test "${FELUCCA_RIC_PANEL_DRY_DIAG}" = 1
+          test "${FELUCCA_RIC_AUDIO_POLL_DIAG}" = 1
+          test "${FELUCCA_RIC_TIMER5_PROBE_DIAG}" = 0
+          test "${FELUCCA_RIC_PERF_DAC_ONLY}${FELUCCA_RIC_PERF_EXCITE}" = 01
+          test "${FELUCCA_RIC_PERF_LCD_OFF}${FELUCCA_RIC_PERF_SCAN_OFF}${FELUCCA_RIC_PERF_PROFILE_OFF}${FELUCCA_RIC_DMA_256}" = 0000
+          case "${RIC_VARIANT}" in
+            baseline-Rings-excitation) test "${FELUCCA_RIC_C_FPU}" = 0 ;;
+            hardware-FPU-Rings-excitation) test "${FELUCCA_RIC_C_FPU}" = 1 ;;
+            *) exit 1 ;;
+          esac
+          test "$((128 + 128 * FELUCCA_RIC_DMA_256))" = "${RIC_DMA_FRAMES}"
+          test "$(git cat-file -p HEAD | sed -n 's/^parent //p')" = "b9365cef3e65088fa22090ffe7240c4c9c90960f"
+
+      - name: Run dedicated dry signal path regressions
+        run: python3 -m unittest discover -s tests -p test_ric_dry_signal_path.py -v
+
+      - name: Verify bit-exact FIR and DMA deadline window
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off tests/ric_fir_wrap_equivalence.c -o /tmp/ric_fir_wrap_equivalence
+          /tmp/ric_fir_wrap_equivalence
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/ric_audio_poll_gate_test.c -o /tmp/ric_audio_poll_gate_test
+          /tmp/ric_audio_poll_gate_test
+          python3 tools/generate_rings_float_fir.py --check
+          for test in ric_perf_lane_window_test ric_perf_window_boundary_test; do
+            cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src "tests/${test}.c" -o "/tmp/${test}"
+            "/tmp/${test}"
+          done
 
       - name: Prepare Python build dependencies
         run: |
@@ -73,6 +106,37 @@ jobs:
 
       - name: Install JieLi PI32v2 toolchain
         run: tools/get_toolchain.sh
+
+      - name: Verify target C conversion floating-point helper profile
+        run: |
+          set -euo pipefail
+          cat >/tmp/ric_c_float_probe.c <<'C'
+          #include "rings_float_to_fm1.h"
+          int ric_c_float_probe(float sample, int32_t *result) {
+              return ric_rings_float_to_fm1(sample, result);
+          }
+          C
+          flags=()
+          if [ "$FELUCCA_RIC_C_FPU" = 1 ]; then
+            flags=(-mcpu=r3 -mfprev1 -ffp-contract=off)
+          fi
+          "$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -Os "${flags[@]}" -Ifirmware/src -c /tmp/ric_c_float_probe.c -o /tmp/ric_c_float_probe.o
+          mkdir -p build
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -t /tmp/ric_c_float_probe.o | tee build/c-float-probe-symbols.txt
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -d /tmp/ric_c_float_probe.o >build/c-float-probe-disassembly.txt
+          helpers=(__addsf3 __fixsfsi __gesf2 __gtsf2 __ltsf2 __mulsf3 __unordsf2)
+          for helper in "${helpers[@]}"; do
+            if [ "$FELUCCA_RIC_C_FPU" = 1 ]; then
+              if grep -qw "$helper" build/c-float-probe-symbols.txt; then exit 1; fi
+            else
+              grep -qw "$helper" build/c-float-probe-symbols.txt
+            fi
+          done
+          if [ "$FELUCCA_RIC_C_FPU" = 1 ]; then
+            if grep -wq call build/c-float-probe-disassembly.txt; then exit 1; fi
+          else
+            test "$(grep -wc call build/c-float-probe-disassembly.txt)" = 9
+          fi
 
       - name: Install pinned AC79 SDK
         run: |
@@ -100,7 +164,7 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: "Build diagnostic comparison: Rings + reverb, Clouds initially bypassed"
+      - name: "Build controlled performance isolation diagnostic"
         run: |
           set -euo pipefail
           mkdir -p build
@@ -110,9 +174,13 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
+          import re
+          import os
 
           symbols = Path("build/felucca.symbols.txt").read_text(errors="replace")
           required = (
+              "ric_dry_stage_begin",
+              "ric_dry_stage_end",
               "ric_audio_consumer_init",
               "ric_audio_consumer_process",
               "ric_rings_process_voice_commands_and_strum_events",
@@ -122,6 +190,9 @@ jobs:
               "ric_clouds_process",
               "ric_stereo_reverb_init",
           )
+          dac_only = os.environ["FELUCCA_RIC_PERF_DAC_ONLY"] == "1"
+          variant = os.environ["RIC_VARIANT"]
+          required = () if dac_only else required + ("ric_audio_consumer_lane_counts", "ric_bench_active_hist", "ric_bench_lane_windows")
           missing = [name for name in required if name not in symbols]
           if missing:
               raise SystemExit("Rings runtime symbols missing from linked image: " + ", ".join(missing))
@@ -134,22 +205,63 @@ jobs:
               "SAVE: WRITE    OCT+: LOAD",
               "UNSAVED CHANGES WILL BE LOST",
               "OCT+ CONFIRM   OCT- CANCEL",
+              "DAC TEST: HOLD PLAY",
           )
           missing_ui = [marker for marker in ui_markers if marker.encode("ascii") + b"\0" not in app]
           if missing_ui:
               raise SystemExit("RESONANT SKY UI strings missing from linked image: " + ", ".join(missing_ui))
 
-          package = Path("build/felucca.fwsc")
+          markers = (b"POLL AUDIO ", b"CFG", b"RAW", b"DMA", b"LATE", b"Hus ", b"Gus ", b"PUB ",
+                     b"UP", b"STRUM", b"PART", b"DOWN", b"PROF", b"OVR", b"DRY: BYPASS")
+          if any(marker not in app for marker in markers):
+              raise SystemExit("Missing DMA or stage diagnostic markers")
+          log = Path("build/harbour-rings-clouds-diagnostic-build.log").read_text(errors="replace")
+          memory = re.findall(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", log)
+          if len(memory) != 1 or int(memory[0][0]) < 4096 or int(memory[0][1]) < 8192:
+              raise SystemExit("Missing or insufficient RAM/POOL reserves")
+          fpu = os.environ["FELUCCA_RIC_C_FPU"] == "1"
+          marker = "RIC C FPU comparison: -mcpu=r3 -mfprev1 -ffp-contract=off"
+          if (marker in log) != fpu:
+              raise SystemExit("Application C hardware-FPU build flag mismatch")
+          if "warning: SDK " in log:
+              raise SystemExit("Pinned SDK content mismatch")
+          frames = int(os.environ["RIC_DMA_FRAMES"])
+          for name, size in (("abuf", frames * 16), ("ric_dry_poll_stage", frames * 8)):
+              lines = [line for line in symbols.splitlines() if line.split() and line.split()[-1] == name]
+              if len(lines) != 1 or int(lines[0].split()[-2], 16) != size:
+                  raise SystemExit("Incorrect linked DMA storage: " + name)
+              print("DMA STORAGE:", lines[0])
+          if dac_only:
+              if b"DAC ONLY: HOLD PLAY" not in app:
+                  raise SystemExit("Missing DAC-only isolation marker")
+          else:
+              for direction in ("up", "down"):
+                  float_matches = [line for line in symbols.splitlines() if line.split() and line.split()[-1].endswith("ric_rate_" + direction + "_fir_float")]
+                  int_matches = [line for line in symbols.splitlines() if line.split() and line.split()[-1].endswith("ric_rate_" + direction + "_fir")]
+                  if len(float_matches) != 1 or int_matches:
+                      raise SystemExit("Incorrect linked FIR coefficient tables: " + direction)
+                  print("FIR:", float_matches[0])
+              if "VoiceTailDrained" not in symbols:
+                  raise SystemExit("Optimized tail symbol not linked")
+              if any(marker not in app for marker in (b"PROFILE ON  BOOT FIXED", b"LANES us PROFILE ON", b"REL: TAIL ONLY  MIX: BOTH", b"ALGO: GAPS  GLO: SNAPSHOT")):
+                  raise SystemExit("Missing excitation diagnostic markers")
+          package = Path(f"build/RESONANT-SKY-{variant}-diagnostic.fwsc")
+          Path("build/felucca.fwsc").rename(package)
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
-              "RESONANT SKY — FM-1 Harbour diagnostic package",
+              f"RESONANT SKY — {variant} Harbor diagnostic package",
               "Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.",
-              "Purpose: test the complete integrated Rings/Marbles/Drums/Clouds/reverb runtime in Harbour; Clouds starts bypassed for the first controlled audio/UI check.",
+              "Purpose: compare baseline application C and hardware-FPU application C on identical controlled Rings excitation with the same DMA half size; transport, drums, effects and USB audio are intentionally disabled.",
               "Source branch: " + __import__("os").environ.get("GITHUB_REF_NAME", "unknown"),
               "Source commit: " + __import__("os").environ.get("GITHUB_SHA", "unknown"),
-              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
+              "Validated firmware source parent: b9365cef3e65088fa22090ffe7240c4c9c90960f",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_STACK_WATERMARK_DIAG=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1; FELUCCA_RIC_PANEL_DIAG=1; FELUCCA_RIC_PANEL_POLL_DIAG=1; FELUCCA_RIC_PANEL_DRY_DIAG=1; FELUCCA_RIC_AUDIO_POLL_DIAG=1; FELUCCA_RIC_TIMER5_PROBE_DIAG=0.",
+              f"DMA frames: {frames}; DMA256 flag: {os.environ['FELUCCA_RIC_DMA_256']}; DAC-only flag: {os.environ['FELUCCA_RIC_PERF_DAC_ONLY']}; excitation flag: {os.environ['FELUCCA_RIC_PERF_EXCITE']}; LCD and scan enabled; profiling not disabled.",
+              f"Application C FPU flag: {os.environ['FELUCCA_RIC_C_FPU']}; C++ flags unchanged; probe verified software helper references and calls.",
+              f"Linked image: {len(app)} B; RAM free: {memory[0][0]} B; POOL free: {memory[0][1]} B.",
+              "DMA telemetry: Hus full-half service peak; Gus poll interval peak; PUB successful half publications; LATE rejected or aborted accepted halves.",
               "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
-              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
+              "ALNK0 IRQ masked; TIMER4 panel polling retained; full-half DMA staging enabled. Copy reserve is an estimate; Harbor audio quality remains untested.",
               "Linked runtime symbols: " + ", ".join(required),
               "Linked UI string markers: " + " | ".join(ui_markers),
               "UI string markers are static evidence only, not a rendered-screen or physical-control test.",
@@ -164,13 +276,16 @@ jobs:
           print("\n".join(manifest))
           PY
 
-      - name: Upload Harbour Rings and Clouds diagnostic package
+      - name: Upload RESONANT SKY FPU comparison diagnostic package
         uses: actions/upload-artifact@v4
         with:
-          name: fm1-harbour-rings-clouds-runtime-diagnostic
+          name: resonant-sky-${{ matrix.variant }}-harbor-diagnostic
           path: |
-            build/felucca.fwsc
+            build/RESONANT-SKY-${{ matrix.variant }}-diagnostic.fwsc
             build/harbour-rings-clouds-diagnostic-manifest.txt
             build/harbour-rings-clouds-diagnostic-build.log
+            build/c-float-probe-symbols.txt
+            build/c-float-probe-disassembly.txt
           if-no-files-found: error
           retention-days: 14
+
