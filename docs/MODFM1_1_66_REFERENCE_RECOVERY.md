@@ -1,0 +1,30 @@
+# MODFM1 1.66 reference recovery — 2026-12-27
+
+## Evidence and scope
+
+- User: both newly built RESONANT SKY foundation/mono packages black screen, no sound in Harbor; original unmodified MODFM1 plays well.
+- Packaging run [51953006879](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51953006879) succeeded, but runtime failed. Do not infer boot success from link or packaging success.
+- Preserve recovery commit `9b355094088ab338b994dac88562f517e8c6e14b` and frozen integration `8f841efeb2ed8dce53ebdd6ce4bba8ae2f2015a7`; no changes to Rings DSP, protected branches or other workstreams.
+
+## Exact reference provenance
+
+Uploaded MODFM1.zip has a clean Git checkout at 883cb8adf8941c5fdb75cd874223b2c9809e35ae. It includes several prebuilt versions; the current release candidate is 1.66, committed at 9b6fe64d11b457f4946deb99d13274313fcc3221. Its bundled package SHA-256 independently matches the release README: 64ff04873c0c2495fecda1f78e2232cc05317a2f458846eaddbead46a4f84bb7. The exact user-tested MODFM1 package version/hash is not confirmed; use this candidate without claiming it is the tested binary.
+
+| Input | Failed recovery | MODFM1 1.66 reference |
+|---|---|---|
+| fm1-base | 2d8ed748cdade582c65d9fc8d8cf17da4ddadec8 | 0a31f39f6cf4d263e34debda6ebf03375c799ffb |
+| eurorack | 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4 | f4cfa7697095a28d292bff758beb51deb49b5a86 |
+| boot pack | not enabled | true |
+| CPU2 | off | true, fallback true |
+| USB audio | minimal | in and out enabled |
+
+MODFM1's release README identifies newer panel setup and two flash parts (0x856014 and 0xB36014). This is a concrete platform mismatch, not proof of the cause of a Harbor black screen. The newer reference also has native C++ units, shim and allocator setup; do not substitute the previously custom math/archive workaround into the reference build.
+
+## Gates
+
+1. Reference host execution and original target compile/link including original loader, native packed boot checks and release identity (no new .fwsc).
+2. Compare reference linked sizes, boot decoder, loader and startup configuration against failed builds; packed SRAM is a combined budget, not interchangeable with separate RAM/POOL. Report reference reserves without asserting project acceptance.
+3. Only after reference compile passes and explicit new packaging authorization: rebuild the unchanged reference as a control, verify checksum/identity, then Harbor test. If control fails, stop and investigate packaging/emulator differences. If it passes, make one minimal platform app change at a time.
+4. Restore playable dry Rings on the proven platform before integrating other models, polyphony, Clouds/Sky, Orbiter, Drums, or final UI. Preserve upstream DSP and compare PCM; no permanent quality reductions.
+
+The previous packaging workflow must remain manual-only. No package creation, deployment or flash in the reference compile workflow.

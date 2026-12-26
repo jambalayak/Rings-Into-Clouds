@@ -1,0 +1,92 @@
+name: MODFM1 exact foundation reference
+on:
+  push:
+    branches: [feature/resonant-sky-working-foundation]
+    paths: ['.github/workflows/modfm1-foundation-reference.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.ref == 'refs/heads/feature/resonant-sky-working-foundation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: JoshCowley/MODFM1
+          ref: 9b6fe64d11b457f4946deb99d13274313fcc3221
+          path: .recovery-reference/MODFM1
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: charlesvestal/fm1-base
+          ref: 0a31f39f6cf4d263e34debda6ebf03375c799ffb
+          submodules: recursive
+          path: .recovery-reference/fm1-base
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: pichenettes/eurorack
+          ref: f4cfa7697095a28d292bff758beb51deb49b5a86
+          submodules: true
+          path: .recovery-reference/eurorack
+          persist-credentials: false
+      - name: Verify release source and immutable inputs
+        working-directory: .recovery-reference
+        run: |
+          set -euo pipefail
+          test "$(git -C MODFM1 rev-parse HEAD)" = 9b6fe64d11b457f4946deb99d13274313fcc3221
+          test "$(git -C fm1-base rev-parse HEAD)" = 0a31f39f6cf4d263e34debda6ebf03375c799ffb
+          test "$(git -C eurorack rev-parse HEAD)" = f4cfa7697095a28d292bff758beb51deb49b5a86
+          test "$(git -C eurorack/stmlib rev-parse HEAD)" = "$(git -C eurorack ls-tree HEAD stmlib | awk '{print $3}')"
+          echo '64ff04873c0c2495fecda1f78e2232cc05317a2f458846eaddbead46a4f84bb7  MODFM1/prebuilt/modfm1-1.66/fm1rack-1.66.fwsc' | sha256sum -c -
+          git -C fm1-base submodule status --recursive
+          grep -E '^(boot_pack|cpu2|cpu2_fallback|usb_audio_in|usb_audio_out|unity_opt|o2_cflags)' MODFM1/firmware/fm1/rack/fm1.toml
+      - name: Install font generator and build dependencies
+        run: |
+          python3 -m venv .reference-venv
+          .reference-venv/bin/python -m pip install Pillow==11.3.0
+          .reference-venv/bin/python -c "from PIL import features; assert features.check('raqm')"
+          echo "$PWD/.reference-venv/bin" >> "$GITHUB_PATH"
+      - name: Execute the original MODFM1 host engine checks
+        working-directory: .recovery-reference
+        run: |
+          set -euo pipefail
+          export EURORACK="$PWD/eurorack"
+          cd MODFM1/firmware/fm1/rack
+          sh build_host.sh
+          build/host/rack_host | tee "$GITHUB_WORKSPACE/modfm1-host.log"
+      - name: Install original platform toolchain and hash-checked SDK
+        working-directory: .recovery-reference
+        run: |
+          set -euo pipefail
+          sh fm1-base/tools/get_toolchain.sh
+          SDK_URL=https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK sh fm1-base/bsp/tools/get_sdk.sh "$HOME/.jieli/ac79-sdk"
+          echo "AC79_SDK=$HOME/.jieli/ac79-sdk" >> "$GITHUB_ENV"
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Fail closed before firmware container creation
+        working-directory: .recovery-reference
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("fm1-base/tools/build.py")
+          s = p.read_text()
+          anchor = "    region = res_file(res_payload()) if CONF.get(\"resources\") else None"
+          assert s.count(anchor) == 1
+          # Compile original app and update loader; retain native link, packed
+          # boot image, release identity and all built-in checks. Do not package.
+          s = s.replace(anchor, '    print(f"REFERENCE app bytes {len(img)}; loader OTA bytes {len(ota)}; identity {PRODUCT}")\n    return 0  # reference compile/link only\n' + anchor)
+          p.write_text(s)
+          compile(s, str(p), "exec")
+          PY
+      - name: Compile and link original MODFM1 release (no new package)
+        working-directory: .recovery-reference/fm1-base
+        run: |
+          set -euo pipefail
+          python3 tools/build.py ../MODFM1/firmware/fm1/rack --release 1.66 2>&1 | tee "$GITHUB_WORKSPACE/modfm1-target.log"
+          ! grep -q 'warning: SDK' "$GITHUB_WORKSPACE/modfm1-target.log"
+          grep -F 'boot_pack:' "$GITHUB_WORKSPACE/modfm1-target.log"
+          grep -F 'identity FM-1_78016600' "$GITHUB_WORKSPACE/modfm1-target.log"
+          test -z "$(find ../MODFM1/firmware/fm1/rack/build -name '*.fwsc' -print)"
+          cat ../MODFM1/firmware/fm1/rack/build/sizes.json

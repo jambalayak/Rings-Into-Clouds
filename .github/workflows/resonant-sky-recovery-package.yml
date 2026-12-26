@@ -1,8 +1,5 @@
 name: RESONANT SKY authorized recovery packages
 on:
-  push:
-    branches: [feature/resonant-sky-working-foundation]
-    paths: ['.github/workflows/resonant-sky-recovery-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
