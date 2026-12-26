@@ -605,6 +605,16 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    def test_perf_window_boundaries(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "perf_boundary"
+            src = Path(__file__).with_name("ric_perf_window_boundary_test.c")
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_stage_profiling(self):
         bridge = (SRC / "rings_owner_stream_bridge.h").read_text()
         abi = (SRC.parent / "cxx" / "rings_clouds_abi.cc").read_text()
