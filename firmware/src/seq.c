@@ -2593,8 +2593,24 @@ static void events_block(uint32_t n)
             panic_req = 0u;
             memset(ric_rings_keyboard_staged, 0, sizeof ric_rings_keyboard_staged);
         }
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+        /* One-shot timeline in 44.1 kHz rendered samples, independent of panel. */
+        static uint32_t cursor;
+        static const uint8_t notes[4] = {48u, 55u, 60u, 67u};
+        static const uint32_t on[4] = {220500u, 441000u, 661500u, 661500u};
+        for (uint32_t k = 0; k < 4u; ++k) {
+            if (on[k] >= cursor && on[k] - cursor < n)
+                ric_rings_stage_keyboard_at(k, n, on[k] - cursor,
+                    RIC_RINGS_NOTE_ON, 100u, &notes[k], 1u);
+            if (882000u >= cursor && 882000u - cursor < n)
+                ric_rings_stage_keyboard_at(k, n, 882000u - cursor,
+                    RIC_RINGS_NOTE_OFF, 0u, &notes[k], 1u);
+        }
+        if (cursor < 1102500u) cursor += n;
+#else
         ric_dry_key_edges += (uint32_t)__builtin_popcount(fm1_in.notes ^ kb_prev);
         keyboard_block();
+#endif
         if (!ric_rings_event_transaction_validate(&ric_rings_event_transaction_storage)) {
             ++ric_dry_invalid;
             ric_rings_event_transaction_fail_closed(&ric_rings_event_transaction_storage);
