@@ -1,3 +1,7 @@
+## 2026-12-27 — Authorized recovery packages
+
+- User explicitly authorized both diagnostic packages. Commit 9b355094088ab338b994dac88562f517e8c6e14b adds separate branch-restricted packaging workflow, preserving compile-only workflow, exact pins, host regressions, math dependencies and memory gates. Full platform loader/package path enabled; named artifacts and SHA256SUMS uploaded only after gates pass. CI pending; no flash/release. Existing MODFM1 reference Harbor listening still outstanding.
+
 ## 2026-12-26 — Recovery target compile/link and memory gates PASS
 
 - Workflow 10 (51951254145), commit b2777001303bc11a2fd2e6725f4b51822fd787fe, all steps successful. Foundation image 74604 B, RAM free 84172 B, POOL free 324860 B. Original mono STRING Rings image 116800 B, RAM used 15944/98304 (82360 free), POOL used 195192/344064 (148872 free). Both reserve floors pass. Host callbacks, upstream PCM and both real host simulator builds pass. No package or Harbor runtime validation yet. Next: existing MODFM1 reference Harbor check and explicit authorization for staged recovery packages. Preserve original DSP and frozen integration branch.
