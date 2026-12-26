@@ -19,11 +19,17 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict):
+def run(root, strict, storage_pool=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    subprocess.run(["git", "-C", str(root), "diff", "--exit-code", "HEAD", "--", "firmware", "third_party", "tools"], check=True)
+    if storage_pool:
+        from storage_pool_variant import verify
+        verify(root)
+        if not strict:
+            raise RuntimeError("variant requires strict memory gate")
+    else:
+        subprocess.run(["git", "-C", str(root), "diff", "--exit-code", "HEAD", "--", "firmware", "third_party", "tools"], check=True)
     # Native builder functions, not a second implementation of the firmware.
     spec = importlib.util.spec_from_file_location("locus_upstream_build", root / "tools/build.py")
     build = importlib.util.module_from_spec(spec)
@@ -61,8 +67,12 @@ def run(root, strict):
             raise RuntimeError(f"missing linked DSP {name}")
     ram = symbol(syms, "_bss_end") - 0x01C08000
     pool = symbol(syms, "_pool_end") - symbol(syms, "_pool_start")
+    if storage_pool:
+        scratch = symbol(syms, "st_buf")
+        if not symbol(syms, "_pool_start") <= scratch or scratch + 3840 > symbol(syms, "_pool_end"):
+            raise RuntimeError("storage scratch not entirely in POOL")
     result = {
-        "source": head, "app_bytes": len(img), "app_slot": build.APP_SLOT,
+        "source": head, "storage_pool_variant": storage_pool, "app_bytes": len(img), "app_slot": build.APP_SLOT,
         "flash_free": build.APP_SLOT - len(img), "ram_used": ram,
         "ram_free": 98304 - ram, "pool_used": pool, "pool_free": 344064 - pool,
         "loader_ota_bytes": len(ota), "app_sha256": hashlib.sha256(img).hexdigest(),
@@ -85,5 +95,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("reference", type=Path)
     parser.add_argument("--require-project-reserves", action="store_true")
+    parser.add_argument("--storage-pool-variant", action="store_true")
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant)
