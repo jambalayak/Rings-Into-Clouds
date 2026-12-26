@@ -1,3 +1,7 @@
+## 2026-12-26 — Recovery archive staging import fix
+
+- Workflow 9 (51950964967) passed host tests and foundation link (same reserves); Rings stopped before linker due to NameError shutil. Replaced copyfile with pathlib read_bytes/write_bytes in b2777001303bc11a2fd2e6725f4b51822fd787fe; exact archive bytes preserved. New CI pending. No DSP edits, package or measured Rings reserves.
+
 ## 2026-12-26 — Recovery math archive path correction
 
 - Workflow 8 (51950670581) passed host callbacks/PCM, both simulators and SDK setup. Foundation link repeated 84172 B RAM and 324860 B POOL free. Rings reached linker invocation after C++ compilation; platform path normalization rejected external libm.a path before actual link. Commit 13f5f74 stages exact r3 math/runtime archives under OUT/recovery_math, preserving bytes and workspace-relative linker contract. New CI pending. Rings linked reserves still unmeasured; no package or DSP change.
