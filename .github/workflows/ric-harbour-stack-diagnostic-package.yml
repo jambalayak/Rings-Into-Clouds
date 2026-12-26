@@ -1,10 +1,11 @@
-name: RIC Harbour Rings and Clouds runtime diagnostic package
+name: RESONANT SKY cooperative LCD reset Harbor diagnostic package
 
 on:
   push:
     branches:
       - feature/rings-dry-audio-consumer-v1
-      # Integration packages require explicit workflow_dispatch approval.
+      - feature/rings-into-clouds-integration
+      # One-time exact commit-message approval below.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
       - 'tools/build.py'
@@ -38,7 +39,7 @@ concurrency:
 
 jobs:
   build-diagnostic-package:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/rings-into-clouds-integration'
+    if: github.event_name == 'push' && github.ref_name == 'feature/rings-into-clouds-integration' && github.event.head_commit.message == 'Authorized one-time RESONANT SKY cooperative LCD reset diagnostic'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -49,6 +50,11 @@ jobs:
       FELUCCA_SLICE: "0"
       FELUCCA_STACK_WATERMARK_DIAG: "0"
       FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+      FELUCCA_RIC_PANEL_DIAG: "1"
+      FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+      FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+      FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+      FELUCCA_RIC_TIMER5_PROBE_DIAG: "0"
     steps:
       - name: Check out approved Chat 3 feature branch and pinned submodules
         uses: actions/checkout@v7
@@ -64,6 +70,22 @@ jobs:
           test "${FELUCCA_CPU2}" = 1
           test "${FELUCCA_SLICE}" = 0
           test "${FELUCCA_RIC_CLOUDS_DIAG_BYPASS}" = 1
+          test "${FELUCCA_RIC_PANEL_DIAG}" = 1
+          test "${FELUCCA_RIC_PANEL_POLL_DIAG}" = 1
+          test "${FELUCCA_RIC_PANEL_DRY_DIAG}" = 1
+          test "${FELUCCA_RIC_AUDIO_POLL_DIAG}" = 1
+          test "${FELUCCA_RIC_TIMER5_PROBE_DIAG}" = 0
+          test "$(git cat-file -p HEAD | sed -n 's/^parent //p')" = "cfb4d0136ad92f62cb7c8fd00e9203ea7b53acc0"
+
+      - name: Run dedicated dry signal path regressions
+        run: python3 -m unittest discover -s tests -p test_ric_dry_signal_path.py -v
+
+      - name: Verify bit-exact FIR and DMA deadline window
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off tests/ric_fir_wrap_equivalence.c -o /tmp/ric_fir_wrap_equivalence
+          /tmp/ric_fir_wrap_equivalence
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/src tests/ric_audio_poll_gate_test.c -o /tmp/ric_audio_poll_gate_test
+          /tmp/ric_audio_poll_gate_test
 
       - name: Prepare Python build dependencies
         run: |
@@ -100,7 +122,7 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: "Build diagnostic comparison: Rings + reverb, Clouds initially bypassed"
+      - name: "Build cooperative LCD scheduling and reset diagnostic"
         run: |
           set -euo pipefail
           mkdir -p build
@@ -110,9 +132,12 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
+          import re
 
           symbols = Path("build/felucca.symbols.txt").read_text(errors="replace")
           required = (
+              "ric_dry_stage_begin",
+              "ric_dry_stage_end",
               "ric_audio_consumer_init",
               "ric_audio_consumer_process",
               "ric_rings_process_voice_commands_and_strum_events",
@@ -134,22 +159,37 @@ jobs:
               "SAVE: WRITE    OCT+: LOAD",
               "UNSAVED CHANGES WILL BE LOST",
               "OCT+ CONFIRM   OCT- CANCEL",
+              "DAC TEST: HOLD PLAY",
           )
           missing_ui = [marker for marker in ui_markers if marker.encode("ascii") + b"\0" not in app]
           if missing_ui:
               raise SystemExit("RESONANT SKY UI strings missing from linked image: " + ", ".join(missing_ui))
 
+          markers = (b"POLL AUDIO ", b"CFG", b"RAW", b"DMA", b"LATE", b"Hus ", b"Gus ", b"PUB ",
+                     b"UP", b"STRUM", b"PART", b"DOWN", b"PROF", b"OVR", b"DRY: BYPASS", b"BOOT", b"RST", b"STG", b"FAULT", b"PC", b"DRAWus", b"WAITus ", b"LCDTO ")
+          if any(marker not in app for marker in markers):
+              raise SystemExit("Missing DMA, profiling, LCD or reset diagnostic markers")
+          log = Path("build/harbour-rings-clouds-diagnostic-build.log").read_text(errors="replace")
+          memory = re.findall(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", log)
+          if len(memory) != 1 or int(memory[0][0]) < 4096 or int(memory[0][1]) < 8192:
+              raise SystemExit("Missing or insufficient RAM/POOL reserves")
+          if "warning: SDK " in log:
+              raise SystemExit("Pinned SDK content mismatch")
           package = Path("build/felucca.fwsc")
           digest = hashlib.sha256(package.read_bytes()).hexdigest()
           manifest = [
-              "RESONANT SKY — FM-1 Harbour diagnostic package",
+              "RESONANT SKY — cooperative LCD reset Harbor diagnostic package",
               "Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.",
-              "Purpose: test the complete integrated Rings/Marbles/Drums/Clouds/reverb runtime in Harbour; Clouds starts bypassed for the first controlled audio/UI check.",
+              "Purpose: compare dry Rings sound, cooperative LCD scheduling and reset telemetry in Harbor; transport, drums, effects and USB audio are intentionally disabled.",
               "Source branch: " + __import__("os").environ.get("GITHUB_REF_NAME", "unknown"),
               "Source commit: " + __import__("os").environ.get("GITHUB_SHA", "unknown"),
-              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
+              "Validated firmware source parent: cfb4d0136ad92f62cb7c8fd00e9203ea7b53acc0",
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_STACK_WATERMARK_DIAG=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1; FELUCCA_RIC_PANEL_DIAG=1; FELUCCA_RIC_PANEL_POLL_DIAG=1; FELUCCA_RIC_PANEL_DRY_DIAG=1; FELUCCA_RIC_AUDIO_POLL_DIAG=1; FELUCCA_RIC_TIMER5_PROBE_DIAG=0.",
+              f"Linked image: {len(app)} B; RAM free: {memory[0][0]} B; POOL free: {memory[0][1]} B.",
+              "DMA telemetry: Hus full-half service peak; Gus poll interval peak; PUB successful half publications; LATE rejected or aborted accepted halves.",
+              "LCD telemetry: WAITus includes audio service; LCDTO counts timeouts; DRAWus includes cooperative waits. BOOT/RST/STG/FAULT/PC record reset breadcrumbs.",
               "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
-              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
+              "ALNK0 IRQ masked; TIMER4 panel polling retained; full-half DMA staging enabled. Copy reserve is an estimate; Harbor audio quality remains untested.",
               "Linked runtime symbols: " + ", ".join(required),
               "Linked UI string markers: " + " | ".join(ui_markers),
               "UI string markers are static evidence only, not a rendered-screen or physical-control test.",
@@ -164,10 +204,10 @@ jobs:
           print("\n".join(manifest))
           PY
 
-      - name: Upload Harbour Rings and Clouds diagnostic package
+      - name: Upload RESONANT SKY cooperative LCD reset diagnostic package
         uses: actions/upload-artifact@v4
         with:
-          name: fm1-harbour-rings-clouds-runtime-diagnostic
+          name: resonant-sky-cooperative-lcd-reset-harbor-diagnostic
           path: |
             build/felucca.fwsc
             build/harbour-rings-clouds-diagnostic-manifest.txt
