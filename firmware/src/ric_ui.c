@@ -852,17 +852,24 @@ static void ric_ui_draw(void)
         const char *entry_names[] = {"IDLE", "DSP", "PEND", "HALF", "ENTRY"};
         uint32_t entry_vals[] = {ric_dry_dsp_idle_ticks / FM1_TICKS_PER_US, ric_dry_dsp_active_ticks / FM1_TICKS_PER_US,
                                  ric_dry_pending_seen, ric_dry_half_entries, ric_dry_audio_entries};
-        for (uint32_t j = 0; j < 5u; ++j) {
-            int32_t x = 5 + (int32_t)j * 47;
-            cv_text(x, 48, &AF_S, entry_names[j], T_MID);
-            ric_ui_format_i32(value, (int32_t)entry_vals[j]);
-            cv_text_fit(x, 63, &AF_S, value, T_TEXT, T_BG, 45);
+        const char *stage_names[] = {"UP", "STRUM", "PART", "DOWN"};
+        for (uint32_t j = 0; j < 4u; ++j) {
+            int32_t x = 5 + (int32_t)j * 59;
+            cv_text(x, 46, &AF_S, stage_names[j], T_MID);
+            ric_ui_format_i32(value, (int32_t)(ric_dry_stage_peak[j] / FM1_TICKS_PER_US));
+            cv_text_fit(x, 57, &AF_S, value, T_TEXT, T_BG, 55);
         }
         for (uint32_t j = 0; j < 5u; ++j) {
             int32_t x = 5 + (int32_t)j * 47;
-            cv_text(x, 84, &AF_S, names[j], T_MID);
+            cv_text(x, 69, &AF_S, entry_names[j], T_MID);
+            ric_ui_format_i32(value, (int32_t)entry_vals[j]);
+            cv_text_fit(x, 80, &AF_S, value, T_TEXT, T_BG, 45);
+        }
+        for (uint32_t j = 0; j < 5u; ++j) {
+            int32_t x = 5 + (int32_t)j * 47;
+            cv_text(x, 92, &AF_S, names[j], T_MID);
             ric_ui_format_i32(value, (int32_t)vals[j]);
-            cv_text_fit(x, 99, &AF_S, value, T_TEXT, T_BG, 45);
+            cv_text_fit(x, 103, &AF_S, value, T_TEXT, T_BG, 45);
         }
     } else
 #endif
