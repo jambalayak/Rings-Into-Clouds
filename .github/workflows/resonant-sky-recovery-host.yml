@@ -28,7 +28,12 @@ jobs:
           test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = e3bd7c9cc00e4364166f9905c0509b6ffd0535ec
       - name: Execute actual app callbacks and upstream Rings PCM reference
         run: FM1_BASE="$PWD/.recovery-reference/fm1-base" bash recovery/tests/run.sh
+      - name: Install font generator dependency
+        run: |
+          python3 -m venv .recovery-venv
+          .recovery-venv/bin/python -m pip install Pillow==11.3.0
+          .recovery-venv/bin/python -c "from PIL import features; assert features.check('raqm')"
       - name: Build actual fm1-base host simulators (no firmware package)
         run: |
-          python3 .recovery-reference/fm1-base/tools/build.py recovery/foundation --host
-          python3 .recovery-reference/fm1-base/tools/build.py recovery/rings --host
+          .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py recovery/foundation --host
+          .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py recovery/rings --host
