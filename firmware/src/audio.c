@@ -67,6 +67,12 @@ static __attribute__((noinline)) void uac_tap_q15(int32_t *out, uint32_t n)
 }
 #endif
 
+#ifndef FELUCCA_RIC_PERF_DAC_ONLY
+#define FELUCCA_RIC_PERF_DAC_ONLY 0
+#endif
+#if FELUCCA_RIC_PERF_DAC_ONLY && !FELUCCA_RIC_AUDIO_POLL_DIAG
+#error "DAC-only benchmark requires exclusive polled dry diagnostic"
+#endif
 #if FELUCCA_RIC_PANEL_DRY_DIAG
 static volatile uint8_t ric_dry_dac_probe;
 static volatile uint32_t ric_dry_dac_peak;
@@ -105,6 +111,18 @@ static void audio_block(
         return;
     }
 #endif
+#if FELUCCA_RIC_PERF_DAC_ONLY
+    /* Separate boot-only diagnostic: no frozen live owner/tail state to
+     * resume. PLAY emits exactly the existing quiet DAC probe waveform. */
+    {
+        static uint32_t phase;
+        for (i = 0; i < n; ++i) {
+            int32_t sample = ric_dry_dac_probe ? ((phase++ & 32u) ? 512 : -512) : 0;
+            out[2u * i] = out[2u * i + 1u] = sample * (1 << OUT_SHIFT);
+        }
+        return;
+    }
+#endif
     ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();
     mix_block(out, n);
 #if FELUCCA_RIC_PANEL_DRY_DIAG
@@ -129,6 +147,11 @@ static void audio_block(
                 if (magnitude > ric_dry_dac_peak) ric_dry_dac_peak = magnitude;
             }
         }
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        if (ric_dry_last_valid && !ric_dry_dac_probe)
+            ric_perf_record(&ric_dry_perf_windows[ric_dry_profile_enabled][!!ric_dry_active],
+                            ric_dry_last_dsp, fm1_ticks() - ric_audio_block_start_ticks);
+#endif
         return;
     }
 #endif

@@ -6,6 +6,25 @@
 #define RIC_RINGS_RATE_ADAPTER_H
 #include <stdint.h>
 #include "rings_rate_fir.h"
+/* Reference switch is for controlled host/target A/B only. Production
+ * retains all coefficients and serial accumulation order. */
+#ifndef RIC_RATE_FIR_PRECOMPUTED
+#define RIC_RATE_FIR_PRECOMPUTED 1
+#endif
+#if RIC_RATE_FIR_PRECOMPUTED
+#include "rings_rate_fir_float.h"
+typedef float ric_rate_fir_coeff_t;
+#define RIC_RATE_UP_TABLE ric_rate_up_fir_float
+#define RIC_RATE_DOWN_TABLE ric_rate_down_fir_float
+static inline float ric_rate_fir_value(ric_rate_fir_coeff_t c) { return c; }
+#else
+typedef int32_t ric_rate_fir_coeff_t;
+#define RIC_RATE_UP_TABLE ric_rate_up_fir
+#define RIC_RATE_DOWN_TABLE ric_rate_down_fir
+static inline float ric_rate_fir_value(ric_rate_fir_coeff_t c) {
+ return (float)c*(1.0f/1073741824.0f);
+}
+#endif
 #define RIC_RATE_FM_HZ_NUM 24000000u
 #define RIC_RATE_FM_HZ_DEN 544u
 #define RIC_RATE_RINGS_HZ 48000u
@@ -69,11 +88,13 @@ static inline uint32_t ric_rate_mono_up_converter_push(ric_rate_mono_up_converte
  start=s->write;
  while(s->phase<RIC_RATE_UP_L&&count<2u){
   float accum=0.0f;
+  uint32_t reverse=s->phase>=RIC_RATE_UP_PHASES;
+  uint32_t row=reverse?RIC_RATE_UP_L-1u-s->phase:s->phase;
   for(tap=0;tap<RIC_RATE_UP_TAPS;++tap){
    uint32_t at=start+tap;
    if(at>=RIC_RATE_UP_TAPS)at-=RIC_RATE_UP_TAPS;
-   int32_t coeff=ric_rate_coefficient_direction(0u,s->phase,tap);
-   accum+=(float)coeff*(1.0f/1073741824.0f)*s->history[at];
+   uint32_t ci=reverse?RIC_RATE_UP_TAPS-1u-tap:tap;
+   accum+=ric_rate_fir_value(RIC_RATE_UP_TABLE[row][ci])*s->history[at];
   }
   out[count++]=accum;s->phase+=RIC_RATE_UP_M;
  }
@@ -96,11 +117,15 @@ static inline uint32_t ric_rate_mono_converter_push(ric_rate_mono_converter_t*s,
  if(start>=RIC_RATE_HISTORY_TAPS)start-=RIC_RATE_HISTORY_TAPS;
  while(s->phase<l&&count<2u){
   float accum=0.0f;
+  uint32_t half=s->direction?RIC_RATE_DOWN_PHASES:RIC_RATE_UP_PHASES;
+  uint32_t reverse=s->phase>=half;
+  uint32_t row=reverse?l-1u-s->phase:s->phase;
+  const ric_rate_fir_coeff_t *coeffs=s->direction?RIC_RATE_DOWN_TABLE[row]:RIC_RATE_UP_TABLE[row];
   for(tap=0;tap<taps;++tap){
    uint32_t at=start+tap;
    if(at>=RIC_RATE_HISTORY_TAPS)at-=RIC_RATE_HISTORY_TAPS;
-   int32_t coeff=ric_rate_coefficient_direction(s->direction,s->phase,tap);
-   accum+=(float)coeff*(1.0f/1073741824.0f)*s->history[at];
+   uint32_t ci=reverse?taps-1u-tap:tap;
+   accum+=ric_rate_fir_value(coeffs[ci])*s->history[at];
   }
   out[count++]=accum;s->phase+=m;
  }
@@ -153,19 +178,19 @@ static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left
   uint32_t half=s->direction?RIC_RATE_DOWN_PHASES:RIC_RATE_UP_PHASES;
   uint32_t reverse=s->phase>=half;
   uint32_t row=reverse?l-1u-s->phase:s->phase;
-  const int32_t *coeffs=s->direction?ric_rate_down_fir[row]:ric_rate_up_fir[row];
+  const ric_rate_fir_coeff_t *coeffs=s->direction?RIC_RATE_DOWN_TABLE[row]:RIC_RATE_UP_TABLE[row];
   uint32_t first=RIC_RATE_HISTORY_TAPS-start;
   if(first>taps)first=taps;
   uint32_t at=start;
   uint32_t ci=reverse?taps-1u:0u;
   uint32_t step=reverse?UINT32_MAX:1u;
   for(tap=0;tap<first;++tap,++at,ci+=step){
-   float coeff=(float)coeffs[ci]*(1.0f/1073741824.0f);
+   float coeff=ric_rate_fir_value(coeffs[ci]);
    accum[0]+=coeff*s->history[0][at];
    accum[1]+=coeff*s->history[1][at];
   }
   for(at=0;tap<taps;++tap,++at,ci+=step){
-   float coeff=(float)coeffs[ci]*(1.0f/1073741824.0f);
+   float coeff=ric_rate_fir_value(coeffs[ci]);
    accum[0]+=coeff*s->history[0][at];
    accum[1]+=coeff*s->history[1][at];
   }

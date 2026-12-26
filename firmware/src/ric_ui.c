@@ -218,6 +218,12 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
         }
     }
     if (algo_delta) {
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        if (ric_ui.page == RIC_UI_GLOBAL) {
+            ric_dry_perf_view ^= 1u;
+            ric_ui.draw_dirty = 1u;
+        } else
+#endif
         if (ric_ui.page == RIC_UI_SEQUENCER && !fm1_in.notes && !TSEL->nheld) {
             ric_ui.active_track = ric_ui_two_bank_step(ric_ui.active_track, algo_delta);
             song.sel = ric_ui.active_track ? PROJ_TRACK_DRUMS : PROJ_TRACK_RINGS;
@@ -332,6 +338,16 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             transport_req = (song.playing || transport_req == 1u) ? 2u : 1u;
             break;
         case B_REC:
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+            if (ric_ui.page == RIC_UI_GLOBAL && ric_dry_perf_view) {
+                ric_dry_profile_enabled ^= 1u;
+                /* Start a fresh window for the newly selected profile. */
+                ric_dry_perf_windows[ric_dry_profile_enabled][0] = (ric_perf_window_t){0};
+                ric_dry_perf_windows[ric_dry_profile_enabled][1] = (ric_perf_window_t){0};
+                ric_ui.draw_dirty = 1u;
+                break;
+            }
+#endif
             if (ric_ui.page == RIC_UI_SEQUENCER) {
                 uint8_t bit = (uint8_t)(1u << song.sel);
                 if (!chain_busy() && !fm1_in.notes && !TSEL->nheld) {
@@ -928,6 +944,9 @@ static void ric_ui_draw(void)
     }
 #if FELUCCA_RIC_PANEL_DRY_DIAG
     if (ric_ui.page == RIC_UI_PERFORMANCE) {
+#if FELUCCA_RIC_PERF_DAC_ONLY
+        cv_text_fit(5, 33, &AF_S, "DAC ONLY: HOLD PLAY", T_TEXT, T_BG, 230);
+#endif
         char value[16];
         const char *names[] = {"KEY", "EVT", "BAD", "ACT", "DAC", "OVR"};
         uint32_t vals[] = {ric_dry_key_edges, ric_dry_events, ric_dry_invalid,
@@ -983,6 +1002,25 @@ static void ric_ui_draw(void)
     else if (ric_ui.page == RIC_UI_GLOBAL) {
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         char diagnostic[20];
+        if (ric_dry_perf_view) {
+            cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "PROFILE ON  REC: OFF" : "PROFILE OFF  REC: ON", T_TEXT, T_BG, 230);
+            cv_text_fit(5, 17, &AF_S, "MODE      N     DSPus  BLKus  MAX", T_MID, T_BG, 230);
+            for (uint32_t j = 0; j < 4u; ++j) {
+                const ric_perf_window_t *w = &ric_dry_perf_windows[j / 2u][j % 2u];
+                const char *names[] = {"OFF I", "OFF A", "ON I", "ON A"};
+                uint32_t v[] = {w->count,
+                    w->count ? w->dsp_sum / w->count / FM1_TICKS_PER_US : 0u,
+                    w->count ? w->block_sum / w->count / FM1_TICKS_PER_US : 0u,
+                    w->block_peak / FM1_TICKS_PER_US};
+                int32_t y = 33 + (int32_t)j * 15;
+                cv_text_fit(5, y, &AF_S, names[j], T_MID, T_BG, 47);
+                for (uint32_t k = 0; k < 4u; ++k) {
+                    ric_ui_format_i32(diagnostic, v[k]);
+                    cv_text_fit(53 + (int32_t)k * 46, y, &AF_S, diagnostic, T_TEXT, T_BG, 44);
+                }
+            }
+            cv_text_fit(5, 103, &AF_S, "ALGO: GAPS  GLO: SNAPSHOT", T_MID, T_BG, 230);
+        } else {
         const char *phase_names[] = {"MAINus", "CANVus", "SETus", "SPIus", "LOOPus"};
         for (uint32_t j = 0; j < RIC_POLL_PHASE_COUNT; ++j) {
             int32_t x = 5 + (int32_t)(j % 3u) * 79;
@@ -991,9 +1029,9 @@ static void ric_ui_draw(void)
             ric_ui_format_i32(diagnostic, ric_dry_phase_gap[j] / FM1_TICKS_PER_US);
             cv_text_fit(x, y + 12, &AF_S, diagnostic, T_TEXT, T_BG, 75);
         }
-        str_cpy(diagnostic, "SCANus ", sizeof diagnostic);
-        ric_ui_format_i32(diagnostic + 7, ric_dry_scan_peak / FM1_TICKS_PER_US);
-        cv_text_fit(163, 33, &AF_S, diagnostic, T_MID, T_BG, 75);
+        cv_text_fit(163, 33, &AF_S, "SCANus ", T_MID, T_BG, 75);
+        ric_ui_format_i32(diagnostic, ric_dry_scan_peak / FM1_TICKS_PER_US);
+        cv_text_fit(163, 45, &AF_S, diagnostic, T_TEXT, T_BG, 75);
         str_cpy(diagnostic, "SCANlate ", sizeof diagnostic);
         ric_ui_format_i32(diagnostic + 9, ric_dry_scan_late);
         cv_text_fit(5, 61, &AF_S, diagnostic, T_MID, T_BG, 114);
@@ -1007,6 +1045,7 @@ static void ric_ui_draw(void)
         ric_ui_format_i32(diagnostic + 6, fm1_lcd_timeouts);
         cv_text_fit(125, 82, &AF_S, diagnostic, T_MID, T_BG, 110);
         cv_text_fit(9, 103, &AF_S, "GLO: SNAPSHOT  HOME: AUDIO", T_MID, T_BG, 222);
+        }
 #else
         cv_text_fit(9, 94, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
 #endif

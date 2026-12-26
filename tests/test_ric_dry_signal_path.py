@@ -485,7 +485,7 @@ int main(void) {
         import subprocess
         import tempfile
         fx = (SRC / "fx.c").read_text()
-        start = fx.index("static uint32_t ric_dry_stage_start")
+        start = fx.index("static uint8_t ric_dry_profile_enabled")
         end = fx.index("\n}", fx.index("void ric_dry_stage_end", start)) + 2
         hooks = fx[start:end]
         reset = fx[fx.index("        for (uint32_t stage = 0; stage < 4u; ++stage) ric_dry_stage_total"):fx.index("        uint32_t dsp_start = fm1_ticks();")]
@@ -500,6 +500,9 @@ int main(void) {
         assert(ric_dry_profile_blocks == 1);
         """ + reset + publish + """
         assert(ric_dry_stage_peak[2] == 72 && ric_dry_profile_blocks == 1);
+        ric_dry_profile_enabled = 0;
+        ric_dry_stage_begin(2); now += 100; ric_dry_stage_end(2);
+        assert(ric_dry_stage_total[2] == 0 && ric_dry_stage_peak[2] == 72);
         return 0;
         }
         """
@@ -508,6 +511,40 @@ int main(void) {
             exe = Path(d) / "profile"
             src.write_text(program)
             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
+    def test_executable_perf_window_and_dac_baseline(self):
+        import subprocess
+        import tempfile
+        program = r"""
+#include <assert.h>
+#include "ric_perf_window.h"
+int main(void) {
+    ric_perf_window_t w = {0};
+    ric_perf_record(&w, 10, 15);
+    ric_perf_record(&w, 20, 40);
+    ric_perf_record(&w, 41, 40);
+    assert(w.count == 2 && w.dsp_sum == 30 && w.block_sum == 55);
+    assert(w.block_peak == 40 && w.outliers == 1);
+    for (unsigned i = 2; i < 1024; ++i) ric_perf_record(&w, 0, RIC_PERF_MAX_TICKS);
+    assert(w.count == 1024 && w.block_peak == RIC_PERF_MAX_TICKS);
+    uint32_t sum = w.block_sum;
+    ric_perf_record(&w, 0, 1);
+    assert(w.count == 1024 && w.block_sum == sum);
+    return 0;
+}
+"""
+        audio = (SRC / "audio.c").read_text()
+        probe = audio[audio.index("#if FELUCCA_RIC_PERF_DAC_ONLY\n    /* Separate"):audio.index("ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();")]
+        self.assertNotIn("mix_block(", probe)
+        self.assertIn("return;", probe)
+        self.assertIn("ric_dry_dac_probe ?", probe)
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "perf.c"
+            exe = Path(d) / "perf"
+            src.write_text(program)
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_stage_profiling(self):

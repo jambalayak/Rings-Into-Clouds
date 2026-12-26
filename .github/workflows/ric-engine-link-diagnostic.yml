@@ -18,6 +18,7 @@ on:
       - 'tests/test_ric_dry_signal_path.py'
       - 'tests/ric_fir_wrap_equivalence.c'
       - 'tests/ric_audio_poll_gate_test.c'
+      - 'tests/ric_fir_performance.c'
       - 'firmware/engines/**'
       - 'firmware/app.ld'
       - 'firmware/cxx/**'
@@ -52,8 +53,17 @@ jobs:
 
       - name: Verify bit-exact FIR wrap equivalence
         run: |
+          set -euo pipefail
           cc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off tests/ric_fir_wrap_equivalence.c -o /tmp/ric_fir_wrap_equivalence
           /tmp/ric_fir_wrap_equivalence
+          python3 tools/generate_rings_float_fir.py --check
+          for mode in 0 1; do
+            cc -std=c11 -Os -Wall -Wextra -Werror -ffp-contract=off -DRIC_RATE_FIR_PRECOMPUTED=$mode tests/ric_fir_performance.c -o /tmp/ric_fir_bench_$mode
+            /tmp/ric_fir_bench_$mode | tee /tmp/ric_fir_bench_$mode.txt
+          done
+          old_hash="$(sed -n 's/.*hash=\([0-9a-f]*\).*/\1/p' /tmp/ric_fir_bench_0.txt)"
+          new_hash="$(sed -n 's/.*hash=\([0-9a-f]*\).*/\1/p' /tmp/ric_fir_bench_1.txt)"
+          test -n "$old_hash" && test "$old_hash" = "$new_hash"
 
       - name: Prepare Python build dependencies
         run: |
@@ -63,6 +73,17 @@ jobs:
 
       - name: Install JieLi PI32v2 toolchain
         run: tools/get_toolchain.sh
+
+      - name: Compare PI32v2 FIR machine code (compile only)
+        run: |
+          set -euo pipefail
+          for mode in 0 1; do
+            "$JIELI_TOOLCHAIN/pi32v2/bin/clang++" -target pi32v2 -mcpu=r3 -mfprev1 -Os -std=gnu++11 -x c++ -fno-math-errno -ffunction-sections -fdata-sections -nostdinc++ -isystem "$JIELI_TOOLCHAIN/pi32v2/include" -Ifirmware/src -DRIC_RATE_TARGET_PROBE=1 -DRIC_RATE_FIR_PRECOMPUTED=$mode -c tests/ric_fir_performance.c -o /tmp/ric_fir_target_$mode.o
+            echo "PI32v2 FIR variant $mode symbols:"
+            "$JIELI_TOOLCHAIN/common/bin/objdump" -t /tmp/ric_fir_target_$mode.o
+            echo "PI32v2 FIR variant $mode disassembly:"
+            "$JIELI_TOOLCHAIN/common/bin/objdump" -d /tmp/ric_fir_target_$mode.o
+          done
 
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
@@ -400,7 +421,25 @@ jobs:
                   errors.append("missing linked profiling hook: " + symbol)
               else:
                   print("AUDIO POLL PROFILE SYMBOL:", matches[0])
+          # Static sizes expose candidate hot paths but are not cycle counts.
+          hot = []
+          for line in syms.splitlines():
+              fields = line.split()
+              if len(fields) >= 5 and ("rings" in fields[-1].lower() or "ownerstream" in fields[-1].lower()) and any(k in fields[-1] for k in ("Process", "Tail", "Render", "Drain")):
+                  try:
+                      hot.append((int(fields[-2], 16), fields[-1]))
+                  except ValueError:
+                      pass
+          for size, name in sorted(hot, reverse=True)[:25]:
+              print("RINGS STATIC HOT CANDIDATE:", size, name)
+          for direction in ("up", "down"):
+              float_matches = [l for l in syms.splitlines() if l.split() and l.split()[-1].endswith("ric_rate_" + direction + "_fir_float")]
+              int_matches = [l for l in syms.splitlines() if l.split() and l.split()[-1].endswith("ric_rate_" + direction + "_fir")]
+              print("FIR FLOAT TABLE:", float_matches, "Q30 TABLE:", int_matches)
+              if not float_matches or int_matches:
+                  errors.append("incorrect or duplicate linked FIR table: " + direction)
           if any(marker not in image for marker in (
+              b"PROFILE ON  REC: OFF", b"PROFILE OFF  REC: ON", b"ALGO: GAPS  GLO: SNAPSHOT",
               b"POLL AUDIO ", b"DAC TEST: HOLD PLAY", b"CFG", b"RAW", b"DMA", b"LATE",
               b"Hus ", b"Gus ", b"PUB ", b"BOOT", b"RST", b"STG", b"FAULT", b"PC", b"DRAWus", b"WAITus ", b"LCDTO ", b"MAINus", b"CANVus", b"SETus", b"SPIus", b"LOOPus", b"GLO: SNAPSHOT  HOME: AUDIO",
           )):
@@ -416,6 +455,37 @@ jobs:
               errors.append("unexpected firmware package")
           if errors:
               raise SystemExit("polled audio diagnostic link checks failed: " + "; ".join(errors))
+          PY
+
+      - name: Link boot-only DAC performance baseline (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+          FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+          FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+          FELUCCA_RIC_PERF_DAC_ONLY: "1"
+        run: |
+          .venv/bin/python - <<'PY'
+          import tools.build as b
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          for note in notes:
+              print("DAC BASELINE CHECK:", note)
+          if b"DAC ONLY: HOLD PLAY" not in image:
+              errors.append("DAC-only benchmark marker missing")
+          for name in (
+              "felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+              "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+              "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+              "c1text.bin", "felucca.dis",
+          ):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("DAC baseline checks failed: " + "; ".join(errors))
           PY
 
       - name: Link TIMER5 IRQ independent-frame probe (no package)

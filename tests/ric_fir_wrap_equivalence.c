@@ -22,6 +22,19 @@ static uint32_t reference(ric_rate_converter_t *s,float l,float r,float *ol,floa
 }
 int main(void){
  uint32_t rng=1;
+#if RIC_RATE_FIR_PRECOMPUTED
+ /* Exhaustively check every stored coefficient, not just a sample stream. */
+ for(uint32_t row=0;row<RIC_RATE_UP_PHASES;++row)
+  for(uint32_t t=0;t<RIC_RATE_UP_TAPS;++t){
+   float v=(float)ric_rate_up_fir[row][t]*(1.0f/1073741824.0f);
+   assert(!memcmp(&v,&ric_rate_up_fir_float[row][t],sizeof v));
+  }
+ for(uint32_t row=0;row<RIC_RATE_DOWN_PHASES;++row)
+  for(uint32_t t=0;t<RIC_RATE_DOWN_TAPS;++t){
+   float v=(float)ric_rate_down_fir[row][t]*(1.0f/1073741824.0f);
+   assert(!memcmp(&v,&ric_rate_down_fir_float[row][t],sizeof v));
+  }
+#endif
  for(uint8_t d=0;d<2;++d){
  ric_rate_converter_t a={0},b={0};ric_rate_converter_init(&a,d);ric_rate_converter_init(&b,d);
  for(unsigned i=0;i<20000;++i){
