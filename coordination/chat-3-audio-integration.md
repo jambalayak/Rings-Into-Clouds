@@ -1,3 +1,7 @@
+## 2026-12-26 — Harbor audio quality clarification
+
+- User explicitly confirms 533 remained distorted and glitchy (not merely unconfirmed clean playback); held PLAY test tone was clean. This is a failed audible acceptance test for 533. The new snapshot/phase source 7bf096fa has passed CI but has not yet been packaged or tested in Harbor. Do not infer a sound fix from CI.
+
 ## 2026-12-26 — Snapshot/phase diagnostics verified in CI
 
 - Exact `7bf096fa4721bcc514799124967b6930879136b8` all four workflows SUCCESS, checkout SHA in logs: [target #698](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51907703250) 18/18; [arena #641](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51907703306) 11/11; [quick #540](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51907703247) 29/29; [pinned host #1372](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51907703246) 97/97.
