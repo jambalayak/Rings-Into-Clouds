@@ -1,3 +1,7 @@
+## 2026-12-26 — Performance isolation and CI follow-up
+
+- Integration through `6262f7cea62596667f700f7e1adba9dc1365321a`: DAC-only timing, fifth tail-query stage, panel timing, LCD/scan isolation flags, deterministic excitation timeline and consumer-reported active lane histogram. Target #729 linked with RAM 7712 B and POOL 11664 B free but failed UI marker check; restored navigation marker in 6262f7ce. Quick host #556 and arena #663 passed; target #730 pending. Actual DSP lane semantics, excitation-enabled target build, natural release and runtime bottleneck remain unverified. No package, merge or DSP quality reduction.
+
 ## 2026-12-26 — Performance measurement boundary regression
 
 - Integration `1bbbcf59418c3d6f0aa32b96c568acc6b2815e11` adds standalone `tests/ric_perf_window_boundary_test.c`. Local C11 host test with warnings-as-errors and UBSan passed against a locally reproduced fetched measurement helper. Not yet wired into CI or target-tested. No production DSP changes, package or activation. Next: independent DAC/panel/tail stage measurements; precise bottleneck remains unresolved.
