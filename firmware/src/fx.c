@@ -12,7 +12,10 @@ static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
 #include "ric_perf_window.h"
 /* Only the exclusive main-context diagnostic may change this flag. */
-static ric_perf_window_t ric_dry_panel_windows[2]; /* [full, scan-only] */
+static ric_perf_window_t ric_dry_panel_windows[2];
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+static volatile uint32_t ric_bench_active_hist[5];
+#endif /* [full, scan-only] */
 static ric_perf_window_t ric_dry_perf_windows[2][2]; /* [profiling][active] */
 static uint32_t ric_dry_last_dsp;
 static uint8_t ric_dry_last_valid, ric_dry_perf_view;
@@ -785,7 +788,6 @@ static void mix_block(int32_t *out, uint32_t n)
             } else if (dsp_ticks > ric_dry_dsp_idle_ticks) ric_dry_dsp_idle_ticks = dsp_ticks;
 #if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
             /* Count reported active lanes, not scheduled note owners. */
-            static volatile uint32_t ric_bench_active_hist[5];
             if (active <= 4u) ++ric_bench_active_hist[active];
             (void)ric_bench_active_hist[0];
 #endif
