@@ -1,3 +1,8 @@
+## 2026-12-26 — Authorized DMA deadline Harbor package scheduled
+
+- User explicitly authorized RESONANT-SKY-DMA-deadline-diagnostic.fwsc. Validated integration source `0b39283b9333a7a183435c0105a495e7d46be816`; temporary workflow-only exact-message trigger `3f74ee177aa79e2554e59d3e0c02c3ec03582d81`, [package workflow #37](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51880423913). Original manual-only packaging workflow restored byte-for-byte at `57b9ce3ba73af878e659ddd53fc7ae638f2292ec`; comparison to validated source shows zero file differences. No package release/flash, protected branches untouched.
+- Same controlled dry polled profile as validated #695, with explicit parent check, all 13 dry source/executable tests, FIR bit equivalence and DMA deadline test, linked stage hooks and Hus/Gus/PUB/LATE/DRY: BYPASS markers, pinned toolchain/SDK, 4 KiB RAM and 8 KiB POOL gate, SHA-256 manifest. Await actual run completion, artifact extraction and independent hash check before delivery.
+
 ## 2026-12-26 — DMA staging target validation complete
 
 - Exact integration HEAD `0b39283b9333a7a183435c0105a495e7d46be816` verified on all three workflows: [quick host #537](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51879785111) 29/29 steps, [target link #695](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51879785052) 18/18, [arena target #638](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51879785045) 11/11, all SUCCESS. Job logs show exact checkout, FIR stereo/mono wrap equivalence PASS, 13 dry tests including executable mocked DMA staging PASS, exclusive polled half gate/deadline window PASS. Target owner stream size 0x670 = 1648 B, legacy and two-slot translation unit compile confirmed.
