@@ -1,3 +1,8 @@
+## 2026-12-27 — Authorized Locus recovery package ready for Harbor
+
+- User explicitly authorized the exact storage-reserve recovery variant. [Workflow 52022891252](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52022891252) passed on `f8bd160bf6377aa0fa0090b6371bd75638ea551d`; manual-only safeguard restored in `961725d8984fe966973117dfb4cc0c40afa82956`. Host sanitizer/storage and bit-identical PCM, target MMIO/link and strict reserves reverified. Verified target app SHA 879c5490a887e8e36d49520a422004ef2f4b49078c97d6732c5b7bb38b0408bd, loader SHA 42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4, unchanged from reserve experiment. Native container header/table/payload CRCs and extracted app bytes checked. Original Locus identity FM-1_902 and UI preserved deliberately, not RESONANT SKY UI yet.
+- `RESONANT-SKY-Locus-working-foundation-recovery.fwsc`: 610152 B; SHA-256 c64957d3ff6902338703436933e1fbba77e4d8cbfc2d2b4f73c950e5c38802d1. Artifact 17941032531 independently downloaded (ZIP SHA-256 8d46bc09417f84001dfa41b283d9ddafc1d6d9c2f8ebcfd6cfb664efcf0f9259), standalone package extracted and hash verified, saved as Library file libfile_0209189d46f881918e44ecbdd6295746. RAM 7420 B, POOL 19384 B, flash 393796 B free. No merge/release/flash. Await Harbor boot, audible keys/chords/tails, stable controls and health report; no additional integration until verified.
+
 ## 2026-12-27 — Locus working foundation implemented and original reference verified
 
 - Dedicated `feature/resonant-sky-locus-foundation` created from `c0c4e3bf7c354f7bf8b70d302efaecbb577eca43`; exact source `c76385794448a1f688e302674468ca41469696dd`. Commit `a4cc206616b6fb7d0fed5341f2c59843c0739e42` adds compile-only verification, key-only PCM test, branch docs.
