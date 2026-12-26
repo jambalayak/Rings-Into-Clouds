@@ -1019,6 +1019,15 @@ static void ric_ui_draw(void)
                     cv_text_fit(53 + (int32_t)k * 46, y, &AF_S, diagnostic, T_TEXT, T_BG, 44);
                 }
             }
+#if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
+            for (uint32_t j = 0; j < 5u; ++j) {
+                int32_t x = 5 + (int32_t)j * 47;
+                ric_ui_format_i32(diagnostic, j);
+                cv_text_fit(x, 93, &AF_S, diagnostic, T_MID, T_BG, 45);
+                ric_ui_format_i32(diagnostic, ric_bench_active_hist[j]);
+                cv_text_fit(x, 105, &AF_S, diagnostic, T_TEXT, T_BG, 45);
+            }
+#else
             for (uint32_t j = 0; j < 2u; ++j) {
                 const ric_perf_window_t *w = &ric_dry_panel_windows[j];
                 int32_t y = 93 + (int32_t)j * 12;
@@ -1030,6 +1039,7 @@ static void ric_ui_draw(void)
                     cv_text_fit(53 + (int32_t)k * 60, y, &AF_S, diagnostic, T_TEXT, T_BG, 58);
                 }
             }
+#endif
         } else {
         const char *phase_names[] = {"MAINus", "CANVus", "SETus", "SPIus", "LOOPus"};
         for (uint32_t j = 0; j < RIC_POLL_PHASE_COUNT; ++j) {
