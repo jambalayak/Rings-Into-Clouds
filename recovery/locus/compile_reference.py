@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if resonator_profile:
+    if sky_profile:
+        if not strict or not storage_pool or not resonator_profile:
+            raise RuntimeError("Sky requires Stage 1 and strict memory gates")
+        from sky_profile import verify
+        verify(root)
+    elif resonator_profile:
         if not strict or not storage_pool:
             raise RuntimeError("Resonator profile requires storage pool and strict memory gate")
         from resonator_profile import verify
@@ -77,7 +82,7 @@ def run(root, strict, storage_pool=False, resonator_profile=False):
         if not symbol(syms, "_pool_start") <= scratch or scratch + 3840 > symbol(syms, "_pool_end"):
             raise RuntimeError("storage scratch not entirely in POOL")
     result = {
-        "source": head, "storage_pool_variant": storage_pool, "resonator_profile": resonator_profile, "app_bytes": len(img), "app_slot": build.APP_SLOT,
+        "source": head, "storage_pool_variant": storage_pool, "resonator_profile": resonator_profile, "sky_profile": sky_profile, "app_bytes": len(img), "app_slot": build.APP_SLOT,
         "flash_free": build.APP_SLOT - len(img), "ram_used": ram,
         "ram_free": 98304 - ram, "pool_used": pool, "pool_free": 344064 - pool,
         "loader_ota_bytes": len(ota), "app_sha256": hashlib.sha256(img).hexdigest(),
@@ -102,5 +107,6 @@ if __name__ == "__main__":
     parser.add_argument("--require-project-reserves", action="store_true")
     parser.add_argument("--storage-pool-variant", action="store_true")
     parser.add_argument("--resonator-profile", action="store_true")
+    parser.add_argument("--sky-profile", action="store_true")
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile)
