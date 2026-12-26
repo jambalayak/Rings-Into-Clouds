@@ -1019,7 +1019,17 @@ static void ric_ui_draw(void)
                     cv_text_fit(53 + (int32_t)k * 46, y, &AF_S, diagnostic, T_TEXT, T_BG, 44);
                 }
             }
-            cv_text_fit(5, 103, &AF_S, "ALGO: GAPS  GLO: SNAPSHOT", T_MID, T_BG, 230);
+            for (uint32_t j = 0; j < 2u; ++j) {
+                const ric_perf_window_t *w = &ric_dry_panel_windows[j];
+                int32_t y = 93 + (int32_t)j * 12;
+                cv_text_fit(5, y, &AF_S, j ? "SCAN" : "PANEL", T_MID, T_BG, 47);
+                uint32_t v[] = {w->count, w->count ? w->block_sum / w->count / FM1_TICKS_PER_US : 0u,
+                                w->block_peak / FM1_TICKS_PER_US};
+                for (uint32_t k = 0; k < 3u; ++k) {
+                    ric_ui_format_i32(diagnostic, v[k]);
+                    cv_text_fit(53 + (int32_t)k * 60, y, &AF_S, diagnostic, T_TEXT, T_BG, 58);
+                }
+            }
         } else {
         const char *phase_names[] = {"MAINus", "CANVus", "SETus", "SPIus", "LOOPus"};
         for (uint32_t j = 0; j < RIC_POLL_PHASE_COUNT; ++j) {
