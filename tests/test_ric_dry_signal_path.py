@@ -139,6 +139,20 @@ class DrySignalPath(unittest.TestCase):
             self.assertIn(name, fx)
             self.assertIn(name + " / FM1_TICKS_PER_US", ui)
 
+    def test_stage_profiling(self):
+        bridge = (SRC / "rings_owner_stream_bridge.h").read_text()
+        abi = (SRC.parent / "cxx" / "rings_clouds_abi.cc").read_text()
+        fx = (SRC / "fx.c").read_text()
+        ui = (SRC / "ric_ui.c").read_text()
+        for stage in range(4):
+            self.assertEqual(bridge.count(f"RIC_OWNER_PROFILE_BEGIN({stage})"), 1)
+            self.assertEqual(bridge.count(f"RIC_OWNER_PROFILE_END({stage})"), 1)
+        self.assertIn("#define RIC_OWNER_PROFILE_BEGIN(stage) ((void)0)", bridge)
+        self.assertIn("#define RIC_OWNER_PROFILE_BEGIN(stage) ric_dry_stage_begin(stage)", abi)
+        self.assertIn("fm1_ticks() - ric_dry_stage_start[stage]", fx)
+        self.assertIn('{"UP", "STRUM", "PART", "DOWN"}', ui)
+        self.assertIn("ric_dry_stage_peak[j] / FM1_TICKS_PER_US", ui)
+
     def test_peak_telemetry(self):
         fx = (SRC / "fx.c").read_text()
         audio = (SRC / "audio.c").read_text()
