@@ -73,7 +73,11 @@ jobs:
                   libdir = toolchain() / "pi32v2/lib/r3"
                   archives = [libdir / "libm.a", libdir / "libcompiler_rt.a"]
                   assert all(a.is_file() for a in archives), archives
-                  b_libs += ["--start-group", *archives, "--end-group"]
+                  archive_dir = OUT / "recovery_math"
+                  archive_dir.mkdir(parents=True, exist_ok=True)
+                  for archive in archives:
+                      shutil.copyfile(archive, archive_dir / archive.name)
+                  b_libs += ["--start-group", *[archive_dir / a.name for a in archives], "--end-group"]
           ''' + link_anchor)
           p.write_text(s)
           PY
