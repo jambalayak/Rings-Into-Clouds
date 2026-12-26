@@ -387,10 +387,11 @@ jobs:
           for note in notes:
               print("AUDIO POLL CHECK:", note)
           for symbol in ("ric_dry_stage_begin", "ric_dry_stage_end"):
-              if symbol not in syms:
+              matches = [line for line in syms.splitlines() if line.split() and line.split()[-1] == symbol]
+              if not matches:
                   errors.append("missing linked profiling hook: " + symbol)
               else:
-                  print("AUDIO POLL PROFILE SYMBOL:", symbol, syms[symbol])
+                  print("AUDIO POLL PROFILE SYMBOL:", matches[0])
           if any(marker not in image for marker in (
               b"POLL AUDIO ", b"DAC TEST: HOLD PLAY", b"CFG", b"RAW", b"DMA", b"LATE",
           )):
