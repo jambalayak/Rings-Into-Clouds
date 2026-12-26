@@ -1,3 +1,8 @@
+## 2026-12-26 — Display isolation Harbor package verified and delivered
+
+- Explicitly authorized package of verified parent `7bf096fa4721bcc514799124967b6930879136b8`, one-time exact-message workflow-only commit `bb30a667474e941d4b69c5767098604cc9cf7692`; [package #39](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51909541857) SUCCESS (13/13), job 160491388144, artifact 17896857937. Manual-only workflow restored byte-identically at `9ca6dbf26c58973ed35f55f827363e1adc4d08d3`; comparison against verified parent has zero file differences.
+- 16 dry regressions OK, FIR stereo/mono equivalence and DMA gate PASS, linked symbols/phase markers and reserve checks PASS. Image 434864 B, RAM free 7872 B, POOL free 11664 B. ZIP SHA-256 dd8a024d426b8a139be4363948137b8ef6dbefaf3a0773246aa6b64479307eff and ZIP CRC verified; extracted FWSC 610286 B SHA-256 8f7d01f50795e636a5b033787668c48123af9bd2b40e3393fe16197d1a9352c4 independently matches manifest and workflow log. Delivered RESONANT-SKY-display-isolation-diagnostic.fwsc. Test static-display playback before tapping HOME or GLO for snapshots, capture both pages and Harbor report. Dry profile leaves transport/drums/effects/USB audio disabled. No merge, release, flash or claim of runtime fix.
+
 ## 2026-12-26 — Harbor audio quality clarification
 
 - User explicitly confirms 533 remained distorted and glitchy (not merely unconfirmed clean playback); held PLAY test tone was clean. This is a failed audible acceptance test for 533. The new snapshot/phase source 7bf096fa has passed CI but has not yet been packaged or tested in Harbor. Do not infer a sound fix from CI.
