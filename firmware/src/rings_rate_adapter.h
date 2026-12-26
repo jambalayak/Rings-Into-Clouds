@@ -149,21 +149,25 @@ static inline uint32_t ric_rate_converter_push(ric_rate_converter_t*s,float left
  if(start>=RIC_RATE_HISTORY_TAPS)start-=RIC_RATE_HISTORY_TAPS;
  while(s->phase<l&&count<2u){
   float accum[2]={0.0f,0.0f};
-  /* Traverse at most two contiguous history segments, in original tap order. */
+  /* Resolve phase symmetry once per output, not once per tap. */
+  uint32_t half=s->direction?RIC_RATE_DOWN_PHASES:RIC_RATE_UP_PHASES;
+  uint32_t reverse=s->phase>=half;
+  uint32_t row=reverse?l-1u-s->phase:s->phase;
+  const int32_t *coeffs=s->direction?ric_rate_down_fir[row]:ric_rate_up_fir[row];
   uint32_t first=RIC_RATE_HISTORY_TAPS-start;
   if(first>taps)first=taps;
   uint32_t at=start;
-  for(tap=0;tap<first;++tap,++at){
-   float scale=1.0f/1073741824.0f;
-   int32_t coeff=ric_rate_coefficient(s,s->phase,tap);
-   accum[0]+=(float)coeff*scale*s->history[0][at];
-   accum[1]+=(float)coeff*scale*s->history[1][at];
+  uint32_t ci=reverse?taps-1u:0u;
+  uint32_t step=reverse?UINT32_MAX:1u;
+  for(tap=0;tap<first;++tap,++at,ci+=step){
+   float coeff=(float)coeffs[ci]*(1.0f/1073741824.0f);
+   accum[0]+=coeff*s->history[0][at];
+   accum[1]+=coeff*s->history[1][at];
   }
-  for(at=0;tap<taps;++tap,++at){
-   float scale=1.0f/1073741824.0f;
-   int32_t coeff=ric_rate_coefficient(s,s->phase,tap);
-   accum[0]+=(float)coeff*scale*s->history[0][at];
-   accum[1]+=(float)coeff*scale*s->history[1][at];
+  for(at=0;tap<taps;++tap,++at,ci+=step){
+   float coeff=(float)coeffs[ci]*(1.0f/1073741824.0f);
+   accum[0]+=coeff*s->history[0][at];
+   accum[1]+=coeff*s->history[1][at];
   }
   out_left[count]=accum[0];out_right[count]=accum[1];++count;s->phase+=m;
  }
