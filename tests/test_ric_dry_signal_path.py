@@ -139,6 +139,17 @@ class DrySignalPath(unittest.TestCase):
             self.assertIn(name, fx)
             self.assertIn(name + " / FM1_TICKS_PER_US", ui)
 
+    def test_profiling_build_flag_and_overrange(self):
+        build = (SRC.parent.parent / "tools" / "check_upstream_dsp_compile.py").read_text()
+        self.assertIn('bridge_flags = ["-DFELUCCA_RIC_PANEL_DRY_DIAG=1"]', build)
+        self.assertIn('invoke([*link_common, *bridge_flags,', build)
+        fx = (SRC / "fx.c").read_text()
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn("ric_dry_overrange_samples += (l > 32767 || l < -32768);", fx)
+        self.assertIn("ric_dry_overrange_samples += (r > 32767 || r < -32768);", fx)
+        self.assertIn('"OVR"', ui)
+        self.assertIn("ric_dry_overrange_samples};", ui)
+
     def test_stage_profiling(self):
         bridge = (SRC / "rings_owner_stream_bridge.h").read_text()
         abi = (SRC.parent / "cxx" / "rings_clouds_abi.cc").read_text()
