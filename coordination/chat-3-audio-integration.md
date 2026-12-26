@@ -1,3 +1,7 @@
+## 2026-12-26 — Performance measurement boundary regression
+
+- Integration `1bbbcf59418c3d6f0aa32b96c568acc6b2815e11` adds standalone `tests/ric_perf_window_boundary_test.c`. Local C11 host test with warnings-as-errors and UBSan passed against a locally reproduced fetched measurement helper. Not yet wired into CI or target-tested. No production DSP changes, package or activation. Next: independent DAC/panel/tail stage measurements; precise bottleneck remains unresolved.
+
 ## 2026-12-26 — Authorized 128/256 DMA comparison packages delivered
 
 - User explicitly authorized both comparison packages. Validated source parent `9539edc5d25cfd3c3e75b9d69dfb10ae7b26a3d6`, one-time workflow-only `32fd767622a6082b2ccbee4d0ed5b3c927c15012`, [workflow #41](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51916063264) both matrix jobs SUCCESS. Original manual-only workflow restored byte-for-byte in `8e546fd0c2170845597cf3d4cc0b8daaf415f7e6`; net source diff versus validated parent empty, main/development unchanged. Both dry-path regressions, exact FIR, DMA gate, pinned SDK build, linked profiling/tail/FIR and DMA capacity checks passed.
