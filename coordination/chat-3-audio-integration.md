@@ -1,3 +1,7 @@
+## 2026-12-26 — Recovery math archive path correction
+
+- Workflow 8 (51950670581) passed host callbacks/PCM, both simulators and SDK setup. Foundation link repeated 84172 B RAM and 324860 B POOL free. Rings reached linker invocation after C++ compilation; platform path normalization rejected external libm.a path before actual link. Commit 13f5f74 stages exact r3 math/runtime archives under OUT/recovery_math, preserving bytes and workspace-relative linker contract. New CI pending. Rings linked reserves still unmeasured; no package or DSP change.
+
 ## 2026-12-26 — Recovery SDK math dependencies
 
 - Workflow 6 failed on missing math.h after inttypes correction. Foundation link repeated identical reserves. Inspected original integration build and pinned platform builder: original links r3 libm.a and libcompiler_rt.a; platform uses SDK newlib headers for radio only. Recovery CI commits 903769e and a7d1a3c add SDK newlib include to Rings O2 units and original r3 archives to Rings link, with exact anchors and existence assertions. No upstream DSP edits. New CI pending; Rings reserves and runtime remain unverified. No package.
