@@ -79,10 +79,12 @@ def compact_delay_line(text):
   inline void set_delay""", "CompactDelayLine reset")
     text = once(text, """    line_[write_ptr_] = static_cast<int16_t>(q);
     write_ptr_ = (write_ptr_ - 1 + max_delay) % max_delay;""", """    const int16_t encoded = static_cast<int16_t>(q);
-    const int64_t old_value = line_[write_ptr_];
-    const int64_t new_value = encoded;
-    energy_sum_squares_ += static_cast<uint64_t>(
-        new_value * new_value - old_value * old_value);
+    // A signed 16-bit code squared is at most 2^30, and the
+    // difference is within [-2^30, 2^30]. Widen only the exact delta.
+    const int32_t old_value = line_[write_ptr_];
+    const int32_t new_value = encoded;
+    const int32_t delta = new_value * new_value - old_value * old_value;
+    energy_sum_squares_ += static_cast<uint64_t>(delta);
     line_[write_ptr_] = encoded;
     write_ptr_ = (write_ptr_ - 1 + max_delay) % max_delay;""", "CompactDelayLine write")
     text = once(text, """  uint32_t saturation_count() const { return saturation_count_; }
@@ -232,6 +234,17 @@ def resonator_header(text):
     return sum;
   }
 
+  // Keep a separate local subtotal exactly as TailEnergy() does, then
+  // add the unchanged excitation-filter energy in the same order.
+  bool TailEnergyWithin(double base, double threshold) const {
+    double sum = 0.0;
+    for (int32_t i = 0; i < num_modes_; ++i) {
+      sum += f_[i].StateEnergy();
+      if (!(base + sum <= threshold)) return false;
+    }
+    return base + sum <= threshold;
+  }
+
   inline void set_frequency(float frequency) {""", "Resonator tail energy")
     text = once(text, """  int32_t resolution_;
   
@@ -275,6 +288,7 @@ def part_header(text):
   double VoiceTailEnergy(int32_t voice) const;
   bool VoiceTailDrained(int32_t voice) const;
 #ifdef TEST
+  bool HostVoiceTailDrainedReference(int32_t voice) const;
   double HostVoiceTailStateSumSquares(int32_t voice) const {
     return VoiceTailEnergy(voice);
   }
@@ -335,8 +349,52 @@ bool Part::VoiceTailDrained(int32_t voice) const {
        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
        model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) &&
       plucker_[voice].HasPendingExcitation()) return false;
+  // All contributions are squares or nonnegative rolling sums.
+  // Once a partial sum exceeds the original threshold (or is NaN),
+  // the full sum cannot pass. Keep the exact order and double precision
+  // for any candidate that might actually be drained.
+  const double threshold = 1.0e-10;
+  double sum = excitation_filter_[voice].StateEnergy();
+  if (!(sum <= threshold)) return false;
+  if (model_ == RESONATOR_MODEL_MODAL)
+    return resonator_[voice].TailEnergyWithin(sum, threshold);
+  if (model_ == RESONATOR_MODEL_FM_VOICE)
+    return sum + fm_voice_[voice].TailEnergy() <= threshold;
+  if (model_ != RESONATOR_MODEL_STRING &&
+      model_ != RESONATOR_MODEL_SYMPATHETIC_STRING &&
+      model_ != RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) return false;
+  sum += dc_blocker_[voice].StateEnergy();
+  if (!(sum <= threshold)) return false;
+  sum += plucker_[voice].TailEnergy();
+  if (!(sum <= threshold)) return false;
+  const int32_t num_strings =
+      model_ == RESONATOR_MODEL_STRING ? 1 : 2 * kMaxPolyphony / polyphony_;
+  for (int32_t string = 0; string < num_strings; ++string) {
+    const int32_t index = voice + string * polyphony_;
+    sum += string_[index].TailEnergy();
+    if (!(sum <= threshold)) return false;
+  }
+  if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+      model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
+    for (size_t sample = 0; sample < kMaxBlockSize; ++sample) {
+      const double feedback = sympathetic_resonator_input_[voice][sample];
+      sum += feedback * feedback;
+      if (!(sum <= threshold)) return false;
+    }
+  }
+  return sum <= threshold;
+}
+
+#ifdef TEST
+bool Part::HostVoiceTailDrainedReference(int32_t voice) const {
+  if (voice < 0 || voice >= polyphony_ || owner_active_[voice]) return false;
+  if ((model_ == RESONATOR_MODEL_STRING ||
+       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
+       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) &&
+      plucker_[voice].HasPendingExcitation()) return false;
   return VoiceTailEnergy(voice) <= 1.0e-10;
 }
+#endif
 
 """
     return once(text, "/* static */\nfloat Part::model_gains_[] = {",

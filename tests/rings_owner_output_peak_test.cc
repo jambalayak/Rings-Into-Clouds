@@ -94,6 +94,11 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
     const auto end = Clock::now();
     Require(ok, "owner renderer rejected valid peak-measurement block");
     const uint64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin).count();
+    for (uint8_t v = 0; v < polyphony; ++v) {
+      Require(!part->VoiceTailDrained(v), "held owner cannot drain");
+      Require(part->VoiceTailDrained(v) == part->HostVoiceTailDrainedReference(v),
+              "held tail decision differs from complete energy query");
+    }
     // Exclude attack block from held-state timing, keep all existing peak checks.
     if (block) {
       held_ns += ns;
@@ -136,6 +141,10 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
           "valid release measurement schedule rejected");
   std::memset(input, 0, sizeof(input));
   uint64_t release_ns = 0, release_peak_ns = 0;
+  uint64_t fast_ns = 0, ref_ns = 0;
+  uint32_t queries = 0, drained = 0;
+  Require(!part->VoiceTailDrained(-1) && !part->VoiceTailDrained(polyphony),
+          "invalid lane drained");
   for (size_t block = 0; block < 64u; ++block) {
     const auto begin = Clock::now();
     const bool ok = part->ProcessWithVoiceCommands(performance, patch,
@@ -149,11 +158,34 @@ void TestPeak(rings::ResonatorModel model, const char* model_name,
     }
     for (size_t i = 0; i < kSamples; ++i)
       Require(std::isfinite(out[i]) && std::isfinite(aux[i]), "non-finite release sample");
+    for (uint8_t v = 0; v < polyphony; ++v) {
+      const auto a = Clock::now();
+      const bool fast = part->VoiceTailDrained(v);
+      const auto b = Clock::now();
+      const bool ref = part->HostVoiceTailDrainedReference(v);
+      const auto c = Clock::now();
+      Require(fast == ref, "release tail decision differs from complete energy query");
+      fast_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count();
+      ref_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(c - b).count();
+      ++queries;
+      drained += fast;
+    }
   }
   std::printf("HOST PART PERF model=%s poly=%u patch=%s frames=%zu held_mean_ns=%llu held_peak_ns=%llu release_mean_ns=%llu release_peak_ns=%llu\n",
       model_name, static_cast<unsigned>(polyphony), patch_name, kSamples,
       static_cast<unsigned long long>(held_ns / 63u), static_cast<unsigned long long>(held_peak_ns),
       static_cast<unsigned long long>(release_ns / 63u), static_cast<unsigned long long>(release_peak_ns));
+  std::printf("HOST TAIL PERF model=%s poly=%u patch=%s queries=%u drained=%u fast_mean_ns=%llu ref_mean_ns=%llu\n",
+      model_name, static_cast<unsigned>(polyphony), patch_name, queries, drained,
+      static_cast<unsigned long long>(fast_ns / queries), static_cast<unsigned long long>(ref_ns / queries));
+  // Long release, including extremely quiet states, compare the same oracle.
+  for (size_t b = 0; b < 512u; ++b) {
+    Require(part->ProcessWithVoiceCommands(performance, patch, input, out, aux,
+        kSamples, empty_schedule), "long release failed");
+    for (uint8_t v = 0; v < polyphony; ++v)
+      Require(part->VoiceTailDrained(v) == part->HostVoiceTailDrainedReference(v),
+              "long-tail decision differs from reference");
+  }
 }
 }  // namespace
 

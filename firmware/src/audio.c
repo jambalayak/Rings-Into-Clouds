@@ -342,9 +342,11 @@ static void ric_dry_sample_audio_entry(void)
 #endif
 #include "ric_audio_poll_gate.h"
 #define RIC_POLL_HALF_TICKS (HALF_FRAMES * DAC_TICKS)
-/* Allow 128 us for the bounded 1 KiB publication and final ack. This is a
- * conservative diagnostic estimate, NOT a measured hardware WCET. */
-#define RIC_POLL_COPY_RESERVE (128u * FM1_TICKS_PER_US)
+/* Scale the estimated publication reserve with the half size. NOT a
+ * measured hardware WCET; the per-control-block guard still applies. */
+#define RIC_POLL_COPY_RESERVE (HALF_FRAMES * FM1_TICKS_PER_US)
+#define RIC_POLL_RENDER_STAGE (HALF_FRAMES == 128u ? 20u : 60u)
+#define RIC_POLL_COPY_STAGE (HALF_FRAMES == 128u ? 25u : 40u)
 #define RIC_POLL_BLOCK_RESERVE (32u * FM1_TICKS_PER_US)
 static ric_audio_q15_overlay_t ric_dry_poll_stage[HALF_FRAMES / CTL];
 _Static_assert(sizeof(ric_dry_poll_stage) == HALF_WORDS * sizeof(int32_t),
@@ -428,7 +430,7 @@ static void ric_audio_poll_diag(void)
     for (uint32_t b = 0; b < HALF_FRAMES / CTL; ++b) {
         if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_BLOCK_RESERVE))
             goto late;
-        *breadcrumb = 25u + b;
+        *breadcrumb = RIC_POLL_COPY_STAGE + b;
         volatile int32_t *dst = abuf.blocks[half * (HALF_FRAMES / CTL) + b].mix_words;
         for (uint32_t w = 0; w < 2u * CTL; ++w)
             dst[w] = publish ? ric_dry_poll_stage[b].mix_words[w] : 0;
@@ -445,7 +447,7 @@ static void ric_audio_poll_diag(void)
     /* No DMA writes during synthesis. Observe each completed control block
      * so an overrun cannot hide a boundary merely by returning the same bit. */
     for (uint32_t b = 0; b < HALF_FRAMES / CTL; ++b) {
-        *breadcrumb = 20u + b;
+        *breadcrumb = RIC_POLL_RENDER_STAGE + b;
         audio_block(&ric_dry_poll_stage[b], CTL);
 #if FELUCCA_RIC_PANEL_POLL_DIAG
         panel_poll_diag_scan();

@@ -148,6 +148,7 @@ on:
       - "tests/rings_plucker_drain_state_test.cc"
       - "tests/rings_string_delay_state_test.cc"
       - "tests/rings_string_rolling_energy_test.cc"
+      - "tests/ric_compact_energy_exact_test.cc"
       - "tools/prepare_rings_drain_state_host_tree.py"
       - "tests/rings_modal_mode_state_test.cc"
       - "tests/rings_fm_voice_drain_state_test.cc"
@@ -270,6 +271,10 @@ jobs:
         run: python3 tools/apply_rings_compact_part_scratch.py
       - name: Add production per-lane DSP tail energy queries
         run: python3 tools/apply_rings_production_tail_energy.py
+      - name: Verify exact compact delay energy arithmetic
+        run: |
+          c++ -std=c++11 -O2 -DTEST -Wall -Wextra -Ithird_party/eurorack -Ifirmware/cxx tests/ric_compact_energy_exact_test.cc -o /tmp/ric_compact_energy_exact_test
+          /tmp/ric_compact_energy_exact_test
       - name: Add host-only final stereo OUT/AUX peak diagnostics
         run: python3 tools/apply_rings_owner_output_peak_diagnostics.py
       - name: Compile the stable Rings ABI header as C11

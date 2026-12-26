@@ -141,7 +141,10 @@ class DrySignalPath(unittest.TestCase):
 #include <assert.h>
 #include <string.h>
 #include "ric_audio_poll_gate.h"
+#ifndef HALF_FRAMES
 #define HALF_FRAMES 128u
+#endif
+#define BLOCKS (HALF_FRAMES / CTL)
 #define CTL 32u
 #define HALF_WORDS (HALF_FRAMES * 2u)
 #define DAC_TICKS 544u
@@ -167,7 +170,7 @@ static void fm1_audio_ack_aux(uint8_t p) { (void)p; }
 static void fm1_audio_ack_half(void) { assert(felucca_dbg.stage == 29u); ++acks; pending = 0; }
 static void audio_block(ric_audio_q15_overlay_t *o, uint32_t n) {
     assert(n == CTL);
-    assert(felucca_dbg.stage == 20u + renders % 4u);
+    assert(felucca_dbg.stage == (HALF_FRAMES == 128u ? 20u : 60u) + renders % BLOCKS);
     for (uint32_t i = 0; i < 2u * CTL; ++i) o->mix_words[i] = 1000 + (int32_t)renders;
     ++renders; now += cost;
 }
@@ -188,48 +191,48 @@ int main(void) {
     expect_half(0, 0); expect_half(1, 0);
     now = PERIOD - 50; ric_audio_poll_diag();
     now = PERIOD + 10; ric_audio_poll_diag();
-    assert(renders == 4 && acks == 1 && ric_dry_poll_published == 0);
-    assert(ric_dry_poll_prime == 1 && scans == 7);
+    assert(renders == 1u * BLOCKS && acks == 1 && ric_dry_poll_published == 0);
+    assert(ric_dry_poll_prime == 1 && scans == 3u + BLOCKS);
     expect_half(0, 0); expect_half(1, 0);
     now = 2 * PERIOD - 50; ric_audio_poll_diag();
     now = 2 * PERIOD + 10; pending = FM1_AUDIO_HALF;
-    cost = PERIOD / 4 + 100; ric_audio_poll_diag();
-    assert(renders == 8 && acks == 2 && ric_dry_poll_published == 1);
-    assert(ric_dry_poll_half_peak == PERIOD + 400);
+    cost = PERIOD / BLOCKS + 100; ric_audio_poll_diag();
+    assert(renders == 2u * BLOCKS && acks == 2 && ric_dry_poll_published == 1);
+    assert(ric_dry_poll_half_peak == PERIOD + 100u * BLOCKS);
     expect_half(1, 0);
-    for (uint32_t b = 0; b < 4; ++b)
+    for (uint32_t b = 0; b < BLOCKS; ++b)
         for (uint32_t w = 0; w < 64; ++w)
             assert(abuf.blocks[b].mix_words[w] == 1000 + (int32_t)b);
     // A slightly late render can still publish within the following half.
     pending = FM1_AUDIO_HALF; cost = 1000; ric_audio_poll_diag();
-    assert(renders == 12 && acks == 3 && ric_dry_poll_published == 2);
-    for (uint32_t b = 0; b < 4; ++b)
+    assert(renders == 3u * BLOCKS && acks == 3 && ric_dry_poll_published == 2);
+    for (uint32_t b = 0; b < BLOCKS; ++b)
         for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[4 + b].mix_words[w] == 1004 + (int32_t)b);
+            assert(abuf.blocks[BLOCKS + b].mix_words[w] == 1000 + (int32_t)BLOCKS + (int32_t)b);
 
     // Two periods elapsed without a poll: sticky pending is not freshness.
     now = 6 * PERIOD + 20; pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
-    assert(renders == 12 && acks == 3 && ric_dry_poll_late == 2);
+    assert(renders == 3u * BLOCKS && acks == 3 && ric_dry_poll_late == 2);
     now = 7 * PERIOD - 50; ric_audio_poll_diag();
     now = 7 * PERIOD + 10; ric_audio_poll_diag();
-    assert(renders == 16 && acks == 4 && ric_dry_poll_prime == 2);
+    assert(renders == 4u * BLOCKS && acks == 4 && ric_dry_poll_prime == 2);
     expect_half(1, 0); // recovery primes silence, not stale audio
     // Preemption after first bounded copy: no ACK, no further writes/render.
     now = 8 * PERIOD - 50; ric_audio_poll_diag();
     now = 8 * PERIOD + 10; pending = FM1_AUDIO_HALF;
     jump_on_read = reads + 4;
     ric_audio_poll_diag();
-    assert(felucca_dbg.stage == 9u && renders == 16 && acks == 4);
+    assert(felucca_dbg.stage == 9u && renders == 4u * BLOCKS && acks == 4);
     assert(ric_dry_poll_published == 2 && ric_dry_poll_late == 3);
-    for (uint32_t w = 0; w < 64; ++w) assert(abuf.blocks[0].mix_words[w] == 1012);
-    for (uint32_t b = 1; b < 4; ++b)
+    for (uint32_t w = 0; w < 64; ++w) assert(abuf.blocks[0].mix_words[w] == 1000 + (int32_t)(3u * BLOCKS));
+    for (uint32_t b = 1; b < BLOCKS; ++b)
         for (uint32_t w = 0; w < 64; ++w)
             assert(abuf.blocks[b].mix_words[w] == 1000 + (int32_t)b);
     // Recover from the interruption, then a render taking >2 periods is discarded.
     now = 9 * PERIOD + 50; ric_audio_poll_diag();
     now = 10 * PERIOD - 50; ric_audio_poll_diag();
-    now = 10 * PERIOD + 10; cost = PERIOD / 2 + 100; ric_audio_poll_diag();
-    assert(renders == 20 && acks == 5 && ric_dry_poll_published == 2);
+    now = 10 * PERIOD + 10; cost = 2u * PERIOD / BLOCKS + 100; ric_audio_poll_diag();
+    assert(renders == 5u * BLOCKS && acks == 5 && ric_dry_poll_published == 2);
     assert(ric_dry_poll_late == 5);
     expect_half(0, 0); expect_half(1, 0);
 
@@ -237,18 +240,18 @@ int main(void) {
     // too late for the conservative copy reserve: reject without touching DMA.
     pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
     now = 13 * PERIOD + 10; ric_audio_poll_diag();
-    assert(renders == 20 && acks == 5 && pending == FM1_AUDIO_HALF);
+    assert(renders == 5u * BLOCKS && acks == 5 && pending == FM1_AUDIO_HALF);
     assert(ric_dry_poll_late == 6);
     expect_half(0, 0); expect_half(1, 0);
     now = 14 * PERIOD - 50; ric_audio_poll_diag();
     now = 14 * PERIOD + 10; cost = 1000; ric_audio_poll_diag();
-    assert(renders == 24 && acks == 6 && ric_dry_poll_prime == 4);
+    assert(renders == 6u * BLOCKS && acks == 6 && ric_dry_poll_prime == 4);
     now = 15 * PERIOD - 50; ric_audio_poll_diag();
     now = 15 * PERIOD + 10; pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
-    assert(renders == 28 && acks == 7 && ric_dry_poll_published == 3);
-    for (uint32_t b = 0; b < 4; ++b)
+    assert(renders == 7u * BLOCKS && acks == 7 && ric_dry_poll_published == 3);
+    for (uint32_t b = 0; b < BLOCKS; ++b)
         for (uint32_t w = 0; w < 64; ++w)
-            assert(abuf.blocks[4+b].mix_words[w] == 1020 + (int32_t)b);
+            assert(abuf.blocks[BLOCKS+b].mix_words[w] == 1000 + (int32_t)(5u * BLOCKS) + (int32_t)b);
 
     // Phase boundary polls account the elapsed gap to the phase ending.
     // Check wrap, repeated observations, and that no audio is generated.
@@ -270,13 +273,68 @@ int main(void) {
     return 0;
 }
 """
+        # Same 4096 rendered/published control blocks for each configuration.
+        # Execute the real poll service against identical modeled work per CTL,
+        # and verify the ordered output independently of the half size.
+        benchmark = r"""
+#include <stdio.h>
+#include <time.h>
+int main(void) {
+    (void)ric_dry_ui_draw_peak;
+    (void)ric_dry_scan_peak; (void)ric_dry_scan_late;
+    (void)ric_audio_poll_phase;
+    (void)expect_half;
+    uint32_t hash = 2166136261u, frames = 0;
+    clock_t began = clock();
+    cost = 1000;
+    for (uint32_t i = 1; i <= 4096u / BLOCKS + 1u; ++i) {
+        now = i * PERIOD - 50u;
+        pending = 0; ric_audio_poll_diag();
+        now = i * PERIOD + 10u;
+        pending = FM1_AUDIO_HALF; ric_audio_poll_diag();
+        if (i == 1u) continue;
+        uint32_t half = i & 1u;
+        for (uint32_t b = 0; b < BLOCKS; ++b) {
+            const int32_t *samples = abuf.blocks[half * BLOCKS + b].mix_words;
+            for (uint32_t w = 0; w < 2u * CTL; ++w) {
+                assert(samples[w] == 1000 + (int32_t)((i - 2u) * BLOCKS + b));
+                hash = (hash ^ (uint32_t)samples[w]) * 16777619u;
+            }
+            frames += CTL;
+        }
+    }
+    assert(frames == 4096u * CTL);
+    assert(ric_dry_poll_late == 0 && ric_dry_poll_prime == 1);
+    assert(ric_dry_poll_published == 4096u / BLOCKS);
+    printf("DMA benchmark frames=%u published=%u late=%u hash=%08x host_seconds=%.6f\n",
+           frames, ric_dry_poll_published, ric_dry_poll_late, hash,
+           (double)(clock() - began) / CLOCKS_PER_SEC);
+    return 0;
+}
+"""
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "poll.c"
             exe = Path(d) / "poll"
-            src.write_text(prelude + audio[start:end] + checks)
-            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
-            subprocess.run([str(exe)], check=True)
+            hashes = []
+            for frames in (128, 256):
+                src.write_text(prelude + audio[start:end] + checks)
+                subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                                f"-DHALF_FRAMES={frames}u", "-I", str(SRC), str(src),
+                                "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)
+                # Exact schedule simulation, not device timing. Show budget
+                # and fixed overhead frequency for the two candidate sizes.
+                print(f"DMA {frames}: period_us={frames * 544 / 24:.2f}, "
+                      f"boundary_hz={24000000 / (frames * 544):.2f}, "
+                      f"staging_bytes={frames * 8}, total_dma_and_stage={frames * 24}")
+                src.write_text(prelude + audio[start:end] + benchmark)
+                subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                                f"-DHALF_FRAMES={frames}u", "-I", str(SRC), str(src),
+                                "-o", str(exe)], check=True)
+                result = subprocess.check_output([str(exe)], text=True).strip()
+                print(result)
+                hashes.append(result.split("hash=")[1].split()[0])
+            self.assertEqual(hashes[0], hashes[1])
 
 
     def test_executable_cooperative_panel_cadence(self):

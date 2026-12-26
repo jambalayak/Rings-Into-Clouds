@@ -57,7 +57,15 @@ static inline uint32_t project_midi_block_track(uint32_t first_channel, uint32_t
     return slot < NPART && project_track_is_live(slot) ? slot : NTRK;
 }
 _Static_assert(NTRK == 4u && NPART == 4u, "FUN1..FUN10 project layout remains four tracks");
-#define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
+/* 256 frames is an opt-in polled-audio benchmark, not a production change. */
+#if FELUCCA_RIC_DMA_256
+#if !FELUCCA_RIC_AUDIO_POLL_DIAG
+#error "256-frame DMA benchmark requires exclusive polled audio diagnostic"
+#endif
+#define HALF_FRAMES 256
+#else
+#define HALF_FRAMES 128
+#endif
 #ifndef FELUCCA_SLICE
 #define FELUCCA_SLICE 1          /* the SLICE engine (eng_slice.c), engine 13; FELUCCA_SLICE=0 builds without it */
 #endif

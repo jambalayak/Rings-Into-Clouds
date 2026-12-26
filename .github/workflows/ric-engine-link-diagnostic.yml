@@ -457,6 +457,47 @@ jobs:
               raise SystemExit("polled audio diagnostic link checks failed: " + "; ".join(errors))
           PY
 
+      - name: Benchmark 128 and 256 half-buffer deadlines (host simulation)
+        run: python3 tests/test_ric_dry_signal_path.py
+
+      - name: Link 256-frame polled audio candidate (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+          FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+          FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+          FELUCCA_RIC_DMA_256: "1"
+        run: |
+          .venv/bin/python - <<'PYCI'
+          import re
+          import tools.build as b
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          errors += b.mmio_check()
+          for note in notes:
+              print("DMA256 CHECK:", note)
+          reserves = [re.search(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", n) for n in notes]
+          reserves = [m for m in reserves if m]
+          if len(reserves) != 1 or int(reserves[0][1]) < 4096 or int(reserves[0][2]) < 8192:
+              errors.append("256-frame candidate below RAM/POOL reserve")
+          for name, size in (("abuf", 4096), ("ric_dry_poll_stage", 2048)):
+              lines = [l for l in syms.splitlines() if l.split() and l.split()[-1] == name]
+              print("DMA256 STORAGE:", lines)
+              if not lines or int(lines[0].split()[-2], 16) != size:
+                  errors.append("wrong DMA256 linked storage: " + name)
+          for name in ("felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+                       "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+                       "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+                       "c1text.bin", "felucca.dis"):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("DMA256 candidate rejected: " + "; ".join(errors))
+          PYCI
+
       - name: Link boot-only DAC performance baseline (no package)
         if: github.ref_name == 'feature/rings-into-clouds-integration'
         env:
