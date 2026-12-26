@@ -616,6 +616,90 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    def test_c_fpu_profile_and_ir_backend(self):
+        import ast
+        build = (SRC.parents[1] / "tools" / "build.py").read_text()
+        tree = ast.parse(build)
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == "ric_app_float_flags")
+        ns = {}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "<flags>", "exec"), ns)
+        select = ns["ric_app_float_flags"]
+        self.assertEqual(select({}), [])
+        self.assertEqual(select({"FELUCCA_RIC_C_FPU": "0"}), [])
+        with self.assertRaises(SystemExit):
+            select({"FELUCCA_RIC_C_FPU": "2"})
+        flags = {"FELUCCA_RIC_C_FPU": "1"}
+        with self.assertRaises(SystemExit):
+            select(flags)
+        for key in ("FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_RIC_PANEL_DIAG",
+                    "FELUCCA_RIC_PANEL_POLL_DIAG", "FELUCCA_RIC_PANEL_DRY_DIAG",
+                    "FELUCCA_RIC_AUDIO_POLL_DIAG", "FELUCCA_RIC_CLOUDS_DIAG_BYPASS"):
+            flags[key] = "1"
+        self.assertEqual(select(flags), ["-mcpu=r3", "-mfprev1", "-ffp-contract=off"])
+        self.assertIn("flags.extend(float_flags)", build)
+        self.assertIn('f for f in flags if not f.startswith(("-I", "-D", "-W"))', build)
+        self.assertLess(build.index("flags.extend(float_flags)"), build.index("cmain ="))
+
+    def test_executable_dac_only_waveform_and_peak(self):
+        import subprocess
+        import tempfile
+        audio = (SRC / "audio.c").read_text()
+        start = audio.index("    {\n        static uint32_t phase;", audio.index(
+            "#if FELUCCA_RIC_PERF_DAC_ONLY\n    /* Separate"))
+        end = audio.index("\n#endif", start)
+        probe = audio[start:end]
+        program = r"""
+#include <assert.h>
+#include <stdint.h>
+#include "ric_perf_window.h"
+#define OUT_SHIFT 7
+static uint8_t ric_dry_dac_probe, ric_dry_profile_enabled;
+static uint32_t ric_dry_dac_peak;
+static ric_perf_window_t ric_dry_perf_windows[2][2];
+static uint32_t fm1_ticks(void) { static uint32_t t; return ++t; }
+static void render(int32_t *out, uint32_t n) {
+    uint32_t i;
+""" + probe + r"""
+}
+int main(void) {
+    int32_t lr[128];
+    render(lr, 64);
+    for (unsigned i=0; i<128; ++i) assert(lr[i]==0);
+    assert(ric_dry_dac_peak==0);
+    ric_dry_dac_probe=1;
+    render(lr, 0);
+    assert(ric_dry_dac_peak==0);
+    render(lr, 31);
+    for (unsigned i=0; i<62; ++i) assert(lr[i]==-65536);
+    render(lr, 33);
+    assert(lr[0]==-65536 && lr[1]==-65536);
+    for (unsigned i=2; i<66; ++i) assert(lr[i]==65536);
+    assert(ric_dry_dac_peak==65536);
+    ric_dry_dac_probe=0;
+    render(lr, 64);
+    for (unsigned i=0; i<128; ++i) assert(lr[i]==0);
+    assert(ric_dry_dac_peak==65536);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "dac.c"
+            src.write_text(program)
+            exe = Path(d) / "dac"
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(SRC), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
+    def test_dry_conversion_rejection_is_reported(self):
+        fx = (SRC / "fx.c").read_text()
+        start = fx.index("int32_t peak = ric_rings_render_mix_stereo(")
+        end = fx.index("mg = (int32_t)song.master_q12", start)
+        branch = fx[start:end]
+        self.assertIn("if (peak < 0)", branch)
+        self.assertIn("++ric_dry_errors;", branch)
+        self.assertIn("ric_dry_last_valid = 0u;", branch)
+
     def test_perf_window_boundaries(self):
         import subprocess
         import tempfile

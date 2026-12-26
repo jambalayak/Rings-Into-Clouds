@@ -505,9 +505,13 @@ jobs:
           FELUCCA_RIC_PERF_EXCITE: "1"
         run: |
           set -euo pipefail
-          for mode in LCD_OFF SCAN_OFF PROFILE_OFF; do
+          for mode in LCD_OFF SCAN_OFF PROFILE_OFF C_FPU; do
             export RIC_TEST_MODE="$mode"
-            export "FELUCCA_RIC_PERF_${mode}=1"
+            if [ "$mode" = C_FPU ]; then
+              export FELUCCA_RIC_C_FPU=1
+            else
+              export "FELUCCA_RIC_PERF_${mode}=1"
+            fi
             .venv/bin/python - <<'PYISO'
           import os, re
           import tools.build as b
@@ -539,7 +543,32 @@ jobs:
           if errors:
               raise SystemExit("; ".join(errors))
           PYISO
-            unset "FELUCCA_RIC_PERF_${mode}"
+            if [ "$mode" = C_FPU ]; then
+              unset FELUCCA_RIC_C_FPU
+            else
+              unset "FELUCCA_RIC_PERF_${mode}"
+            fi
+          done
+
+      - name: Compare native C float conversion PI32v2 machine code
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        run: |
+          set -euo pipefail
+          cat >/tmp/ric_c_float_probe.c <<'C'
+          #include "rings_float_to_fm1.h"
+          int ric_c_float_probe(float sample, int32_t *result) {
+              return ric_rings_float_to_fm1(sample, result);
+          }
+          C
+          for mode in baseline fpu; do
+            flags=()
+            if [ "$mode" = fpu ]; then
+              flags=(-mcpu=r3 -mfprev1 -ffp-contract=off)
+            fi
+            "$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -Os "${flags[@]}" -Ifirmware/src -c /tmp/ric_c_float_probe.c -o /tmp/ric_c_float_probe_$mode.o
+            echo "C conversion probe $mode:"
+            "$JIELI_TOOLCHAIN/common/bin/objdump" -t /tmp/ric_c_float_probe_$mode.o
+            "$JIELI_TOOLCHAIN/common/bin/objdump" -d /tmp/ric_c_float_probe_$mode.o
           done
 
       - name: Benchmark 128 and 256 half-buffer deadlines (host simulation)

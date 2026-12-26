@@ -218,11 +218,30 @@ def ld_regions():
     return regs
 
 
+def ric_app_float_flags(env):
+    """Opt-in application-only hardware float comparison for dry diagnostics."""
+    mode = env.get("FELUCCA_RIC_C_FPU", "0")
+    if mode not in ("0", "1"):
+        raise SystemExit("FELUCCA_RIC_C_FPU must be 0 or 1")
+    if mode == "0":
+        return []
+    required = ("FELUCCA_RIC", "FELUCCA_RIC_RUNTIME", "FELUCCA_RIC_PANEL_DIAG",
+                "FELUCCA_RIC_PANEL_POLL_DIAG", "FELUCCA_RIC_PANEL_DRY_DIAG",
+                "FELUCCA_RIC_AUDIO_POLL_DIAG", "FELUCCA_RIC_CLOUDS_DIAG_BYPASS")
+    if any(env.get(flag) != "1" for flag in required):
+        raise SystemExit("C FPU comparison requires the isolated dry Rings polling profile")
+    return ["-mcpu=r3", "-mfprev1", "-ffp-contract=off"]
+
+
 def build_app():
     code_opt = os.environ.get("FELUCCA_CODE_OPT", "-Os")
     if code_opt not in ("-Os", "-Oz"):
         raise SystemExit(f"unsupported code-size profile: {code_opt}")
     flags = [*(code_opt if f == "-Os" else f for f in CFLAGS), *HAL_INC, "-Ifirmware/src", "-Ibuild/gen"]
+    float_flags = ric_app_float_flags(os.environ)
+    flags.extend(float_flags)
+    if float_flags:
+        print("RIC C FPU comparison:", " ".join(float_flags))
     if os.environ.get("FELUCCA_STACK_USAGE_DIAG") == "1":
         flags.append("-Wframe-larger-than=0")
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",

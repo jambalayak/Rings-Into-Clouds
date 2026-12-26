@@ -122,6 +122,10 @@ static void audio_block(
             int32_t sample = active ? ((phase++ & 32u) ? 512 : -512) : 0;
             out[2u * i] = out[2u * i + 1u] = sample * (1 << OUT_SHIFT);
         }
+        /* The probe is exactly +/-512 Q15 while active; measure its known
+         * generated word magnitude without a second scan of the half. */
+        if (active && n && ric_dry_dac_peak < 512u * (1u << OUT_SHIFT))
+            ric_dry_dac_peak = 512u * (1u << OUT_SHIFT);
         ric_perf_record(&ric_dry_perf_windows[ric_dry_profile_enabled][active],
                         0u, fm1_ticks() - started);
         return;

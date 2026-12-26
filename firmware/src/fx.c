@@ -807,8 +807,17 @@ static void mix_block(int32_t *out, uint32_t n)
                 mix_l, mix_r, left, right, ric_rings_stereo_mid_scratch,
                 ric_rings_stereo_side_scratch, n, LEVEL_Q12[t->p[P_LEVEL] & 127],
                 t->p[P_PAN], 0u);
-            if (peak >= 0 && peak > t->peak) t->peak = peak;
-            if (peak > 0 && (uint32_t)peak > ric_dry_peak) ric_dry_peak = (uint32_t)peak;
+            if (peak < 0) {
+                /* A rejected float/stereo block must not masquerade as a
+                 * successful silent synthesis block in the dry diagnostic. */
+                ++ric_dry_errors;
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+                ric_dry_last_valid = 0u;
+#endif
+            } else {
+                if (peak > t->peak) t->peak = peak;
+                if ((uint32_t)peak > ric_dry_peak) ric_dry_peak = (uint32_t)peak;
+            }
         } else {
             ++ric_dry_errors;
         }
