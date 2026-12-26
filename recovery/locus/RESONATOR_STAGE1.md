@@ -1,0 +1,7 @@
+# RESONANT SKY stage 1 — Resonator
+
+Known-good Harbor baseline (7/7 reported): Locus v0.2 c76385794448a1f688e302674468ca41469696dd, recovery branch pinned at 961725d8984fe966973117dfb4cc0c40afa82956, firmware SHA-256 c64957d3ff6902338703436933e1fbba77e4d8cbfc2d2b4f73c950e5c38802d1. Do not modify that branch or its package.
+
+This first controlled integration changes only the fresh-start routing defaults: direct Resonator output 707 (approximately unity), USB direct output 0, granular output 0, with the original Resonator-to-granular send and grain events unchanged. Locus's native five models and 1/2/4 voice settings, DSP, excitation, tail, panel and DMA/core1 code are unmodified. Granular processing continues internally: this is output isolation, NOT a DSP bypass or final Sky design. Existing routing controls and previously saved project overrides remain; use fresh storage for testing. No new UI/branding, no drums or Orbiter yet.
+
+Regression: host-only raw stereo Rings float traces compare the accepted Locus source with the dry output profile, and the variant mix matches the baseline's per-sample dry stereo oracle. Exercise all five models and three voice modes, key/chord, MIDI and release tails, idle and USB-only suppression. Instrumentation is restored before target compilation. Verify exact source diffs and strict project reserves. Compile only; no automated package or flash.
