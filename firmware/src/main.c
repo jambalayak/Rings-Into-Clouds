@@ -37,6 +37,12 @@ static void ric_rings_ui_sync(void)
 #include "timer5.c"                         /* input/USB tick; host-tested with nested audio */
 extern void isr_timer5(void);
 
+#ifndef FELUCCA_RIC_PERF_LCD_OFF
+#define FELUCCA_RIC_PERF_LCD_OFF 0
+#endif
+#if FELUCCA_RIC_PERF_LCD_OFF && !FELUCCA_RIC_AUDIO_POLL_DIAG
+#error "LCD isolation requires polled audio diagnostic"
+#endif
 #ifndef FELUCCA_RIC_PANEL_POLL_DIAG
 #define FELUCCA_RIC_PANEL_POLL_DIAG 0
 #endif
@@ -401,7 +407,11 @@ static void fm1_main(void)
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         uint32_t draw_start = fm1_ticks();
 #endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG && FELUCCA_RIC_PERF_LCD_OFF
+        /* Boot-selected benchmark only: retain input, USB and DMA service. */
+#else
         ui_draw();
+#endif
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         uint32_t draw_ticks = fm1_ticks() - draw_start;
         if (draw_ticks > ric_dry_ui_draw_peak) ric_dry_ui_draw_peak = draw_ticks;
