@@ -390,9 +390,9 @@ int main(void) {
     felucca_dbg.in_audio = 0;
     panel_poll_diag(); assert(usb == 3 && !timer5_usb_owed && !masked);
     assert(ric_dry_panel_windows[1].count == 6);
-    assert(ric_dry_panel_windows[0].count == 0);
-    now += 100; panel_poll_diag();
     assert(ric_dry_panel_windows[0].count == 1);
+    now += 100; panel_poll_diag();
+    assert(ric_dry_panel_windows[0].count == 2);
     return 0;
 }
 """
