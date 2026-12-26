@@ -1,3 +1,7 @@
+## 2026-12-26 — Recovery SDK math dependencies
+
+- Workflow 6 failed on missing math.h after inttypes correction. Foundation link repeated identical reserves. Inspected original integration build and pinned platform builder: original links r3 libm.a and libcompiler_rt.a; platform uses SDK newlib headers for radio only. Recovery CI commits 903769e and a7d1a3c add SDK newlib include to Rings O2 units and original r3 archives to Rings link, with exact anchors and existence assertions. No upstream DSP edits. New CI pending; Rings reserves and runtime remain unverified. No package.
+
 ## 2026-12-26 — First successful recovery target link
 
 - Run 51948592217: both real host simulators and callback/PCM regressions PASS. Foundation target link PASS: image 74604 B, RAM used 14132/98304 (84172 free), POOL used 19204/344064 (324860 free); no soft-double routines, platform-only register access. Rings target compile failed missing freestanding inttypes.h, so combined memory gate skipped. Added target-only integer header 305df18f and enabled it in recovery Rings config 53ebfc66; upstream DSP untouched. New CI pending; no package or runtime validation.
