@@ -9,6 +9,14 @@
 static volatile uint8_t ric_dry_panel_diag = 1u;
 /* Dry-profile telemetry: written by audio ISR, read by panel UI. */
 static volatile uint32_t ric_dry_dsp_idle_ticks, ric_dry_dsp_active_ticks;
+static uint32_t ric_dry_stage_start[4];
+static volatile uint32_t ric_dry_stage_peak[4];
+void ric_dry_stage_begin(uint32_t stage) { ric_dry_stage_start[stage] = fm1_ticks(); }
+void ric_dry_stage_end(uint32_t stage) {
+    uint32_t elapsed = fm1_ticks() - ric_dry_stage_start[stage];
+    if (elapsed > ric_dry_stage_peak[stage]) ric_dry_stage_peak[stage] = elapsed;
+}
+
 static volatile uint32_t ric_dry_blocks, ric_dry_errors, ric_dry_active, ric_dry_peak, ric_dry_active_peak;
 #endif
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
