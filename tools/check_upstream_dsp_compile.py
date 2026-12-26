@@ -402,7 +402,8 @@ def main():
             link_objects.append(obj)
         bridge_src = ROOT / "firmware" / "cxx" / "rings_clouds_abi.cc"
         bridge_obj = link_build / "rings_clouds_abi.o"
-        invoke([*link_common, "-Ifirmware/src", "-c",
+        bridge_flags = ["-DFELUCCA_RIC_PANEL_DRY_DIAG=1"] if os.environ.get("FELUCCA_RIC_PANEL_DRY_DIAG") == "1" else []
+        invoke([*link_common, *bridge_flags, "-Ifirmware/src", "-c",
                 str(bridge_src.relative_to(ROOT)), "-o", str(bridge_obj.relative_to(ROOT))])
         link_objects.append(bridge_obj)
         # Compile a noinline probe so the currently dormant inline owner-stream
