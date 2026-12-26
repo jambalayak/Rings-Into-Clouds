@@ -29,6 +29,22 @@ static void lcd_sync(void)          /* finish the running transfer (before touch
     lcd_busy = 0;
 }
 
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+#include "fm1_lcd_poll_diag.h"
+static uint32_t ric_dry_lcd_wait_peak;
+static void lcd_sync_cooperative(void (*service)(void))
+{
+    if (!lcd_busy)
+        return;
+    uint32_t start = fm1_ticks();
+    fm1_lcd_wait_cooperative(service);
+    fm1_lcd_deselect();
+    lcd_busy = 0;
+    uint32_t elapsed = fm1_ticks() - start;
+    if (elapsed > ric_dry_lcd_wait_peak) ric_dry_lcd_wait_peak = elapsed;
+}
+#endif
+
 static void lcd_cmd(uint8_t c)
 {
     lcd_sync();

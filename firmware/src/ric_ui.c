@@ -565,6 +565,21 @@ static uint8_t ric_ui_message_changed(const char *a, const char *b, uint32_t siz
 
 /* Slot rows are redrawn on entry, selection, confirmation and storage feedback.
  * Use existing project metadata, never write flash from drawing code. */
+/* Only these main-context diagnostic canvases may service audio during
+ * their pixel transfer. Boot, fault, power and normal UI keep BSP waits.
+ * Finish the transfer before the shared canvas is reused. */
+static void ric_ui_blit(uint32_t x, uint32_t y)
+{
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    ric_audio_poll_diag();
+#endif
+    cv_blit(x, y);
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    lcd_sync_cooperative(ric_audio_poll_diag);
+    ric_audio_poll_diag();
+#endif
+}
+
 static void ric_ui_project_draw(void)
 {
     uint8_t selected = ric_ui_project_slot();
@@ -589,7 +604,7 @@ static void ric_ui_project_draw(void)
         cv_text_fit(39, y + 1, &AF_S, used ? (name[0] ? name : "UNTITLED") : "EMPTY",
                     used ? T_TEXT : T_MID, bg, 185);
     }
-    cv_blit(0u, 0u);
+    ric_ui_blit(0u, 0u);
     cv_begin(240u, 116u, T_BG);
     project_cur_name(name);
     int changed = proj_changed();
@@ -614,7 +629,7 @@ static void ric_ui_project_draw(void)
             "OCT+ CONFIRMS THE PROMPT", T_MID, T_BG, 220);
         cv_text_fit(10, 97, &AF_S, "PLAY: TRANSPORT    HOME: EXIT", T_MID, T_BG, 220);
     }
-    cv_blit(0u, 124u);
+    ric_ui_blit(0u, 124u);
 }
 
 static void ric_ui_draw(void)
@@ -868,7 +883,7 @@ static void ric_ui_draw(void)
         cv_text_fit(10, 78, &AF_S, "SELECT A PAGE WITH THE PANEL BUTTONS", T_MID, T_BG, 220);
 #endif
     }
-    cv_blit(0u, 0u);
+    ric_ui_blit(0u, 0u);
 
     cv_begin(240u, 116u, T_BG);
     for (i = 0; i < 4u; ++i) {
@@ -941,11 +956,23 @@ static void ric_ui_draw(void)
         cv_text_fit(9, 94, &AF_S, ric_ui.reverb_bypass ?
                     "SELECT: BANK   REC: ENABLE" :
                     "SELECT: BANK   REC: BYPASS", T_MID, T_BG, 222);
-    else if (ric_ui.page == RIC_UI_GLOBAL)
+    else if (ric_ui.page == RIC_UI_GLOBAL) {
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        char diagnostic[20];
+        str_cpy(diagnostic, "WAITus ", sizeof diagnostic);
+        ric_ui_format_i32(diagnostic + 7, ric_dry_lcd_wait_peak / FM1_TICKS_PER_US);
+        cv_text_fit(5, 82, &AF_S, diagnostic, T_MID, T_BG, 114);
+        str_cpy(diagnostic, "LCDTO ", sizeof diagnostic);
+        ric_ui_format_i32(diagnostic + 6, fm1_lcd_timeouts);
+        cv_text_fit(125, 82, &AF_S, diagnostic, T_MID, T_BG, 110);
+        cv_text_fit(9, 103, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
+#else
         cv_text_fit(9, 94, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
+#endif
+    }
     else
         cv_text_fit(9, 94, &AF_S, "PLAY: TRANSPORT    HOME: PERFORMANCE", T_MID, T_BG, 222);
-    cv_blit(0u, 124u);
+    ric_ui_blit(0u, 124u);
     ric_ui.draw_dirty = 0u;
     ui.force = 0u;
 }

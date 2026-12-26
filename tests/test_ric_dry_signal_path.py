@@ -261,6 +261,57 @@ int main(void) {
             subprocess.run([str(exe)], check=True)
 
 
+    def test_cooperative_lcd_wait(self):
+        import subprocess
+        import tempfile
+        ui = (SRC / "ric_ui.c").read_text()
+        lcd = (SRC / "lcd.c").read_text()
+        blit = ui[ui.index("static void ric_ui_blit("):ui.index("static void ric_ui_project_draw(")]
+        self.assertEqual(blit.count("ric_audio_poll_diag();"), 2)
+        self.assertLess(blit.index("cv_blit(x, y)"), blit.index("lcd_sync_cooperative(ric_audio_poll_diag)"))
+        self.assertEqual(ui.count("ric_ui_blit(0u,"), 4)
+        self.assertIn("fm1_lcd_wait_cooperative(service);", lcd)
+        self.assertIn("fm1_lcd_wait();", lcd)  # ordinary / fault / boot path remains
+        program = r"""
+#include <stdint.h>
+#include <assert.h>
+#define FM1_TICKS_PER_US 24u
+static volatile uint32_t FM1_LCD_SPI_CON;
+static uint32_t fm1_lcd_timeouts, now, calls, finish_at, frozen;
+static uint32_t fm1_ticks(void) { if (!frozen) now += 24u; return now; }
+#include "fm1_lcd_poll_diag.h"
+static void service(void) {
+    ++calls;
+    if (calls == finish_at) FM1_LCD_SPI_CON |= 0x8000u;
+}
+int main(void) {
+    // Already complete: no unnecessary audio service, clear as BSP does.
+    FM1_LCD_SPI_CON = 0x8000u;
+    fm1_lcd_wait_cooperative(service);
+    assert(calls == 0 && fm1_lcd_timeouts == 0 && (FM1_LCD_SPI_CON & 0x4000u));
+    // Long DMA wait with timer rollover and three cooperative calls.
+    FM1_LCD_SPI_CON = 0u; now = UINT32_MAX - 1000u; finish_at = 3u;
+    fm1_lcd_wait_cooperative(service);
+    assert(calls == 3 && fm1_lcd_timeouts == 0 && (FM1_LCD_SPI_CON & 0x4000u));
+    // Stuck transfer times out: service remains available until the cap.
+    FM1_LCD_SPI_CON = 0u; calls = 0u; finish_at = 0u;
+    fm1_lcd_wait_cooperative(service);
+    assert(calls > 1000 && fm1_lcd_timeouts == 1 && (FM1_LCD_SPI_CON & 0x4000u));
+    // Frozen timer still terminates via the original spin bound.
+    FM1_LCD_SPI_CON = 0u; calls = 0u; frozen = 1u;
+    fm1_lcd_wait_cooperative(service);
+    assert(calls == 1 && fm1_lcd_timeouts == 2 && (FM1_LCD_SPI_CON & 0x4000u));
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "lcd.c"
+            exe = Path(d) / "lcd"
+            src.write_text(program)
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(SRC.parent / "hal"), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_reset_breadcrumb_display(self):
         ui = (SRC / "ric_ui.c").read_text()
         main = (SRC / "main.c").read_text()
