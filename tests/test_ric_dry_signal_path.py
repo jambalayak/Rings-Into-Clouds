@@ -114,6 +114,22 @@ class DrySignalPath(unittest.TestCase):
         self.assertIn('"LATE"', ui)
         self.assertIn("ric_dry_poll_late", ui)
 
+    def test_dma_overrun_preserves_pending_half(self):
+        audio = (SRC / "audio.c").read_text()
+        poll = audio[audio.index("static void ric_audio_poll_diag(void)"):audio.index("static void audio_init(void)")]
+        import re
+        exits = re.findall(r"if \(fm1_audio_free_half\(\) != half\) \{([^}]+)\}", poll)
+        self.assertEqual(len(exits), 2)
+        for body in exits:
+            self.assertIn("++ric_dry_poll_late;", body)
+            self.assertIn("return;", body)
+            self.assertNotIn("fm1_audio_ack_half", body)
+        self.assertEqual(poll.count("fm1_audio_ack_half();"), 1)
+
+    def test_dry_clouds_bypass_display(self):
+        ui = (SRC / "ric_ui.c").read_text()
+        self.assertIn('#if FELUCCA_RIC_PANEL_DRY_DIAG\n        cv_text(10, 78, &AF_S, "DRY: BYPASS", ink);', ui)
+
     def test_consumer_profiling(self):
         fx = (SRC / "fx.c").read_text()
         ui = (SRC / "ric_ui.c").read_text()
