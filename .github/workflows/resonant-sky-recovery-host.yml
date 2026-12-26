@@ -1,0 +1,34 @@
+name: RESONANT SKY recovery host
+on:
+  push:
+    branches: [feature/resonant-sky-working-foundation]
+    paths: ['recovery/**', '.github/workflows/resonant-sky-recovery-host.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/checkout@v7
+        with:
+          repository: charlesvestal/fm1-base
+          ref: 2d8ed748cdade582c65d9fc8d8cf17da4ddadec8
+          submodules: recursive
+          path: .recovery-reference/fm1-base
+          persist-credentials: false
+      - name: Verify exact source pins
+        run: |
+          test "$(git -C .recovery-reference/fm1-base rev-parse HEAD)" = 2d8ed748cdade582c65d9fc8d8cf17da4ddadec8
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = e3bd7c9cc00e4364166f9905c0509b6ffd0535ec
+      - name: Execute actual app callbacks and upstream Rings PCM reference
+        run: FM1_BASE="$PWD/.recovery-reference/fm1-base" bash recovery/tests/run.sh
+      - name: Build actual fm1-base host simulators (no firmware package)
+        run: |
+          python3 .recovery-reference/fm1-base/tools/build.py recovery/foundation --host
+          python3 .recovery-reference/fm1-base/tools/build.py recovery/rings --host

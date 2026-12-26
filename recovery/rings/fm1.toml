@@ -1,0 +1,18 @@
+name = "RESONANT_SKY_RINGS_FOUNDATION"
+id_prefix = "FM-1_80"
+usb_manufacturer = "RESONANT SKY"
+usb_product = "RINGS FOUNDATION TEST"
+words = "../foundation/words.tsv"
+ble = false
+cpu2 = false
+usb_audio_in = false
+usb_audio_out = false
+gen = ["make_units.py"]
+o2 = ["rings_backend.cc", "units/*.cc"]
+o2_cflags = ["-std=gnu++11", "-DTEST", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off", "-fdata-sections"]
+include = ["../../third_party/eurorack"]
+device_include = ["../../firmware/cxx"]
+licence = "MPL-2.0"
+tagline = "RESONANT SKY recovery: original mono Rings STRING"
+credits = "Mutable Instruments Rings (MIT), fm1-base (MPL-2.0)"
+repo = "https://github.com/jambalayak/Rings-Into-Clouds"

@@ -1,0 +1,15 @@
+# Standalone recovery reference, not the production instrument.
+name = "RESONANT_SKY_FOUNDATION"
+id_prefix = "FM-1_79"
+usb_manufacturer = "RESONANT SKY"
+usb_product = "FOUNDATION TEST"
+words = "words.tsv"
+ble = false
+cpu2 = false
+usb_audio_in = false
+usb_audio_out = false
+o2 = []
+licence = "MPL-2.0"
+tagline = "RESONANT SKY recovery: platform reference"
+credits = "Built on Charles Vestal's fm1-base (MPL-2.0)"
+repo = "https://github.com/jambalayak/Rings-Into-Clouds"
