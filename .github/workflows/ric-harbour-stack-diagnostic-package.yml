@@ -1,48 +1,70 @@
-name: Authorized DMA signal comparison packages
+name: RIC Harbour Rings and Clouds runtime diagnostic package
+
 on:
   push:
     branches:
-      - feature/rings-into-clouds-integration
+      - feature/rings-dry-audio-consumer-v1
+      # Integration packages require explicit workflow_dispatch approval.
     paths:
       - '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
+      - 'tools/build.py'
+      - 'firmware/cxx/rings_clouds_abi.cc'
+      - 'firmware/src/core.h'
+      - 'firmware/src/engines.c'
+      - 'firmware/src/voice.c'
+      - 'firmware/src/fx.c'
+      - 'firmware/src/main.c'
+      - 'firmware/src/ui.c'
+      - 'firmware/src/ui_input.c'
+      - 'firmware/src/ui_draw.c'
+      - 'firmware/src/ui_graph.c'
+      - 'firmware/src/project.c'
+      - 'firmware/src/seq.c'
+      - 'firmware/src/midi_control.c'
+      - 'firmware/src/rings_owner_stream_bridge.h'
+      - 'firmware/src/rings_stereo_reverb.c'
+      - 'firmware/src/rings_stereo_reverb.h'
+      - 'firmware/src/rings_clouds_abi.h'
+      - 'tools/apply_rings_part_owner_renderer.py'
+      - 'tests/rings_project_runtime_test.c'
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ric-harbour-rings-clouds-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
-    if: github.event.head_commit.message == 'Authorized one-time DMA signal comparison packages'
+  build-diagnostic-package:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/rings-into-clouds-integration'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [baseline, hardware-fpu]
     env:
       JIELI_TOOLCHAIN: /home/runner/.jieli/toolchain
       FELUCCA_RIC: "1"
       FELUCCA_RIC_RUNTIME: "1"
       FELUCCA_CPU2: "1"
       FELUCCA_SLICE: "0"
-      FELUCCA_RIC_PANEL_DIAG: "1"
-      FELUCCA_RIC_PANEL_POLL_DIAG: "1"
-      FELUCCA_RIC_PANEL_DRY_DIAG: "1"
-      FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+      FELUCCA_STACK_WATERMARK_DIAG: "0"
       FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
-      FELUCCA_RIC_PERF_EXCITE: "1"
-      FELUCCA_RIC_C_FPU: ${{ matrix.mode == 'hardware-fpu' && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out approved Chat 3 feature branch and pinned submodules
+        uses: actions/checkout@v7
         with:
           submodules: recursive
-          fetch-depth: 2
-      - name: Verify approved parent
+
+      - name: Verify approved source and runtime profile
         run: |
-          test "$(git rev-parse HEAD^)" = e831af99fef0eb3f4a549fc183f626bf5c05c594
-          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/ric-harbour-stack-diagnostic-package.yml'
-      - name: Run executable regressions
-        run: |
-          python3 -m unittest discover -s tests -p test_ric_dry_signal_path.py
-          cc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off tests/ric_fir_wrap_equivalence.c -o /tmp/fir
-          /tmp/fir
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          test "${FELUCCA_RIC}" = 1
+          test "${FELUCCA_RIC_RUNTIME}" = 1
+          test "${FELUCCA_CPU2}" = 1
+          test "${FELUCCA_SLICE}" = 0
+          test "${FELUCCA_RIC_CLOUDS_DIAG_BYPASS}" = 1
+
       - name: Prepare Python build dependencies
         run: |
           python3 -m venv .venv
@@ -78,38 +100,77 @@ jobs:
       - name: Apply pinned Rings onset block-size overlay
         run: python3 tools/apply_rings_onset_block.py
 
-      - name: Build and verify diagnostic
+      - name: "Build diagnostic comparison: Rings + reverb, Clouds initially bypassed"
         run: |
           set -euo pipefail
           mkdir -p build
-          .venv/bin/python -m tools.build 2>&1 | tee build/package.log
-          .venv/bin/python - <<'PY'
-          import re, hashlib
+          .venv/bin/python -m tools.build 2>&1 | tee build/harbour-rings-clouds-diagnostic-build.log
+          test -s build/felucca.fwsc
+          test -s build/felucca.bin
+          python3 - <<'PY'
           from pathlib import Path
-          p = Path("build")
-          log = (p / "package.log").read_text()
-          reserves = re.findall(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", log)
-          assert reserves and all(int(a)>=4096 and int(b)>=8192 for a,b in reserves), reserves
-          syms = (p / "felucca.symbols.txt").read_text()
-          for name in ("ric_dry_dma_signal", "ric_c_float_runtime_probe"):
-              assert name in syms, name
-          image = (p / "felucca.bin").read_bytes()
-          for marker in (b"C FLOAT: PASS", b"AUD PUB", b"AUD LOST"):
-              assert marker in image, marker
-          fw = p / "felucca.fwsc"
-          assert fw.stat().st_size > 0
-          dest = p / "RESONANT-SKY-DMA-${{ matrix.mode }}.fwsc"
-          fw.rename(dest)
-          report = f"{dest.name}\nSHA256: {hashlib.sha256(dest.read_bytes()).hexdigest()}\nSize: {dest.stat().st_size}\nReserves: {reserves}\nHarbor only; no flash.\n"
-          (p / "manifest.txt").write_text(report)
-          print(report)
+          import hashlib
+
+          symbols = Path("build/felucca.symbols.txt").read_text(errors="replace")
+          required = (
+              "ric_audio_consumer_init",
+              "ric_audio_consumer_process",
+              "ric_rings_process_voice_commands_and_strum_events",
+              "ric_rings_publish_controls",
+              "ric_dsp_init",
+              "ric_clouds_set_params",
+              "ric_clouds_process",
+              "ric_stereo_reverb_init",
+          )
+          missing = [name for name in required if name not in symbols]
+          if missing:
+              raise SystemExit("Rings runtime symbols missing from linked image: " + ", ".join(missing))
+
+          # Static evidence that the linked image contains the product UI, not just DSP.
+          # A Harbor session is still required to verify rendering and input behavior.
+          app = Path("build/felucca.bin").read_bytes()
+          ui_markers = (
+              "RESONANT SKY",
+              "SAVE: WRITE    OCT+: LOAD",
+              "UNSAVED CHANGES WILL BE LOST",
+              "OCT+ CONFIRM   OCT- CANCEL",
+          )
+          missing_ui = [marker for marker in ui_markers if marker.encode("ascii") + b"\0" not in app]
+          if missing_ui:
+              raise SystemExit("RESONANT SKY UI strings missing from linked image: " + ", ".join(missing_ui))
+
+          package = Path("build/felucca.fwsc")
+          digest = hashlib.sha256(package.read_bytes()).hexdigest()
+          manifest = [
+              "RESONANT SKY — FM-1 Harbour diagnostic package",
+              "Resonant granular synthesis and generative sequencing, inspired by Mutable Instruments' Rings, Clouds & Marbles.",
+              "Purpose: test the complete integrated Rings/Marbles/Drums/Clouds/reverb runtime in Harbour; Clouds starts bypassed for the first controlled audio/UI check.",
+              "Source branch: " + __import__("os").environ.get("GITHUB_REF_NAME", "unknown"),
+              "Source commit: " + __import__("os").environ.get("GITHUB_SHA", "unknown"),
+              "Build profile: FELUCCA_RIC=1; FELUCCA_RIC_RUNTIME=1; FELUCCA_CPU2=1; FELUCCA_SLICE=0; FELUCCA_RIC_CLOUDS_DIAG_BYPASS=1.",
+              "Rings is CPU1-owned; CPU2 ownership guard remains enabled.",
+              "Clouds is retained with all four modes/API available but starts bypassed for CPU-cost isolation.",
+              "Linked runtime symbols: " + ", ".join(required),
+              "Linked UI string markers: " + " | ".join(ui_markers),
+              "UI string markers are static evidence only, not a rendered-screen or physical-control test.",
+              "No release identity or release workflow was used.",
+              "Stack watermark instrumentation is not enabled in this package; target frame reports are static evidence only.",
+              "This artifact is for Harbour diagnostic testing only. Do not install or flash to hardware.",
+              f"Package: {package.name}",
+              f"Size: {package.stat().st_size} bytes",
+              f"SHA256: {digest}",
+          ]
+          Path("build/harbour-rings-clouds-diagnostic-manifest.txt").write_text("\n".join(manifest) + "\n")
+          print("\n".join(manifest))
           PY
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload Harbour Rings and Clouds diagnostic package
+        uses: actions/upload-artifact@v4
         with:
-          name: resonant-sky-dma-${{ matrix.mode }}
+          name: fm1-harbour-rings-clouds-runtime-diagnostic
           path: |
-            build/RESONANT-SKY-DMA-*.fwsc
-            build/manifest.txt
-            build/package.log
+            build/felucca.fwsc
+            build/harbour-rings-clouds-diagnostic-manifest.txt
+            build/harbour-rings-clouds-diagnostic-build.log
           if-no-files-found: error
           retention-days: 14
