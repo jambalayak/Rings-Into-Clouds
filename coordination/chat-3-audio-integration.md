@@ -1,3 +1,7 @@
+## 2026-12-26 — First successful recovery target link
+
+- Run 51948592217: both real host simulators and callback/PCM regressions PASS. Foundation target link PASS: image 74604 B, RAM used 14132/98304 (84172 free), POOL used 19204/344064 (324860 free); no soft-double routines, platform-only register access. Rings target compile failed missing freestanding inttypes.h, so combined memory gate skipped. Added target-only integer header 305df18f and enabled it in recovery Rings config 53ebfc66; upstream DSP untouched. New CI pending; no package or runtime validation.
+
 ## 2026-12-26 — Recovery CI corrections and target gate
 
 - Host run 51947052654 failed missing Pillow; fde1a33 run 51947247750 passed callbacks, PCM and Pillow/RAQM, failed gen_words.py because shared words.tsv lacked mandatory URL. Fixed in f1e6f2f04c8098dd5ce1e334007d8c8070b9cf41 (provisional dictionary URL, not published).
