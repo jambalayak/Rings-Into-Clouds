@@ -1,3 +1,7 @@
+## 2026-12-27 — Original MODFM1 1.66 compile/link PASS
+
+- [Workflow 52017038252](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52017038252) job 160832389178: all steps success. Source pins, bundled release package checksum, original host rack engine (all passed), SDK, boot-pack, FPU (no soft-double), register-access, release identity FM-1_78016600 and no new .fwsc verified. Original target app 580612/581564 B (952 B free); RAM 87028/98304 B (11276 B free); POOL 334864/344064 B (9200 B free); RAM code 3684/32768 B. Packed boot 4616 -> 2152 B. New loader image 15976 B, OTA 13660 B versus old failed recovery 9636/8340 B. Project RAM and POOL minimum reserves pass; tiny flash margin means replace unrelated features, do not append the entire project. Reference docs updated at 62bfdf8598982ada55bf0cd5ba7892f75780ebe3. No package generation/flash; user authorization needed for exact unchanged reference control package. Exact version of original Harbor-tested binary still unconfirmed.
+
 ## 2026-12-27 — Exact MODFM1 release reference, after black-screen recovery
 
 - Authorized package workflow [51953006879](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/51953006879) completed successfully, but user reports both foundation and mono Rings packages show black screen and no sound in Harbor. User confirms original MODFM1 package works well. This supersedes the pending runtime status below.
