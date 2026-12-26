@@ -457,6 +457,42 @@ jobs:
               raise SystemExit("polled audio diagnostic link checks failed: " + "; ".join(errors))
           PY
 
+      - name: Link deterministic excitation performance candidate (no package)
+        if: github.ref_name == 'feature/rings-into-clouds-integration'
+        env:
+          FELUCCA_RIC_PANEL_DIAG: "1"
+          FELUCCA_RIC_PANEL_POLL_DIAG: "1"
+          FELUCCA_RIC_PANEL_DRY_DIAG: "1"
+          FELUCCA_RIC_AUDIO_POLL_DIAG: "1"
+          FELUCCA_RIC_CLOUDS_DIAG_BYPASS: "1"
+          FELUCCA_RIC_PERF_EXCITE: "1"
+        run: |
+          .venv/bin/python - <<'PY'
+          import re
+          import tools.build as b
+          image, syms, dis, rt = b.build_app()
+          errors, notes = b.check(image, syms, dis, rt)
+          errors += b.mmio_check()
+          for note in notes:
+              print("EXCITE CHECK:", note)
+          reserves = [re.search(r"RAM .*?; free (\d+) B; POOL .*?; free (\d+) B", n) for n in notes]
+          reserves = [m for m in reserves if m]
+          if len(reserves) != 1 or int(reserves[0][1]) < 4096 or int(reserves[0][2]) < 8192:
+              errors.append("excitation candidate below RAM/POOL reserve")
+          for symbol in ("ric_audio_consumer_lane_counts", "ric_bench_active_hist"):
+              if not any(symbol in line for line in syms.splitlines()):
+                  errors.append("missing excitation telemetry symbol: " + symbol)
+          for name in ("felucca.bin", "felucca.elf", "felucca.o", "felucca.ll",
+                       "felucca_size.ll", "crt0.o", "fm1_vec.o", "fm1_isr.o",
+                       "fm1_cpu1.o", "text.bin", "data.bin", "ramtext.bin",
+                       "c1text.bin", "felucca.dis"):
+              (b.OUT / name).unlink(missing_ok=True)
+          if list(b.OUT.glob("*.fwsc")):
+              errors.append("unexpected firmware package")
+          if errors:
+              raise SystemExit("; ".join(errors))
+          PY
+
       - name: Benchmark 128 and 256 half-buffer deadlines (host simulation)
         run: python3 tests/test_ric_dry_signal_path.py
 
