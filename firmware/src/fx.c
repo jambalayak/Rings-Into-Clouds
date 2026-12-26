@@ -788,8 +788,9 @@ static void mix_block(int32_t *out, uint32_t n)
             } else if (dsp_ticks > ric_dry_dsp_idle_ticks) ric_dry_dsp_idle_ticks = dsp_ticks;
 #if FELUCCA_RIC_PERF_EXCITE && FELUCCA_RIC_AUDIO_POLL_DIAG
             /* Count reported active lanes, not scheduled note owners. */
-            if (active <= 4u) ++ric_bench_active_hist[active];
-            (void)ric_bench_active_hist[0];
+            const uint32_t counts = ric_audio_consumer_lane_counts();
+            const uint32_t lanes = (counts & 255u) + ((counts >> 8) & 255u);
+            if (lanes <= 4u) ++ric_bench_active_hist[lanes];
 #endif
             ric_dry_active = active;
             if (active > ric_dry_active_peak) ric_dry_active_peak = active;
