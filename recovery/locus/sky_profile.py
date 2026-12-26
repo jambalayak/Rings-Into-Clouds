@@ -9,6 +9,7 @@ ENGINE = stage1.ENGINE
 APP = "firmware/apps/locus/app.c"
 HEADER = "firmware/apps/locus/locus.h"
 CLOUDS = "third_party/eurorack/clouds/dsp/granular_processor.cc"
+CORRELATOR = "third_party/eurorack/clouds/dsp/correlator.cc"
 
 def replace(s, a, b):
     a, b = a.encode(), b.encode()
@@ -68,7 +69,13 @@ def expected(root):
     clouds = replace(clouds,
         "    float fade_in = Interpolate(lut_xfade_in, dry_wet, 16.0f);\n    float fade_out = Interpolate(lut_xfade_out, dry_wet, 16.0f);",
         "    float fade_in = dry_wet >= 1.0f ? lut_xfade_in[16] : Interpolate(lut_xfade_in, dry_wet, 16.0f);\n    float fade_out = dry_wet >= 1.0f ? lut_xfade_out[16] : Interpolate(lut_xfade_out, dry_wet, 16.0f);")
-    return {ENGINE: engine, APP: app, HEADER: header, CLOUDS: clouds}
+    # Shift by a full word is undefined in C++; aligned candidates need no
+    # contribution from the following word.
+    correlator = stage1.git(root, "show", f"HEAD:{CORRELATOR}")
+    correlator = replace(correlator,
+        "    destination_bits |= destination[i + 1] >> (32 - offset_bits);",
+        "    if (offset_bits) destination_bits |= destination[i + 1] >> (32 - offset_bits);")
+    return {ENGINE: engine, APP: app, HEADER: header, CLOUDS: clouds, CORRELATOR: correlator}
 
 def verify(root, apply=False):
     if apply:
@@ -80,7 +87,7 @@ def verify(root, apply=False):
     original = stage1.git(root, "show", f"HEAD:{storage.PATH}")
     assert original.count(storage.OLD) == 1
     assert (root/storage.PATH).read_bytes() == original.replace(storage.OLD,storage.NEW)
-    assert set(stage1.git(root, "diff", "--name-only", "HEAD", "--", "firmware", "third_party", "tools", "host").decode().splitlines()) == {ENGINE, APP, HEADER, CLOUDS, storage.PATH}
+    assert set(stage1.git(root, "diff", "--name-only", "HEAD", "--", "firmware", "third_party", "tools", "host").decode().splitlines()) == {ENGINE, APP, HEADER, CLOUDS, CORRELATOR, storage.PATH}
     assert not stage1.git(root, "ls-files", "--others", "--exclude-standard", "--", "firmware", "third_party", "tools", "host")
 
 if __name__ == "__main__":
