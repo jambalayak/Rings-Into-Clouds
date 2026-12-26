@@ -1,8 +1,5 @@
 name: MODFM1 1.66 authorized reference package
 on:
-  push:
-    branches: [feature/resonant-sky-working-foundation]
-    paths: ['.github/workflows/modfm1-reference-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
