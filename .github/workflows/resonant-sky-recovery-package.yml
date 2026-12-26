@@ -1,0 +1,111 @@
+name: RESONANT SKY authorized recovery packages
+on:
+  push:
+    branches: [feature/resonant-sky-working-foundation]
+    paths: ['.github/workflows/resonant-sky-recovery-package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/feature/resonant-sky-working-foundation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/checkout@v7
+        with:
+          repository: charlesvestal/fm1-base
+          ref: 2d8ed748cdade582c65d9fc8d8cf17da4ddadec8
+          submodules: recursive
+          path: .recovery-reference/fm1-base
+          persist-credentials: false
+      - name: Verify exact source pins
+        run: |
+          test "$(git -C .recovery-reference/fm1-base rev-parse HEAD)" = 2d8ed748cdade582c65d9fc8d8cf17da4ddadec8
+          test "$(git -C third_party/eurorack rev-parse HEAD)" = 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4
+          test "$(git -C third_party/eurorack/stmlib rev-parse HEAD)" = e3bd7c9cc00e4364166f9905c0509b6ffd0535ec
+      - name: Execute actual app callbacks and upstream Rings PCM reference
+        run: FM1_BASE="$PWD/.recovery-reference/fm1-base" bash recovery/tests/run.sh
+      - name: Install font generator dependency
+        run: |
+          python3 -m venv .recovery-venv
+          .recovery-venv/bin/python -m pip install Pillow==11.3.0
+          .recovery-venv/bin/python -c "from PIL import features; assert features.check('raqm')"
+      - name: Build actual fm1-base host simulators (no firmware package)
+        run: |
+          .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py recovery/foundation --host
+          .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py recovery/rings --host
+      - name: Install JieLi toolchain
+        run: bash tools/get_toolchain.sh
+      - name: Install pinned AC79 SDK
+        run: |
+          git clone --depth 1 --single-branch --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+          echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Apply verified Rings math dependencies to full platform builder
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".recovery-reference/fm1-base/tools/build.py")
+          s = p.read_text()
+          # The original integration links the JieLi r3 math/runtime archives.
+          # Supply SDK C headers only to the recovery Rings C++ units.
+          inc_anchor = '    o2_units = []'
+          assert s.count(inc_anchor) == 1
+          s = s.replace(inc_anchor, '''    if APP.name == "rings":
+                  sdk_headers = Path(os.environ["AC79_SDK"]) / "include_lib/newlib/include"
+                  assert (sdk_headers / "math.h").is_file(), sdk_headers
+                  o2_more += ["-I" + str(sdk_headers)]
+          ''' + inc_anchor)
+          link_anchor = '    tc("pi32v2/bin/ld", *lto, "--gc-sections"'
+          assert s.count(link_anchor) == 1
+          s = s.replace(link_anchor, '''    if APP.name == "rings":
+                  libdir = toolchain() / "pi32v2/lib/r3"
+                  archives = [libdir / "libm.a", libdir / "libcompiler_rt.a"]
+                  assert all(a.is_file() for a in archives), archives
+                  archive_dir = OUT / "recovery_math"
+                  archive_dir.mkdir(parents=True, exist_ok=True)
+                  for archive in archives:
+                      (archive_dir / archive.name).write_bytes(archive.read_bytes())
+                  b_libs += ["--start-group", *[archive_dir / a.name for a in archives], "--end-group"]
+          ''' + link_anchor)
+          p.write_text(s)
+          PY
+      - name: Build both authorized recovery packages
+        run: |
+          set -euo pipefail
+          for app in foundation rings; do
+            .recovery-venv/bin/python .recovery-reference/fm1-base/tools/build.py "recovery/$app" 2>&1 | tee "$app-target.log"
+          done
+      - name: Enforce linked RAM and POOL reserves
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          for app in ("foundation", "rings"):
+              matches = re.findall(r"RAM \.data\+\.bss (\d+) B of (\d+); pool (\d+) B of (\d+)", Path(f"{app}-target.log").read_text())
+              assert len(matches) == 1, (app, matches)
+              used, total, pool, capacity = map(int, matches[0])
+              assert total == 96*1024 and capacity == 0x54000, (app, total, capacity)
+              assert 0 < used <= total and 0 <= pool <= capacity
+              print(f"{app}: RAM free {total-used} B; POOL free {capacity-pool} B")
+              assert total-used >= 4096 and capacity-pool >= 8192, app
+              assert len(list(Path(f"recovery/{app}/build").glob("*.fwsc"))) == 1, app
+          PY
+      - name: Collect separate diagnostic packages
+        run: |
+          set -euo pipefail
+          mkdir -p recovery-packages
+          cp recovery/foundation/build/*.fwsc recovery-packages/RESONANT-SKY-Foundation.fwsc
+          cp recovery/rings/build/*.fwsc recovery-packages/RESONANT-SKY-Rings-Mono.fwsc
+          cd recovery-packages
+          sha256sum *.fwsc > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resonant-sky-recovery-packages
+          path: recovery-packages/
+          if-no-files-found: error
