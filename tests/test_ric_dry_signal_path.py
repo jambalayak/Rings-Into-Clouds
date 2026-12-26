@@ -108,8 +108,9 @@ class DrySignalPath(unittest.TestCase):
         init = audio[audio.index("static void audio_init(void)"):]
         self.assertLess(init.rindex("fm1_audio_init("), init.index("fm1_irq_mask(FM1_IRQ_ALNK0)"))
         main = (SRC / "main.c").read_text()
-        self.assertEqual(main.count("ric_audio_poll_diag();"), 3)
-        self.assertLess(main.index("ui_draw();"), main.index("ric_audio_poll_diag();", main.index("ui_draw();")))
+        self.assertEqual(main.count("ric_audio_poll_diag();"), 1)
+        self.assertIn("ric_audio_poll_phase(RIC_POLL_MAIN);", main)
+        self.assertLess(main.index("ui_draw();"), main.index("ric_audio_poll_phase(RIC_POLL_IDLE);"))
         self.assertIn("uint32_t draw_ticks = fm1_ticks() - draw_start;", main)
         self.assertLess(main.index("audio_init();"), main.index("fm1_irq_enable_all();", main.index("audio_init();")))
         ui = (SRC / "ric_ui.c").read_text()
@@ -249,6 +250,23 @@ int main(void) {
         for (uint32_t w = 0; w < 64; ++w)
             assert(abuf.blocks[4 + b].mix_words[w] == 1000 + (int32_t)b);
 
+    // Phase boundary polls account the elapsed gap to the phase ending.
+    // Check wrap, repeated observations, and that no audio is generated.
+    pending = 0; ric_dry_poll_seen = 0;
+    memset(ric_dry_phase_gap, 0, sizeof ric_dry_phase_gap);
+    ric_dry_phase = RIC_POLL_MAIN;
+    now = UINT32_MAX - 100; ric_audio_poll_phase(RIC_POLL_CANVAS);
+    now += 200; ric_audio_poll_phase(RIC_POLL_SETUP);
+    now += 700; ric_audio_poll_phase(RIC_POLL_WAIT);
+    now += 300; ric_audio_poll_diag();
+    now += 200; ric_audio_poll_phase(RIC_POLL_IDLE);
+    now += 500; ric_audio_poll_phase(RIC_POLL_MAIN);
+    now += 400; ric_audio_poll_diag();
+    assert(ric_dry_phase_gap[RIC_POLL_MAIN] == 400);
+    assert(ric_dry_phase_gap[RIC_POLL_CANVAS] == 200);
+    assert(ric_dry_phase_gap[RIC_POLL_SETUP] == 700);
+    assert(ric_dry_phase_gap[RIC_POLL_WAIT] == 300);
+    assert(ric_dry_phase_gap[RIC_POLL_IDLE] == 500);
     return 0;
 }
 """
@@ -267,8 +285,13 @@ int main(void) {
         ui = (SRC / "ric_ui.c").read_text()
         lcd = (SRC / "lcd.c").read_text()
         blit = ui[ui.index("static void ric_ui_blit("):ui.index("static void ric_ui_project_draw(")]
-        self.assertEqual(blit.count("ric_audio_poll_diag();"), 2)
-        self.assertLess(blit.index("cv_blit(x, y)"), blit.index("lcd_sync_cooperative(ric_audio_poll_diag)"))
+        self.assertLess(blit.index("ric_audio_poll_phase(RIC_POLL_SETUP)"), blit.index("cv_blit(x, y)"))
+        self.assertLess(blit.index("cv_blit(x, y)"), blit.index("ric_audio_poll_phase(RIC_POLL_WAIT)"))
+        self.assertLess(blit.index("ric_audio_poll_phase(RIC_POLL_WAIT)"), blit.index("lcd_sync_cooperative(ric_audio_poll_diag)"))
+        self.assertLess(blit.index("lcd_sync_cooperative(ric_audio_poll_diag)"), blit.index("ric_audio_poll_phase(RIC_POLL_MAIN)"))
+        self.assertEqual(ui.count("ric_ui_begin(240u,"), 4)
+        begin = ui[ui.index("static void ric_ui_begin("):ui.index("static void ric_ui_blit(")]
+        self.assertLess(begin.index("ric_audio_poll_phase(RIC_POLL_CANVAS)"), begin.index("cv_begin(w, h, bg)"))
         self.assertEqual(ui.count("ric_ui_blit(0u,"), 4)
         self.assertIn("fm1_lcd_wait_cooperative(service);", lcd)
         self.assertIn("fm1_lcd_wait();", lcd)  # ordinary / fault / boot path remains
@@ -311,6 +334,56 @@ int main(void) {
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-I", str(SRC.parent / "hal"), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_snapshot_redraw_isolation(self):
+        import subprocess
+        import tempfile
+        ui = (SRC / "ric_ui.c").read_text()
+        # Compile the exact dirty predicate for regular and diagnostic paths.
+        start = ui.index("    if (pressed ||\n#if !FELUCCA_RIC_AUDIO_POLL_DIAG")
+        end = ui.index("    ric_ui_publish();", start)
+        gate = ui[start:end]
+        program = r"""
+#include <assert.h>
+#include <stdint.h>
+static struct { int draw_dirty; } ric_ui;
+static struct { int force; } ui;
+static int redraw(uint32_t pressed, uint32_t notes, int select_delta,
+                  int algo_delta, int preset_delta, int k) {
+    int knobs[4] = {k, 0, 0, 0};
+    ric_ui.draw_dirty = ui.force = 0;
+    (void)notes;
+""" + gate + r"""
+    assert(ric_ui.draw_dirty == ui.force);
+    return ui.force;
+}
+int main(void) {
+    assert(!redraw(0,0,0,0,0,0));
+    assert(redraw(0,1,0,0,0,0) == !FELUCCA_RIC_AUDIO_POLL_DIAG);
+    assert(redraw(1,0,0,0,0,0));
+    assert(redraw(0,0,1,0,0,0));
+    assert(redraw(0,0,0,1,0,0));
+    assert(redraw(0,0,0,0,1,0));
+    assert(redraw(0,0,0,0,0,1));
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "snapshot.c"
+            exe = Path(d) / "snapshot"
+            src.write_text(program)
+            for flag in ("0", "1"):
+                subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                "-DFELUCCA_RIC_AUDIO_POLL_DIAG=" + flag,
+                                str(src), "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)
+        self.assertIn("#if !FELUCCA_RIC_AUDIO_POLL_DIAG\n    if (ric_ui.page == RIC_UI_PERFORMANCE && panel_second != last_panel_second)", ui)
+        self.assertIn("#if !FELUCCA_RIC_AUDIO_POLL_DIAG\n    if (ric_ui.page == RIC_UI_PERFORMANCE && last_master != song.master_q12)", ui)
+        self.assertIn("case B_HOME: ric_ui_set_page(RIC_UI_PERFORMANCE);", ui)
+        self.assertIn("case B_GLO: ric_ui_set_page(RIC_UI_GLOBAL);", ui)
+        for name in ("MAINus", "CANVus", "SETus", "SPIus", "LOOPus"):
+            self.assertIn(f'"{name}"', ui)
+        self.assertIn("ric_dry_phase_gap[j] / FM1_TICKS_PER_US", ui)
 
     def test_reset_breadcrumb_display(self):
         ui = (SRC / "ric_ui.c").read_text()

@@ -258,11 +258,11 @@ static void fm1_main(void)
 #if FELUCCA_RIC_PANEL_POLL_DIAG || FELUCCA_RIC_TIMER5_PROBE_DIAG
         uint32_t frame_ticks = fm1_ticks();
 #endif
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        ric_audio_poll_phase(RIC_POLL_MAIN);
+#endif
 #if FELUCCA_RIC_PANEL_POLL_DIAG
         panel_poll_diag();
-#endif
-#if FELUCCA_RIC_AUDIO_POLL_DIAG
-        ric_audio_poll_diag();
 #endif
 #if FELUCCA_RIC_PANEL_DRY_DIAG
         ric_dry_sample_audio_entry();
@@ -373,7 +373,7 @@ static void fm1_main(void)
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         uint32_t draw_ticks = fm1_ticks() - draw_start;
         if (draw_ticks > ric_dry_ui_draw_peak) ric_dry_ui_draw_peak = draw_ticks;
-        ric_audio_poll_diag(); /* service pending DMA immediately after LCD work */
+        ric_audio_poll_phase(RIC_POLL_IDLE); /* service pending DMA immediately after LCD work */
 #endif
         felucca_dbg.stage = 9;
 #if FELUCCA_RIC_PANEL_POLL_DIAG || FELUCCA_RIC_TIMER5_PROBE_DIAG

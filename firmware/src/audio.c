@@ -330,6 +330,12 @@ static ric_audio_poll_clock_t ric_dry_poll_clock;
 static uint32_t ric_dry_poll_late, ric_dry_poll_published;
 static uint32_t ric_dry_poll_half_peak, ric_dry_poll_gap_peak;
 static uint32_t ric_dry_ui_draw_peak;
+/* Entry-to-entry peaks by main-context phase. A gap includes the prior
+ * poll's work, so these are starvation indicators, not exclusive CPU time. */
+enum { RIC_POLL_MAIN, RIC_POLL_CANVAS, RIC_POLL_SETUP, RIC_POLL_WAIT,
+       RIC_POLL_IDLE, RIC_POLL_PHASE_COUNT };
+static uint32_t ric_dry_phase_gap[RIC_POLL_PHASE_COUNT];
+static uint8_t ric_dry_phase;
 static uint32_t ric_dry_poll_previous;
 static uint8_t ric_dry_poll_seen;
 
@@ -362,6 +368,8 @@ static void ric_audio_poll_diag(void)
     if (ric_dry_poll_seen) {
         uint32_t gap = start - ric_dry_poll_previous;
         if (gap > ric_dry_poll_gap_peak) ric_dry_poll_gap_peak = gap;
+        if (gap > ric_dry_phase_gap[ric_dry_phase])
+            ric_dry_phase_gap[ric_dry_phase] = gap;
     }
     ric_dry_poll_previous = start;
     ric_dry_poll_seen = 1u;
@@ -421,6 +429,14 @@ timed:
         uint32_t elapsed = fm1_ticks() - start;
         if (elapsed > ric_dry_poll_half_peak) ric_dry_poll_half_peak = elapsed;
     }
+}
+
+/* Poll at each boundary so elapsed time is attributed to the phase ending,
+ * never retroactively to the phase about to begin. Same main context only. */
+static void ric_audio_poll_phase(uint8_t next)
+{
+    ric_audio_poll_diag();
+    ric_dry_phase = next;
 }
 
 #endif

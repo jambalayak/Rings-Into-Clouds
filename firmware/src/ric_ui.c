@@ -396,7 +396,13 @@ static void ric_ui_input(uint32_t pressed, uint32_t notes)
             } else seq_entry(notes);
         }
     else ui.entry_open = 0;
-    if (pressed || notes || select_delta || algo_delta || preset_delta ||
+    /* In the dry timing isolation, key-only events do not schedule a
+     * full-screen redraw. Physical page/parameter controls still do. */
+    if (pressed ||
+#if !FELUCCA_RIC_AUDIO_POLL_DIAG
+        notes ||
+#endif
+        select_delta || algo_delta || preset_delta ||
         knobs[0] || knobs[1] || knobs[2] || knobs[3]) {
         ric_ui.draw_dirty = 1u;
         ui.force = 1u;
@@ -568,15 +574,24 @@ static uint8_t ric_ui_message_changed(const char *a, const char *b, uint32_t siz
 /* Only these main-context diagnostic canvases may service audio during
  * their pixel transfer. Boot, fault, power and normal UI keep BSP waits.
  * Finish the transfer before the shared canvas is reused. */
+static void ric_ui_begin(uint32_t w, uint32_t h, uint16_t bg)
+{
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    ric_audio_poll_phase(RIC_POLL_CANVAS);
+#endif
+    cv_begin(w, h, bg);
+}
+
 static void ric_ui_blit(uint32_t x, uint32_t y)
 {
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
-    ric_audio_poll_diag();
+    ric_audio_poll_phase(RIC_POLL_SETUP);
 #endif
     cv_blit(x, y);
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
+    ric_audio_poll_phase(RIC_POLL_WAIT);
     lcd_sync_cooperative(ric_audio_poll_diag);
-    ric_audio_poll_diag();
+    ric_audio_poll_phase(RIC_POLL_MAIN);
 #endif
 }
 
@@ -586,7 +601,7 @@ static void ric_ui_project_draw(void)
     uint8_t pending = ric_ui.project_pending;
     uint16_t ink = RIC_UI_ACCENT;
     char name[13], heading[24], slot_text[2] = {0, 0};
-    cv_begin(240u, 124u, T_BG);
+    ric_ui_begin(240u, 124u, T_BG);
     cv_rect(0, 0, 240, 30, T_SURF);
     cv_rect(0, 29, 240, 1, ink);
     cv_text(10, 7, &AF_M, "PROJECT", T_TEXT);
@@ -605,7 +620,7 @@ static void ric_ui_project_draw(void)
                     used ? T_TEXT : T_MID, bg, 185);
     }
     ric_ui_blit(0u, 0u);
-    cv_begin(240u, 116u, T_BG);
+    ric_ui_begin(240u, 116u, T_BG);
     project_cur_name(name);
     int changed = proj_changed();
     int discard = pending == RIC_PROJECT_LOAD && (changed || ric_ui.project_pending_dirty);
@@ -637,14 +652,18 @@ static void ric_ui_draw(void)
     static uint8_t last_playing = 0xFFu;
     static uint32_t last_pattern_sig = 0xffffffffu;
     static uint8_t last_source = 0xFFu;
+#if !FELUCCA_RIC_AUDIO_POLL_DIAG
     static uint16_t last_master = 0xFFFFu;
+#endif
     static uint32_t last_sends = 0xffffffffu;
     static char last_msg[32];
     char labels[4][12], values[4][16], status[32];
     uint32_t i;
     uint16_t ink = ric_ui_page_ink();
 #if FELUCCA_RIC_PANEL_DIAG
+#if !FELUCCA_RIC_AUDIO_POLL_DIAG
     static uint32_t last_panel_second = UINT32_MAX;
+#endif
     uint32_t panel_second = fm1_ms / 1000u;
 #if FELUCCA_RIC_TIMER5_PROBE_DIAG
     /* Refresh independently of the IRQ's clock so a frozen TIMER5 counter
@@ -656,14 +675,14 @@ static void ric_ui_draw(void)
         ric_ui.draw_dirty = 1u;
     }
 #endif
-    if ((ric_ui.page == RIC_UI_PERFORMANCE
-#if FELUCCA_RIC_AUDIO_POLL_DIAG
-         || ric_ui.page == RIC_UI_GLOBAL
-#endif
-        ) && panel_second != last_panel_second) {
+#if !FELUCCA_RIC_AUDIO_POLL_DIAG
+    if (ric_ui.page == RIC_UI_PERFORMANCE && panel_second != last_panel_second) {
         last_panel_second = panel_second;
         ric_ui.draw_dirty = 1u;
     }
+#endif
+    /* Polled audio: press HOME/GLO again to capture a snapshot. Do not
+     * generate periodic full LCD transfers merely to refresh counters. */
 #endif
     if (ui.force || last_playing != (uint8_t)song.playing) {
         ric_ui.draw_dirty = 1u;
@@ -692,10 +711,12 @@ static void ric_ui_draw(void)
             ric_ui.draw_dirty = 1u;
         }
     }
+#if !FELUCCA_RIC_AUDIO_POLL_DIAG
     if (ric_ui.page == RIC_UI_PERFORMANCE && last_master != song.master_q12) {
         ric_ui.draw_dirty = 1u;
         last_master = song.master_q12;
     }
+#endif
     if (ui.msg_t && ric_ui_message_changed(ui.msg, last_msg, sizeof last_msg)) {
         str_cpy(last_msg, ui.msg, sizeof last_msg);
         ric_ui.draw_dirty = 1u;
@@ -721,7 +742,7 @@ static void ric_ui_draw(void)
 
     }
 
-    cv_begin(240u, 124u, T_BG);
+    ric_ui_begin(240u, 124u, T_BG);
     cv_rect(0, 0, 240, 30, T_SURF);
     cv_rect(0, 29, 240, 1, ink);
     cv_text(10, 7, &AF_M, "RESONANT SKY", T_TEXT);
@@ -885,7 +906,10 @@ static void ric_ui_draw(void)
     }
     ric_ui_blit(0u, 0u);
 
-    cv_begin(240u, 116u, T_BG);
+    ric_ui_begin(240u, 116u, T_BG);
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    if (ric_ui.page != RIC_UI_GLOBAL)
+#endif
     for (i = 0; i < 4u; ++i) {
         int32_t x = 5 + (int32_t)i * 59;
         if (!labels[i][0]) continue;
@@ -959,13 +983,21 @@ static void ric_ui_draw(void)
     else if (ric_ui.page == RIC_UI_GLOBAL) {
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
         char diagnostic[20];
+        const char *phase_names[] = {"MAINus", "CANVus", "SETus", "SPIus", "LOOPus"};
+        for (uint32_t j = 0; j < RIC_POLL_PHASE_COUNT; ++j) {
+            int32_t x = 5 + (int32_t)(j % 3u) * 79;
+            int32_t y = 5 + (int32_t)(j / 3u) * 28;
+            cv_text_fit(x, y, &AF_S, phase_names[j], T_MID, T_BG, 75);
+            ric_ui_format_i32(diagnostic, ric_dry_phase_gap[j] / FM1_TICKS_PER_US);
+            cv_text_fit(x, y + 12, &AF_S, diagnostic, T_TEXT, T_BG, 75);
+        }
         str_cpy(diagnostic, "WAITus ", sizeof diagnostic);
         ric_ui_format_i32(diagnostic + 7, ric_dry_lcd_wait_peak / FM1_TICKS_PER_US);
         cv_text_fit(5, 82, &AF_S, diagnostic, T_MID, T_BG, 114);
         str_cpy(diagnostic, "LCDTO ", sizeof diagnostic);
         ric_ui_format_i32(diagnostic + 6, fm1_lcd_timeouts);
         cv_text_fit(125, 82, &AF_S, diagnostic, T_MID, T_BG, 110);
-        cv_text_fit(9, 103, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
+        cv_text_fit(9, 103, &AF_S, "GLO: SNAPSHOT  HOME: AUDIO", T_MID, T_BG, 222);
 #else
         cv_text_fit(9, 94, &AF_S, "K1 BPM   K2 SWING   K3 CLOCK   K4 TUNE", T_MID, T_BG, 222);
 #endif
