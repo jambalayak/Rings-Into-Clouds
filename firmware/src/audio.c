@@ -329,6 +329,7 @@ _Static_assert(sizeof(ric_dry_poll_stage) == HALF_WORDS * sizeof(int32_t),
 static ric_audio_poll_clock_t ric_dry_poll_clock;
 static uint32_t ric_dry_poll_late, ric_dry_poll_published;
 static uint32_t ric_dry_poll_half_peak, ric_dry_poll_gap_peak;
+static uint32_t ric_dry_ui_draw_peak;
 static uint32_t ric_dry_poll_previous;
 static uint8_t ric_dry_poll_seen;
 
@@ -381,9 +382,15 @@ static void ric_audio_poll_diag(void)
 
     /* Complete all four control blocks so HALF time measures full work,
      * even if the render overruns. Never render directly into abuf. */
+    /* Retained .noinit stage: volatile writes survive optimization. */
+    volatile uint32_t *breadcrumb = &felucca_dbg.stage;
+    uint32_t prior_stage = *breadcrumb;
     uint32_t b;
-    for (b = 0; b < HALF_FRAMES / CTL; ++b)
+    for (b = 0; b < HALF_FRAMES / CTL; ++b) {
+        *breadcrumb = 20u + b;
         audio_block(&ric_dry_poll_stage[b], CTL);
+    }
+    *breadcrumb = 24u;
 
     if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_COPY_RESERVE))
         goto late;
@@ -392,10 +399,12 @@ static void ric_audio_poll_diag(void)
          * not an atomic DMA transaction or a guarantee against preemption. */
         if (!ric_dry_poll_can_publish(half, epoch, RIC_POLL_BLOCK_RESERVE))
             goto late;
+        *breadcrumb = 25u + b;
         volatile int32_t *dst = abuf.blocks[half * (HALF_FRAMES / CTL) + b].mix_words;
         for (uint32_t w = 0; w < 2u * CTL; ++w)
             dst[w] = ric_dry_poll_stage[b].mix_words[w];
     }
+    *breadcrumb = 29u;
     if (!ric_dry_poll_can_publish(half, epoch, 0u))
         goto late;
     fm1_audio_ack_half();
@@ -407,6 +416,7 @@ late:
      * If a copy itself overran, partial publication may have occurred. */
     ++ric_dry_poll_late;
 timed:
+    *breadcrumb = prior_stage;
     {
         uint32_t elapsed = fm1_ticks() - start;
         if (elapsed > ric_dry_poll_half_peak) ric_dry_poll_half_peak = elapsed;

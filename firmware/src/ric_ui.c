@@ -641,7 +641,11 @@ static void ric_ui_draw(void)
         ric_ui.draw_dirty = 1u;
     }
 #endif
-    if (ric_ui.page == RIC_UI_PERFORMANCE && panel_second != last_panel_second) {
+    if ((ric_ui.page == RIC_UI_PERFORMANCE
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+         || ric_ui.page == RIC_UI_GLOBAL
+#endif
+        ) && panel_second != last_panel_second) {
         last_panel_second = panel_second;
         ric_ui.draw_dirty = 1u;
     }
@@ -773,7 +777,33 @@ static void ric_ui_draw(void)
         ric_ui_append(level, sizeof level, unit);
         cv_text(10, 83, &AF_S, ric_ui.drums_bank ? "LANES 5-8" : "LANES 1-4", ink);
         cv_text_r(230, 83, &AF_S, level, ink, T_BG);
-    } else {
+    }
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+    else if (ric_ui.page == RIC_UI_GLOBAL) {
+        /* The retained PC may describe an earlier CPU fault. A zero fault
+         * count means no valid saved record, not proof of no reset. */
+        char val[16];
+        const uint32_t fault_valid = fm1_crash.magic == FM1_CRASH_MAGIC;
+        const char *names[] = {"BOOT", "RST", "STG", "FAULT", "PC", "DRAWus"};
+        uint32_t vals[] = {felucca_dbg.boots, felucca_dbg.prev_rst, felucca_dbg.prev_stage,
+            fault_valid ? fm1_crash.count : 0u, fault_valid ? fm1_crash.pc : 0u,
+            ric_dry_ui_draw_peak / FM1_TICKS_PER_US};
+        for (uint32_t j = 0u; j < 6u; ++j) {
+            int32_t x = 5 + (int32_t)(j % 3u) * 79;
+            int32_t y = 74 + (int32_t)(j / 3u) * 24;
+            cv_text(x, y, &AF_S, names[j], T_MID);
+            if (j == 4u) {
+                for (uint32_t k = 0u; k < 8u; ++k)
+                    val[k] = "0123456789ABCDEF"[(vals[j] >> (28u - 4u * k)) & 15u];
+                val[8] = 0;
+            } else {
+                ric_ui_format_i32(val, (int32_t)vals[j]);
+            }
+            cv_text_fit(x, y + 11, &AF_S, val, T_TEXT, T_BG, 75);
+        }
+    }
+#endif
+    else {
 #if FELUCCA_RIC_PANEL_DIAG
 #if FELUCCA_RIC_PANEL_DRY_DIAG
 #if FELUCCA_RIC_AUDIO_POLL_DIAG

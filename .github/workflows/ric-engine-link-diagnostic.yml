@@ -401,7 +401,7 @@ jobs:
                   print("AUDIO POLL PROFILE SYMBOL:", matches[0])
           if any(marker not in image for marker in (
               b"POLL AUDIO ", b"DAC TEST: HOLD PLAY", b"CFG", b"RAW", b"DMA", b"LATE",
-              b"Hus ", b"Gus ", b"PUB ",
+              b"Hus ", b"Gus ", b"PUB ", b"BOOT", b"RST", b"STG", b"FAULT", b"PC", b"DRAWus",
           )):
               errors.append("polled audio diagnostic UI markers absent")
           for name in (

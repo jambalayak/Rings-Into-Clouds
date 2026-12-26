@@ -366,8 +366,13 @@ static void fm1_main(void)
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         felucca_dbg.stage = 2;
         ui_leds();
+#if FELUCCA_RIC_AUDIO_POLL_DIAG
+        uint32_t draw_start = fm1_ticks();
+#endif
         ui_draw();
 #if FELUCCA_RIC_AUDIO_POLL_DIAG
+        uint32_t draw_ticks = fm1_ticks() - draw_start;
+        if (draw_ticks > ric_dry_ui_draw_peak) ric_dry_ui_draw_peak = draw_ticks;
         ric_audio_poll_diag(); /* service pending DMA immediately after LCD work */
 #endif
         felucca_dbg.stage = 9;

@@ -109,7 +109,8 @@ class DrySignalPath(unittest.TestCase):
         self.assertLess(init.rindex("fm1_audio_init("), init.index("fm1_irq_mask(FM1_IRQ_ALNK0)"))
         main = (SRC / "main.c").read_text()
         self.assertEqual(main.count("ric_audio_poll_diag();"), 3)
-        self.assertIn("ui_draw();\n#if FELUCCA_RIC_AUDIO_POLL_DIAG\n        ric_audio_poll_diag();", main)
+        self.assertLess(main.index("ui_draw();"), main.index("ric_audio_poll_diag();", main.index("ui_draw();")))
+        self.assertIn("uint32_t draw_ticks = fm1_ticks() - draw_start;", main)
         self.assertLess(main.index("audio_init();"), main.index("fm1_irq_enable_all();", main.index("audio_init();")))
         ui = (SRC / "ric_ui.c").read_text()
         self.assertIn('"POLL AUDIO "', ui)
@@ -149,6 +150,7 @@ class DrySignalPath(unittest.TestCase):
 typedef struct { int32_t mix_words[2u * CTL]; } ric_audio_q15_overlay_t;
 static struct { ric_audio_q15_overlay_t blocks[2u * HALF_FRAMES / CTL]; } abuf;
 static uint32_t now, cost, renders, acks, ric_dry_half_entries, ric_dry_pending_seen;
+static struct { uint32_t stage; } felucca_dbg = {9u};
 static uint8_t pending;
 static uint32_t reads, jump_on_read;
 static uint32_t fm1_ticks(void) { return now; }
@@ -158,9 +160,10 @@ static uint32_t fm1_audio_free_half(void) {
 }
 static uint8_t fm1_audio_pending(void) { return pending; }
 static void fm1_audio_ack_aux(uint8_t p) { (void)p; }
-static void fm1_audio_ack_half(void) { ++acks; pending = 0; }
+static void fm1_audio_ack_half(void) { assert(felucca_dbg.stage == 29u); ++acks; pending = 0; }
 static void audio_block(ric_audio_q15_overlay_t *o, uint32_t n) {
     assert(n == CTL);
+    assert(felucca_dbg.stage == 20u + renders % 4u);
     for (uint32_t i = 0; i < 2u * CTL; ++i) o->mix_words[i] = 1000 + (int32_t)renders;
     ++renders; now += cost;
 }
@@ -172,9 +175,11 @@ static void expect_half(uint32_t half, int32_t value) {
 """
         checks = r"""
 int main(void) {
+    (void)ric_dry_ui_draw_peak;
     // Unknown initial pending cannot publish or render.
     now = 20; pending = FM1_AUDIO_HALF; cost = 1000;
     ric_audio_poll_diag();
+    assert(felucca_dbg.stage == 9u);
     assert(ric_dry_poll_late == 1 && renders == 0 && acks == 0);
     expect_half(0, 0); expect_half(1, 0);
     now = PERIOD - 50; ric_audio_poll_diag();
@@ -192,6 +197,7 @@ int main(void) {
     now = 2 * PERIOD - 50; ric_audio_poll_diag();
     now = 2 * PERIOD + 10; pending = FM1_AUDIO_HALF; cost = PERIOD / 4 + 100;
     ric_audio_poll_diag();
+    assert(felucca_dbg.stage == 9u);
     assert(renders == 8 && acks == 1 && pending == FM1_AUDIO_HALF);
     assert(ric_dry_poll_late == 2 && ric_dry_poll_half_peak == PERIOD + 400);
     expect_half(0, 0);
@@ -235,6 +241,7 @@ int main(void) {
     now = 9 * PERIOD + 10; cost = 1000;
     jump_on_read = reads + 5;
     ric_audio_poll_diag();
+    assert(felucca_dbg.stage == 9u);
     assert(renders == 24 && acks == 2 && ric_dry_poll_late == 6);
     for (uint32_t w = 0; w < 64; ++w)
         assert(abuf.blocks[4].mix_words[w] == 1020);
@@ -253,6 +260,17 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+
+    def test_reset_breadcrumb_display(self):
+        ui = (SRC / "ric_ui.c").read_text()
+        main = (SRC / "main.c").read_text()
+        for name in ("BOOT", "RST", "STG", "FAULT", "PC", "DRAWus"):
+            self.assertIn(f'"{name}"', ui)
+        for name in ("felucca_dbg.boots", "felucca_dbg.prev_rst", "felucca_dbg.prev_stage",
+                     "fm1_crash.magic == FM1_CRASH_MAGIC", "fm1_crash.pc", "ric_dry_ui_draw_peak"):
+            self.assertIn(name, ui)
+        self.assertIn("felucca_dbg.prev_stage = felucca_dbg.stage", main)
+        self.assertIn("felucca_dbg.prev_rst = fm1_boot.p3_rst", main)
 
     def test_dry_clouds_bypass_display(self):
         ui = (SRC / "ric_ui.c").read_text()
