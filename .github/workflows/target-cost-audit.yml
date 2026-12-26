@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - diagnostic/marbles-disabled-fast-path
     paths:
       - "firmware/src/audio.c"
       - "firmware/src/fx.c"

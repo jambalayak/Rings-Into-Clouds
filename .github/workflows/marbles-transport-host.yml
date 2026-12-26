@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - feature/marbles-complete-generator
+      - diagnostic/marbles-disabled-fast-path
     paths:
       - "firmware/src/marbles_transport.h"
+      - "firmware/src/seq.c"
       - "firmware/src/marbles_engine.h"
       - "firmware/src/marbles_control.h"
       - "firmware/src/marbles_outputs.h"

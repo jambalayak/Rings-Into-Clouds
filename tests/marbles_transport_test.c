@@ -569,6 +569,51 @@ int main(void)
         CHECK(mt.external == 0u && mt.external_phase == 0u && tq.count == 0u);
     }
 
+    /* Exercise the exact disabled transition called by events_block(). */
+    {
+        marbles_transport_t mt;
+        marbles_timed_event_queue_t tq;
+        uint8_t runtime_playing;
+        uint32_t offsets[1], at;
+
+        /* Internal clock: stop and flush once; repeated disabled blocks are inert. */
+        marbles_transport_init(&mt);
+        marbles_timed_event_queue_init(&tq);
+        marbles_transport_start(&mt);
+        runtime_playing = 1u;
+        CHECK(marbles_timed_event_queue_push(&tq, 7u, 32u) == 1u);
+        CHECK(marbles_transport_disable(&mt, &tq, &runtime_playing) == 1u);
+        CHECK(!mt.running && !runtime_playing && tq.count == 0u && tq.old_count == 0u);
+        CHECK(marbles_transport_disable(&mt, &tq, &runtime_playing) == 0u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+
+        /* External clock: disabling clears partial pulse phase and queued work. */
+        marbles_transport_set_external(&mt, 1u);
+        marbles_transport_start(&mt);
+        runtime_playing = 1u;
+        mt.external_phase = 5u;
+        CHECK(marbles_timed_event_queue_push(&tq, 12u, 32u) == 1u);
+        CHECK(marbles_transport_disable(&mt, &tq, &runtime_playing) == 1u);
+        CHECK(!mt.running && mt.external_phase == 0u && tq.count == 0u);
+
+        /* A source change made while disabled is reconciled on re-enable. */
+        CHECK(marbles_transport_disable(&mt, &tq, &runtime_playing) == 0u);
+        CHECK(marbles_transport_select_clock(&mt, &tq, 0u) == 1u);
+        CHECK(mt.external == 0u && tq.count == 0u);
+        marbles_transport_start(&mt);
+        CHECK(marbles_transport_advance_internal_timed(&mt, 1u, 100u,
+                                                       offsets, 1u) == 0u);
+        CHECK(mt.running && mt.remaining_samples == 99u);
+        CHECK(marbles_timed_event_queue_take(&tq, 32u, &at) == 0u);
+
+        /* Disabled at startup is an empty, constant-time no-op. */
+        marbles_transport_init(&mt);
+        marbles_timed_event_queue_init(&tq);
+        runtime_playing = 0u;
+        CHECK(marbles_transport_disable(&mt, &tq, &runtime_playing) == 0u);
+        CHECK(!mt.running && tq.count == 0u);
+    }
+
     if (fails) return 1;
     puts("Marbles transport scheduler: all tests passed");
     return 0;

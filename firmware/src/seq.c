@@ -1962,71 +1962,69 @@ static void events_block(uint32_t n)
      * External MIDI is replayed in FIFO order so transport commands delimit
      * the pulses that advance Marbles, even when several share one block. */
     marbles_runtime_init();
-    /* Clock-source changes flush stale queued events and reset transport
-     * phase; keep the pending random event so the sequence itself continues. */
-    (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
-                                         (uint8_t)(clock_mode != 0u));
-    marbles_timed_event_queue_advance(&marbles_due_queue, n);
     if (!marbles_ui.enabled) {
-        if (marbles_runtime_playing || marbles_transport.running) {
-            marbles_transport_stop(&marbles_transport);
-            marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_runtime_playing = 0u;
-        }
-    } else if (clock_mode) {
-        uint8_t timeline_starts = 0u, timeline_flags;
-        for (i = 0u; i < marbles_midi_timeline.count; ++i) {
-            uint8_t kind = marbles_midi_timeline.events[i].kind;
-            if (kind == RIC_MIDI_TRANSPORT_START || kind == RIC_MIDI_TRANSPORT_CONTINUE)
-                timeline_starts = 1u;
-        }
-        /* UI start/restart is a block-start action. A MIDI Start/Continue
-         * must instead take effect at its captured position in the timeline. */
-        if (marbles_restart) {
-            marbles_transport_start(&marbles_transport);
-            marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_generator_reset();
-            marbles_runtime_playing = 1u;
-        } else if (!marbles_runtime_playing && song.playing && !timeline_starts &&
-                   !marbles_midi_timeline.overflow) {
-            /* Marbles may be enabled while the song is already running. */
-            marbles_transport_start(&marbles_transport);
-            marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_generator_reset();
-            marbles_runtime_playing = 1u;
-        }
-        timeline_flags = marbles_transport_replay_midi_timeline(
-            &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, n);
-        if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR)
-            marbles_generator_reset();
-        if (!song.playing) {
-            /* Includes a Stop at the end of this block and external-clock loss. */
-            marbles_transport_stop(&marbles_transport);
-            marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_runtime_playing = 0u;
-        } else if (!marbles_transport.running) {
-            /* Overflow fails closed: resume cleanly on the next block rather
-             * than applying a partial MIDI timeline. */
-            marbles_transport_start(&marbles_transport);
-            marbles_timed_event_queue_init(&marbles_due_queue);
-            marbles_generator_reset();
-            marbles_runtime_playing = 1u;
-        } else {
-            marbles_runtime_playing = 1u;
-        }
-        if (song.playing && marbles_runtime_playing) {
-            uint32_t event_offset;
-            if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
-                marbles_event_offset = event_offset;
-                marbles_event_note = marbles_pending_event.note;
-                marbles_event_gate = marbles_pending_event.gate;
-                marbles_event_pulse = marbles_pending_event.pulse;
-                marbles_event_step = marbles_pending_event.step;
-                marbles_pending_event = marbles_engine_next(
-                    &marbles_engine, &marbles_ui, div_samples(2u));
-                marbles_interval_samples = marbles_pending_event.interval_samples;
+        (void)marbles_transport_disable(&marbles_transport, &marbles_due_queue,
+                                        &marbles_runtime_playing);
+    } else {
+        /* Clock-source changes flush stale queued events and reset transport
+         * phase; keep the pending random event so the sequence itself continues. */
+        (void)marbles_transport_select_clock(&marbles_transport, &marbles_due_queue,
+                                             (uint8_t)(clock_mode != 0u));
+        marbles_timed_event_queue_advance(&marbles_due_queue, n);
+        if (clock_mode) {
+            uint8_t timeline_starts = 0u, timeline_flags;
+            for (i = 0u; i < marbles_midi_timeline.count; ++i) {
+                uint8_t kind = marbles_midi_timeline.events[i].kind;
+                if (kind == RIC_MIDI_TRANSPORT_START || kind == RIC_MIDI_TRANSPORT_CONTINUE)
+                    timeline_starts = 1u;
             }
-        }
+            /* UI start/restart is a block-start action. A MIDI Start/Continue
+             * must instead take effect at its captured position in the timeline. */
+            if (marbles_restart) {
+                marbles_transport_start(&marbles_transport);
+                marbles_timed_event_queue_init(&marbles_due_queue);
+                marbles_generator_reset();
+                marbles_runtime_playing = 1u;
+            } else if (!marbles_runtime_playing && song.playing && !timeline_starts &&
+                       !marbles_midi_timeline.overflow) {
+                /* Marbles may be enabled while the song is already running. */
+                marbles_transport_start(&marbles_transport);
+                marbles_timed_event_queue_init(&marbles_due_queue);
+                marbles_generator_reset();
+                marbles_runtime_playing = 1u;
+            }
+            timeline_flags = marbles_transport_replay_midi_timeline(
+                &marbles_transport, &marbles_due_queue, &marbles_midi_timeline, n);
+            if (timeline_flags & MARBLES_TIMELINE_RESET_GENERATOR)
+                marbles_generator_reset();
+            if (!song.playing) {
+                /* Includes a Stop at the end of this block and external-clock loss. */
+                marbles_transport_stop(&marbles_transport);
+                marbles_timed_event_queue_init(&marbles_due_queue);
+                marbles_runtime_playing = 0u;
+            } else if (!marbles_transport.running) {
+                /* Overflow fails closed: resume cleanly on the next block rather
+                 * than applying a partial MIDI timeline. */
+                marbles_transport_start(&marbles_transport);
+                marbles_timed_event_queue_init(&marbles_due_queue);
+                marbles_generator_reset();
+                marbles_runtime_playing = 1u;
+            } else {
+                marbles_runtime_playing = 1u;
+            }
+            if (song.playing && marbles_runtime_playing) {
+                uint32_t event_offset;
+                if (marbles_timed_event_queue_take(&marbles_due_queue, n, &event_offset)) {
+                    marbles_event_offset = event_offset;
+                    marbles_event_note = marbles_pending_event.note;
+                    marbles_event_gate = marbles_pending_event.gate;
+                    marbles_event_pulse = marbles_pending_event.pulse;
+                    marbles_event_step = marbles_pending_event.step;
+                    marbles_pending_event = marbles_engine_next(
+                        &marbles_engine, &marbles_ui, div_samples(2u));
+                    marbles_interval_samples = marbles_pending_event.interval_samples;
+                }
+            }
     } else if (!song.playing) {
         if (marbles_runtime_playing) {
             marbles_transport_stop(&marbles_transport);
@@ -2060,6 +2058,7 @@ static void events_block(uint32_t n)
                 marbles_interval_samples = marbles_pending_event.interval_samples;
             }
         }
+    }
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
