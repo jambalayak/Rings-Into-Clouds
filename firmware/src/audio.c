@@ -116,10 +116,14 @@ static void audio_block(
      * resume. PLAY emits exactly the existing quiet DAC probe waveform. */
     {
         static uint32_t phase;
+        const uint32_t started = fm1_ticks();
+        const uint8_t active = !!ric_dry_dac_probe;
         for (i = 0; i < n; ++i) {
-            int32_t sample = ric_dry_dac_probe ? ((phase++ & 32u) ? 512 : -512) : 0;
+            int32_t sample = active ? ((phase++ & 32u) ? 512 : -512) : 0;
             out[2u * i] = out[2u * i + 1u] = sample * (1 << OUT_SHIFT);
         }
+        ric_perf_record(&ric_dry_perf_windows[ric_dry_profile_enabled][active],
+                        0u, fm1_ticks() - started);
         return;
     }
 #endif
