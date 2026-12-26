@@ -744,21 +744,31 @@ inline int32_t OwnerStreamProcess(
   RIC_OWNER_PROFILE_BEGIN(0);
   const bool strummer_input_present =
       input != 0 || s->exciter_silence_remaining != 0u;
-  for (uint32_t i = 0; i < input_frames; ++i) {
-    const float sample = input ? input[i] : 0.0f;
-    uint32_t count;
-    if (sample != 0.0f) {
-      count = ric_rate_mono_up_converter_push(&s->to_rings, sample, mono);
-      s->exciter_silence_remaining = RIC_RATE_UP_TAPS;
-    } else if (s->exciter_silence_remaining) {
-      count = ric_rate_mono_up_converter_push(&s->to_rings, 0.0f, mono);
-      --s->exciter_silence_remaining;
-    } else {
-      count = ric_rate_mono_up_converter_push_zero(&s->to_rings, mono);
-    }
-    for (uint32_t j = 0; j < count; ++j) {
-      if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
-      workspace->exciter[converted++] = mono[j];
+  if (!strummer_input_present) {
+    /* The input FIR history is already all zero. Advance the rational
+     * clock by exactly the preflight count, as repeated push_zero would. */
+    s->to_rings.phase += expected_rings * RIC_RATE_UP_M;
+    s->to_rings.phase -= input_frames * RIC_RATE_UP_L;
+    converted = expected_rings;
+    for (uint32_t i = 0u; i < converted; ++i)
+      workspace->exciter[i] = 0.0f;
+  } else {
+    for (uint32_t i = 0; i < input_frames; ++i) {
+      const float sample = input ? input[i] : 0.0f;
+      uint32_t count;
+      if (sample != 0.0f) {
+        count = ric_rate_mono_up_converter_push(&s->to_rings, sample, mono);
+        s->exciter_silence_remaining = RIC_RATE_UP_TAPS;
+      } else if (s->exciter_silence_remaining) {
+        count = ric_rate_mono_up_converter_push(&s->to_rings, 0.0f, mono);
+        --s->exciter_silence_remaining;
+      } else {
+        count = ric_rate_mono_up_converter_push_zero(&s->to_rings, mono);
+      }
+      for (uint32_t j = 0; j < count; ++j) {
+        if (converted >= RIC_RATE_MAX_OUTPUT_BLOCK) return -1;
+        workspace->exciter[converted++] = mono[j];
+      }
     }
   }
   if (converted != expected_rings) return -1;
@@ -771,6 +781,7 @@ inline int32_t OwnerStreamProcess(
 
   RIC_OWNER_PROFILE_END(1);
   uint32_t offset = 0u;
+  bool all_chunks_silent = true;
   while (offset < converted) {
     s->faulted = kOwnerFaultDispatch;
     const uint32_t chunk_start = offset;
@@ -856,13 +867,6 @@ inline int32_t OwnerStreamProcess(
     if (command_count > kLaneDispatchMaxCommands) return -1;
     for (uint16_t i = 0u; i < command_count; ++i)
       abi_scratch[i] = OwnerStreamExpandPending(*OwnerStreamPendingAt(s, i));
-    ric_rings_performance_t chunk_performance = *performance;
-    ric_rings_patch_t chunk_patch = *patch;
-    if (s->marbles_output_valid && marbles_routing)
-      OwnerStreamApplyMarbles(performance, patch, marbles_routing,
-          &s->marbles_output, marbles_pitch_span,
-          &chunk_performance, &chunk_patch);
-    chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
     if (!command_count && !strum_count && !render_active) {
       /* No current owner, no tail, and no command in this chunk: write exact
        * silence while still advancing both rate converters and the block
@@ -872,6 +876,14 @@ inline int32_t OwnerStreamProcess(
         workspace->rings_aux[offset + i] = 0.0f;
       }
     } else {
+      all_chunks_silent = false;
+      ric_rings_performance_t chunk_performance = *performance;
+      ric_rings_patch_t chunk_patch = *patch;
+      if (s->marbles_output_valid && marbles_routing)
+        OwnerStreamApplyMarbles(performance, patch, marbles_routing,
+            &s->marbles_output, marbles_pitch_span,
+            &chunk_performance, &chunk_patch);
+      chunk_performance.strum = 0u;  // never forward a global STRUM to the owner renderer
       s->faulted = kOwnerFaultRender;
       RIC_OWNER_PROFILE_BEGIN(2);
       if (ops->process(&chunk_performance, &chunk_patch, workspace->exciter + offset,
@@ -936,33 +948,43 @@ inline int32_t OwnerStreamProcess(
   if (!GroupAllocatorMarkDspDrainedLanes(&next_allocator)) return -1;
   RIC_OWNER_PROFILE_BEGIN(3);
   s->faulted = kOwnerFaultOutputRate;
-  for (uint32_t i = 0; i < converted; ++i) {
-    const float rings_left = workspace->rings_out[i];
-    const float rings_right = workspace->rings_aux[i];
-    const bool nonzero = rings_left != 0.0f || rings_right != 0.0f;
-    uint32_t count;
-    if (nonzero) {
-      s->output_silence_remaining = RIC_RATE_DOWN_TAPS;
-      count = ric_rate_converter_push(
-          &s->to_fm, rings_left, rings_right, left, right);
-    } else if (s->output_silence_remaining) {
-      count = ric_rate_converter_push(
-          &s->to_fm, 0.0f, 0.0f, left, right);
-      --s->output_silence_remaining;
-    } else {
-      count = ric_rate_converter_push_zero(&s->to_fm, left, right);
-    }
-    for (uint32_t j = 0; j < count; ++j) {
-      if (returned >= output_capacity || returned >= RIC_RINGS_OWNER_STREAM_MAX_OUTPUT ||
-          returned > i)
-        return -1;
-      /* 48 kHz -> FM-1 is a downsample. Each emitted frame is written behind
-       * the input cursor, so the Rings-rate buffers safely double as the
-       * return-rate staging arrays. Caller output remains untouched until the
-       * complete conversion count has been validated. */
-      workspace->rings_out[returned] = left[j];
-      workspace->rings_aux[returned] = right[j];
-      ++returned;
+  if (all_chunks_silent && !s->output_silence_remaining) {
+    /* Every chunk explicitly wrote +0 and the output FIR was already
+     * drained. Its output prefix is therefore already exact silence. */
+    s->to_fm.phase += expected_fm * RIC_RATE_DOWN_M;
+    s->to_fm.phase -= converted * RIC_RATE_DOWN_L;
+    s->to_fm.input_frames += converted;
+    s->to_fm.output_frames += expected_fm;
+    returned = expected_fm;
+  } else {
+    for (uint32_t i = 0; i < converted; ++i) {
+      const float rings_left = workspace->rings_out[i];
+      const float rings_right = workspace->rings_aux[i];
+      const bool nonzero = rings_left != 0.0f || rings_right != 0.0f;
+      uint32_t count;
+      if (nonzero) {
+        s->output_silence_remaining = RIC_RATE_DOWN_TAPS;
+        count = ric_rate_converter_push(
+            &s->to_fm, rings_left, rings_right, left, right);
+      } else if (s->output_silence_remaining) {
+        count = ric_rate_converter_push(
+            &s->to_fm, 0.0f, 0.0f, left, right);
+        --s->output_silence_remaining;
+      } else {
+        count = ric_rate_converter_push_zero(&s->to_fm, left, right);
+      }
+      for (uint32_t j = 0; j < count; ++j) {
+        if (returned >= output_capacity || returned >= RIC_RINGS_OWNER_STREAM_MAX_OUTPUT ||
+            returned > i)
+          return -1;
+        /* 48 kHz -> FM-1 is a downsample. Each emitted frame is written behind
+         * the input cursor, so the Rings-rate buffers safely double as the
+         * return-rate staging arrays. Caller output remains untouched until the
+         * complete conversion count has been validated. */
+        workspace->rings_out[returned] = left[j];
+        workspace->rings_aux[returned] = right[j];
+        ++returned;
+      }
     }
   }
   RIC_OWNER_PROFILE_END(3);

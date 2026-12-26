@@ -307,6 +307,134 @@ static void test_null_input_means_silence() {
 }
 
 
+static void test_idle_bulk_phase_and_wake() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[64] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  ric_rate_mono_up_converter_t up = stream.to_rings;
+  ric_rate_converter_t down = stream.to_fm;
+  // Include the uint32 counter wrap; the bridge's 64-bit timeline is separate.
+  stream.to_fm.input_frames = down.input_frames = UINT32_MAX - 64u;
+  stream.to_fm.output_frames = down.output_frames = UINT32_MAX - 64u;
+  probe = {};
+  for (uint32_t block = 0; block < 250u; ++block) {
+    const uint32_t n = 1u + (block * 37u) % 128u;
+    uint32_t converted = 0u, returned = 0u;
+    for (uint32_t i = 0; i < n; ++i) {
+      float tmp[2], l[2], r[2];
+      const uint32_t k = ric_rate_mono_up_converter_push_zero(&up, tmp);
+      converted += k;
+      for (uint32_t j = 0; j < k; ++j)
+        returned += ric_rate_converter_push_zero(&down, l, r);
+    }
+    make_transaction(OwnerStreamBeginTransaction(&storage), n, 0u,
+                     RIC_RINGS_NOTE_ON, false);
+    assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, 0, n,
+        &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) ==
+        static_cast<int32_t>(returned));
+    assert(stream.to_rings.phase == up.phase && stream.to_rings.write == up.write);
+    assert(stream.to_fm.phase == down.phase && stream.to_fm.write == down.write);
+    assert(stream.to_fm.input_frames == down.input_frames);
+    assert(stream.to_fm.output_frames == down.output_frames);
+    for (uint32_t i = 0; i < converted; ++i)
+      assert(storage.workspace.exciter[i] == 0.0f);
+    for (uint32_t i = 0; i < returned; ++i) {
+      assert(storage.workspace.rings_out[i] == 0.0f);
+      assert(storage.workspace.rings_aux[i] == 0.0f);
+    }
+  }
+  assert(probe.process_calls == 0u && probe.null_strummer_calls == 250u);
+
+  // Wake with a real exciter and note, comparing the complete stereo result
+  // to sample-at-a-time converter clocks after the long idle period.
+  float input[64], expected_l[64], expected_r[64], exciter[70];
+  uint32_t converted = 0u, returned = 0u;
+  for (uint32_t i = 0; i < 64u; ++i) {
+    input[i] = (static_cast<int32_t>(i) - 32) * 0.01f;
+    float tmp[2];
+    const uint32_t k = ric_rate_mono_up_converter_push(&up, input[i], tmp);
+    for (uint32_t j = 0; j < k; ++j) exciter[converted++] = tmp[j];
+  }
+  for (uint32_t i = 0; i < converted; ++i) {
+    float l[2], r[2];
+    const uint32_t k = ric_rate_converter_push(&down, exciter[i] * 2.0f,
+        exciter[i] * 3.0f, l, r);
+    for (uint32_t j = 0; j < k; ++j) {
+      expected_l[returned] = l[j]; expected_r[returned++] = r[j];
+    }
+  }
+  make_transaction(OwnerStreamBeginTransaction(&storage), 64u, 0u,
+                   RIC_RINGS_NOTE_ON, true);
+  probe = {};
+  assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, input, 64u,
+      &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == static_cast<int32_t>(returned));
+  assert(probe.command_count == 3u && probe.process_calls > 0u);
+  assert(stream.to_rings.phase == up.phase && stream.to_fm.phase == down.phase);
+  for (uint32_t i = 0; i < returned; ++i) {
+    assert(storage.workspace.rings_out[i] == expected_l[i]);
+    assert(storage.workspace.rings_aux[i] == expected_r[i]);
+  }
+}
+
+static void test_idle_bulk_preserves_resampler_tails() {
+  using namespace ric::rings_event;
+  OwnerStream stream = {};
+  PendingVoiceCommand overflow[64] = {};
+  assert(OwnerStreamInit(&stream, 4u, overflow));
+  OwnerStreamOps ops = {validate, strummer, process_owner};
+  ric_rings_performance_t performance = {};
+  ric_rings_patch_t patch = {};
+  ric_rings_event_storage_t storage = {};
+  // Simulate a just-drained owner with energy still in both FIR histories.
+  float mono[2], l[2], r[2];
+  ric_rate_mono_up_converter_push(&stream.to_rings, 0.75f, mono);
+  ric_rate_converter_push(&stream.to_fm, 0.5f, -0.25f, l, r);
+  stream.exciter_silence_remaining = RIC_RATE_UP_TAPS;
+  stream.output_silence_remaining = RIC_RATE_DOWN_TAPS;
+  ric_rate_mono_up_converter_t up = stream.to_rings;
+  ric_rate_converter_t down = stream.to_fm;
+  probe = {};
+  bool heard_left = false, heard_right = false;
+  for (uint32_t block = 0u; block < 20u; ++block) {
+    const uint32_t n = 7u;
+    float expected_l[16], expected_r[16], expected_exciter[16];
+    uint32_t converted = 0u, returned = 0u;
+    for (uint32_t i = 0; i < n; ++i) {
+      const uint32_t k = ric_rate_mono_up_converter_push(&up, 0.0f, mono);
+      for (uint32_t j = 0; j < k; ++j) {
+        expected_exciter[converted++] = mono[j];
+        const uint32_t m = ric_rate_converter_push(&down, 0.0f, 0.0f, l, r);
+        for (uint32_t a = 0; a < m; ++a) {
+          expected_l[returned] = l[a]; expected_r[returned++] = r[a];
+        }
+      }
+    }
+    make_transaction(OwnerStreamBeginTransaction(&storage), n, 0u,
+                     RIC_RINGS_NOTE_ON, false);
+    assert(OwnerStreamProcess(&stream, &ops, &performance, &patch, 0, n,
+        &storage, RIC_RINGS_OWNER_STREAM_MAX_OUTPUT) == static_cast<int32_t>(returned));
+    for (uint32_t i = 0u; i < converted; ++i)
+      assert(storage.workspace.exciter[i] == expected_exciter[i]);
+    for (uint32_t i = 0u; i < returned; ++i) {
+      assert(storage.workspace.rings_out[i] == expected_l[i]);
+      assert(storage.workspace.rings_aux[i] == expected_r[i]);
+      heard_left |= expected_l[i] != 0.0f;
+      heard_right |= expected_r[i] != 0.0f;
+    }
+    assert(stream.to_rings.phase == up.phase && stream.to_fm.phase == down.phase);
+    assert(stream.to_fm.output_frames == down.output_frames);
+  }
+  assert(heard_left && heard_right);
+  assert(stream.exciter_silence_remaining == 0u);
+  assert(stream.output_silence_remaining == 0u);
+  assert(probe.process_calls == 0u);
+}
+
 static void test_idle_skip_keeps_active_tail_processing() {
   using namespace ric::rings_event;
   OwnerStream stream = {};
@@ -752,6 +880,8 @@ int main() {
   test_owner_stream_dispatches_strum_with_one_shot_pair();
   test_owner_stream_rejects_unpaired_one_shot_atomically();
   test_null_input_means_silence();
+  test_idle_bulk_phase_and_wake();
+  test_idle_bulk_preserves_resampler_tails();
   test_idle_skip_keeps_active_tail_processing();
   test_note_on_activates_remaining_chunks();
   test_split_pending_queue_crosses_pool_boundary();
