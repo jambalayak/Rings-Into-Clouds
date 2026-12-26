@@ -626,6 +626,46 @@ int main(void) {
                             "-I", str(SRC), str(src), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
+    def test_executable_excitation_timeline(self):
+        import subprocess
+        import tempfile
+        seq = (SRC / "seq.c").read_text()
+        start = seq.index("        static uint32_t cursor;", seq.index("#if FELUCCA_RIC_PERF_EXCITE"))
+        end = seq.index("#else", start)
+        program = """#include <stdint.h>
+#include <assert.h>
+#define RIC_RINGS_NOTE_ON 1
+#define RIC_RINGS_NOTE_OFF 2
+static uint32_t base, held, ons, offs;
+static void ric_rings_stage_keyboard_at(uint32_t k, uint32_t n, uint32_t offset,
+    uint8_t kind, uint8_t velocity, const uint8_t *note, uint32_t count) {
+    const uint32_t expected[] = {220500,441000,661500,661500};
+    assert(k < 4 && offset < n && count == 1 && *note >= 48);
+    if (kind == 1) {
+        assert(base + offset == expected[k] && velocity == 100 && !(held & (1u << k)));
+        held |= 1u << k; ++ons;
+    } else {
+        assert(base + offset == 882000 && velocity == 0 && (held & (1u << k)));
+        held &= ~(1u << k); ++offs;
+    }
+}
+static void tick(uint32_t n) {
+""" + seq[start:end] + """
+}
+int main(void) {
+    for (base=0; base<1200000; base+=32) tick(32);
+    assert(ons==4 && offs==4 && held==0);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "timeline.c"
+            exe = Path(d) / "timeline"
+            src.write_text(program)
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_executable_scan_isolation(self):
         import subprocess
         import tempfile
