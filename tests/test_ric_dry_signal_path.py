@@ -596,7 +596,10 @@ int main(void) {
         probe = audio[audio.index("#if FELUCCA_RIC_PERF_DAC_ONLY\n    /* Separate"):audio.index("ric_audio_block_start_ticks = RIC_AUDIO_BLOCK_START_TICKS();")]
         self.assertNotIn("mix_block(", probe)
         self.assertIn("return;", probe)
-        self.assertIn("ric_dry_dac_probe ?", probe)
+        self.assertIn("const uint8_t active = !!ric_dry_dac_probe;", probe)
+        self.assertIn("active ?", probe)
+        self.assertIn("ric_perf_record(&ric_dry_perf_windows[ric_dry_profile_enabled][active]", probe)
+        self.assertIn("0u, fm1_ticks() - started", probe)
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "perf.c"
             exe = Path(d) / "perf"
