@@ -1,3 +1,8 @@
+## 2026-12-26 — Recovery CI corrections and target gate
+
+- Host run 51947052654 failed missing Pillow; fde1a33 run 51947247750 passed callbacks, PCM and Pillow/RAQM, failed gen_words.py because shared words.tsv lacked mandatory URL. Fixed in f1e6f2f04c8098dd5ce1e334007d8c8070b9cf41 (provisional dictionary URL, not published).
+- Recovery HEAD 919d7817ea9a49652dee59654ab855fd333d14d6 adds target compile/link after host gate, pinned SDK and toolchain setup, exact-anchor CI-only modification of pinned fm1-base builder to skip loader and packaging, and fail-closed 4096 B RAM / 8192 B POOL reserve checks for both apps. New CI not yet verified; no package authorized or produced. No DSP changes. Protected refs inspected unchanged.
+
 ## 2026-12-26 — User-approved working-foundation recovery
 
 - Latest DMA publication pair failed listening: both PLAY beep only, beep hard to trigger, random fast LEDs. Stop speculative polling/FPU builds. Last pair workflow #44 51944382216 succeeded, restored manual-only safeguard in preserved integration HEAD `8f841efeb2ed8dce53ebdd6ce4bba8ae2f2015a7`. Baseline SHA-256 2ac594ae10c3f1707ac79c0d4455556773429700ca1f1911ac634f54a9826393; hardware-FPU bb6451e14116dfe03527d85f0db049b975f084b12b2c8935c44faf833c203204. These are failed listening references, not a working baseline.
