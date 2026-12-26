@@ -1005,7 +1005,7 @@ static void ric_ui_draw(void)
         if (ric_dry_perf_view) {
             cv_text_fit(5, 3, &AF_S, ric_dry_profile_enabled ? "PROFILE ON  REC: OFF" : "PROFILE OFF  REC: ON", T_TEXT, T_BG, 230);
             cv_text_fit(5, 17, &AF_S, "MODE      N     DSPus  BLKus  MAX", T_MID, T_BG, 230);
-            cv_text_fit(5, 120, &AF_S, "ALGO: GAPS  GLO: SNAPSHOT", T_MID, T_BG, 230);
+            cv_text_fit(5, 103, &AF_S, "ALGO: GAPS  GLO: SNAPSHOT", T_MID, T_BG, 230);
             for (uint32_t j = 0; j < 4u; ++j) {
                 const ric_perf_window_t *w = &ric_dry_perf_windows[j / 2u][j % 2u];
                 const char *names[] = {"OFF I", "OFF A", "ON I", "ON A"};
@@ -1013,7 +1013,7 @@ static void ric_ui_draw(void)
                     w->count ? w->dsp_sum / w->count / FM1_TICKS_PER_US : 0u,
                     w->count ? w->block_sum / w->count / FM1_TICKS_PER_US : 0u,
                     w->block_peak / FM1_TICKS_PER_US};
-                int32_t y = 33 + (int32_t)j * 15;
+                int32_t y = 27 + (int32_t)j * 12;
                 cv_text_fit(5, y, &AF_S, names[j], T_MID, T_BG, 47);
                 for (uint32_t k = 0; k < 4u; ++k) {
                     ric_ui_format_i32(diagnostic, v[k]);
@@ -1024,14 +1024,14 @@ static void ric_ui_draw(void)
             for (uint32_t j = 0; j < 5u; ++j) {
                 int32_t x = 5 + (int32_t)j * 47;
                 ric_ui_format_i32(diagnostic, j);
-                cv_text_fit(x, 93, &AF_S, diagnostic, T_MID, T_BG, 45);
+                cv_text_fit(x, 76, &AF_S, diagnostic, T_MID, T_BG, 45);
                 ric_ui_format_i32(diagnostic, ric_bench_active_hist[j]);
-                cv_text_fit(x, 105, &AF_S, diagnostic, T_TEXT, T_BG, 45);
+                cv_text_fit(x, 88, &AF_S, diagnostic, T_TEXT, T_BG, 45);
             }
 #else
             for (uint32_t j = 0; j < 2u; ++j) {
                 const ric_perf_window_t *w = &ric_dry_panel_windows[j];
-                int32_t y = 93 + (int32_t)j * 12;
+                int32_t y = 76 + (int32_t)j * 12;
                 cv_text_fit(5, y, &AF_S, j ? "SCAN" : "PANEL", T_MID, T_BG, 47);
                 uint32_t v[] = {w->count, w->count ? w->block_sum / w->count / FM1_TICKS_PER_US : 0u,
                                 w->block_peak / FM1_TICKS_PER_US};
