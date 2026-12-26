@@ -76,7 +76,7 @@ jobs:
                   archive_dir = OUT / "recovery_math"
                   archive_dir.mkdir(parents=True, exist_ok=True)
                   for archive in archives:
-                      shutil.copyfile(archive, archive_dir / archive.name)
+                      (archive_dir / archive.name).write_bytes(archive.read_bytes())
                   b_libs += ["--start-group", *[archive_dir / a.name for a in archives], "--end-group"]
           ''' + link_anchor)
           p.write_text(s)
