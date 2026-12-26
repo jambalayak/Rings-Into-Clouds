@@ -47,7 +47,7 @@ class DrySignalPath(unittest.TestCase):
         self.assertLess(init.index("ric_dry_audio_init_stage = 1u;"), init.index("fm1_audio_init("))
         self.assertLess(init.rindex("fm1_audio_init("), init.index("ric_dry_audio_init_stage = 2u;"))
         ui = (SRC / "ric_ui.c").read_text()
-        for name in ("ric_dry_pending_seen",
+        for name in ("ric_dry_profile_blocks",
                      "ric_dry_half_entries", "ric_dry_audio_entries"):
             self.assertIn(name, ui)
 
@@ -149,6 +149,35 @@ class DrySignalPath(unittest.TestCase):
         self.assertIn("ric_dry_overrange_samples += (r > 32767 || r < -32768);", fx)
         self.assertIn('"OVR"', ui)
         self.assertIn("ric_dry_overrange_samples};", ui)
+
+    def test_executable_stage_accumulation(self):
+        import subprocess
+        import tempfile
+        fx = (SRC / "fx.c").read_text()
+        start = fx.index("static uint32_t ric_dry_stage_start")
+        end = fx.index("\n}", fx.index("void ric_dry_stage_end", start)) + 2
+        hooks = fx[start:end]
+        reset = fx[fx.index("        for (uint32_t stage = 0; stage < 4u; ++stage) ric_dry_stage_total"):fx.index("        uint32_t dsp_start = fm1_ticks();")]
+        publish = fx[fx.index("        if (ric_dry_stage_total[0]"):fx.index("        if (dsp_result == 0 && frames == n)")]
+        program = "#include <stdint.h>\n#include <assert.h>\nstatic uint32_t now;\nstatic uint32_t fm1_ticks(void) { return now; }\n" + hooks + "\nint main(void) {\n" + reset + """
+        now = 0xfffffff0u;
+        ric_dry_stage_begin(2); now += 24; ric_dry_stage_end(2);
+        ric_dry_stage_begin(2); now += 48; ric_dry_stage_end(2);
+        ric_dry_stage_begin(0); now += 12; ric_dry_stage_end(0);
+        """ + publish + """
+        assert(ric_dry_stage_peak[2] == 72 && ric_dry_stage_peak[0] == 12);
+        assert(ric_dry_profile_blocks == 1);
+        """ + reset + publish + """
+        assert(ric_dry_stage_peak[2] == 72 && ric_dry_profile_blocks == 1);
+        return 0;
+        }
+        """
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "profile.c"
+            exe = Path(d) / "profile"
+            src.write_text(program)
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
 
     def test_stage_profiling(self):
         bridge = (SRC / "rings_owner_stream_bridge.h").read_text()
