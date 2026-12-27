@@ -22,14 +22,35 @@ static void rs_membrane(int cx,int cy,int rx,int ry,uint16_t c){
         if(y)cv_rect(cx-x,cy-y,2*x+1,1,c);
     }
 }
-static void draw_resonator(void){
-    static uint8_t seen;
-    static uint16_t strike_pos;
-    static uint32_t strike_ms;
+/* Observe actual worker hits independent of redraw or bank/page changes.
+ * A completed recoil retains its final pose until another strike. */
+static uint8_t rs_res_seen,rs_res_struck,rs_res_active;
+static uint16_t rs_res_strike_pos;
+static uint32_t rs_res_strike_ms;
+static void rs_resonator_observe(void){
     uint8_t hit=le_visual_res_hit;
-    if(shown_page!=page){seen=hit;strike_ms=fm1_ms-1000u;}
-    if(hit!=seen){seen=hit;strike_ms=fm1_ms;strike_pos=le_visual_res_position;}
-    unsigned age=fm1_ms-strike_ms;
+    if(hit!=rs_res_seen){
+        rs_res_seen=hit;rs_res_struck=rs_res_active=1;
+        rs_res_strike_ms=fm1_ms;rs_res_strike_pos=le_visual_res_position;
+    }
+    if(rs_res_active&&fm1_ms-rs_res_strike_ms>=600u)rs_res_active=0;
+}
+static unsigned rs_res_age(void){
+    return rs_res_active?fm1_ms-rs_res_strike_ms:600u;
+}
+static void rs_mallet_pose(int pos,unsigned age,unsigned struck,int* x,int* y){
+    if(pos<0)pos=0;
+    if(pos>1000)pos=1000;
+    *x=55+pos*130/1000;
+    if(!struck){*y=25;return;}
+    /* Contact at y=51, ease out into the final recoil at y=35.
+     * The same clamped formula is used during and after playback. */
+    int q=age<300u?(int)age:300;
+    *y=51-(16*(600*q-q*q))/90000;
+}
+static void draw_resonator(void){
+    rs_resonator_observe();
+    unsigned age=rs_res_age();
     int e=age<600u?(int)(600u-age)*10/600:0;
     int pos=le_param[LP_RES_POS],structure=le_param[LP_RES_STRUCT],model=le_param[LP_RES_MODEL];
     int t=(int)((fm1_ms/12u)&63u);
@@ -45,16 +66,11 @@ static void draw_resonator(void){
                 px=x;py=y;
             }
         }
-        if(e){
-            int sx=55+(int)strike_pos*130/1000;
-            int sy=51+(int)(age<95u?(95u-age)/6u:0u);
-            rs_ellipse(sx,51,3+(10-e)*3,2+(10-e),rs_tint(RS_PANEL_CHAMP,20+e*7));
-            cv_line(120,5,sx,sy,RS_PANEL_CHAMP);rs_disk(sx,sy,2,RS_PANEL_CHAMP);
-        }else{
-            int sx=55+pos*130/1000;
-            cv_line(120,5,sx,25,rs_tint(RS_PANEL_CHAMP,55));
-            rs_disk(sx,25,2,rs_tint(RS_PANEL_CHAMP,55));
-        }
+        int sx,sy;
+        rs_mallet_pose(rs_res_struck?(int)rs_res_strike_pos:pos,age,rs_res_struck,&sx,&sy);
+        if(e)rs_ellipse(sx,51,3+(10-e)*3,2+(10-e),rs_tint(RS_PANEL_CHAMP,20+e*7));
+        cv_line(120,5,sx,sy,RS_PANEL_CHAMP);
+        rs_disk(sx,sy,2,RS_PANEL_CHAMP);
     }else if(model==1||model==2){
         for(int j=0;j<7;j++){
             int cy=14+j*11,px=25,py=cy;
@@ -120,4 +136,5 @@ static void draw_home(void)
     cv_text(136,76,&FONT_S,ls_param[LS_PLAY]?"PLAYING":"STOPPED",ls_param[LS_PLAY]?RS_PANEL_JADE:C_GRAY);
     cv_blit(0,VIS_Y);
 }
+
 
