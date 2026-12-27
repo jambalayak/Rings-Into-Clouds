@@ -60,6 +60,12 @@ static void draw_resonator(void)
 static void draw_home(void)
 {
     char value[16];
+    if(shown_page!=P_HOME){
+        cv_begin(240,24,C_BG);
+        cv_text(6,4,&FONT_S,"OVERVIEW",C_WHITE);
+        cv_text(234-text_w(&FONT_S,"HOME: RES"),4,&FONT_S,"HOME: RES",C_HI);
+        cv_rect(0,23,240,1,C_LINE);cv_blit(0,0);le_prepare();
+    }
     cv_begin(240,120,C_BG);
     for(int track=0;track<2;track++){
         int y=track*60;
