@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import sys
+import os
+import struct
+import subprocess
 import test_resonator_profile as rs
 import test_sky_profile as skytest
 import master_reverb_profile as master
@@ -25,6 +28,34 @@ def main(root):
             actual=skytest.dynamic(root,output,mode,True)
             for s,data in expected.items():
                 assert data and data==actual.with_suffix(s).read_bytes(),(mode,s)
+        # Exercise actual panel controls and the production mix worker.
+        traces=[]
+        for enabled in (False,True):
+            stem=output/("reverb-on" if enabled else "reverb-off")
+            lines=["master 800","frames 10"]
+            for _ in range(2):
+                lines += ["btn GLO","frames 1","btn GLO up","frames 2"]
+            lines += ["knob ALGO 25","knob PRESET 12","frames 2"]
+            if enabled: lines += ["knob SELECT 1"]
+            lines += ["frames 10","key 7 down","frames 2","key 7 up","frames 25",
+                      "key 9 down","key 12 down","frames 3","key 9 up","key 12 up","frames 20"]
+            if enabled: lines += ["knob SELECT -1"]
+            lines += ["frames 120",f"wav {stem.with_suffix('.wav')}","quit"]
+            env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
+                     RS_MIX_TRACE=str(stem.with_suffix(".mix")))
+            subprocess.run([str(root/"build/host/sim")],input="\n".join(lines)+"\n",text=True,cwd=root,env=env,check=True)
+            traces.append(stem)
+        a,b=traces
+        assert a.with_suffix(".rings").read_bytes()==b.with_suffix(".rings").read_bytes()
+        off,on=[list(struct.iter_unpack("<hhhh",s.with_suffix(".mix").read_bytes())) for s in traces]
+        assert len(off)==len(on) and off
+        assert all(x[2:]==y[2:] for x,y in zip(off,on))
+        assert any(x[:2]!=y[:2] for x,y in zip(off,on)), "reverb controls did not affect production audio"
+        # At 15 ms per simulator frame, inspect the first 150 ms after bypass.
+        start=len(on)-120*721
+        assert start>=0
+        assert any(x[:2]!=y[:2] for x,y in zip(off[start:start+7200],on[start:start+7200])), "tail lost at bypass"
+        print("PASS: production panel reverb enable and bypass tail")
         print("PASS: 17 default bypass cases and four dynamic Sky modes exactly match Stage 2")
     finally:
         engine.write_bytes(original)
