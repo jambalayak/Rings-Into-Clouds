@@ -29,7 +29,7 @@ def expected(root):
     app = files[sky.APP]
     for old, new in [
         ("A_OCT, A_SKY };", "A_OCT, A_SKY, A_MASTER_AMOUNT, A_MASTER_DECAY, A_MASTER_ENABLE };"),
-        ("G_MIDI, G_KEYS_GRAIN, G_OCT,", "G_MIDI, G_KEYS_GRAIN, G_OCT, G_MASTER_AMOUNT, G_MASTER_DECAY, G_MASTER_ENABLE,"),
+        ("    G_MIDI, G_KEYS_GRAIN, G_OCT,\n    PRM_COUNT", "    G_MIDI, G_KEYS_GRAIN, G_OCT, G_MASTER_AMOUNT, G_MASTER_DECAY, G_MASTER_ENABLE,\n    PRM_COUNT"),
         ('    [G_OCT] = { "OCTAVE",', '    [G_MASTER_ENABLE] = { "REV", B_APP, A_MASTER_ENABLE, F_ENUM, 0, 1, 1, N_SKY },\n    [G_MASTER_AMOUNT] = { "REV SEND", B_APP, A_MASTER_AMOUNT, F_PCT, 0, 1000, 10, 0 },\n    [G_MASTER_DECAY] = { "REV DECAY", B_APP, A_MASTER_DECAY, F_PCT, 0, 1000, 10, 0 },\n    [G_OCT] = { "OCTAVE",'),
         ("[P_GLOBAL] = { -1, -1, -1, G_MIDI, G_KEYS_GRAIN, G_OCT, -1 }", "[P_GLOBAL] = { G_MASTER_ENABLE, G_MASTER_AMOUNT, G_MASTER_DECAY, G_MIDI, G_KEYS_GRAIN, G_OCT, -1 }"),
         ("    case A_SKY: return le_sky_enabled != 0;", "    case A_SKY: return le_sky_enabled != 0;\n    case A_MASTER_ENABLE: return le_master_enabled != 0;\n    case A_MASTER_AMOUNT: return le_master_amount;\n    case A_MASTER_DECAY: return le_master_decay;"),
