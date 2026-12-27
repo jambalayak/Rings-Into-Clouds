@@ -27,11 +27,11 @@ def expected(root):
     app=rep(app,"    [P_DRUM_SEQ] = { S_PATTERN, S_LENGTH, S_BPM, DSEQ_LANE, S_SWING, -1, -1 },","    [P_DRUM_SEQ] = { S_PATTERN, S_LENGTH, S_BPM, DSEQ_LANE, S_SWING, -1, -1 },\n    [P_PROJECT] = { -1,-1,-1,-1,-1,-1,-1 },")
     a=app.index(b"static store_t st FW_POOL;");b=app.index(b"/* ---- drawing",a)
     app=app[:a]+(here/"project.inc").read_bytes()+b"\n"+app[b:]
-    app=rep(app,"        if (m.status == 0xFAu || m.status == 0xFBu)\n            ls_param[LS_PLAY] = 1;\n        else if (m.status == 0xFCu)\n            ls_param[LS_PLAY] = 0;","        ls_midi_realtime(m.status);")
+    app=rep(app,"        if (m.status == 0xFAu || m.status == 0xFBu)\n            ls_param[LS_PLAY] = 1;\n        else if (m.status == 0xFCu)\n            ls_param[LS_PLAY] = 0;","        if(!ls_clock_mode || m.cable==(uint8_t)(ls_clock_mode-1)) ls_midi_realtime(m.status);")
     a=app.index(b"    /* the transport, freeze, save */");b=app.index(b"    if (in->pressed & FW_BIT(FW_BTN_OCT_DOWN))",a)
     app=app[:a]+b'''    if(page==P_PROJECT){
         if(in->knob[FW_KNOB_SELECT]){project_slot=project_clamp(project_slot+in->knob[FW_KNOB_SELECT],0,3);project_action=project_result=0;}
-        if(in->knob[FW_KNOB_ALGO]){ls_clock_mode=project_clamp(ls_clock_mode+in->knob[FW_KNOB_ALGO],0,1);project_action=0;}
+        if(in->knob[FW_KNOB_ALGO]){ls_clock_mode=project_clamp(ls_clock_mode+in->knob[FW_KNOB_ALGO],0,2);ls_transport_reset++;project_action=0;}
         if(fm1_ms-save_ask_ms>=2500u)project_action=0;
         if(in->pressed&FW_BIT(FW_BTN_SAVE)){
             if(project_action==1){project_result=project_save()?1:-1;project_action=0;}
@@ -55,7 +55,7 @@ def expected(root):
     char v[12];
     cv_begin(240,VIS_H,C_BG);
     fmt_int(v,project_slot+1);cv_text(8,1,&FONT_S,"SLOT",C_GRAY);cv_text(65,1,&FONT_S,v,C_WHITE);
-    cv_text(8,22,&FONT_S,"CLOCK",C_GRAY);cv_text(65,22,&FONT_S,ls_clock_mode?"MIDI":"INT",C_WHITE);
+    cv_text(8,22,&FONT_S,"CLOCK",C_GRAY);cv_text(65,22,&FONT_S,ls_clock_mode==2?"TRS":ls_clock_mode==1?"USB":"INT",C_WHITE);
     cv_text(8,43,&FONT_S,project_action==1?"SAVE AGAIN":project_action==2?"PLAY AGAIN":project_result==1?"SAVED":project_result==2?"LOADED":project_result<0?"FAILED / EMPTY":"SAVE / PLAY LOAD",C_WARM);
     cv_text(8,65,&FONT_S,"SELECT SLOT / ALGO CLK",C_GRAY);
     cv_blit(0,VIS_Y);

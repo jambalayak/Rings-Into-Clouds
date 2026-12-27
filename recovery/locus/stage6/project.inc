@@ -74,7 +74,7 @@ static void restore_project(const project_t* p)
     le_drum_kit=project_clamp(p->kit,0,2);le_drum_volume=project_clamp(p->volume,0,1000);
     le_drum_send=project_clamp(p->drum_send,0,1000);le_rev_monitor=0;
     for(i=0;i<LS_PATTERNS;i++)for(j=0;j<LS_STEPS;j++)ls_drums[i][j]=p->drums[i][j];
-    ls_clock_mode=project_clamp(p->clock,0,1);ls_transport_reset++;
+    ls_clock_mode=project_clamp(p->clock,0,2);ls_transport_reset++;
     sel_step=step_page=0;
 }
 static void read_bank(unsigned n)
