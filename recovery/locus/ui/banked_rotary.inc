@@ -69,7 +69,7 @@ static void draw_slot(int slot,int id,int32_t v)
     int x=knob?(slot-3)*60:slot*80, y=knob?26:90;
     int w=knob?60:80,h=knob?60:50;
     /* Frequency and Structure above the three smaller resonator controls;
-     * model and voice selectors are on their own K1/K2 bank. */
+     * model, voice and frequency share the K1/K2/K3 bank. */
     if(page==P_RES){
         if(slot<2){x=slot*120;y=24;w=120;h=20;}
         else if(slot<4){x=(slot-2)*120;y=44;w=120;h=50;}
@@ -122,3 +122,4 @@ static void draw_slot(int slot,int id,int32_t v)
     }
     cv_blit((uint32_t)x,(uint32_t)y);
 }
+
