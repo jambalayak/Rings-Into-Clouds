@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 9E: Resonator is primary Home; second HOME press opens Overview."""
+"""Stage 9G: HOME cycles two Resonator banks then Overview; continuous mallet pose."""
 import argparse
 from pathlib import Path
 import rotary_panel_profile as prev
@@ -13,7 +13,6 @@ def expected(root):
     app=rep(app,"    [P_LFO_SYNC] = {-1,-1,-1,M_LSYNC,M_LTRIG,M_LPOL,-1},",
         "    [P_LFO_SYNC] = {-1,-1,-1,M_LSYNC,M_LTRIG,M_LPOL,-1},\n    [P_HOME] = {-1,-1,-1,-1,-1,-1,-1},")
     app=rep(app,'"PATCHBAY", "LFO SYNC" };','"PATCHBAY", "LFO SYNC", "HOME" };')
-    app=rep(app,"static int page = P_RES, page_back = P_RES;","static int page = P_RES, page_back = P_RES;\nstatic uint8_t home_nav_armed;")
     app=rep(app,"static void draw_header(void)",(here/"panel_banks.inc").read_text()+"\nstatic void draw_header(void)")
     a=app.index(b"static void draw_header(void)");b=app.index(b"/* Stage 9A:",a)
     header=app[a:b]
@@ -37,8 +36,8 @@ def expected(root):
     }''')
     app=rep(app,"        case P_ROUTE: draw_route(); break;","        case P_RES: draw_resonator(); break;\n        case P_ROUTE: draw_route(); break;")
     app=rep(app,"    static const int PAGE_OF[] = { P_RES, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };",
-        "    static const int PAGE_OF[] = { P_RES, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };\n    const int prior_page=page;")
-    app=rep(app,"            if (PAGE_BTN[i] == FW_BTN_SEQ)","            if (PAGE_BTN[i] == FW_BTN_HOME){\n                /* First press returns to Resonator; next press opens overview. */\n                if(page==P_RES&&home_nav_armed){page=P_HOME;home_nav_armed=0;}\n                else {page=P_RES;home_nav_armed=1;}\n            }else if (PAGE_BTN[i] == FW_BTN_SEQ)")
+        "    static const int PAGE_OF[] = { P_RES, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };\n    const int prior_page=page;\n    const unsigned prior_bank=panel_bank;")
+    app=rep(app,"            if (PAGE_BTN[i] == FW_BTN_SEQ)","            if (PAGE_BTN[i] == FW_BTN_HOME){\n                /* HOME: shape -> model/frequency -> overview -> shape. */\n                if(page==P_RES&&panel_bank==0){panel_bank=1;touched=-1;shown_page=-1;}\n                else if(page==P_RES)page=P_HOME;\n                else page=P_RES;\n            }else if (PAGE_BTN[i] == FW_BTN_SEQ)")
     app=rep(app,"page = page == P_LOC_A ? P_LOC_B : page == P_LOC_B ? P_REVERB :",
         "page = (page == P_LOC_A || page == P_LOC_B) ? P_REVERB :")
     app=rep(app,"    if (page == P_RES && (in->pressed & FW_BIT(FW_BTN_EDIT))) page = P_DRUM;",
@@ -58,11 +57,11 @@ def expected(root):
     app=app[:a]+b'''    /* A bank change never commits a simultaneous parameter delta. */
     const int changing_page=prior_page!=page;
     if(changing_page){panel_bank=0;touched=-1;shown_page=-1;}
-    if(page!=P_RES)home_nav_armed=0;
+    const int changing_res_bank=prior_page==P_RES&&page==P_RES&&prior_bank!=panel_bank;
     if(page==P_HOME){
         const int delta=in->knob[FW_KNOB_ALGO];
         if(delta){home_track=delta>0?1:0;shown_page=-1;}
-    }else if(!changing_page){
+    }else if(!changing_page&&!changing_res_bank){
         /* Dedicated Sky controls are independent of SELECT and all K banks.
          * A bank change still suppresses simultaneous K1-K4 deltas. */
         if(panel_is_sky(page)){
@@ -75,7 +74,7 @@ def expected(root):
         }
         const int count=(int)panel_bank_count(page);
         const int delta=in->knob[FW_KNOB_SELECT];
-        if(delta&&count>1){
+        if(page!=P_RES&&delta&&count>1){
             int next=((int)panel_bank+delta)%count;
             panel_bank=(uint8_t)(next<0?next+count:next);
             touched=-1;shown_page=-1;
@@ -109,6 +108,7 @@ def expected(root):
         end=app.index(b"\n}\n",start)+3
         app=app[:start]+app[end:]
     app=rep(app,"static void draw_page(void)",(here/"visualizer_views.inc").read_text()+"\nstatic void draw_page(void)")
+    app=rep(app,"static void draw_page(void)\n{","static void draw_page(void)\n{\n    rs_resonator_observe();")
     app=rep(app,"draw_orbiter(); break;","draw_rs_orbiter(); break;")
     app=rep(app,"draw_drums(); break;","draw_rs_drums(); break;")
     app=rep(app,"draw_mod_panel(); break;","draw_rs_mod(); break;")
@@ -127,4 +127,5 @@ def verify(root,apply=False):
     assert not git(root,"ls-files","--others","--exclude-standard","--","firmware","third_party","tools","host")
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("root",type=Path);p.add_argument("--apply",action="store_true");a=p.parse_args();verify(a.root.resolve(),a.apply)
+
 
