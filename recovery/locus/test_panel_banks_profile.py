@@ -189,6 +189,14 @@ static void bank_test(void){
         frozen=capture("sky-frozen",press("FX")+["knob PRESET 1","frames 3"]+press("EDIT"))
         assert live[219*240*3:]!=frozen[219*240*3:]
         capture("orbiter-bank-1",press("SEQ"));capture("orbiter-bank-2",press("SEQ")+["knob SELECT 1","frames 3"])
+        drum=press("HOME")+press("HOME")+["knob ALGO 1","frames 3"]+press("EDIT")
+        capture("visual-drums-active",drum+["key 0 down","frames 4","key 0 up","frames 2"])
+        capture("visual-orbiter-active",press("SEQ")+press("PLAY")+["frames 30"])
+        capture("visual-reverb",press("FX")+press("FX"))
+        capture("visual-lfo",press("LFO"))
+        capture("visual-env",press("ENV"))
+        capture("visual-patchbay",press("ARP"))
+        print("PASS module visualizer capture set (drums, Orbiter, reverb, LFO, ENV, patchbay)")
         print("PASS actual 240x240 Home, fixed active/faded positions and five distinct model visual regions")
     finally:
         os.environ.pop("RS_BANK_AUDIO",None)
@@ -196,3 +204,4 @@ static void bank_test(void){
         for path,data in variant.items():(root/path).write_bytes(data)
     s.verify(root)
 if __name__=="__main__":main(Path(sys.argv[1]).resolve())
+
