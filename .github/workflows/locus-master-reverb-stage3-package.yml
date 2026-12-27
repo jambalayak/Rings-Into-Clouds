@@ -1,4 +1,4 @@
-name: RESONANT SKY Stage 3 package (authorized)
+name: RESONANT SKY Stage 3 V2 package (authorized)
 on:
   push:
     branches: [feature/resonant-sky-locus-master-reverb]
@@ -80,9 +80,9 @@ jobs:
         run: sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: resonant-sky-master-reverb-stage3
+          name: resonant-sky-master-reverb-stage3-v2
           path: |
-            .locus-reference/build/RESONANT-SKY-Master-Reverb-stage3.fwsc
+            .locus-reference/build/RESONANT-SKY-Master-Reverb-stage3-v2.fwsc
             .locus-reference/build/SHA256SUMS
             .locus-reference/build/package-verification.json
           include-hidden-files: true
