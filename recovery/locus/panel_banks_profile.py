@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Stage 9B: stable banked control positions, Home overview, model scope visuals."""
+import argparse
+from pathlib import Path
+import rotary_panel_profile as prev
+sky=prev.sky
+rep=sky.replace
+
+def expected(root):
+    files=prev.expected(root)
+    app=files[sky.APP];here=Path(__file__).parent/"ui"
+    app=rep(app,"P_PATCH, P_LFO_SYNC, P_COUNT","P_PATCH, P_LFO_SYNC, P_HOME, P_COUNT")
+    app=rep(app,"    [P_LFO_SYNC] = {-1,-1,-1,M_LSYNC,M_LTRIG,M_LPOL,-1},",
+        "    [P_LFO_SYNC] = {-1,-1,-1,M_LSYNC,M_LTRIG,M_LPOL,-1},\n    [P_HOME] = {-1,-1,-1,-1,-1,-1,-1},")
+    app=rep(app,'"PATCHBAY", "LFO SYNC" };','"PATCHBAY", "LFO SYNC", "HOME" };')
+    app=rep(app,"static int page = P_RES, page_back = P_RES;","static int page = P_HOME, page_back = P_HOME;")
+    app=rep(app,"static void draw_header(void)",(here/"panel_banks.inc").read_text()+"\nstatic void draw_header(void)")
+    a=app.index(b"static void draw_header(void)");b=app.index(b"/* Stage 9A:",a)
+    header=app[a:b]
+    header=rep(header,'    else if (page == P_RES)\n        str_cpy(s, "EDIT: DRUMS", sizeof s);',
+        '''    else if (page == P_RES)
+        str_cpy(s,panel_bank_name(),sizeof s);
+    else if(panel_bank_count(page)>1)
+        str_cpy(s,panel_bank_name(),sizeof s);''')
+    header=rep(header,'"HOME: RES"','"HOME: BACK"')
+    app=app[:a]+header+app[b:]
+    a=app.index(b"/* Stage 9A:");b=app.index(b"static void draw_slots(void)",a)
+    app=app[:a]+(here/"banked_rotary.inc").read_bytes()+b"\n"+app[b:]
+    app=rep(app,"static void draw_page(void)",(here/"resonator_view.inc").read_text()+"\nstatic void draw_page(void)")
+    app=rep(app,"    if(page==P_PROJECT){draw_project();shown_page=page;return;}",
+        '''    if(page==P_PROJECT){draw_project();shown_page=page;return;}
+    if(page==P_HOME){
+        if(shown_page!=page||frame_n%3u==0u)draw_home();
+        shown_page=page;le_prepare();return;
+    }''')
+    app=rep(app,"        case P_ROUTE: draw_route(); break;","        case P_RES: draw_resonator(); break;\n        case P_ROUTE: draw_route(); break;")
+    app=rep(app,"    static const int PAGE_OF[] = { P_RES, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };",
+        "    static const int PAGE_OF[] = { P_HOME, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };\n    const int prior_page=page;")
+    app=rep(app,"            if (PAGE_BTN[i] == FW_BTN_SEQ)","            if (PAGE_BTN[i] == FW_BTN_HOME)page=P_HOME;\n            else if (PAGE_BTN[i] == FW_BTN_SEQ)")
+    app=rep(app,"    if (page == P_RES && (in->pressed & FW_BIT(FW_BTN_EDIT))) page = P_DRUM;",
+        "    if (page == P_HOME && (in->pressed & FW_BIT(FW_BTN_EDIT))) page=home_track?P_DRUM:P_RES;")
+    a=app.index(b"    /* the encoders: faster when turned fast */")
+    b=app.index(b"    mod_flush();",a)
+    app=app[:a]+b'''    /* A bank change never commits a simultaneous parameter delta. */
+    const int changing_page=prior_page!=page;
+    if(changing_page){panel_bank=0;touched=-1;shown_page=-1;}
+    if(page==P_HOME){
+        const int delta=in->knob[FW_KNOB_ALGO];
+        if(delta){home_track=delta>0?1:0;shown_page=-1;}
+    }else if(!changing_page){
+        const int count=(int)panel_bank_count(page);
+        const int delta=in->knob[FW_KNOB_SELECT];
+        if(delta&&count>1){
+            int next=((int)panel_bank+delta)%count;
+            panel_bank=(uint8_t)(next<0?next+count:next);
+            touched=-1;shown_page=-1;
+        }else for(unsigned k=1;k<=4;k++){
+            int slot=panel_key_slot(page,panel_bank,k);
+            if(slot<0)continue;
+            int id=PAGE_PRM[page][slot];
+            const int32_t d=in->knob[FW_KNOB_1+k-1u];
+            if(!d)continue;
+            prm_set(id,prm_get(id)+d*PRM[id].step*(d>2||d< -2?4:1));
+            touched=slot;touched_ms=in->ms;
+            if(id==S_LENGTH&&sel_step>=ed_pat()->length)sel_step=ed_pat()->length-1;
+        }
+    }
+'''+app[b:]
+    app=rep(app,"fw_led_button(FW_BTN_HOME, page == P_RES);","fw_led_button(FW_BTN_HOME, page == P_HOME);")
+    files[sky.APP]=app
+    return files
+
+def verify(root,apply=False):
+    if apply:
+        prev.verify(root)
+        for p,data in expected(root).items():(root/p).write_bytes(data)
+    for p,data in expected(root).items():assert (root/p).read_bytes()==data,p
+    storage=sky.storage;git=sky.stage1.git
+    assert (root/storage.PATH).read_bytes()==git(root,"show",f"HEAD:{storage.PATH}").replace(storage.OLD,storage.NEW)
+    assert set(git(root,"diff","--name-only","HEAD","--","firmware","third_party","tools","host").decode().splitlines())==set(expected(root))|{storage.PATH}
+    assert not git(root,"ls-files","--others","--exclude-standard","--","firmware","third_party","tools","host")
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("root",type=Path);p.add_argument("--apply",action="store_true");a=p.parse_args();verify(a.root.resolve(),a.apply)
