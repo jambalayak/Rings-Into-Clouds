@@ -139,6 +139,75 @@ static void draw_global(void)
     const uint32_t fall = held - ((held + 31u) >> 5);
     le_rev_diag[RD_OUT] = peak > fall ? peak : fall;
     ab_gain = g1;""")
+    # V3: keep the confirmed FDN and controls; change only the return balance.
+    engine = sky.replace(engine, "static MasterReverb master_reverb FW_POOL;", "static MasterReverb master_reverb FW_POOL;\nstatic float rev_dry[2][kTick] FW_POOL;\nstatic float rev_io[2][kTick] FW_POOL;")
+    engine = sky.replace(engine, """    float peak_in = 0.f, peak_wet = 0.f;
+    uint32_t peak_mix = 0, dsp_ticks = 0;
+    const uint32_t mix_start = fw_ticks();
+    for (int i = 0; i < kTick; ++i) {
+      if (sky_ramp != target) {
+        sky_ramp += sky_ramp < target ? 1 : -1;
+        wet_gain = sky_ramp == kSkyRamp ? lt.loc_out :
+                   lt.loc_out * (sky_ramp * (1.0f / kSkyRamp));
+      }
+      float l = lt.usb_out * usb_l[i] + lt.res_out * ro[i] + wet_gain * loc_l[i];
+      float r = lt.usb_out * usb_r[i] + lt.res_out * ra[i] + wet_gain * loc_r[i];
+      float wet_l, wet_r;
+      const float rev_l = lt.res_out * ro[i] + wet_gain * loc_l[i];
+      const float rev_r = lt.res_out * ra[i] + wet_gain * loc_r[i];
+      const uint32_t stamp = i == 0 ? fw_ticks() : 0;
+      master_reverb.Process(rev_l, rev_r, lt.master_amount, lt.master_decay, &wet_l, &wet_r);
+      if (i == 0) dsp_ticks = fw_ticks() - stamp;
+      peak_in = std::max(peak_in, std::max(fabsf(rev_l), fabsf(rev_r)));
+      peak_wet = std::max(peak_wet, std::max(fabsf(wet_l), fabsf(wet_r)));
+      if (lt.master_monitor == 1) { l = wet_l; r = wet_r; }
+      else if (lt.master_monitor == 2) { l = 0.f; r = 0.f; }
+      else {
+        if (wet_l != 0.f) l += wet_l;
+        if (wet_r != 0.f) r += wet_r;
+      }""", """    float peak_in = 0.f, peak_wet = 0.f;
+    uint32_t peak_mix = 0;
+    const uint32_t mix_start = fw_ticks();
+    // Preserve the exact Stage 2 summation order, including direct USB.
+    for (int i = 0; i < kTick; ++i) {
+      if (sky_ramp != target) {
+        sky_ramp += sky_ramp < target ? 1 : -1;
+        wet_gain = sky_ramp == kSkyRamp ? lt.loc_out :
+                   lt.loc_out * (sky_ramp * (1.0f / kSkyRamp));
+      }
+      rev_dry[0][i] = lt.usb_out * usb_l[i] + lt.res_out * ro[i] + wet_gain * loc_l[i];
+      rev_dry[1][i] = lt.usb_out * usb_r[i] + lt.res_out * ra[i] + wet_gain * loc_r[i];
+      rev_io[0][i] = lt.res_out * ro[i] + wet_gain * loc_l[i];
+      rev_io[1][i] = lt.res_out * ra[i] + wet_gain * loc_r[i];
+      peak_in = std::max(peak_in, std::max(fabsf(rev_io[0][i]), fabsf(rev_io[1][i])));
+    }
+    // Time an entire 48-frame reverb pass, not one quantized timer sample.
+    // Includes the calibrated dry attenuation and return scaling.
+    const uint32_t stamp = fw_ticks();
+    for (int i = 0; i < kTick; ++i) {
+      const float rev_l = rev_io[0][i], rev_r = rev_io[1][i];
+      float wet_l, wet_r;
+      master_reverb.Process(rev_l, rev_r, lt.master_amount, lt.master_decay, &wet_l, &wet_r);
+      const float duck = 0.65f * master_reverb.send * master_reverb.send;
+      if (duck != 0.f) {
+        rev_dry[0][i] -= duck * rev_l;
+        rev_dry[1][i] -= duck * rev_r;
+      }
+      rev_io[0][i] = 2.f * wet_l;
+      rev_io[1][i] = 2.f * wet_r;
+    }
+    const uint32_t dsp_ticks = fw_ticks() - stamp;
+    for (int i = 0; i < kTick; ++i) {
+      float l = rev_dry[0][i], r = rev_dry[1][i];
+      const float wet_l = rev_io[0][i], wet_r = rev_io[1][i];
+      peak_wet = std::max(peak_wet, std::max(fabsf(wet_l), fabsf(wet_r)));
+      if (lt.master_monitor == 1) { l = wet_l; r = wet_r; }
+      else if (lt.master_monitor == 2) { l = 0.f; r = 0.f; }
+      else {
+        if (wet_l != 0.f) l += wet_l;
+        if (wet_r != 0.f) r += wet_r;
+      }""")
+    app = sky.replace(app, '"DSPt "', '"REVt "')
     files[sky.APP] = app
     files[sky.ENGINE], files[sky.HEADER] = engine, header
     return files
