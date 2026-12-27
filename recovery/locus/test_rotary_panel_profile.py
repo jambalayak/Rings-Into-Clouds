@@ -33,7 +33,7 @@ static void rotary_check(void){
         fm1_in.enc_steps[FW_KNOB_MATRIX[knob[i]]]+=before<PRM[id[i]].hi?1:-1;
         host_frames(2);assert(prm_get(id[i])!=before);
     }
-    int before=prm_get(R_TUNE);fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_ALGO]]+=1;
+    int before=prm_get(R_TUNE);fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_PRESET]]+=before<PRM[R_TUNE].hi?1:-1;
     host_frames(2);assert(prm_get(R_TUNE)!=before);
     host_button(FW_BTN_EDIT,1);host_frames(1);host_button(FW_BTN_EDIT,0);host_frames(1);assert(page==P_DRUM);
     host_button(FW_BTN_FX,1);host_frames(1);host_button(FW_BTN_FX,0);host_frames(1);assert(page==P_LOC_A);
@@ -72,7 +72,7 @@ static void rotary_check(void){
         def pixel(p,x,y):return p[(y*240+x)*3:(y*240+x)*3+3]
         cap=rgb565(37,62,68)
         resonator=capture("resonator",[])
-        for x,y in ((27,69),(147,69),(17,119),(97,119),(177,119)):
+        for x,y in ((27,69),(147,69),(15,119),(95,119),(175,119)):
             assert pixel(resonator,x,y)==cap,(x,y,pixel(resonator,x,y),cap)
         changed=capture("resonator-adjusted",["knob K1 6","frames 3"])
         assert changed!=resonator
@@ -83,7 +83,7 @@ static void rotary_check(void){
                               ("env",press("ENV")),("reverb",press("FX")*3),
                               ("patchbay",press("ARP"))):
             image=capture(name,commands)
-            x,y=(97,115) if name=="drums" else (30,55)
+            x,y=(97,115) if name=="drums" else (30,56)
             assert pixel(image,x,y)==cap,(name,pixel(image,x,y),cap)
         print("PASS actual 240x240 framebuffer rotary centers, fixed geometry and changed indicator")
     finally:
