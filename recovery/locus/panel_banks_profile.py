@@ -92,6 +92,27 @@ def expected(root):
     }
 '''+app[b:]
     app=rep(app,"fw_led_button(FW_BTN_HOME, page == P_RES);","fw_led_button(FW_BTN_HOME, page == P_RES || page == P_HOME);")
+    # Stage 9F: UI-only event counters and real modulation samples.
+    engine,header=files[sky.ENGINE],files[sky.HEADER]
+    declarations="volatile uint8_t le_visual_res_hit, le_visual_drum_hit[8], le_visual_cv_active;\nvolatile uint16_t le_visual_res_position;\nvolatile int16_t le_visual_cv[5];"
+    engine=rep(engine,"volatile uint32_t le_drum_dropped, le_drum_ticks;","volatile uint32_t le_drum_dropped, le_drum_ticks;\n"+declarations)
+    header=rep(header,"extern volatile uint32_t le_drum_dropped, le_drum_ticks;","extern volatile uint32_t le_drum_dropped, le_drum_ticks;\nextern "+declarations.replace("\n","\nextern "))
+    engine=rep(engine,"      ps.strum = ps.strum || explicit_strum;","      ps.strum = ps.strum || explicit_strum;\n      if(ps.strum){le_visual_res_position=(uint16_t)(p.position*1000.f);++le_visual_res_hit;}")
+    engine=rep(engine,"      if(lt.drum_velocity[j] && !(j==4 && lt.drum_velocity[3]))\n        rs_drums::rs_drums_hit(&drum_track,j,lt.drum_velocity[j]);",
+        "      if(lt.drum_velocity[j] && !(j==4 && lt.drum_velocity[3])){\n        rs_drums::rs_drums_hit(&drum_track,j,lt.drum_velocity[j]);++le_visual_drum_hit[j];\n      }")
+    engine=rep(engine,"  if(!rs_mod_routes.count) {\n    /* No routes:","  if(!rs_mod_routes.count) {\n    le_visual_cv_active=0;\n    /* No routes:")
+    engine=rep(engine,"  rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);","  for(unsigned i=0;i<5;i++)le_visual_cv[i]=sources[RS_CV_LFO1+i];\n  le_visual_cv_active=1;\n  rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);")
+    files[sky.ENGINE],files[sky.HEADER]=engine,header
+    # Supersede only the lower-tile renderers. Global diagnostics remain.
+    for name in ("draw_orbiter","draw_drums","draw_mod_panel"):
+        start=app.index(("static void "+name+"(void)").encode())
+        end=app.index(b"\n}\n",start)+3
+        app=app[:start]+app[end:]
+    app=rep(app,"static void draw_page(void)",(here/"visualizer_views.inc").read_text()+"\nstatic void draw_page(void)")
+    app=rep(app,"draw_orbiter(); break;","draw_rs_orbiter(); break;")
+    app=rep(app,"draw_drums(); break;","draw_rs_drums(); break;")
+    app=rep(app,"draw_mod_panel(); break;","draw_rs_mod(); break;")
+    app=rep(app,"case P_GLOBAL: case P_REVERB: case P_REV_SENDS: draw_global(); break;","case P_GLOBAL: draw_global(); break;\n        case P_REVERB: case P_REV_SENDS: draw_rs_reverb(); break;")
     files[sky.APP]=app
     return files
 
@@ -106,3 +127,4 @@ def verify(root,apply=False):
     assert not git(root,"ls-files","--others","--exclude-standard","--","firmware","third_party","tools","host")
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("root",type=Path);p.add_argument("--apply",action="store_true");a=p.parse_args();verify(a.root.resolve(),a.apply)
+
