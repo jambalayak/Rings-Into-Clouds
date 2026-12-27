@@ -1,7 +1,5 @@
 name: RESONANT SKY Stage 9B UI package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-stage9b-package]
   workflow_dispatch:
 permissions:
   contents: read
