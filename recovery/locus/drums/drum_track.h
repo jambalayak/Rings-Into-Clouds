@@ -15,7 +15,7 @@ typedef struct {
 } rs_drums_t;
 static const uint8_t rs_drum_own[DV_NLANE] =
     {DVT_PUNCH,DVT_SNARE,DVT_CLAP,DVT_HATC,DVT_HATO,DVT_TOM,DVT_RIM,DVT_BELL};
-/* kit 0 = STD; 1..8 = model kits. Changing kit is an explicit reset. */
+/* kit 0 = Standard; 1 = 80; 2 = Perc. Changing kit is an explicit reset. */
 static int rs_drums_init(rs_drums_t *d, unsigned kit) {
     if (kit > DV_NKIT) return 0;
     memset(d,0,sizeof(*d));
@@ -54,3 +54,4 @@ static void rs_drums_render(rs_drums_t *d, int32_t out[48]) {
     }
 }
 #endif
+

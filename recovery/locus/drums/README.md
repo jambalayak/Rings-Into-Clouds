@@ -20,3 +20,7 @@ Next: audio-core-owned event transport, separate drum dry path and independent m
 ## Stage 4b: mixer integration
 
 Enter HOME then EDIT to access DRUMS. First eight white keys trigger KICK, SNARE, CLAP, HAT CL, HAT OP, TOM, RIM, BELL. SELECT = kit; ALGO = drum volume; PRESET = drum master reverb send. HOME returns to Resonator. GLOBAL REV enables both sends; its existing REV SEND remains specific to Resonator+Sky. Drum hit transport uses a separate bounded single-producer FIFO, batched by lane before the worker renders. Closed hat wins simultaneous hits. Kit changes apply on the next hit. Drum settings are volatile in this diagnostic stage, no MIDI drum or sequencer routing yet. The mono drum bus is guarded and level-smoothed, added after Sky and sent independently into the existing FDN. No extra reverb. Drum-only sends wake the cold network; inactive drum audio must remain exact to V4. Native compile-only CI and production integration tests must pass before packaging.
+
+## Three-kit profile (user-approved restriction)
+
+The approved Stage 4 sound remains unchanged. Only Standard, 80 and Perc are selectable (IDs 0, 1 and 2; formerly 0, 1 and 8); six unused model-kit rows were removed. Tests verify 24 full 12-second per-lane PCM hashes against the approved nine-kit source, integrated kit selection and end stops. Settings are still volatile. The original tested Stage 4 package and branch are preserved. No new package created without authorization.

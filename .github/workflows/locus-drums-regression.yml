@@ -1,7 +1,7 @@
 name: Locus Stage 4 drum DSP regression
 on:
   push:
-    branches: [feature/resonant-sky-locus-drums]
+    branches: [feature/resonant-sky-locus-drums-three-kits]
   workflow_dispatch:
 jobs:
   drum-dsp:

@@ -122,7 +122,7 @@ extern volatile int16_t le_rev_monitor;""")
         ("P_GLOBAL, P_VIS, P_COUNT", "P_GLOBAL, P_VIS, P_DRUM, P_COUNT"),
         ("A_REV_MON };", "A_REV_MON, A_DRUM_KIT, A_DRUM_VOLUME, A_DRUM_SEND };"),
         ("    PRM_COUNT\n};", "    D_KIT, D_VOLUME, D_SEND,\n    PRM_COUNT\n};"),
-        ('static const prm_t PRM[PRM_COUNT] = {', 'static const char* const N_DRUM_KIT[] = { "STD","80","10","66","55","77","DEEP","TIGHT","PERC" };\nstatic const prm_t PRM[PRM_COUNT] = {\n    [D_KIT] = { "KIT", B_APP, A_DRUM_KIT, F_ENUM, 0, 8, 1, N_DRUM_KIT },\n    [D_VOLUME] = { "LEVEL", B_APP, A_DRUM_VOLUME, F_PCT, 0, 1000, 10, 0 },\n    [D_SEND] = { "REV SEND", B_APP, A_DRUM_SEND, F_PCT, 0, 1000, 10, 0 },'),
+        ('static const prm_t PRM[PRM_COUNT] = {', 'static const char* const N_DRUM_KIT[] = { "STANDARD","80","PERC" };\nstatic const prm_t PRM[PRM_COUNT] = {\n    [D_KIT] = { "KIT", B_APP, A_DRUM_KIT, F_ENUM, 0, 2, 1, N_DRUM_KIT },\n    [D_VOLUME] = { "LEVEL", B_APP, A_DRUM_VOLUME, F_PCT, 0, 1000, 10, 0 },\n    [D_SEND] = { "REV SEND", B_APP, A_DRUM_SEND, F_PCT, 0, 1000, 10, 0 },'),
         ("    [P_VIS] = { -1, -1, -1, -1, -1, -1, -1 },", "    [P_VIS] = { -1, -1, -1, -1, -1, -1, -1 },\n    [P_DRUM] = { D_KIT, D_VOLUME, D_SEND, -1, -1, -1, -1 },"),
         ('"CHANCE", "GLOBAL", "" };', '"CHANCE", "GLOBAL", "", "DRUMS" };'),
         ("    case A_REV_MON: return", "    case A_DRUM_KIT: return le_drum_kit;\n    case A_DRUM_VOLUME: return le_drum_volume;\n    case A_DRUM_SEND: return le_drum_send;\n    case A_REV_MON: return"),

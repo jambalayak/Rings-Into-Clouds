@@ -25,7 +25,7 @@ def mix(stem):
     return [v[:2] for v in struct.iter_unpack("<hhhh",stem.with_suffix(".mix").read_bytes())]
 def rms(samples):
     return math.sqrt(sum(l*l+r*r for l,r in samples)/max(1,2*len(samples)))
-def drum_case(send, monitor, hit=True, sky=False, rev=True, both=False):
+def drum_case(send, monitor, hit=True, sky=False, rev=True, both=False, kit_steps=()):
     # GLOBAL: with Resonator send zero, reverb is driven ONLY by the drum bus.
     lines=["master 800","frames 10","btn GLO","frames 1","btn GLO up","frames 2",
            "btn GLO","frames 1","btn GLO up","frames 2","knob PRESET 25"]
@@ -33,6 +33,9 @@ def drum_case(send, monitor, hit=True, sky=False, rev=True, both=False):
     if monitor: lines+=[f"knob K4 {monitor}"]
     lines+=["frames 5","btn HOME","frames 1","btn HOME up","frames 2",
             "btn EDIT","frames 1","btn EDIT up","frames 2"]
+    for delta in kit_steps:
+        if delta: lines+=[f"knob SELECT {delta}"]
+        lines+=["frames 2"]
     if send: lines+=[f"knob PRESET {send}"]
     lines+=["frames 20"]
     # Same elapsed time for no-hit and hit runs; all eight white-key lanes.
@@ -98,6 +101,17 @@ def main(root):
             pcm=mix(results[name]); peak=max(max(abs(l),abs(r)) for l,r in pcm)
             assert peak<32767,(name,peak)
             print(f"{name}: stereo RMS {rms(pcm):.2f}, peak {peak}")
+        # Two equal-duration knob actions verify both endpoints, middle kit,
+        # and clamp behaviour with audio from the actual production mixer.
+        kits={}
+        for label, steps in (("std",(0,0)),("80",(1,0)),("perc",(1,1)),
+                             ("upper",(25,0)),("lower",(25,-25))):
+            kits[label]=mix(render(root,work/("kit-"+label),drum_case(0,0,kit_steps=steps)))
+            assert rms(kits[label])>20,label
+        assert kits["perc"]==kits["upper"],"upper clamp must select Perc"
+        assert kits["std"]==kits["lower"],"lower clamp must select Standard"
+        assert kits["std"]!=kits["80"] and kits["80"]!=kits["perc"] and kits["std"]!=kits["perc"]
+        print("PASS: Standard, 80, Perc production selection and endpoint clamps")
         print("PASS: 16 exact inactive-drum V4 cases, drum-only dry/wet/bypass/cut, tail, Sky isolation and both tracks")
     finally:
         for p,data in variant.items(): (root/p).write_bytes(data)
