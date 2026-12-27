@@ -48,7 +48,7 @@ static void bank_test(void){
                 keys|=1u<<k;seen|=1u<<slot;
             }
         }
-        for(int slot=0;slot<panel_slot_count(p);slot++)assert(!!(seen&(1u<<slot))==(panel_param(p,slot)>=0));
+        for(int slot=0;slot<panel_slot_count(p);slot++)assert(!!(seen&(1u<<slot))==(panel_param(p,slot)>=0&&!panel_dedicated_slot(p,slot)));
     }
     bank_press(FW_BTN_EDIT);assert(page==P_RES&&panel_bank==0);
     bank_change(R_STRUCT,1);bank_change(R_BRIGHT,2);bank_change(R_DAMP,3);bank_change(R_POS,4);
@@ -71,16 +71,42 @@ static void bank_test(void){
     bank_change(D_KIT,1);bank_change(D_VOLUME,2);bank_change(D_SEND,3);
     bank_press(FW_BTN_FX);assert(page==P_LOC_A&&panel_bank==0);
     bank_change(L_POS,1);bank_change(L_SIZE,2);bank_change(L_DENS,3);bank_change(L_TEX,4);
-    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);
-    bank_change(L_PITCH,1);bank_change(L_BLEND,2);bank_change(L_SPREAD,3);bank_change(L_FB,4);
-    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==2);
-    bank_change(L_MODE,1);bank_change(L_QUALITY,2);bank_change(O_RES_LOC,3);
-    int sky_values[11];for(int i=0;i<11;i++)sky_values[i]=prm_get(panel_param(page,i));
-    bank_turn(FW_KNOB_4,1);for(int i=0;i<11;i++)assert(sky_values[i]==prm_get(panel_param(page,i)));
-    int before_sky=le_sky_enabled;bank_press(FW_BTN_EDIT);assert(le_sky_enabled!=before_sky);
-    int before_freeze=le_param[LP_LOC_FREEZE];bank_press(FW_BTN_REC);assert(le_param[LP_LOC_FREEZE]!=before_freeze);
-    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==0&&page==P_LOC_A);
+    /* Dedicated controls work with each bank, including mode wrap at both ends. */
+    for(unsigned bank=0;bank<3;bank++){
+        assert(panel_bank==bank);
+        int mode=prm_get(L_MODE),freeze=le_param[LP_LOC_FREEZE];
+        bank_turn(FW_KNOB_ALGO,1);assert(prm_get(L_MODE)==(mode+1)%4);
+        bank_turn(FW_KNOB_ALGO,-1);assert(prm_get(L_MODE)==mode);
+        bank_turn(FW_KNOB_PRESET,1);assert(le_sky_enabled);
+        bank_turn(FW_KNOB_PRESET,1);assert(le_sky_enabled);
+        bank_turn(FW_KNOB_PRESET,-1);assert(!le_sky_enabled);
+        bank_turn(FW_KNOB_PRESET,-1);assert(!le_sky_enabled);
+        bank_press(FW_BTN_EDIT);assert(le_param[LP_LOC_FREEZE]!=freeze&&!le_sky_enabled);
+        bank_press(FW_BTN_REC);assert(le_param[LP_LOC_FREEZE]!=freeze);
+        bank_press(FW_BTN_EDIT);assert(le_param[LP_LOC_FREEZE]==freeze&&!le_sky_enabled);
+        if(bank==1){bank_change(L_PITCH,1);bank_change(L_BLEND,2);bank_change(L_SPREAD,3);bank_change(L_FB,4);}
+        if(bank==2){
+            bank_change(L_QUALITY,1);bank_change(O_RES_LOC,2);
+            int sky_values[11];for(int i=0;i<11;i++)sky_values[i]=prm_get(panel_param(page,i));
+            bank_turn(FW_KNOB_3,1);bank_turn(FW_KNOB_4,1);
+            for(int i=0;i<11;i++)assert(sky_values[i]==prm_get(panel_param(page,i)));
+        }
+        bank_turn(FW_KNOB_SELECT,1);
+    }
+    assert(panel_bank==0&&page==P_LOC_A);
+    prm_set(L_MODE,3);bank_turn(FW_KNOB_ALGO,1);assert(prm_get(L_MODE)==0);
+    bank_turn(FW_KNOB_ALGO,-1);assert(prm_get(L_MODE)==3);
+    int pos=prm_get(L_POS),pitch=prm_get(L_PITCH);
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_SELECT]]+=1;
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_1]]+=1;
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_ALGO]]+=1;
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_PRESET]]+=1;
+    host_frames(2);assert(panel_bank==1&&prm_get(L_MODE)==0&&le_sky_enabled);
+    assert(prm_get(L_POS)==pos&&prm_get(L_PITCH)==pitch);
+    int mode=prm_get(L_MODE),enabled=le_sky_enabled;
     bank_press(FW_BTN_FX);assert(page==P_REVERB);
+    bank_turn(FW_KNOB_ALGO,1);bank_turn(FW_KNOB_PRESET,-1);
+    assert(prm_get(L_MODE)==mode&&le_sky_enabled==enabled);
     bank_press(FW_BTN_FX);assert(page==P_REV_SENDS);
     bank_press(FW_BTN_FX);assert(page==P_LOC_A&&panel_bank==0);
     bank_press(FW_BTN_SEQ);assert(page==P_CHANCE&&panel_bank==0);
@@ -147,6 +173,12 @@ static void bank_test(void){
         assert px(sky1,200,88)==faded and px(sky2,200,88)==cap
         assert px(sky1,30,157)==faded and px(sky3,30,157)==cap
         assert len({sky1,sky2,sky3})==3
+        def mode_pixels(p):
+            return b"".join(p[(y*240)*3:(y*240+120)*3] for y in range(24,54))
+        assert mode_pixels(sky1)==mode_pixels(sky2)==mode_pixels(sky3)
+        live=capture("sky-live",press("FX")+["knob PRESET 1","frames 3"])
+        frozen=capture("sky-frozen",press("FX")+["knob PRESET 1","frames 3"]+press("EDIT"))
+        assert live[219*240*3:]!=frozen[219*240*3:]
         capture("orbiter-bank-1",press("SEQ"));capture("orbiter-bank-2",press("SEQ")+["knob SELECT 1","frames 3"])
         print("PASS actual 240x240 Home, fixed active/faded positions and five distinct model visual regions")
     finally:
