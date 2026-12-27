@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if sky_profile:
+    if master_reverb:
+        if not (strict and storage_pool and resonator_profile and sky_profile):
+            raise RuntimeError('Master reverb requires all previous gates')
+        from master_reverb_profile import verify
+        verify(root)
+    elif sky_profile:
         if not strict or not storage_pool or not resonator_profile:
             raise RuntimeError("Sky requires Stage 1 and strict memory gates")
         from sky_profile import verify
@@ -108,5 +113,6 @@ if __name__ == "__main__":
     parser.add_argument("--storage-pool-variant", action="store_true")
     parser.add_argument("--resonator-profile", action="store_true")
     parser.add_argument("--sky-profile", action="store_true")
+    parser.add_argument("--master-reverb", action="store_true")
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb)
