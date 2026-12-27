@@ -1,0 +1,15 @@
+name: Locus Stage 4 drum DSP regression
+on:
+  push:
+    branches: [feature/resonant-sky-locus-drums]
+  workflow_dispatch:
+jobs:
+  drum-dsp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with ASan and UBSan
+        working-directory: recovery/locus/drums
+        run: cc -std=c11 -O2 -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize-recover=all test_drum_track.c -o /tmp/rs-drums-test
+      - name: Execute all drum kits and lanes
+        run: ASAN_OPTIONS=detect_leaks=0 /tmp/rs-drums-test
