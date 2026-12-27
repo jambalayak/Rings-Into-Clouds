@@ -1,8 +1,5 @@
 name: RESONANT SKY Stage 4 three-kit drums package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-drums-three-kits]
-    paths: ['.github/workflows/locus-drums-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
