@@ -26,6 +26,17 @@ def expected(root):
       if (wet_r != 0.f) r += wet_r;""")
     engine = sky.replace(engine, "  sky_ramp = 0;", "  sky_ramp = 0;\n  for (unsigned j = 0; j < 4; ++j) {\n    master_reverb.pos[j] = 0;\n    master_reverb.damp[j] = 0.f;\n    for (unsigned k = 0; k < 1024; ++k) master_reverb.delay[j][k] = 0;\n  }\n  master_reverb.send = 0.f;\n  le_master_amount = 0;\n  le_master_decay = 500;")
     header = sky.replace(header, "extern volatile int16_t le_sky_enabled;", "extern volatile int16_t le_sky_enabled;\nextern volatile int16_t le_master_amount, le_master_decay;")
+    app = files[sky.APP]
+    for old, new in [
+        ("A_OCT, A_SKY };", "A_OCT, A_SKY, A_MASTER_AMOUNT, A_MASTER_DECAY };"),
+        ("G_MIDI, G_KEYS_GRAIN, G_OCT,", "G_MIDI, G_KEYS_GRAIN, G_OCT, G_MASTER_AMOUNT, G_MASTER_DECAY,"),
+        ('    [G_OCT] = { "OCTAVE",', '    [G_MASTER_AMOUNT] = { "REV SEND", B_APP, A_MASTER_AMOUNT, F_PCT, 0, 1000, 10, 0 },\n    [G_MASTER_DECAY] = { "REV DECAY", B_APP, A_MASTER_DECAY, F_PCT, 0, 1000, 10, 0 },\n    [G_OCT] = { "OCTAVE",'),
+        ("[P_GLOBAL] = { -1, -1, -1, G_MIDI, G_KEYS_GRAIN, G_OCT, -1 }", "[P_GLOBAL] = { -1, G_MASTER_AMOUNT, G_MASTER_DECAY, G_MIDI, G_KEYS_GRAIN, G_OCT, -1 }"),
+        ("    case A_SKY: return le_sky_enabled != 0;", "    case A_SKY: return le_sky_enabled != 0;\n    case A_MASTER_AMOUNT: return le_master_amount;\n    case A_MASTER_DECAY: return le_master_decay;"),
+        ("    case A_SKY: le_sky_enabled = (int16_t)v; break;", "    case A_SKY: le_sky_enabled = (int16_t)v; break;\n    case A_MASTER_AMOUNT: le_master_amount = (int16_t)v; break;\n    case A_MASTER_DECAY: le_master_decay = (int16_t)v; break;"),
+    ]:
+        app = sky.replace(app, old, new)
+    files[sky.APP] = app
     files[sky.ENGINE], files[sky.HEADER] = engine, header
     return files
 
