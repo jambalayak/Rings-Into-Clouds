@@ -1,7 +1,5 @@
 name: RESONANT SKY Stage 8F LFO package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-stage8f-package]
   workflow_dispatch:
 permissions:
   contents: read
