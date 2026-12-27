@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <chrono>
 static MasterReverb rev;
 int main() {
   float l,r;
@@ -20,5 +21,16 @@ int main() {
   assert(energy>0.01 && stereo>0.01);
   for(int i=0;i<480000;++i)rev.Process(0,0,0,0.5f,&l,&r);
   assert(l==0.f&&r==0.f);
+  double bins[4]={},diff=0,total=0;
+  auto begin=std::chrono::steady_clock::now();
+  for(int i=0;i<192000;++i){
+    float x=i<4800?0.25f*std::sin(i*0.071f):0.f;
+    rev.Process(x,x,i<4800?1.f:0.f,1.f,&l,&r);
+    if(i>=4800){unsigned k=(i-4800)/48000;bins[k]+=l*l+r*r;diff+=(l-r)*(l-r);total+=l*l+r*r;}
+  }
+  auto us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begin).count();
+  std::printf("Mono excitation stereo difference ratio %.6f; tail energies %.9f %.9f %.9f %.9f; host ns/sample %.2f\\n",diff/total,bins[0],bins[1],bins[2],bins[3],us*1000.0/192000);
+  assert(total>0.01 && diff/total>0.05);
+  assert(bins[1]>bins[0]*0.00001);
   std::printf("PASS: default bypass, stereo output, bounded tail and decay; state %zu bytes\n",sizeof(rev));
 }
