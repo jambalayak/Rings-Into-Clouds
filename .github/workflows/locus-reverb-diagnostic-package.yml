@@ -1,11 +1,14 @@
-name: RESONANT SKY Stage 3 native reverb diagnostic package (authorized)
+name: RESONANT SKY Stage 3 V3 reverb package (authorized)
 on:
+  push:
+    branches: [feature/resonant-sky-locus-reverb-v3]
+    paths: ['.github/workflows/locus-reverb-diagnostic-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-diagnostic'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-v3'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -70,16 +73,16 @@ jobs:
           set -euo pipefail
           python3 "$GITHUB_WORKSPACE/recovery/locus/master_reverb_profile.py" .
           test -z "$(find build -name '*.fwsc' -print)"
-      - name: Package exact verified diagnostic image
+      - name: Package exact verified V3 image
         run: python3 recovery/locus/package_reverb_diagnostic.py .locus-reference
       - name: Check extracted package checksum
         working-directory: .locus-reference/build
         run: sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: resonant-sky-master-reverb-stage3-diagnostic
+          name: resonant-sky-master-reverb-stage3-v3
           path: |
-            .locus-reference/build/RESONANT-SKY-Master-Reverb-stage3-diagnostic.fwsc
+            .locus-reference/build/RESONANT-SKY-Master-Reverb-stage3-v3.fwsc
             .locus-reference/build/SHA256SUMS
             .locus-reference/build/package-verification.json
           include-hidden-files: true
