@@ -54,6 +54,8 @@ jobs:
           /tmp/reverb-test
       - name: Apply Stage 3 overlay
         run: python3 recovery/locus/master_reverb_profile.py .locus-reference --apply
+      - name: Compare Stage 3 default bypass to accepted Stage 2
+        run: python3 recovery/locus/test_master_reverb_profile.py .locus-reference
       - name: Run production variant host storage and uninstrumented simulator
         working-directory: .locus-reference
         run: |
