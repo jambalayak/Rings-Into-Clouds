@@ -24,7 +24,7 @@ def expected(root):
                             lt.master_amount, lt.master_decay, &wet_l, &wet_r);
       if (wet_l != 0.f) l += wet_l;
       if (wet_r != 0.f) r += wet_r;""")
-    engine = sky.replace(engine, "  sky_ramp = 0;", "  sky_ramp = 0;\n  for (unsigned j = 0; j < 4; ++j) {\n    master_reverb.pos[j] = 0;\n    master_reverb.damp[j] = 0.f;\n    for (unsigned k = 0; k < 1024; ++k) master_reverb.delay[j][k] = 0;\n  }\n  master_reverb.send = 0.f;\n  le_master_amount = 0;\n  le_master_decay = 500;\n  le_master_enabled = 0;")
+    engine = sky.replace(engine, "  sky_ramp = 0;", "  sky_ramp = 0;\n  master_reverb.Reset();\n  le_master_amount = 0;\n  le_master_decay = 500;\n  le_master_enabled = 0;")
     header = sky.replace(header, "extern volatile int16_t le_sky_enabled;", "extern volatile int16_t le_sky_enabled;\nextern volatile int16_t le_master_amount, le_master_decay, le_master_enabled;")
     app = files[sky.APP]
     for old, new in [
