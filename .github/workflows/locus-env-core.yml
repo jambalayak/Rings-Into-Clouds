@@ -1,0 +1,19 @@
+name: RESONANT SKY shared ENV core CI
+on:
+  push:
+    branches: [feature/resonant-sky-locus-design-v12-env-core]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  envelope:
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-design-v12-env-core'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test standalone shared ADSR with sanitizers
+        run: |
+          clang -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=all recovery/locus/env/test_env.c -o /tmp/rs-env-test
+          /tmp/rs-env-test
