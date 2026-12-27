@@ -40,7 +40,7 @@ static void bank_test(void){
         unsigned seen=0;
         for(unsigned bank=0;bank<panel_bank_count(p);bank++){
             unsigned keys=0;
-            for(int slot=0;slot<7;slot++){
+            for(int slot=0;slot<panel_slot_count(p);slot++){
                 unsigned k=panel_slot_key(p,bank,slot);
                 if(!k)continue;
                 assert(k<=4&&!(keys&(1u<<k))&&!(seen&(1u<<slot)));
@@ -48,7 +48,7 @@ static void bank_test(void){
                 keys|=1u<<k;seen|=1u<<slot;
             }
         }
-        for(int slot=0;slot<7;slot++)assert(!!(seen&(1u<<slot))==(PAGE_PRM[p][slot]>=0));
+        for(int slot=0;slot<panel_slot_count(p);slot++)assert(!!(seen&(1u<<slot))==(panel_param(p,slot)>=0));
     }
     bank_press(FW_BTN_EDIT);assert(page==P_RES&&panel_bank==0);
     bank_change(R_STRUCT,1);bank_change(R_BRIGHT,2);bank_change(R_DAMP,3);bank_change(R_POS,4);
@@ -70,7 +70,19 @@ static void bank_test(void){
     bank_press(FW_BTN_EDIT);assert(page==P_DRUM&&panel_bank==0);
     bank_change(D_KIT,1);bank_change(D_VOLUME,2);bank_change(D_SEND,3);
     bank_press(FW_BTN_FX);assert(page==P_LOC_A&&panel_bank==0);
-    bank_change(L_POS,1);bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);bank_change(L_MODE,1);
+    bank_change(L_POS,1);bank_change(L_SIZE,2);bank_change(L_DENS,3);bank_change(L_TEX,4);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);
+    bank_change(L_PITCH,1);bank_change(L_BLEND,2);bank_change(L_SPREAD,3);bank_change(L_FB,4);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==2);
+    bank_change(L_MODE,1);bank_change(L_QUALITY,2);bank_change(O_RES_LOC,3);
+    int sky_values[11];for(int i=0;i<11;i++)sky_values[i]=prm_get(panel_param(page,i));
+    bank_turn(FW_KNOB_4,1);for(int i=0;i<11;i++)assert(sky_values[i]==prm_get(panel_param(page,i)));
+    int before_sky=le_sky_enabled;bank_press(FW_BTN_EDIT);assert(le_sky_enabled!=before_sky);
+    int before_freeze=le_param[LP_LOC_FREEZE];bank_press(FW_BTN_REC);assert(le_param[LP_LOC_FREEZE]!=before_freeze);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==0&&page==P_LOC_A);
+    bank_press(FW_BTN_FX);assert(page==P_REVERB);
+    bank_press(FW_BTN_FX);assert(page==P_REV_SENDS);
+    bank_press(FW_BTN_FX);assert(page==P_LOC_A&&panel_bank==0);
     bank_press(FW_BTN_SEQ);assert(page==P_CHANCE&&panel_bank==0);
     bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);bank_change(O_STRUM,1);
     bank_press(FW_BTN_SAVE);assert(page==P_PROJECT);
@@ -125,7 +137,16 @@ static void bank_test(void){
         assert len(set(lower))==5,"missing distinct model geometry"
         capture("home-drums",["knob ALGO 1","frames 3"])
         capture("drum-controls",["knob ALGO 1","frames 3"]+press("EDIT"))
-        capture("sky-bank-1",press("FX"));capture("sky-bank-2",press("FX")+["knob SELECT 1","frames 3"])
+        sky1=capture("sky-bank-1",press("FX"))
+        sky2=capture("sky-bank-2",press("FX")+["knob SELECT 1","frames 3"])
+        sky3=capture("sky-bank-3",press("FX")+["knob SELECT 2","frames 3"])
+        # Sample the center of each physical knob, away from its pointer.
+        # 45% RGB565 compositing over C_BG (rounding to nearest channel).
+        faded=rgb565(16,40,40)
+        assert px(sky1,40,88)==cap and px(sky2,40,88)==faded and px(sky3,40,88)==faded
+        assert px(sky1,200,88)==faded and px(sky2,200,88)==cap
+        assert px(sky1,30,157)==faded and px(sky3,30,157)==cap
+        assert len({sky1,sky2,sky3})==3
         capture("orbiter-bank-1",press("SEQ"));capture("orbiter-bank-2",press("SEQ")+["knob SELECT 1","frames 3"])
         print("PASS actual 240x240 Home, fixed active/faded positions and five distinct model visual regions")
     finally:
