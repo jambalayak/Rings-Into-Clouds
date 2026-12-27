@@ -1,5 +1,5 @@
 /* Read-only bank mapping. The visible slot never moves when a bank changes.
- * Physical SELECT is navigation; K1..K4 are the only parameter encoders. */
+ * HOME cycles Resonator; SELECT navigates other banks. K1..K4 edit parameters. */
 static uint8_t panel_bank,home_track;
 /* Sky uses one stable surface: its input gain is the existing Resonator-to-Sky
  * route level, not a new DSP stage. Master reverb remains on its own FX page. */
@@ -13,7 +13,8 @@ static int panel_param(int p,int slot){
 }
 static unsigned panel_bank_count(int p)
 {
-    if(p==P_RES||panel_is_sky(p))return 3;
+    if(p==P_RES)return 2;
+    if(panel_is_sky(p))return 3;
     unsigned lower=0,upper=0;
     for(int i=0;i<7;i++)if(PAGE_PRM[p][i]>=0){
         if(i<3)upper=1;else lower=1;
@@ -33,8 +34,7 @@ static unsigned panel_slot_key(int p,unsigned bank,int slot)
     }
     if(p==P_RES){
         if(bank==0)return slot>=3?(unsigned)slot-2u:0;
-        if(bank==1)return slot==2?1u:0;
-        return bank==2&&slot<2?(unsigned)slot+1u:0;
+        return bank==1&&slot<3?(unsigned)slot+1u:0;
     }
     unsigned lower=0;
     for(int i=3;i<7;i++)if(PAGE_PRM[p][i]>=0)lower=1;
@@ -49,7 +49,8 @@ static int panel_key_slot(int p,unsigned bank,unsigned key)
 }
 static const char* panel_bank_name(void)
 {
-    if(page==P_RES)return panel_bank==0?"SHAPE 1/3":panel_bank==1?"FREQ 2/3":"MODEL 3/3";
+    if(page==P_RES)return panel_bank==0?"SHAPE 1/2":"MODEL 2/2";
     if(panel_is_sky(page))return panel_bank==0?"GRAINS 1/3":panel_bank==1?"BLEND 2/3":"SETUP 3/3";
     return panel_bank?"BANK 2/2":"BANK 1/2";
 }
+
