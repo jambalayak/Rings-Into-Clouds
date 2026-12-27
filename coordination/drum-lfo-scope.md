@@ -1,0 +1,2 @@
+# Drum modulation scope — 2026-12-27
+User explicitly requested not to pursue LFO modulation on drums. Remove drum LFO destinations from planned Stage 8G scope; preserve existing drum kits, sequencing, Orbiter triggering and master reverb send. Do not infer removal of existing Orbiter functionality or other modulation requirements. Prioritize external MIDI note integration and remaining approved design work, retaining Stage 8F Harbor-approved baseline and native memory guards. No firmware changes or packaging authorized by this scope decision.
