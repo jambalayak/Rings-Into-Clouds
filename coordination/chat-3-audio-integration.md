@@ -1,3 +1,9 @@
+## 2026-12-27 — V4 exact optimization compile-only verification passed
+
+Final isolated branch HEAD 190e238a9da332dd2b8656a85922670feafd7794, CI 52046057981 success (initial optimization 52045938832 also passed). 960000 exact float frames, 65536 companding decode codes, 260001 encode probes, 960000 warm drain and 96000 wake frames exact. Full 16 live scenarios: 4580592 stereo frames, exact V4 WAV, raw Rings and mixer traces; 17 Stage 2 dry and 4 Sky wet modes also match. V4 quality numbers exactly unchanged: residual 0.002253, dense pre-limiter peak 0.517910, stereo correlation -0.057240, zero over-scale frames, low-frequency peak 0.756753, zero rail writes, diffusion occupancy 0.9504; wet-only peak 5775, send RMS 0/387.566543/776.240304/1610.371278, tail RMS 4598.832. Sleep only after exact zero all states, no tail cut.
+
+Same-run release host medians cold bypass V4 ref 25.407 vs opt 4.247 ns/sample (~83.3% lower time), active 27.849 vs 17.618 (~36.7% lower); not native runtime. Native link RAM 7372 B, POOL 9896 B (+760 vs V4), flash 390644 B (-688 vs V4), strict reserves pass. App SHA 1552f5ea396257850f5d551677dec9a1743a13e74a3b8ec4bf8f164d8cc958df; loader unchanged. Protected refs unchanged; V4 preferred recovery package untouched. Compile-only, no package/release/merge/flash. Next: separate authorization to package optimized candidate if desired, compare same clock Harbor health and REVt/MIXt; then Stage 4 isolated branch with independent sends, preserve V4 sound.
+
 ## 2026-12-27 — V4 sound preference accepted; exact optimization candidate
 
 User reported V4 "Very good", prefers sound and requested CPU/memory optimization before Stage 4. Preserve V4 package SHA 01d0c3563ca11b584005bb07e03996a5c09da08a907776163df6a409166fb565 and branch 5e6567bf5753ad4852977e0d9a393e7f0e3807c1. Qualitative approval, not a fresh full checklist or native runtime timing report. No new packaging authorization yet.
