@@ -1,0 +1,3 @@
+# Stage 8F Harbor acceptance — 2026-12-27
+
+User reports “all work well. continue” after testing RESONANT-SKY-LFO-stage8F.fwsc (SHA-256 437fa5b58b4bf70bec9c366cabf783ade557be9432236751b853657d22a7473c). General Harbor acceptance recorded; individual timing, MIDI hardware and xrun measurements were not supplied. Native source baseline 8fb57d80f81fa41c8921acb95961c0ad0782f0d8. RAM 4284 bytes, only 188 above floor; POOL 8664 bytes. Next gate: inspect modulation implementation for drum CV destinations and memory-neutral routing, preserve exact unpatched audio and prior firmware. No package, merge or flash authorized by this acceptance.
