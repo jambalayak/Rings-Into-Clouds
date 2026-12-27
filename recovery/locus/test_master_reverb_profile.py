@@ -65,6 +65,36 @@ def main(root):
         rms=(sum(v*v for v in tail)/len(tail))**0.5
         print("Bypass tail RMS (PCM counts):",rms)
         assert rms>=8, "tail too quiet at bypass"
+        # Exercise actual K4 monitor selector, distinguish wet-only from silence,
+        # and verify the app callback's WAV (not just the worker FIFO).
+        import wave
+        monitor_traces=[]
+        for mode in (0,1,2):
+            stem=output/f"diag-monitor-{mode}"
+            lines=["master 800","frames 10"]
+            for _ in range(2):
+                lines += ["btn GLO","frames 1","btn GLO up","frames 2"]
+            lines += ["knob ALGO 25","knob PRESET 25","knob SELECT 1"]
+            for _ in range(mode):
+                lines += ["knob K4 1"]
+            lines += ["frames 15","key 7 down","frames 2","key 7 up","frames 35",
+                      "key 12 down","frames 2","key 12 up","frames 50",
+                      f"wav {stem.with_suffix('.wav')}","quit"]
+            env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
+                     RS_MIX_TRACE=str(stem.with_suffix(".mix")))
+            subprocess.run([str(root/"build/host/sim")],input="\n".join(lines)+"\n",
+                           text=True,cwd=root,env=env,check=True)
+            with wave.open(str(stem.with_suffix(".wav")),"rb") as w:
+                assert w.getsampwidth()==2 and w.getnchannels()==2
+                pcm=w.readframes(w.getnframes())
+            monitor_traces.append((stem,pcm))
+        normal,wet,cut=monitor_traces
+        assert normal[0].with_suffix(".rings").read_bytes()==wet[0].with_suffix(".rings").read_bytes()==cut[0].with_suffix(".rings").read_bytes()
+        assert normal[1]!=wet[1] and len(normal[1])==len(wet[1])==len(cut[1])
+        wet_pcm=[v[0] for v in struct.iter_unpack("<h",wet[1])]
+        assert max(map(abs,wet_pcm))>100, "wet-only did not reach host app output"
+        assert not any(cut[1][-48000*4:]), "CUT did not reach app output"
+        print("PASS: monitor MIX/WET/CUT, wet-only peak PCM",max(map(abs,wet_pcm)))
         print("PASS: production panel reverb enable and bypass tail")
         print("PASS: 17 default bypass cases and four dynamic Sky modes exactly match Stage 2")
     finally:
