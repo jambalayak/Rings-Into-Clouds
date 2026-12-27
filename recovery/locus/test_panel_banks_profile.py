@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Actual main-loop bank ownership, visual geometry and identical-setting audio comparison."""
+from pathlib import Path
+import os,sys,subprocess
+import panel_banks_profile as s
+import test_drums_profile as d
+
+def pixels(path):
+    header,wh,mx,data=path.read_bytes().split(b"\n",3)
+    assert (header,wh,mx)==(b"P6",b"240 240",b"255") and len(data)==172800
+    return data
+def rgb565(r,g,b):return bytes(((r>>3)*255//31,(g>>2)*255//63,(b>>3)*255//31))
+def main(root):
+    s.verify(root)
+    base=s.prev.expected(root);variant=s.expected(root)
+    work=root/"build/rs-panel-banks";work.mkdir(parents=True,exist_ok=True)
+    host=root/"host/sim.c";original=host.read_bytes()
+    setup=b"""
+#include <assert.h>
+static void banks_audio_setup(void){
+    const char* mode=getenv("RS_BANK_AUDIO");
+    if(!mode)return;
+    if(!strncmp(mode,"model",5)){page=P_RES;le_param[LP_RES_MODEL]=atoi(mode+5);}
+    else if(!strncmp(mode,"sky",3)){page=P_LOC_A;le_param[LP_LOC_MODE]=atoi(mode+3);le_sky_enabled=1;}
+    else if(!strcmp(mode,"drums"))page=P_DRUM;
+}
+"""
+    probe=b"""
+static void bank_press(int b){host_button(b,1);host_frames(1);host_button(b,0);host_frames(1);}
+static void bank_turn(unsigned knob,int delta){fm1_in.enc_steps[FW_KNOB_MATRIX[knob]]+=delta;host_frames(2);}
+static void bank_change(int id,unsigned k){
+    const unsigned knobs[]={FW_KNOB_1,FW_KNOB_2,FW_KNOB_3,FW_KNOB_4};
+    int before=prm_get(id);bank_turn(knobs[k-1],before<PRM[id].hi?1:-1);
+    assert(prm_get(id)!=before);
+}
+static void bank_test(void){
+    if(!getenv("RS_BANK_TEST"))return;
+    host_frames(2);assert(page==P_HOME&&home_track==0);
+    for(int p=0;p<P_COUNT;p++){
+        unsigned seen=0;
+        for(unsigned bank=0;bank<panel_bank_count(p);bank++){
+            unsigned keys=0;
+            for(int slot=0;slot<7;slot++){
+                unsigned k=panel_slot_key(p,bank,slot);
+                if(!k)continue;
+                assert(k<=4&&!(keys&(1u<<k))&&!(seen&(1u<<slot)));
+                assert(panel_key_slot(p,bank,k)==slot);
+                keys|=1u<<k;seen|=1u<<slot;
+            }
+        }
+        for(int slot=0;slot<7;slot++)assert(!!(seen&(1u<<slot))==(PAGE_PRM[p][slot]>=0));
+    }
+    bank_press(FW_BTN_EDIT);assert(page==P_RES&&panel_bank==0);
+    bank_change(R_STRUCT,1);bank_change(R_BRIGHT,2);bank_change(R_DAMP,3);bank_change(R_POS,4);
+    int values[7];for(int i=0;i<7;i++)values[i]=prm_get(PAGE_PRM[P_RES][i]);
+    /* Coincident SELECT and K1 must not alter either bank's parameter. */
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_SELECT]]+=1;
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_1]]+=1;
+    host_frames(2);assert(panel_bank==1);
+    for(int i=0;i<7;i++)assert(values[i]==prm_get(PAGE_PRM[P_RES][i]));
+    bank_change(R_TUNE,1);
+    for(int i=1;i<=3;i++)bank_turn(FW_KNOB_1+i,1);
+    for(int i=0;i<7;i++)if(i!=2)assert(values[i]==prm_get(PAGE_PRM[P_RES][i]));
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==2);
+    bank_change(R_MODEL,1);bank_change(R_POLY,2);
+    int model=prm_get(R_MODEL);bank_turn(FW_KNOB_ALGO,1);bank_turn(FW_KNOB_PRESET,1);assert(prm_get(R_MODEL)==model);
+    bank_turn(FW_KNOB_SELECT,-2);assert(panel_bank==0);
+    bank_press(FW_BTN_HOME);assert(page==P_HOME);
+    bank_turn(FW_KNOB_ALGO,1);assert(home_track==1);
+    bank_press(FW_BTN_EDIT);assert(page==P_DRUM&&panel_bank==0);
+    bank_change(D_KIT,1);bank_change(D_VOLUME,2);bank_change(D_SEND,3);
+    bank_press(FW_BTN_FX);assert(page==P_LOC_A&&panel_bank==0);
+    bank_change(L_POS,1);bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);bank_change(L_MODE,1);
+    bank_press(FW_BTN_SEQ);assert(page==P_CHANCE&&panel_bank==0);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);bank_change(O_STRUM,1);
+    bank_press(FW_BTN_SAVE);assert(page==P_PROJECT);
+    int prev_slot=project_slot;bank_turn(FW_KNOB_SELECT,prev_slot<3?1:-1);assert(project_slot!=prev_slot);
+    bank_press(FW_BTN_HOME);assert(page==P_HOME);
+    puts("PASS all page banks unique K1-K4, inactive no-op, atomic bank change, Home track selection, FX/Orbiter/project navigation");
+}
+"""
+    cmds=["master 800","frames 15","midi 0x90 60 110","frames 8","midi 0x90 67 85","frames 20","midi 0x80 60 0","midi 0x80 67 0","frames 40"]
+    cases=[("model"+str(i),cmds) for i in range(5)]+[("sky"+str(i),cmds) for i in range(4)]+[
+        ("drums",["master 800","frames 10","key 0 down","frames 2","key 0 up","frames 60"]),
+        ("play",["master 800","frames 10","btn PLAY","frames 1","btn PLAY up","frames 60"])]
+    try:
+        for label,files in (("base",base),("variant",variant)):
+            for path,data in files.items():(root/path).write_bytes(data)
+            extra=probe if label=="variant" else b""
+            call=b"    bank_test();\n" if extra else b""
+            patched=original.replace(b"static int host_command(char *line)",setup+extra+b"\nstatic int host_command(char *line)").replace(b"    app_init();\n    while",b"    app_init();\n    banks_audio_setup();\n"+call+b"    while")
+            assert b"    banks_audio_setup();" in patched
+            host.write_bytes(patched)
+            d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
+            for name,lines in cases:
+                os.environ["RS_BANK_AUDIO"]=name
+                d.render(root,work/f"{label}-{name}",lines)
+            os.environ.pop("RS_BANK_AUDIO",None)
+        for name,_ in cases:
+            for ext in (".rings",".mix",".wav",".sky"):
+                a=(work/f"base-{name}").with_suffix(ext);b=(work/f"variant-{name}").with_suffix(ext)
+                assert a.stat().st_size and a.read_bytes()==b.read_bytes(),(name,ext)
+        print("PASS exact Stage 9A audio under identical sound settings, all five models, four Sky modes, drums and transport")
+        exe=root/"build/host/sim"
+        subprocess.run([str(exe)],cwd=root,input="quit\n",text=True,check=True,env=dict(os.environ,RS_BANK_TEST="1"))
+        def press(key):return [f"btn {key}","frames 1",f"btn {key} up","frames 2"]
+        def capture(name,cmd):
+            path=work/(name+".ppm")
+            subprocess.run([str(exe)],cwd=root,input="\n".join(["frames 3"]+cmd+[f"screen {path}","quit"])+"\n",text=True,check=True)
+            return pixels(path)
+        home=capture("home",[])
+        shape=capture("shape",press("EDIT"))
+        freq=capture("frequency",press("EDIT")+["knob SELECT 1","frames 3"])
+        model=capture("model-bank",press("EDIT")+["knob SELECT 2","frames 3"])
+        def px(p,x,y):return p[(y*240+x)*3:(y*240+x)*3+3]
+        cap=rgb565(37,62,68);dim=rgb565(17,31,34)
+        assert px(shape,27,69)==dim and px(shape,147,69)==cap
+        assert px(freq,27,69)==cap and px(freq,147,69)==dim
+        assert px(model,27,69)==dim and px(model,147,69)==dim
+        assert home!=shape and freq!=model
+        lower=[]
+        for i in range(5):
+            image=capture(f"resonator-model-{i}",press("EDIT")+["knob SELECT 2","frames 3"]+["knob K1 1","frames 2"]*i+["master 900","midi 0x90 60 110","frames 5"])
+            lower.append(image[144*240*3:])
+        assert len(set(lower))==5,"missing distinct model geometry"
+        capture("home-drums",["knob ALGO 1","frames 3"])
+        capture("drum-controls",["knob ALGO 1","frames 3"]+press("EDIT"))
+        capture("sky-bank-1",press("FX"));capture("sky-bank-2",press("FX")+["knob SELECT 1","frames 3"])
+        capture("orbiter-bank-1",press("SEQ"));capture("orbiter-bank-2",press("SEQ")+["knob SELECT 1","frames 3"])
+        print("PASS actual 240x240 Home, fixed active/faded positions and five distinct model visual regions")
+    finally:
+        os.environ.pop("RS_BANK_AUDIO",None)
+        host.write_bytes(original)
+        for path,data in variant.items():(root/path).write_bytes(data)
+    s.verify(root)
+if __name__=="__main__":main(Path(sys.argv[1]).resolve())
