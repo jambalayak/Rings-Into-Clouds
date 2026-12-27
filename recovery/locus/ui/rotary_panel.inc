@@ -51,6 +51,13 @@ static void rs_fit(int x,int y,int width,const char* src,uint16_t color)
     while(n && text_w(&FONT_S,text)>width)text[--n]=0;
     if(n)cv_text(x+(width-text_w(&FONT_S,text))/2,y,&FONT_S,text,color);
 }
+static void rs_knob_number(int x,int y,unsigned k,uint16_t color)
+{
+    static const uint16_t glyph[4]={0x2c97u,0x73e7u,0x73cfu,0x5bc9u};
+    uint16_t bits=glyph[k-1u];
+    for(unsigned j=0;j<5;j++)for(unsigned i=0;i<3;i++)
+        if(bits&(1u<<(14u-j*3u-i)))cv_rect(x+(int)i*2,y+(int)j*2,2,2,color);
+}
 static void draw_slot(int slot,int id,int32_t v)
 {
     const int knob=slot>=3;
@@ -68,7 +75,7 @@ static void draw_slot(int slot,int id,int32_t v)
     if(id>=0){
         const prm_t* p=&PRM[id];
         const char* l=prm_label(id);
-        char value[20],label[20];
+        char value[20];
         uint16_t accent=hot?RS_PANEL_CHAMP:page==P_RES?RS_PANEL_JADE:
             page==P_LOC_A||page==P_LOC_B?RS_PANEL_LILAC:RS_PANEL_JADE;
         prm_text(value,id,v);
@@ -76,29 +83,26 @@ static void draw_slot(int slot,int id,int32_t v)
             /* Compact switch readout, no duplicate heading. */
             rs_fit(2,2,w-4,value,hot?RS_PANEL_CHAMP:C_HI);
         }else if(page==P_RES){
-            if(slot==2)l="FREQUENCY";
-            if(slot==3)l="STRUCTURE";
+            if(slot==2)l="FREQ";
+            if(slot==3)l="STRUCT";
             if(slot==4)l="BRIGHT";
             if(slot==5)l="DAMP";
             if(slot==6)l="POS";
             int big=slot==2, r=big?18:slot==3?15:10;
-            int cx=slot<4?27:17, cy=25;
+            int cx=slot<4?27:15, cy=25;
             rs_dial(cx,cy,r,v,p->lo,p->hi,accent);
-            int tx=slot<4?53:33;
+            int tx=slot<4?53:30;
             rs_fit(tx,4,w-tx-2,l,C_HI);
             rs_fit(tx,27,w-tx-2,value,C_WHITE);
-            if(knob){
-                fmt_int(label,slot-2);
-                rs_fit(1,1,12,label,accent);
-            }
+            if(knob)rs_knob_number(1,1,(unsigned)slot-2u,accent);
         }else if(knob){
             rs_fit(1,1,w-2,l,C_HI);
-            rs_dial(w/2,29,12,v,p->lo,p->hi,accent);
-            fmt_int(label,slot-2);
-            rs_fit(1,22,12,label,accent);
-            rs_fit(1,45,w-2,value,C_WHITE);
+            rs_dial(w/2,30,10,v,p->lo,p->hi,accent);
+            rs_knob_number(2,25,(unsigned)slot-2u,accent);
+            rs_fit(1,44,w-2,value,C_WHITE);
         }else if(p->fmt!=F_ENUM&&p->fmt!=F_NOTE&&p->fmt!=F_MIDI){
             rs_dial(17,25,10,v,p->lo,p->hi,accent);
+            if(id==D_SEND)l="SEND";
             rs_fit(33,4,w-35,l,C_HI);
             rs_fit(33,27,w-35,value,C_WHITE);
         }else{
