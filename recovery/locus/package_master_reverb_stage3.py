@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package only the previously verified Locus Sky stage-two variant."""
+"""Package only the previously verified master reverb Stage 3 V2 variant."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,9 +7,9 @@ import struct
 import sys
 from master_reverb_profile import verify
 
-NAME = "RESONANT-SKY-Master-Reverb-stage3.fwsc"
+NAME = "RESONANT-SKY-Master-Reverb-stage3-v2.fwsc"
 PRODUCT = "FM-1_902"
-APP_SHA = "f4d06f1471340340c0f35ac4ddb787771d585a88f55caea946e8df81e0d84450"
+APP_SHA = "0d5fc636ef02c4a817e2def38ee23fa7cf303a2d887d4015c763ac1bbbc54b96"
 OTA_SHA = "42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4"
 
 def sha(data):
@@ -29,7 +29,7 @@ def main(root):
     require(report["ram_free"] == 7420 and report["pool_free"] == 11008, "reserve drift")
     require(sha(app) == report["app_sha256"] == APP_SHA, "app hash differs from tested target")
     require(sha(ota) == report["loader_ota_sha256"] == OTA_SHA, "loader hash differs from tested target")
-    require(report["flash_free"] == 392376, "flash/app size drift")
+    require(report["flash_free"] == 392424, "flash/app size drift")
     require(sha((out/"rs-traces/resonator-regression.json").read_bytes()) == "7fefb85c6519ea8a3b031f10bbd1d41928edac03ac04ea3c6474c7a4ce451581", "Stage 1 regression drift")
     require(sha((out/"rs-traces/sky-regression.json").read_bytes()) == "22f886c862af44c2ecbaa697ef41b29af4808d435356e413bc1530653aa8109f", "Stage 2 regression drift")
     sys.path.insert(0, str(root / "tools"))
