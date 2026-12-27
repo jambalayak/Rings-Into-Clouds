@@ -22,16 +22,16 @@ struct MasterReverb {
     }
     const float a=damp[0], b=damp[1], c=damp[2], d=damp[3];
     const float h[4]={a+b+c+d,a-b+c-d,a+b-c-d,a-b-c+d};
-    const float input[4]={l,r,l,-r};
-    const float feedback=0.25f+0.72f*decay;
+    const float input[4]={l,r,l,r};
+    const float feedback=0.72f+0.275f*decay;
     for(unsigned i=0;i<4;++i) {
-      float x=0.25f*send*input[i]+0.5f*feedback*h[i];
+      float x=0.45f*send*input[i]+0.5f*feedback*h[i];
       if(x>0.999969f)x=0.999969f;
       if(x< -1.f)x=-1.f;
       delay[i][pos[i]]=static_cast<int16_t>(x*32768.f);
       if(++pos[i]==lengths[i])pos[i]=0;
     }
-    *out_l=0.35f*(v[0]+v[2]);
-    *out_r=0.35f*(v[1]+v[3]);
+    *out_l=0.65f*(v[0]+v[2]);
+    *out_r=0.65f*(v[1]+v[3]);
   }
 };
