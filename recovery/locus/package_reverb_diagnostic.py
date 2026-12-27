@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package only the previously verified native master reverb V4 variant."""
+"""Package only the previously verified native master reverb optimized V4 variant."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,9 +7,9 @@ import struct
 import sys
 from master_reverb_profile import verify
 
-NAME = "RESONANT-SKY-Master-Reverb-stage3-v4.fwsc"
+NAME = "RESONANT-SKY-Master-Reverb-stage3-v4-opt.fwsc"
 PRODUCT = "FM-1_902"
-APP_SHA = "2936eb94eee31ed446e73c06b5ab1757b64e34caa154cf48809e40b03dec82c0"
+APP_SHA = "1552f5ea396257850f5d551677dec9a1743a13e74a3b8ec4bf8f164d8cc958df"
 OTA_SHA = "42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4"
 
 def sha(data):
@@ -26,10 +26,10 @@ def main(root):
     app = (out / "app.bin").read_bytes()
     ota = (out / "loader/ota.bin").read_bytes()
     require(report["sky_profile"] and report["resonator_profile"] and report["storage_pool_variant"] and report["project_reserves_pass"], "profile/reserve gate")
-    require(report["ram_free"] == 7372 and report["pool_free"] == 9136, "reserve drift")
+    require(report["ram_free"] == 7372 and report["pool_free"] == 9896, "reserve drift")
     require(sha(app) == report["app_sha256"] == APP_SHA, "app hash differs from tested target")
     require(sha(ota) == report["loader_ota_sha256"] == OTA_SHA, "loader hash differs from tested target")
-    require(report["flash_free"] == 391332, "flash/app size drift")
+    require(report["flash_free"] == 390644, "flash/app size drift")
     require(sha((out/"rs-traces/resonator-regression.json").read_bytes()) == "7fefb85c6519ea8a3b031f10bbd1d41928edac03ac04ea3c6474c7a4ce451581", "Stage 1 regression drift")
     require(sha((out/"rs-traces/sky-regression.json").read_bytes()) == "22f886c862af44c2ecbaa697ef41b29af4808d435356e413bc1530653aa8109f", "Stage 2 regression drift")
     sys.path.insert(0, str(root / "tools"))
