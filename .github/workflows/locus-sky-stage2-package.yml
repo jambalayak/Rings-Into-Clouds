@@ -1,8 +1,5 @@
 name: RESONANT SKY Sky Stage 2 package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-sky]
-    paths: ['.github/workflows/locus-sky-stage2-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
