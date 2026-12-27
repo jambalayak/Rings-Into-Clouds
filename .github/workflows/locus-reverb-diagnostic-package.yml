@@ -1,8 +1,5 @@
 name: RESONANT SKY Stage 3 native reverb diagnostic package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-reverb-diagnostic]
-    paths: ['.github/workflows/locus-reverb-diagnostic-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
