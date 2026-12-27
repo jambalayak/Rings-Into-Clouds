@@ -14,7 +14,16 @@ def main(root):
     engine = root/master.sky.ENGINE
     original = engine.read_bytes()
     try:
-        engine.write_bytes(skytest.trace_source(original))
+        traced=skytest.trace_source(original)
+        # V3 prepares the whole Sky input block before emitting FIFO samples.
+        # Record each ramp value at preparation, rather than the final block value.
+        traced=rs.replace(traced,b"    const uint32_t mix_start = fw_ticks();",
+                          b"    uint16_t sky_ramp_at[kTick];\n    const uint32_t mix_start = fw_ticks();")
+        traced=rs.replace(traced,b"      rev_dry[0][i] =",
+                          b"      sky_ramp_at[i] = static_cast<uint16_t>(sky_ramp);\n      rev_dry[0][i] =")
+        traced=rs.replace(traced,b"const uint16_t ramp = static_cast<uint16_t>(sky_ramp);",
+                          b"const uint16_t ramp = sky_ramp_at[i];")
+        engine.write_bytes(traced)
         rs.run_suite(root,output,"master")
         for name, _, _ in rs.test_cases():
             for suffix in (".rings",".mix",".wav"):
