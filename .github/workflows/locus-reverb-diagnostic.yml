@@ -1,0 +1,74 @@
+name: RESONANT SKY Stage 3 native reverb diagnostic CI
+on:
+  push:
+    branches: [feature/resonant-sky-locus-reverb-diagnostic]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CC: clang
+      CXX: clang++
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/.locus-toolchain/toolchain
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: stevexfer/FM1_Locus
+          ref: c76385794448a1f688e302674468ca41469696dd
+          path: .locus-reference
+          persist-credentials: false
+      - name: Verify immutable release source and license
+        working-directory: .locus-reference
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c76385794448a1f688e302674468ca41469696dd
+          test -s LICENSE && test -s LICENSING.md
+          grep -F '08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4' third_party/eurorack/PATCHES.md
+          grep -F 'd18def816c51d1da0c108236928b2bbd25c17481' third_party/eurorack/PATCHES.md
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install release-pinned Python dependency
+        run: python3 -m pip install 'Pillow==11.1.0'
+      - name: Run original host simulator and storage tests
+        working-directory: .locus-reference
+        run: |
+          python3 tools/sim.py
+          python3 tools/sim.py --test
+      - name: Apply accepted storage overlay
+        run: python3 recovery/locus/storage_pool_variant.py .locus-reference --apply
+      - name: Compare raw Rings and dry routing across five models and three polyphonies
+        run: python3 recovery/locus/test_resonator_profile.py .locus-reference
+      - name: Compare Stage 1 dry profile and all four Sky wet bypass tails
+        run: python3 recovery/locus/test_sky_profile.py .locus-reference
+      - name: Run standalone reverb sanitizer regression
+        run: |
+          clang++ -std=c++11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all recovery/locus/master_reverb_test.cc -o /tmp/reverb-test
+          /tmp/reverb-test
+      - name: Apply Stage 3 overlay
+        run: python3 recovery/locus/master_reverb_profile.py .locus-reference --apply
+      - name: Compare Stage 3 default bypass to accepted Stage 2
+        run: python3 recovery/locus/test_master_reverb_profile.py .locus-reference
+      - name: Run production variant host storage and uninstrumented simulator
+        working-directory: .locus-reference
+        run: |
+          python3 tools/sim.py --test
+          python3 tools/sim.py
+      - name: Install original JieLi toolchain
+        working-directory: .locus-reference
+        run: sh tools/get_toolchain.sh "$GITHUB_WORKSPACE/.locus-toolchain"
+      - name: Link native reference and check memory and audio symbols (no package)
+        run: python3 recovery/locus/compile_reference.py .locus-reference --storage-pool-variant --resonator-profile --sky-profile --master-reverb --require-project-reserves
+      - name: Verify exact overlay and no installer package exists
+        working-directory: .locus-reference
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/recovery/locus/master_reverb_profile.py" .
+          test -z "$(find build -name '*.fwsc' -print)"
