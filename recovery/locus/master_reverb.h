@@ -9,13 +9,26 @@ struct MasterReverb {
   unsigned pos[4], ap_pos[4];
   float damp[4], hp[2], previous[2];
   float send, decay_smooth;
-  bool cold; // no excitation since Reset; zero-filled buffers are translation invariant
+  bool cold; // provably zero-filled buffers are translation invariant
+  uint8_t idle_probe;
   void Reset() {
     for (unsigned i=0;i<4096;++i) delay[i]=0;
     for (unsigned i=0;i<256;++i) diffuser[i]=0.f;
     for (unsigned i=0;i<4;++i) { pos[i]=ap_pos[i]=0; damp[i]=0.f; }
     hp[0]=hp[1]=previous[0]=previous[1]=0.f;
-    send=0.f; decay_smooth=0.5f; cold=true;
+    send=0.f; decay_smooth=0.5f; cold=true; idle_probe=0;
+  }
+  // Called once per 48-frame render block, never cuts off a nonzero tail.
+  // Probe at most every 64 bypassed blocks; exact zero is required everywhere.
+  void MaybeSleep() {
+    if(cold || send!=0.f) { idle_probe=0; return; }
+    if(++idle_probe<64) return;
+    idle_probe=0;
+    for(unsigned j=0;j<2;++j) if(hp[j]!=0.f || previous[j]!=0.f) return;
+    for(unsigned j=0;j<4;++j) if(damp[j]!=0.f) return;
+    for(unsigned j=0;j<256;++j) if(diffuser[j]!=0.f) return;
+    for(unsigned j=0;j<4096;++j) if(delay[j]!=0) return;
+    cold=true;
   }
   static float Abs(float x) { return x<0.f?-x:x; }
   float Allpass(float x,unsigned j,unsigned offset,unsigned length,float g) {

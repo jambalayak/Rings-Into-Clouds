@@ -218,6 +218,7 @@ static void draw_global(void)
                             "    float* const rev_dry[2] = {usb_l, usb_r};\n"
                             "    float* const rev_io[2] = {down_x[0] + kDownTaps - 1, down_x[1] + kDownTaps - 1};\n"
                             "    const uint32_t mix_start = fw_ticks();")
+        engine = sky.replace(engine, "    const uint32_t dsp_ticks = fw_ticks() - stamp;", "    master_reverb.MaybeSleep();\n    const uint32_t dsp_ticks = fw_ticks() - stamp;")
     app = sky.replace(app, '"DSPt "', '"REVt "')
     files[sky.APP] = app
     files[sky.ENGINE], files[sky.HEADER] = engine, header

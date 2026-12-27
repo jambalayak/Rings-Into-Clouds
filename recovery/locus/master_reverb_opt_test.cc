@@ -43,8 +43,23 @@ int main() {
     ref.Process(l,r,a,d,&al,&ar);subject.Process(l,r,a,d,&bl,&br);
     assert(same(al,bl)&&same(ar,br)&&same(ref.send,subject.send)&&same(ref.decay_smooth,subject.decay_smooth));
     nonzero+=al!=0.f||ar!=0.f;
+    if(i%48==47) subject.MaybeSleep();
   }
   assert(nonzero>100000);
+  // Explicit warm bypass drain, then wake with decay automation retained.
+  for(unsigned i=0;i<960000;++i) {
+    float a,b,c,d;
+    ref.Process(0,0,0,.95f,&a,&b);subject.Process(0,0,0,.95f,&c,&d);
+    assert(same(a,c)&&same(b,d));
+    if(i%48==47) subject.MaybeSleep();
+  }
+  assert(subject.cold);
+  for(unsigned i=0;i<96000;++i) {
+    float a,b,c,d; float x=i<1000?.5f:0.f;
+    ref.Process(x,x,1,.8f,&a,&b);subject.Process(x,x,1,.8f,&c,&d);
+    assert(same(a,c)&&same(b,d));
+  }
+  std::printf("PASS: warm tail drains to exact zero, then wakes with exact V4 output\\n");
   std::printf("PASS: exact V4 PCM float output across 960000 frames; %u nonzero; all 65536 decode codes and 260001 encode probes exact\n",nonzero);
   for(unsigned i=0;i<4096;++i) input[i]=.4f*std::sin(i*.02)+.2f*std::sin(i*.073);
   for(bool active:{false,true}) {
