@@ -50,11 +50,21 @@ def main(root):
         off,on=[list(struct.iter_unpack("<hhhh",s.with_suffix(".mix").read_bytes())) for s in traces]
         assert len(off)==len(on) and off
         assert all(x[2:]==y[2:] for x,y in zip(off,on))
-        assert any(x[:2]!=y[:2] for x,y in zip(off,on)), "reverb controls did not affect production audio"
+        dry_energy=sum(v*v for x in off for v in x[:2])
+        wet_energy=sum((x[i]-y[i])**2 for x,y in zip(off,on) for i in range(2))
+        assert dry_energy>0
+        ratio=(wet_energy/dry_energy)**0.5
+        print("Integrated wet/dry RMS ratio:",ratio)
+        assert ratio>=0.08, "reverb return too quiet"
+        assert sum(abs(v)>=32767 for x in on for v in x[:2]) <= sum(abs(v)>=32767 for x in off for v in x[:2])+len(on)//100, "excessive clipping"
         # At 15 ms per simulator frame, inspect the first 150 ms after bypass.
         start=len(on)-120*721
         assert start>=0
-        assert any(x[:2]!=y[:2] for x,y in zip(off[start:start+7200],on[start:start+7200])), "tail lost at bypass"
+        tail=[x[i]-y[i] for x,y in zip(off[start:start+7200],on[start:start+7200]) for i in range(2)]
+        assert tail
+        rms=(sum(v*v for v in tail)/len(tail))**0.5
+        print("Bypass tail RMS (PCM counts):",rms)
+        assert rms>=8, "tail too quiet at bypass"
         print("PASS: production panel reverb enable and bypass tail")
         print("PASS: 17 default bypass cases and four dynamic Sky modes exactly match Stage 2")
     finally:
