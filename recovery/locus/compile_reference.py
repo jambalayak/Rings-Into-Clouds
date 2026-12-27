@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False,design_fx=False,native_mod=False,mod_store=False,mod_panel=False,env_source=False,lfo_sync=False,midi_keys=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False,design_fx=False,native_mod=False,mod_store=False,mod_panel=False,env_source=False,lfo_sync=False,midi_keys=False,rotary_panel=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if midi_keys:
+    if rotary_panel:
+        if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6 and presets and design_fx and native_mod and mod_store and mod_panel and env_source and lfo_sync and midi_keys):
+            raise RuntimeError("Rotary panel requires all previous gates")
+        from rotary_panel_profile import verify
+        verify(root)
+    elif midi_keys:
         if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6 and presets and design_fx and native_mod and mod_store and mod_panel and env_source and lfo_sync):
             raise RuntimeError("MIDI keys requires all previous gates")
         from midi_keys_profile import verify
@@ -182,8 +187,9 @@ if __name__ == "__main__":
     parser.add_argument('--env-source', action='store_true')
     parser.add_argument('--lfo-sync', action='store_true')
     parser.add_argument('--midi-keys', action='store_true')
+    parser.add_argument('--rotary-panel', action='store_true')
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets,args.design_fx,args.native_mod,args.mod_store,args.mod_panel,args.env_source,args.lfo_sync,args.midi_keys)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets,args.design_fx,args.native_mod,args.mod_store,args.mod_panel,args.env_source,args.lfo_sync,args.midi_keys,args.rotary_panel)
 
 
 
