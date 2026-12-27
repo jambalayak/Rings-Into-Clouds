@@ -5,6 +5,7 @@ static uint8_t panel_bank,home_track;
  * route level, not a new DSP stage. Master reverb remains on its own FX page. */
 static int panel_is_sky(int p){return p==P_LOC_A||p==P_LOC_B;}
 static const uint8_t sky_panel_prm[]={L_POS,L_SIZE,L_PITCH,O_RES_LOC,L_DENS,L_TEX,L_BLEND,L_SPREAD,L_FB,L_MODE,L_QUALITY};
+static int panel_dedicated_slot(int p,int slot){return panel_is_sky(p)&&slot==9;}
 static int panel_slot_count(int p){return panel_is_sky(p)?11:7;}
 static int panel_param(int p,int slot){
     if(slot<0||slot>=panel_slot_count(p))return -1;
@@ -21,12 +22,12 @@ static unsigned panel_bank_count(int p)
 }
 static unsigned panel_slot_key(int p,unsigned bank,int slot)
 {
-    if(panel_param(p,slot)<0)return 0;
+    if(panel_param(p,slot)<0||panel_dedicated_slot(p,slot))return 0;
     if(panel_is_sky(p)){
         static const uint8_t keys[3][11]={
             {1,2,0,0,3,4,0,0,0,0,0},
             {0,0,1,0,0,0,2,3,4,0,0},
-            {0,0,0,3,0,0,0,0,0,1,2}
+            {0,0,0,2,0,0,0,0,0,0,1}
         };
         return bank<3?keys[bank][slot]:0;
     }
