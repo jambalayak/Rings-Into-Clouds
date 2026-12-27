@@ -1,58 +1,88 @@
-/* Read existing final-output scope only. No DSP writes, extra audio buffers
- * or synthetic excitation events. Motion is a mix-energy proxy, not per-voice telemetry. */
-static int rs_abs_scope(int16_t v){return v<0?-(int)v:(int)v;}
-static void rs_ellipse(int cx,int cy,int rx,int ry,uint16_t c)
-{
-    int px=cx,py=cy+ry;
-    for(unsigned i=0;i<17;i++){
-        int x=cx+rs_dial_xy[i][0]*rx/64;
-        int y=cy+rs_dial_xy[i][1]*ry/64;
+/* Handbook geometry, integer-only; one shared 240x96 tile. */
+static const int8_t rs_wave[64]={0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64,64,64,63,61,59,56,53,49,45,41,36,30,24,19,12,6,0,-6,-12,-19,-24,-30,-36,-41,-45,-49,-53,-56,-59,-61,-63,-64,-64,-64,-63,-61,-59,-56,-53,-49,-45,-41,-36,-30,-24,-19,-12,-6};
+static int rs_sin(int a){return rs_wave[(unsigned)a&63u];}
+static uint16_t rs_tint(uint16_t c,unsigned k){
+    unsigned r=((c>>11)*k+(C_BG>>11)*(100-k))/100;
+    unsigned g=(((c>>5)&63)*k+((C_BG>>5)&63)*(100-k))/100;
+    unsigned b=((c&31)*k+(C_BG&31)*(100-k))/100;
+    return (uint16_t)((r<<11)|(g<<5)|b);
+}
+static void rs_ellipse(int cx,int cy,int rx,int ry,uint16_t c){
+    int px=cx+rx,py=cy;
+    for(int i=2;i<=64;i+=2){
+        int x=cx+rs_sin(i+16)*rx/64,y=cy+rs_sin(i)*ry/64;
         cv_line(px,py,x,y,c);px=x;py=y;
     }
-    cv_line(px,py,cx,cy+ry,c);
 }
-static void draw_resonator(void)
-{
-    int16_t sc[32];
-    ab_scope_read(sc,32);
-    int peak=0;
-    for(unsigned i=0;i<32;i++)if(rs_abs_scope(sc[i])>peak)peak=rs_abs_scope(sc[i]);
-    int energy=peak*14/32768,structure=le_param[LP_RES_STRUCT],position=le_param[LP_RES_POS];
-    int model=le_param[LP_RES_MODEL];
+static void rs_membrane(int cx,int cy,int rx,int ry,uint16_t c){
+    int x=rx;
+    for(int y=0;y<=ry;y++){
+        while(x>0&&x*x*ry*ry+y*y*rx*rx>rx*rx*ry*ry)--x;
+        cv_rect(cx-x,cy+y,2*x+1,1,c);
+        if(y)cv_rect(cx-x,cy-y,2*x+1,1,c);
+    }
+}
+static void draw_resonator(void){
+    static uint8_t seen;
+    static uint16_t strike_pos;
+    static uint32_t strike_ms;
+    uint8_t hit=le_visual_res_hit;
+    if(shown_page!=page){seen=hit;strike_ms=fm1_ms-1000u;}
+    if(hit!=seen){seen=hit;strike_ms=fm1_ms;strike_pos=le_visual_res_position;}
+    unsigned age=fm1_ms-strike_ms;
+    int e=age<600u?(int)(600u-age)*10/600:0;
+    int pos=le_param[LP_RES_POS],structure=le_param[LP_RES_STRUCT],model=le_param[LP_RES_MODEL];
+    int t=(int)((fm1_ms/12u)&63u);
     cv_begin(240,VIS_H,C_BG);
-    uint16_t shade=energy?RS_PANEL_EDGE:C_LINE;
     if(model==0){
-        for(int r=1;r<=4;r++)rs_ellipse(120,49,15*r+energy,7*r+energy/2,r==4?RS_PANEL_JADE:shade);
-        if(energy>1){
-            int strike=68+position*104/1000;
-            cv_line(120,3,strike,49-energy,RS_PANEL_CHAMP);
-            cv_rect(strike-2,47-energy,5,3,RS_PANEL_CHAMP);
+        rs_membrane(120,51,87,36,rs_tint(RS_PANEL_JADE,20));
+        for(int j=1;j<=8;j++){
+            int px=0,py=0;
+            for(int a=0;a<=64;a+=2){
+                int r=87*j/8+e*rs_sin(a*5+t+j*5)/96;
+                int x=120+rs_sin(a+16)*r/64,y=51+rs_sin(a)*r*36/(64*87);
+                if(a)cv_line(px,py,x,y,rs_tint(RS_PANEL_JADE,j==8?85:44+j*4));
+                px=x;py=y;
+            }
+        }
+        if(e){
+            int sx=55+(int)strike_pos*130/1000;
+            int sy=51+(int)(age<95u?(95u-age)/6u:0u);
+            rs_ellipse(sx,51,3+(10-e)*3,2+(10-e),rs_tint(RS_PANEL_CHAMP,20+e*7));
+            cv_line(120,5,sx,sy,RS_PANEL_CHAMP);rs_disk(sx,sy,2,RS_PANEL_CHAMP);
+        }else{
+            int sx=55+pos*130/1000;
+            cv_line(120,5,sx,25,rs_tint(RS_PANEL_CHAMP,55));
+            rs_disk(sx,25,2,rs_tint(RS_PANEL_CHAMP,55));
         }
     }else if(model==1||model==2){
-        for(int lane=0;lane<7;lane++){
-            int x0=model==1?24:24+lane*5, x1=model==1?216:216-lane*8;
-            int y0=13+lane*11,px=x0,py=y0;
-            for(int j=1;j<=12;j++){
-                int x=x0+(x1-x0)*j/12;
-                int wave=sc[(j*2+lane*3)&31]*(model==1?8:13)/32768;
-                int y=y0+((j==12)?0:wave);
-                cv_line(px,py,x,y,lane==3?RS_PANEL_JADE:shade);px=x;py=y;
+        for(int j=0;j<7;j++){
+            int cy=14+j*11,px=25,py=cy;
+            uint16_t c=rs_tint(model==1?RS_PANEL_JADE:RS_PANEL_LILAC,j==3?90:50+j*4);
+            for(int a=1;a<=24;a++){
+                int x=25+a*190/24;
+                int y=cy+e*rs_sin(a*(model==1?5:3+j)+t+j*7)*rs_sin(a*32/24)/(64*64);
+                cv_line(px,py,x,y,c);px=x;py=y;
             }
         }
     }else if(model==3){
-        int px=120,py=48;
-        for(int i=0;i<32;i++){
-            int x=120+sc[i]*84/32768;
-            int y=48+sc[(i+5+structure/125)&31]*36/32768;
-            cv_line(px,py,x,y,i&1?RS_PANEL_LILAC:RS_PANEL_JADE);px=x;py=y;
+        for(int j=0;j<6;j++){
+            int px=0,py=0;
+            uint16_t c=rs_tint(j&1?RS_PANEL_LILAC:RS_PANEL_JADE,38+j*10);
+            for(int a=0;a<=64;a++){
+                int x=120+rs_sin(a*3+j*3+(e?t:0))*(55+j*4+e)/64;
+                int y=48+rs_sin(a*2+j*5+structure/80)*(18+j*3+e/2)/64;
+                if(a)cv_line(px,py,x,y,c);
+                px=x;py=y;
+            }
         }
-        if(!energy){rs_ellipse(120,48,42,17,C_LINE);rs_ellipse(120,48,17,32,C_LINE);}
     }else{
-        int px=20,py=48;
-        for(int i=0;i<7;i++){
-            int x=20+i*33, y=48+((i*17+structure/65)%39)-19+sc[(i*4)&31]*energy/32768;
-            cv_line(px,py,x,y,shade);
-            rs_disk(x,y,2+(i==position*6/1000),RS_PANEL_JADE);px=x;py=y;
+        for(int j=0;j<7;j++){
+            int x=24+j*32,cy=31+(j*13+structure/100)%30;
+            int sway=e*rs_sin(t+j*8)/64;
+            cv_line(x,7,x+sway,cy-8,rs_tint(RS_PANEL_LILAC,62));
+            rs_ellipse(x+sway,cy,5,9,rs_tint(j==pos*6/1000?RS_PANEL_CHAMP:RS_PANEL_JADE,65+e*3));
+            if(e)rs_ellipse(x+sway,cy,8+e/3,13,rs_tint(RS_PANEL_JADE,30));
         }
     }
     cv_blit(0,VIS_Y);
@@ -90,3 +120,4 @@ static void draw_home(void)
     cv_text(136,76,&FONT_S,ls_param[LS_PLAY]?"PLAYING":"STOPPED",ls_param[LS_PLAY]?RS_PANEL_JADE:C_GRAY);
     cv_blit(0,VIS_Y);
 }
+
