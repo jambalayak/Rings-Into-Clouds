@@ -1,0 +1,22 @@
+name: RESONANT SKY ENV source selector CI
+on:
+  push:
+    branches: [feature/resonant-sky-locus-design-v12-env-source]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  envelope:
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-design-v12-env-source'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test standalone shared ENV core and selector
+        run: |
+          set -euo pipefail
+          for test in test_env test_env_gate; do
+            clang -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=all recovery/locus/env/$test.c -o /tmp/$test
+            /tmp/$test
+          done
