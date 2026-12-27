@@ -25,7 +25,7 @@ static int page,touched=-1,shown_page=-1;static uint32_t fm1_ms,touched_ms;
 static int le_param[4],le_drum_kit,le_drum_volume=800,le_sky_enabled,ls_param[2]={120,0};
 static const char *N_MODEL[]={"MODAL","SYMPATHY","STRING","FM VOICE","CHORDS"};
 static const char *N_DRUM_KIT[]={"STANDARD","80","PERC"};
-static int W,H,sample_mode;
+static int W,H,sample_mode;static uint8_t le_visual_res_hit;static uint16_t le_visual_res_position;
 static unsigned calls;
 static const int FONT_S=0;
 static unsigned str_len(const char *s){return (unsigned)strlen(s);}
@@ -39,7 +39,6 @@ static void cv_rect(int x,int y,int w,int h,uint16_t c){(void)c;assert(x>=0&&y>=
 static void cv_line(int x,int y,int x1,int y1,uint16_t c){cv_rect(x,y,1,1,c);cv_rect(x1,y1,1,1,c);}
 static void cv_text(int x,int y,const int *font,const char *s,uint16_t c){cv_rect(x,y,text_w(font,s),16,c);}
 static void cv_blit(unsigned x,unsigned y){assert(x+(unsigned)W<=240&&y+(unsigned)H<=240);}
-static void ab_scope_read(int16_t *dst,int n){for(int i=0;i<n;i++)dst[i]=sample_mode?(i&1?32767:-32768):0;}
 static void le_prepare(void){}
 static int32_t prm_get(int id){return PRM[id].lo;}
 static void lcd_fill(int x,int y,int w,int h,uint16_t c){(void)c;assert(x>=0&&y>=0&&x+w<=240&&y+h<=240);}
@@ -67,7 +66,7 @@ int main(void){
     assert(sky_ink(RS_PANEL_CAP,1)==RS_PANEL_CAP);
     assert(sky_ink(RS_PANEL_CAP,0)==RGB(16,40,40));
     for(int i=0;i<5;i++)for(sample_mode=0;sample_mode<2;sample_mode++){
-        le_param[LP_RES_MODEL]=i;le_param[LP_RES_STRUCT]=0;le_param[LP_RES_POS]=0;draw_resonator();
+        if(sample_mode){++le_visual_res_hit;fm1_ms+=35;}else fm1_ms+=1000;shown_page=page;le_param[LP_RES_MODEL]=i;le_param[LP_RES_STRUCT]=0;le_param[LP_RES_POS]=0;draw_resonator();
         le_param[LP_RES_STRUCT]=1000;le_param[LP_RES_POS]=1000;draw_resonator();
     }
     for(home_track=0;home_track<2;home_track++)draw_home();
