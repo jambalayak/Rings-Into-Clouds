@@ -30,6 +30,7 @@ static void sky_tile(int slot,int id,int32_t v)
 {
     static const char* const names[]={"POSITION","SIZE","PITCH","IN GAIN","DENSITY","TEXTURE","BLEND","SPREAD","FEEDBACK","MODE","QUALITY"};
     unsigned k=panel_slot_key(page,panel_bank,slot);
+    unsigned active=k||panel_dedicated_slot(page,slot);
     int x,y,w,h;
     if(slot<3){x=slot*80;y=54;w=80;h=73;}
     else if(slot<7){x=(slot-3)*60;y=127;w=60;h=65;}
@@ -37,7 +38,7 @@ static void sky_tile(int slot,int id,int32_t v)
     else{x=(slot-9)*120;y=24;w=120;h=30;}
     char value[20];prm_text(value,id,v);
     cv_begin((unsigned)w,(unsigned)h,C_BG);
-    uint16_t label=sky_ink(C_HI,k),val=sky_ink(C_WHITE,k);
+    uint16_t label=sky_ink(C_HI,active),val=sky_ink(C_WHITE,active);
     if(slot<7){
         /* A 6px encoder badge sits by the dial, not over its label. */
         rs_fit(1,1,w-2,names[slot],label);
@@ -45,7 +46,7 @@ static void sky_tile(int slot,int id,int32_t v)
         rs_fit(1,h-16,w-2,value,val);
         if(k)rs_knob_number(2,25,k,RS_PANEL_LILAC);
     }else{
-        rs_fit(12,0,w-12,names[slot],label);
+        rs_fit(12,0,w-12,slot==9?"ALGO: MODE":names[slot],label);
         rs_fit(12,h-16,w-12,value,val);
         if(k)rs_knob_number(2,7,k,RS_PANEL_LILAC);
     }
@@ -75,8 +76,8 @@ static void draw_sky_panel(void)
         flags=(uint8_t)current;
         cv_begin(240,21,C_BG);
         cv_rect(0,0,240,1,C_LINE);
-        cv_text(4,3,&FONT_S,flags&1?"REC: FROZEN":"REC: LIVE",flags&1?RS_PANEL_CHAMP:C_GRAY);
-        const char* state=flags&2?"EDIT: ON":"EDIT: BYPASS";
+        cv_text(4,3,&FONT_S,flags&1?"EDIT: FROZEN":"EDIT: LIVE",flags&1?RS_PANEL_CHAMP:C_GRAY);
+        const char* state=flags&2?"PRESET: ON":"PRESET: BYPASS";
         cv_text(236-text_w(&FONT_S,state),3,&FONT_S,state,flags&2?RS_PANEL_LILAC:C_GRAY);
         cv_blit(0,219);le_prepare();
     }
