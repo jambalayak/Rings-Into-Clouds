@@ -64,6 +64,26 @@ static unsigned mod_lfo_index(void){return 0;}
 #include "visualizer_views.inc"
 
 int main(void){
+    assert(panel_bank_count(P_RES)==2);
+    assert(panel_slot_key(P_RES,1,0)==1&&panel_slot_key(P_RES,1,1)==2&&panel_slot_key(P_RES,1,2)==3);
+    assert(panel_key_slot(P_RES,1,4)==-1);
+    for(int pos=0;pos<=1000;pos+=1000){
+        int x,y,prev_y=51;
+        for(unsigned age=0;age<=1500;age++){
+            rs_mallet_pose(pos,age,1,&x,&y);
+            assert(x==55+pos*130/1000&&y<=prev_y&&prev_y-y<=1);
+            if(age>=300)assert(y==35);
+            prev_y=y;
+        }
+    }
+    /* The actual observed strike survives page redraws and parameter edits. */
+    page=P_RES;fm1_ms=1000;le_visual_res_position=800;++le_visual_res_hit;
+    rs_resonator_observe();assert(rs_res_struck&&rs_res_strike_pos==800&&rs_res_age()==0);
+    fm1_ms+=299;shown_page=-1;draw_resonator();
+    assert(rs_res_strike_pos==800&&rs_res_age()==299);
+    fm1_ms+=301;rs_resonator_observe();assert(!rs_res_active&&rs_res_age()==600);
+    fm1_ms+=10000;le_param[LP_RES_POS]=0;draw_resonator();
+    assert(rs_res_strike_pos==800&&rs_res_age()==600);
     for(page=P_RES;page<P_COUNT;page++){
         unsigned seen=0;
         for(panel_bank=0;panel_bank<panel_bank_count(page);panel_bank++){
@@ -99,5 +119,6 @@ int main(void){
     for(unsigned w=0;w<5;w++){for(int j=0;j<4;j++){mod_ui.lfo[j].waveform=w;mod_ui.lfo[j].depth=32767;mod_ui.lfo[j].offset=0xffffffffu;mod_ui.lfo[j].unipolar=j&1;le_visual_cv[j]=j&1?32767:-32768;}draw_rs_mod();}
     page=P_PATCH;draw_rs_mod();mod_module=1;draw_rs_mod();
     assert(calls>3000);
-    puts("PASS bank bijection, dial and model primitive bounds at silence/full scale, Home");
+    puts("PASS two Resonator banks, continuous mallet recoil and held endpoint, all module primitive bounds");
 }
+
