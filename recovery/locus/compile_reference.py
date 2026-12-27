@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if master_reverb:
+    if drums:
+        if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb):
+            raise RuntimeError("Drums require all previous gates")
+        from drums_profile import verify
+        verify(root)
+    elif master_reverb:
         if not (strict and storage_pool and resonator_profile and sky_profile):
             raise RuntimeError('Master reverb requires all previous gates')
         from master_reverb_profile import verify
@@ -80,6 +85,8 @@ def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=F
     for name in ("Part7Process", "GranularProcessor7Process"):
         if name not in syms:
             raise RuntimeError(f"missing linked DSP {name}")
+    if drums:
+        linked["le_drum_hit"] = hex(symbol(syms, "le_drum_hit"))
     ram = symbol(syms, "_bss_end") - 0x01C08000
     pool = symbol(syms, "_pool_end") - symbol(syms, "_pool_start")
     if storage_pool:
@@ -87,7 +94,7 @@ def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=F
         if not symbol(syms, "_pool_start") <= scratch or scratch + 3840 > symbol(syms, "_pool_end"):
             raise RuntimeError("storage scratch not entirely in POOL")
     result = {
-        "source": head, "storage_pool_variant": storage_pool, "resonator_profile": resonator_profile, "sky_profile": sky_profile, "app_bytes": len(img), "app_slot": build.APP_SLOT,
+        "source": head, "drums": drums, "storage_pool_variant": storage_pool, "resonator_profile": resonator_profile, "sky_profile": sky_profile, "app_bytes": len(img), "app_slot": build.APP_SLOT,
         "flash_free": build.APP_SLOT - len(img), "ram_used": ram,
         "ram_free": 98304 - ram, "pool_used": pool, "pool_free": 344064 - pool,
         "loader_ota_bytes": len(ota), "app_sha256": hashlib.sha256(img).hexdigest(),
@@ -114,5 +121,7 @@ if __name__ == "__main__":
     parser.add_argument("--resonator-profile", action="store_true")
     parser.add_argument("--sky-profile", action="store_true")
     parser.add_argument("--master-reverb", action="store_true")
+    parser.add_argument("--drums", action="store_true")
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums)
+
