@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if stage6:
+    if presets:
+        if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6):
+            raise RuntimeError('Preset workflow requires all previous gates')
+        from preset_profile import verify
+        verify(root)
+    elif stage6:
         if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter):
             raise RuntimeError('Stage 6 requires all previous gates')
         from stage6_profile import verify
@@ -104,7 +109,7 @@ def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=F
         if not symbol(syms, "_pool_start") <= scratch or scratch + 3840 > symbol(syms, "_pool_end"):
             raise RuntimeError("storage scratch not entirely in POOL")
     result = {
-        "source": head, "drums": drums, "orbiter": orbiter, "stage6": stage6, "storage_pool_variant": storage_pool, "resonator_profile": resonator_profile, "sky_profile": sky_profile, "app_bytes": len(img), "app_slot": build.APP_SLOT,
+        "source": head, "drums": drums, "orbiter": orbiter, "stage6": stage6, "presets": presets, "storage_pool_variant": storage_pool, "resonator_profile": resonator_profile, "sky_profile": sky_profile, "app_bytes": len(img), "app_slot": build.APP_SLOT,
         "flash_free": build.APP_SLOT - len(img), "ram_used": ram,
         "ram_free": 98304 - ram, "pool_used": pool, "pool_free": 344064 - pool,
         "loader_ota_bytes": len(ota), "app_sha256": hashlib.sha256(img).hexdigest(),
@@ -134,8 +139,10 @@ if __name__ == "__main__":
     parser.add_argument("--drums", action="store_true")
     parser.add_argument("--orbiter", action="store_true")
     parser.add_argument('--stage6', action='store_true')
+    parser.add_argument('--presets', action='store_true')
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets)
+
 
 
 
