@@ -1,3 +1,11 @@
+## 2026-12-27 — Preset workflow refinement, CI passed
+
+User Stage 6 Harbor results: 9/11 confirmed (boot, project entry, four slots, pattern and Orbiter restoration, reboot restoration, internal clock, clean audio, no restarts), explicit save and load uncertain. Screenshot showed Project slot 4 / TRS and ambiguous SAVE / PLAY LOAD. User requests easy separate save and load. Preserve Stage 6 package 2edc87777a5ec64397465edabc5a552999c0aaa5a5e125df7b95c530278a1666 commit 39e494d2ae1aa48f775f52418941f0f053232934.
+
+Branch feature/resonant-sky-locus-preset-workflow commit 224ce34851e9e35d76e158beb98a9c793e8fec45. SAVE opens project browser, SELECT chooses one of four visibly SAVED/EMPTY slots; ACTIVE indicates last saved/loaded; SAVE immediately stores empty slot, occupied slot needs second SAVE without short timeout; selecting another slot or EDIT cancels overwrite. EDIT separately loads selected saved slot with one press; PLAY no longer loads; empty load leaves live state unchanged. Actual storage readback fingerprint before reporting success; explicit storage error and empty states. K3 on GLOBAL sets INT/USB/TRS instead of redundant octave (physical OCT +/- retained). No storage format/layout or DSP change; native A/B store retained. No auto-save of edits. Save stops transport, load does not start transport.
+
+CI 52081990888 job 161040710651 all steps passed. Production panel tests for four slots, separate actions, overwrite, failed writes/readback, boot restore and clock move; 20 exact Stage 6/preset audio and mixer trace comparisons; all older stage regressions and native memory gates passed. app SHA 5db60a68c4664d01b40ece2fbde938c16e4d91b833bccca2cf9ea280260388e0, OTA SHA 42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4; flash 369980, RAM 4824, POOL 9056 B free. Package creation not authorized yet; Harbor physical validation still required.
+
 ## 2026-12-27 — Stage 6 persistence and MIDI verified (compile-only)
 
 User reported all ten Stage 5 Harbor checks passed. Preserve exact Stage 5 package SHA-256 5ad30d184f9dbc12a3a97973fa1a6a3e2ebaeab5d3681d455356b048815d8c7a and package commit 9c6f3cdadcf753d19e87ccb7d1699f70fd130776. Stage 6 separate branch feature/resonant-sky-locus-stage6-persistence-midi, final commit 60225d849b3369f8ef66c9d0923cb535056c54ce. No Stage 5 changes.
