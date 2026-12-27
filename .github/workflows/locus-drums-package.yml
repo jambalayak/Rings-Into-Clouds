@@ -1,11 +1,14 @@
-name: RESONANT SKY Stage 4 drums package (authorized)
+name: RESONANT SKY Stage 4 three-kit drums package (authorized)
 on:
+  push:
+    branches: [feature/resonant-sky-locus-drums-three-kits]
+    paths: ['.github/workflows/locus-drums-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-drums'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-drums-three-kits'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -73,9 +76,9 @@ jobs:
         run: sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: resonant-sky-drums-stage4
+          name: resonant-sky-drums-stage4-three-kits
           path: |
-            .locus-reference/build/RESONANT-SKY-Drums-stage4.fwsc
+            .locus-reference/build/RESONANT-SKY-Drums-stage4-three-kits.fwsc
             .locus-reference/build/SHA256SUMS
             .locus-reference/build/package-verification.json
           include-hidden-files: true

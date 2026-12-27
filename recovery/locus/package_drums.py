@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package only the previously verified native Stage 4 integrated drum variant."""
+"""Package only the previously verified native Stage 4 three-kit drum variant."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,9 +7,9 @@ import struct
 import sys
 from drums_profile import verify
 
-NAME = "RESONANT-SKY-Drums-stage4.fwsc"
+NAME = "RESONANT-SKY-Drums-stage4-three-kits.fwsc"
 PRODUCT = "FM-1_902"
-APP_SHA = "4f97d7041ef29cf23ef06aaf5c7f8f68030ebdfe27f324c960240428483ec11c"
+APP_SHA = "0bbf7467df589cb7abbf649c85632306239238987ad3d562eac45e4f3ffffc5f"
 OTA_SHA = "42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4"
 
 def sha(data):
@@ -29,7 +29,7 @@ def main(root):
     require(report["ram_free"] == 5260 and report["pool_free"] == 9704, "reserve drift")
     require(sha(app) == report["app_sha256"] == APP_SHA, "app hash differs from tested target")
     require(sha(ota) == report["loader_ota_sha256"] == OTA_SHA, "loader hash differs from tested target")
-    require(report["flash_free"] == 371492, "flash/app size drift")
+    require(report["flash_free"] == 373164, "flash/app size drift")
     sys.path.insert(0, str(root / "tools"))
     import fm1pkg_make as pkg
     flash = pkg.flash_image(app, pkg.KEY)
