@@ -1,13 +1,13 @@
 name: RESONANT SKY Rotary panel integration CI
 on:
   push:
-    branches: [feature/resonant-sky-locus-design-v12-rotary-panel]
+    branches: [feature/resonant-sky-locus-design-v12-rotary-panel-refined]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-design-v12-rotary-panel'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-design-v12-rotary-panel-refined'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -83,6 +83,8 @@ jobs:
           python3 recovery/locus/test_midi_keys_profile.py .locus-reference
       - name: Apply rotary panels and verify real panel geometry and audio
         run: |
+          "$CC" -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all recovery/locus/ui/test_rotary_geometry.c -o /tmp/rs-rotary-geometry
+          /tmp/rs-rotary-geometry
           python3 recovery/locus/rotary_panel_profile.py .locus-reference --apply
           python3 recovery/locus/test_rotary_panel_profile.py .locus-reference
       - name: Run production variant host storage and uninstrumented simulator
