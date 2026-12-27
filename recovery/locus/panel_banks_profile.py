@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 9C: single-screen Clouds-inspired Sky and 45% inactive opacity."""
+"""Stage 9D: dedicated Sky Freeze, mode and bypass hardware controls."""
 import argparse
 from pathlib import Path
 import rotary_panel_profile as prev
@@ -23,6 +23,7 @@ def expected(root):
     else if(panel_bank_count(page)>1)
         str_cpy(s,panel_bank_name(),sizeof s);''')
     header=rep(header,'"HOME: RES"','"HOME: BACK"')
+    header=rep(header,'le_sky_enabled ? "EDIT: ON" : "EDIT: BYPASS"','le_sky_enabled ? "PRESET: ON" : "PRESET: BYPASS"')
     app=app[:a]+header+app[b:]
     a=app.index(b"/* Stage 9A:");b=app.index(b"static void draw_slots(void)",a)
     app=app[:a]+(here/"banked_rotary.inc").read_bytes()+b"\n"+app[b:]
@@ -42,6 +43,16 @@ def expected(root):
         "page = (page == P_LOC_A || page == P_LOC_B) ? P_REVERB :")
     app=rep(app,"    if (page == P_RES && (in->pressed & FW_BIT(FW_BTN_EDIT))) page = P_DRUM;",
         "    if (page == P_HOME && (in->pressed & FW_BIT(FW_BTN_EDIT))) page=home_track?P_DRUM:P_RES;")
+    # EDIT freezes only on Sky; REC remains unchanged elsewhere.
+    app=rep(app,"/* EDIT is Sky bypass only on the FX pages; sequencer EDIT stays intact. */","/* EDIT is Sky Freeze only on the FX page; sequencer EDIT stays intact. */")
+    app=rep(app,"    if ((page == P_LOC_A || page == P_LOC_B) && (in->pressed & FW_BIT(FW_BTN_EDIT)))\n        le_sky_enabled = (int16_t)!le_sky_enabled;",
+        "    if (prior_page==page && panel_is_sky(page) && (in->pressed & FW_BIT(FW_BTN_EDIT)))\n        le_param[LP_LOC_FREEZE] = (int16_t)!le_param[LP_LOC_FREEZE];")
+    app=rep(app,"    if (in->pressed & FW_BIT(FW_BTN_REC))\n        le_param[LP_LOC_FREEZE] = (int16_t)!le_param[LP_LOC_FREEZE];",
+        "    if (!panel_is_sky(page) && (in->pressed & FW_BIT(FW_BTN_REC)))\n        le_param[LP_LOC_FREEZE] = (int16_t)!le_param[LP_LOC_FREEZE];")
+    app=rep(app,"((page == P_LOC_A || page == P_LOC_B) && le_sky_enabled)",
+        "(panel_is_sky(page) && le_param[LP_LOC_FREEZE])")
+    app=rep(app,"fw_led_button(FW_BTN_REC, le_param[LP_LOC_FREEZE] != 0);",
+        "fw_led_button(FW_BTN_REC, !panel_is_sky(page) && le_param[LP_LOC_FREEZE] != 0);")
     a=app.index(b"    /* the encoders: faster when turned fast */")
     b=app.index(b"    mod_flush();",a)
     app=app[:a]+b'''    /* A bank change never commits a simultaneous parameter delta. */
@@ -51,6 +62,16 @@ def expected(root):
         const int delta=in->knob[FW_KNOB_ALGO];
         if(delta){home_track=delta>0?1:0;shown_page=-1;}
     }else if(!changing_page){
+        /* Dedicated Sky controls are independent of SELECT and all K banks.
+         * A bank change still suppresses simultaneous K1-K4 deltas. */
+        if(panel_is_sky(page)){
+            const int algo=in->knob[FW_KNOB_ALGO],preset=in->knob[FW_KNOB_PRESET];
+            if(algo){
+                int mode=(prm_get(L_MODE)+algo)%4;
+                prm_set(L_MODE,mode<0?mode+4:mode);
+            }
+            if(preset)prm_set(L_VERB,preset>0?1:0);
+        }
         const int count=(int)panel_bank_count(page);
         const int delta=in->knob[FW_KNOB_SELECT];
         if(delta&&count>1){
