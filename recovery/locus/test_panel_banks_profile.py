@@ -35,7 +35,7 @@ static void bank_change(int id,unsigned k){
 }
 static void bank_test(void){
     if(!getenv("RS_BANK_TEST"))return;
-    host_frames(2);assert(page==P_HOME&&home_track==0);
+    host_frames(2);assert(page==P_RES&&panel_bank==0&&home_track==0&&!home_nav_armed);
     for(int p=0;p<P_COUNT;p++){
         unsigned seen=0;
         for(unsigned bank=0;bank<panel_bank_count(p);bank++){
@@ -50,7 +50,7 @@ static void bank_test(void){
         }
         for(int slot=0;slot<panel_slot_count(p);slot++)assert(!!(seen&(1u<<slot))==(panel_param(p,slot)>=0&&!panel_dedicated_slot(p,slot)));
     }
-    bank_press(FW_BTN_EDIT);assert(page==P_RES&&panel_bank==0);
+    /* Resonator is directly editable on startup, no EDIT needed. */
     bank_change(R_STRUCT,1);bank_change(R_BRIGHT,2);bank_change(R_DAMP,3);bank_change(R_POS,4);
     int values[7];for(int i=0;i<7;i++)values[i]=prm_get(PAGE_PRM[P_RES][i]);
     /* Coincident SELECT and K1 must not alter either bank's parameter. */
@@ -65,7 +65,9 @@ static void bank_test(void){
     bank_change(R_MODEL,1);bank_change(R_POLY,2);
     int model=prm_get(R_MODEL);bank_turn(FW_KNOB_ALGO,1);bank_turn(FW_KNOB_PRESET,1);assert(prm_get(R_MODEL)==model);
     bank_turn(FW_KNOB_SELECT,-2);assert(panel_bank==0);
-    bank_press(FW_BTN_HOME);assert(page==P_HOME);
+    host_button(FW_BTN_HOME,1);host_frames(10);assert(page==P_RES&&home_nav_armed&&panel_bank==0);
+    host_button(FW_BTN_HOME,0);host_frames(2);
+    bank_press(FW_BTN_HOME);assert(page==P_HOME&&!home_nav_armed);
     bank_turn(FW_KNOB_ALGO,1);assert(home_track==1);
     bank_press(FW_BTN_EDIT);assert(page==P_DRUM&&panel_bank==0);
     bank_change(D_KIT,1);bank_change(D_VOLUME,2);bank_change(D_SEND,3);
@@ -109,11 +111,17 @@ static void bank_test(void){
     assert(prm_get(L_MODE)==mode&&le_sky_enabled==enabled);
     bank_press(FW_BTN_FX);assert(page==P_REV_SENDS);
     bank_press(FW_BTN_FX);assert(page==P_LOC_A&&panel_bank==0);
+    bank_press(FW_BTN_HOME);assert(page==P_RES&&panel_bank==0&&home_nav_armed);
+    bank_press(FW_BTN_HOME);assert(page==P_HOME);
+    bank_turn(FW_KNOB_ALGO,-1);assert(home_track==0);
+    bank_press(FW_BTN_EDIT);assert(page==P_RES&&panel_bank==0&&!home_nav_armed);
     bank_press(FW_BTN_SEQ);assert(page==P_CHANCE&&panel_bank==0);
     bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);bank_change(O_STRUM,1);
     bank_press(FW_BTN_SAVE);assert(page==P_PROJECT);
     int prev_slot=project_slot;bank_turn(FW_KNOB_SELECT,prev_slot<3?1:-1);assert(project_slot!=prev_slot);
+    bank_press(FW_BTN_HOME);assert(page==P_RES&&home_nav_armed);
     bank_press(FW_BTN_HOME);assert(page==P_HOME);
+    bank_press(FW_BTN_HOME);assert(page==P_RES&&panel_bank==0);
     puts("PASS all page banks unique K1-K4, inactive no-op, atomic bank change, Home track selection, FX/Orbiter/project navigation");
 }
 """
@@ -147,22 +155,23 @@ static void bank_test(void){
             subprocess.run([str(exe)],cwd=root,input="\n".join(["frames 3"]+cmd+[f"screen {path}","quit"])+"\n",text=True,check=True)
             return pixels(path)
         home=capture("home",[])
-        shape=capture("shape",press("EDIT"))
-        freq=capture("frequency",press("EDIT")+["knob SELECT 1","frames 3"])
-        model=capture("model-bank",press("EDIT")+["knob SELECT 2","frames 3"])
+        shape=capture("shape",press("HOME"))
+        freq=capture("frequency",["knob SELECT 1","frames 3"])
+        model=capture("model-bank",["knob SELECT 2","frames 3"])
+        overview=capture("overview",press("HOME")+press("HOME"))
         def px(p,x,y):return p[(y*240+x)*3:(y*240+x)*3+3]
         cap=rgb565(37,62,68);dim=rgb565(17,31,34)
         assert px(shape,27,69)==dim and px(shape,147,69)==cap
         assert px(freq,27,69)==cap and px(freq,147,69)==dim
         assert px(model,27,69)==dim and px(model,147,69)==dim
-        assert home!=shape and freq!=model
+        assert home[:144*240*3]==shape[:144*240*3] and overview!=home and freq!=model
         lower=[]
         for i in range(5):
-            image=capture(f"resonator-model-{i}",press("EDIT")+["knob SELECT 2","frames 3"]+["knob K1 1","frames 2"]*i+["master 900","midi 0x90 60 110","frames 5"])
+            image=capture(f"resonator-model-{i}",["knob SELECT 2","frames 3"]+["knob K1 1","frames 2"]*i+["master 900","midi 0x90 60 110","frames 5"])
             lower.append(image[144*240*3:])
         assert len(set(lower))==5,"missing distinct model geometry"
-        capture("home-drums",["knob ALGO 1","frames 3"])
-        capture("drum-controls",["knob ALGO 1","frames 3"]+press("EDIT"))
+        capture("home-drums",press("HOME")+press("HOME")+["knob ALGO 1","frames 3"])
+        capture("drum-controls",press("HOME")+press("HOME")+["knob ALGO 1","frames 3"]+press("EDIT"))
         sky1=capture("sky-bank-1",press("FX"))
         sky2=capture("sky-bank-2",press("FX")+["knob SELECT 1","frames 3"])
         sky3=capture("sky-bank-3",press("FX")+["knob SELECT 2","frames 3"])
