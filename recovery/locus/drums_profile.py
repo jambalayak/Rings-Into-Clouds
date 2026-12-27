@@ -51,14 +51,14 @@ static volatile uint32_t drum_w, drum_r;
   }""")
     engine = rep(engine, "volatile int16_t le_rev_monitor;", """volatile int16_t le_rev_monitor;
 volatile int16_t le_drum_kit, le_drum_send, le_drum_volume;
-volatile uint32_t le_drum_dropped;""")
+volatile uint32_t le_drum_dropped, le_drum_ticks;""")
     engine = rep(engine, "  master_reverb.Reset();", """  master_reverb.Reset();
   rs_drums::rs_drums_init(&drum_track, 0);
   drum_kit = 0;
   drum_send = 0.f;
   drum_level = 0.8f;
   le_drum_kit = 0; le_drum_send = 0; le_drum_volume = 800;
-  drum_w = drum_r = le_drum_dropped = 0;""")
+  drum_w = drum_r = le_drum_dropped = le_drum_ticks = 0;""")
     engine = rep(engine, "void le_event(uint32_t flags, int32_t note) {", """void le_drum_hit(uint32_t lane, uint32_t velocity) {
   if (lane >= 8 || velocity == 0 || velocity > 127) return;
   if (drum_w - drum_r >= kDrumEvents) { ++le_drum_dropped; return; }
@@ -76,7 +76,7 @@ void le_event(uint32_t flags, int32_t note) {""")
     engine = rep(engine, "if(cold && send==0.f)", "if(cold && send==0.f && drum_input==0.f)")
     engine = rep(engine, "const float in[2]={l*send,r*send};",
         "float in[2]={l*send,r*send};\n    if(drum_input!=0.f) { in[0]+=drum_input; in[1]+=drum_input; }")
-    engine = rep(engine, "    const uint32_t stamp = fw_ticks();\n    for (int i = 0; i < kTick; ++i) {", """    const uint32_t stamp = fw_ticks();
+    engine = rep(engine, "    const uint32_t stamp = fw_ticks();\n    for (int i = 0; i < kTick; ++i) {", """    const uint32_t drum_stamp = fw_ticks();
     // Kit changes take effect on the next hit, not in the middle of a tail.
     bool hit=false, drum_active=false;
     for (unsigned j=0;j<8;++j) hit |= lt.drum_velocity[j]!=0;
@@ -92,6 +92,9 @@ void le_event(uint32_t flags, int32_t note) {""")
     }
     if(drum_active) rs_drums::rs_drums_render(&drum_track,drum_pcm);
     else { drum_send=lt.drum_amount; drum_level=lt.drum_volume; }
+    // Full block DSP/dispatch time in the same timer units as REVt.
+    le_drum_ticks=fw_ticks()-drum_stamp;
+    const uint32_t stamp=fw_ticks();
     for (int i = 0; i < kTick; ++i) {""")
     engine = rep(engine,
         "      master_reverb.Process(rev_l, rev_r, lt.master_amount, lt.master_decay, &wet_l, &wet_r);",
@@ -110,7 +113,7 @@ void le_event(uint32_t flags, int32_t note) {""")
         rev_dry[1][i]+=dry_drum;
       }""")
     header = rep(header, "extern volatile int16_t le_rev_monitor;", """extern volatile int16_t le_drum_kit, le_drum_send, le_drum_volume;
-extern volatile uint32_t le_drum_dropped;
+extern volatile uint32_t le_drum_dropped, le_drum_ticks;
 void le_drum_hit(uint32_t lane, uint32_t velocity); /* main loop only */
 extern volatile int16_t le_rev_monitor;""")
     # EDIT on HOME opens the drum page; HOME returns to Resonator.
@@ -132,6 +135,7 @@ extern volatile int16_t le_rev_monitor;""")
     cv_text(0, 22, &FONT_S, "KICK SNARE CLAP HAT CL", C_WHITE);
     cv_text(0, 44, &FONT_S, "HAT OP TOM RIM BELL", C_WHITE);
     diag_value(0, 66, "DROP ", le_drum_dropped);
+    diag_value(120, 66, "DRUMt ", le_drum_ticks);
     cv_blit(0, VIS_Y);
 }
 

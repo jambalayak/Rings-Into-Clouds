@@ -31,7 +31,7 @@ def drum_case(send, monitor, hit=True, sky=False, rev=True, both=False):
            "btn GLO","frames 1","btn GLO up","frames 2","knob PRESET 25"]
     if rev: lines+=["knob SELECT 1"]
     if monitor: lines+=[f"knob K4 {monitor}"]
-    lines+=["btn HOME","frames 1","btn HOME up","frames 2",
+    lines+=["frames 5","btn HOME","frames 1","btn HOME up","frames 2",
             "btn EDIT","frames 1","btn EDIT up","frames 2"]
     if send: lines+=[f"knob PRESET {send}"]
     lines+=["frames 20"]
@@ -80,8 +80,9 @@ def main(root):
         }.items():
             results[name]=render(root,work/name,drum_case(*opts))
         for name in ("silence","wet-zero","wet-bypassed","cut"):
-            assert all(l==r==0 for l,r in mix(results[name])),name
+            pcm=mix(results[name]); assert all(l==r==0 for l,r in pcm),(name,rms(pcm),max(max(abs(l),abs(r)) for l,r in pcm))
         dry=mix(results["dry"]); wet=mix(results["wet-full"])
+        print(f"dry RMS {rms(dry):.2f}, wet RMS {rms(wet):.2f}, tail RMS {rms(wet[-48000:-24000]):.2f}")
         assert rms(dry)>100 and rms(wet)>20,(rms(dry),rms(wet))
         assert rms(wet[-48000:-24000])>0.1,"missing reverb tail"
         assert any(l!=r for l,r in wet),"master return not stereo"
