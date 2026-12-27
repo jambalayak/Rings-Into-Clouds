@@ -1,13 +1,13 @@
-name: RESONANT SKY Stage 3 native reverb diagnostic CI
+name: RESONANT SKY Stage 3 V3 reverb calibration CI
 on:
   push:
-    branches: [feature/resonant-sky-locus-reverb-diagnostic]
+    branches: [feature/resonant-sky-locus-reverb-v3]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-diagnostic'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-v3'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
