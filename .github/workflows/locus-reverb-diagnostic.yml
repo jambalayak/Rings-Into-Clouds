@@ -1,13 +1,13 @@
-name: RESONANT SKY Stage 3 V4 ambient reverb quality CI
+name: RESONANT SKY Stage 3 V4 exact optimization CI
 on:
   push:
-    branches: [feature/resonant-sky-locus-reverb-v4]
+    branches: [feature/resonant-sky-locus-reverb-v4-opt]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-v4'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-reverb-v4-opt'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -52,10 +52,17 @@ jobs:
         run: |
           clang++ -std=c++11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all recovery/locus/master_reverb_test.cc -o /tmp/reverb-test
           /tmp/reverb-test
+      - name: Verify frozen V4 DSP and benchmark exact optimized processor
+        run: |
+          test "$(git hash-object recovery/locus/master_reverb_v4_reference.h)" = 8c024b4da72a77dc20bcf7a86db25be1f3fe0db3
+          clang++ -std=c++11 -O3 recovery/locus/master_reverb_opt_test.cc -o /tmp/reverb-opt
+          /tmp/reverb-opt
       - name: Apply Stage 3 overlay
         run: python3 recovery/locus/master_reverb_profile.py .locus-reference --apply
       - name: Compare Stage 3 default bypass to accepted Stage 2
         run: python3 recovery/locus/test_master_reverb_profile.py .locus-reference
+      - name: Compare full enabled V4 reference and optimized mixer
+        run: python3 recovery/locus/test_reverb_opt_profile.py .locus-reference
       - name: Run production variant host storage and uninstrumented simulator
         working-directory: .locus-reference
         run: |
