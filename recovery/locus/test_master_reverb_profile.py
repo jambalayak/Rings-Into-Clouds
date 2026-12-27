@@ -55,7 +55,7 @@ def main(root):
         assert dry_energy>0
         ratio=(wet_energy/dry_energy)**0.5
         print("Integrated wet/dry RMS ratio:",ratio)
-        assert ratio>=0.08, "reverb return too quiet"
+        assert ratio>=0.60, "V3 reverb mix change too quiet"
         assert sum(abs(v)>=32767 for x in on for v in x[:2]) <= sum(abs(v)>=32767 for x in off for v in x[:2])+len(on)//100, "excessive clipping"
         # At 15 ms per simulator frame, inspect the first 150 ms after bypass.
         start=len(on)-120*721
@@ -95,6 +95,33 @@ def main(root):
         assert max(map(abs,wet_pcm))>100, "wet-only did not reach host app output"
         assert not any(cut[1][-48000*4:]), "CUT did not reach app output"
         print("PASS: monitor MIX/WET/CUT, wet-only peak PCM",max(map(abs,wet_pcm)))
+        # Calibrate actual panel send across fresh, deterministic simulator boots.
+        # Keep identical raw Rings excitation and decay. Check the app output,
+        # not just the difference between two mixes (which includes dry ducking).
+        levels=[]
+        for step in (0,6,12,25):
+            stem=output/f"v3-send-{step}"
+            lines=["master 800","frames 10"]
+            for _ in range(2):
+                lines += ["btn GLO","frames 1","btn GLO up","frames 2"]
+            lines += [f"knob ALGO {step}","knob PRESET 25","knob SELECT 1","knob K4 1"]
+            lines += ["frames 15","key 7 down","frames 2","key 7 up","frames 35",
+                      "key 12 down","frames 2","key 12 up","frames 50",
+                      f"wav {stem.with_suffix('.wav')}","quit"]
+            env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
+                     RS_MIX_TRACE=str(stem.with_suffix(".mix")))
+            subprocess.run([str(root/"build/host/sim")],input="\n".join(lines)+"\n",
+                           text=True,cwd=root,env=env,check=True)
+            assert stem.with_suffix(".rings").read_bytes()==normal[0].with_suffix(".rings").read_bytes()
+            with wave.open(str(stem.with_suffix(".wav")),"rb") as w:
+                pcm=w.readframes(w.getnframes())
+            samples=[v[0] for v in struct.iter_unpack("<h",pcm)]
+            assert samples and max(map(abs,samples))<32767
+            levels.append((sum(v*v for v in samples)/len(samples))**0.5)
+        print("V3 wet-only RMS (PCM), send 0/24/48/100%:",levels)
+        assert levels[0]==0 and levels[1]>0
+        assert levels[2]>levels[1]*1.5 and levels[3]>levels[2]*1.5
+        print("PASS: zero send silent, monotonic calibrated wet gain, no wet-only clipping")
         print("PASS: production panel reverb enable and bypass tail")
         print("PASS: 17 default bypass cases and four dynamic Sky modes exactly match Stage 2")
     finally:
