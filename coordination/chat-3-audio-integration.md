@@ -1,3 +1,7 @@
+## 2026-12-27 — Authorized V3 Harbor package verified
+
+Packaging run 52039144258 and companion CI 52039144292 both passed at 6e7ac8105669f5c5264b59770462ed7f72477f66. Artifact 17947143742 ZIP SHA-256 0de761a260995f5cbd6ec6de3410b5a44322b3c052d408442e688886aa85e2f2 matched independent download. Extracted RESONANT-SKY-Master-Reverb-stage3-v3.fwsc (610152 B) SHA-256 a726ea9f0d85177dd35fdcf9970c082ee760b6ee116c22a53561c8d27b92536e matched manifest and verified package report; CRC true and decoded app matches exact pinned build. Library libfile_2be3a50dc4488191bb8150e5920334e3. Manual packaging guard restored 2a01859a38e479e8c6c1472fe93f7e0acbee3bc2; no merge/release/flash. Next Harbor test: Sky bypass, MIX monitor at 0/25/50/100 send and 100 decay, notes/chords and bypass tail; check all other modes, screenshot REVt/MIXt while playing, foreground health at same fixed clock. Native runtime remains unverified for V3.
+
 ## 2026-12-27 — Harbor diagnostic accepted; Stage 3 V3 calibration CI passed
 
 User reports all five diagnostic checks passed on build 550 (SHA f1e7dca94fe00455ee8e8b6af24c6e6c886fb2785209561b4c8d83bec89c755e): boot, MIX, WET, WET tail, CUT. Screenshot A1/S100/D100/M1, IN1/WET22/MIX22/OUT7/N79008/CPU46/DSPt0/MIXt2154. Harbor steady 200 MHz/JIT 1.56–1.66x, late 0, cumulative dropped 121116 unchanged over last 60 s, one xrun. Tail snapshot is not a wet/dry ratio; single-sample timing quantized to zero. User authorized V3 package.
