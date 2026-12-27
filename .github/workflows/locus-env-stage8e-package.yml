@@ -1,7 +1,5 @@
 name: RESONANT SKY Stage 8E ENV package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-stage8e-package]
   workflow_dispatch:
 permissions:
   contents: read
