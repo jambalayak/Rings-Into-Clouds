@@ -61,7 +61,7 @@ int main(void){
                 }else{draw_slot(slot,id,-100);draw_slot(slot,id,0);draw_slot(slot,id,1000);}
             }
         }
-        for(int i=0;i<panel_slot_count(page);i++)assert(!!(seen&(1u<<i))==(panel_param(page,i)>=0));
+        for(int i=0;i<panel_slot_count(page);i++)assert(!!(seen&(1u<<i))==(panel_param(page,i)>=0&&!panel_dedicated_slot(page,i)));
     }
     page=P_LOC_A;for(panel_bank=0;panel_bank<3;panel_bank++){shown_page=-1;draw_sky_panel();}
     assert(sky_ink(RS_PANEL_CAP,1)==RS_PANEL_CAP);
