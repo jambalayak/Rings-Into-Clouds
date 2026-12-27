@@ -46,6 +46,23 @@ static void lcd_fill(int x,int y,int w,int h,uint16_t c){(void)c;assert(x>=0&&y>
 #include "banked_rotary.inc"
 #include "resonator_view.inc"
 #include "sky_panel.inc"
+enum { P_ENV=100,P_ENV_CFG,P_PATCH,P_LFO1,P_LFO2,P_LFO3,P_LFO4,P_LFO_SYNC };
+enum {RD_WET};
+static struct { uint8_t x[4]; uint32_t t1,t2,t3; } orb_view;
+static uint8_t le_visual_drum_hit[8],le_visual_cv_active;
+static int16_t le_visual_cv[5],le_master_amount=1000,le_drum_send=1000,le_master_enabled=1;
+static uint32_t le_rev_diag[1];
+static struct { unsigned attack,decay,release,sustain,env_source,env_mode;
+    struct {unsigned waveform,depth,offset,unipolar;} lfo[4];
+} mod_ui;
+static char const *N_ENV_INPUT[]={"KEY","SEQ","ORB"},*N_ENV_MODE[]={"GATE","SHOT","LOOP"};
+static char const *N_PATCH_SRC[]={"X1","X2","X3","Y","LFO1","LFO2","LFO3","LFO4","ENV"};
+static const char *mod_sky_dest[]={"POSITION"},*mod_res_dest[]={"STRUCTURE"};
+static unsigned mod_src,mod_dest,mod_module,mod_full;
+static int mod_route_amount(void){return 50;}
+static unsigned mod_lfo_index(void){return 0;}
+#include "visualizer_views.inc"
+
 int main(void){
     for(page=P_RES;page<P_COUNT;page++){
         unsigned seen=0;
@@ -70,6 +87,17 @@ int main(void){
         le_param[LP_RES_STRUCT]=1000;le_param[LP_RES_POS]=1000;draw_resonator();
     }
     for(home_track=0;home_track<2;home_track++)draw_home();
-    assert(calls>1000);
+    page=P_DRUM;shown_page=page;
+    draw_rs_drums();for(int j=0;j<8;j++)++le_visual_drum_hit[j];draw_rs_drums();
+    for(int i=0;i<4;i++)orb_view.x[i]=127;
+    orb_view.t1=orb_view.t2=orb_view.t3=9999;draw_rs_orbiter();
+    le_rev_diag[RD_WET]=32768;draw_rs_reverb();le_master_enabled=0;draw_rs_reverb();
+    page=P_ENV;mod_ui.attack=10000;mod_ui.decay=10000;mod_ui.release=10000;
+    mod_ui.sustain=65535;le_visual_cv_active=1;le_visual_cv[4]=32767;draw_rs_mod();
+    mod_ui.attack=mod_ui.decay=mod_ui.release=mod_ui.sustain=0;draw_rs_mod();
+    page=P_LFO1;
+    for(unsigned w=0;w<5;w++){for(int j=0;j<4;j++){mod_ui.lfo[j].waveform=w;mod_ui.lfo[j].depth=32767;mod_ui.lfo[j].offset=0xffffffffu;mod_ui.lfo[j].unipolar=j&1;le_visual_cv[j]=j&1?32767:-32768;}draw_rs_mod();}
+    page=P_PATCH;draw_rs_mod();mod_module=1;draw_rs_mod();
+    assert(calls>3000);
     puts("PASS bank bijection, dial and model primitive bounds at silence/full scale, Home");
 }
