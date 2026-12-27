@@ -1,3 +1,9 @@
+## 2026-12-27 — V4 quality and authorized package verified
+
+Compile-only 52044883865 and package 52045115928 plus companion CI 52045115932 all passed. V4 native app SHA 2936eb94eee31ed446e73c06b5ab1757b64e34caa154cf48809e40b03dec82c0; RAM 7372 B, POOL 9136 B, flash 391332 B. CI dense stereo scaled-signal residual 0.002253, peak 0.517910 pre-limiter, return RMS 0.162600, correlation -0.057240, zero over-full-scale frames, low-frequency peak 0.756753, zero hard rail writes, diffusion occupancy 0.9504. Integrated wet-only peak 5775, RMS at 0/24/48/100% 0/387.567/776.240/1610.371 PCM; output delta/dry RMS ratio 1.38619 (includes dry attenuation), bypass tail RMS 4598.83 PCM; 17 exact dry + four Sky modes, CUT and wet tests passed. Host sanitizer time 50.86 ns/sample for prior tail fixture, not native. Local isolated optimized processor about 3x V3 cost; actual Harbor REVt/MIXt and health need test. Native target memory margin above POOL floor 944 B; future Drums integration needs careful allocation.
+
+Authorized package commit 9275a20eb37d89283f024c3850fc07bc64db943e, artifact 17950450506 ZIP SHA-256 8c22ef75e43c2dbc25a7595ad4c08e812ad37e28d02eff1a28b706e9e2c9bc8f independently verified. Extracted RESONANT-SKY-Master-Reverb-stage3-v4.fwsc 610152 B SHA-256 01d0c3563ca11b584005bb07e03996a5c09da08a907776163df6a409166fb565 matched manifest, CRC and decoded app match true; Library libfile_918bb82448388191bf02786ce4096643. Manual-only guard restored 5e6567bf5753ad4852977e0d9a393e7f0e3807c1. V3 recovery untouched, Drums deferred pending user V4 sound and native runtime acceptance. No merge/release/flash.
+
 ## 2026-12-27 — Stage 3 V3 sound quality approval withdrawn; V4 underway
 
 User reported full-wet distortion/glitches after the V3 functional 8/8 playback pass. V3 remains a functional recovery checkpoint, not final sound-quality approval. Defer Drums/Orbiter. User authorizes V4 Harbor package, not merge/release/flash.
