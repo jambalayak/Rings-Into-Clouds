@@ -1,8 +1,5 @@
 name: RESONANT SKY Stage 3 V3 reverb package (authorized)
 on:
-  push:
-    branches: [feature/resonant-sky-locus-reverb-v3]
-    paths: ['.github/workflows/locus-reverb-diagnostic-package.yml']
   workflow_dispatch:
 permissions:
   contents: read
