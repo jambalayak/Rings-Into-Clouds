@@ -4,13 +4,13 @@ import argparse
 from pathlib import Path
 import sky_profile as sky
 
-def expected(root):
+def expected(root, reference=False):
     files = sky.expected(root)
     engine = files[sky.ENGINE]
     header = files[sky.HEADER]
     # Embed the reviewed DSP in the existing translation unit, avoiding build
     # manifest changes and preserving the exact upstream file set.
-    dsp = (Path(__file__).parent / "master_reverb.h").read_bytes()
+    dsp = (Path(__file__).parent / ("master_reverb_v4_reference.h" if reference else "master_reverb.h")).read_bytes()
     dsp = dsp.replace(b"#pragma once\n", b"", 1)
     engine = sky.replace(engine, "int sky_ramp;", "int sky_ramp;\n" + dsp.decode() + "\nstatic MasterReverb master_reverb FW_POOL;")
     engine = sky.replace(engine, "volatile int16_t le_sky_enabled;", "volatile int16_t le_sky_enabled;\nvolatile int16_t le_master_amount;\nvolatile int16_t le_master_decay;\nvolatile int16_t le_master_enabled;")
@@ -207,6 +207,17 @@ static void draw_global(void)
         if (wet_l != 0.f) l += wet_l;
         if (wet_r != 0.f) r += wet_r;
       }""")
+    if not reference:
+        # The mix worker owns these scratch arrays exclusively. Downsample
+        # has already copied the final kDownTaps-1 history samples into the
+        # prefix of down_x. Its 48-frame suffix is dead until the next tick.
+        # USB floats are also dead after computing the current dry sample.
+        # Keep loc_l/r, res_out and res_aux untouched for audio and tracing.
+        engine = sky.replace(engine, "static float rev_dry[2][kTick] FW_POOL;\nstatic float rev_io[2][kTick] FW_POOL;", "")
+        engine = sky.replace(engine, "    const uint32_t mix_start = fw_ticks();",
+                            "    float* const rev_dry[2] = {usb_l, usb_r};\n"
+                            "    float* const rev_io[2] = {down_x[0] + kDownTaps - 1, down_x[1] + kDownTaps - 1};\n"
+                            "    const uint32_t mix_start = fw_ticks();")
     app = sky.replace(app, '"DSPt "', '"REVt "')
     files[sky.APP] = app
     files[sky.ENGINE], files[sky.HEADER] = engine, header
