@@ -93,6 +93,42 @@ def main(root):
                 assert gold(px(r,185,179)) and gold(px(l,55,179)),("settled head endpoint",px(r,185,179),px(l,55,179))
                 active=capture("mallet-active-right",hit+["knob K4 25","frames 4"])
                 assert any(gold(px(active,185,y)) for y in range(179,196)),"mallet ignores position during recoil"
+                # Actual physical K1-K4 input, two endpoints, all five models.
+                # Compare only the visual tile (not the changed knob/readout).
+                # Also compare the corresponding full Living Sky foreground.
+                def region(im):return im[144*240*3:]
+                def changed(a,b):return sum(a[i:i+3]!=b[i:i+3] for i in range(0,len(a),3))
+                def luminance(im):return sum(im[0::3])*3+sum(im[1::3])*6+sum(im[2::3])
+                for model in range(5):
+                    shape=press("HOME")+["knob K1 1","frames 2"]*model+press("HOME")*2
+                    for knob,param in enumerate(("structure","brightness","damp","position"),1):
+                        views={}
+                        for level,delta in (("min",-25),("max",25)):
+                            stem=work/f"reactive-{model}-{param}-{level}"
+                            idle=Path(str(stem)+"-idle.ppm")
+                            active=Path(str(stem)+"-active.ppm")
+                            living=Path(str(stem)+"-living.ppm")
+                            cmd=shape+[f"knob K{knob} {delta}","frames 6",f"screen {idle}"]+hit+[f"screen {active}"]+press("GLO")+[f"screen {living}","quit"]
+                            subprocess.run([str(exe)],cwd=root,input="\n".join(cmd)+"\n",text=True,check=True,timeout=60,stdout=subprocess.DEVNULL)
+                            views[level]=(region(pixels(idle)),region(pixels(active)),pixels(living))
+                        low,high=views["min"],views["max"]
+                        for index,name in enumerate(("idle","active","living")):
+                            n=changed(low[index],high[index])
+                            assert n>=18,(model,param,name,n)
+                        if param=="brightness":
+                            assert all(luminance(high[i])>luminance(low[i]) for i in range(3)),(model,param)
+                        print("PASS reactive",model,param,*(changed(low[i],high[i]) for i in range(3)))
+                # A fresh strike at full damping must be settled earlier than
+                # at zero damping (same frame count, same model, no knob move).
+                # Compare with a late reference at each damping endpoint,
+                # ignoring the independent modal mallet by using the string model.
+                shape=press("HOME")+["knob K1 1","frames 2"]+press("HOME")*2
+                for delta,label in ((25,"high"),(-25,"low")):
+                    setup=shape+[f"knob K3 {delta}","frames 6"]+hit+["midi 0x80 60 0"]
+                    early=region(capture(f"damp-{label}-early",setup+["frames 18"]))
+                    late=region(capture(f"damp-{label}-late",setup+["frames 80"]))
+                    if delta>0:assert early==late,"high damping did not settle"
+                    else:assert early!=late,"low damping stopped too soon"
                 frozen=press("FX")+["knob PRESET 1","frames 2"]+press("GLO")+["frames 12"]+press("REC")+["frames 12"]
                 assert capture("frozen",frozen)==capture("frozen-later",frozen+["frames 30"])
                 assert len({captures[("depth",f"living-{i}")] for i in range(4)})==4
