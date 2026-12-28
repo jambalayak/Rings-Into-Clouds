@@ -1,13 +1,13 @@
 name: RESONANT SKY Stage 10E reactive Resonator visual regression
 on:
   push:
-    branches: [feature/resonant-sky-locus-stage10e-reactive-resonator-v2]
+    branches: [feature/resonant-sky-locus-stage10e-reactive-resonator-final]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-stage10e-reactive-resonator-v2'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-stage10e-reactive-resonator-final'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -118,6 +118,8 @@ jobs:
         run: |
           python3 recovery/locus/visual_depth_profile.py .locus-reference --apply
           python3 recovery/locus/test_visual_depth_profile.py .locus-reference
+      - name: Sanitize every reactive model at all geometry extremes
+        run: python3 recovery/locus/test_reactive_bounds.py .locus-reference
       - name: Install original JieLi toolchain
         working-directory: .locus-reference
         run: sh tools/get_toolchain.sh "$GITHUB_WORKSPACE/.locus-toolchain"
