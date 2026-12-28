@@ -68,6 +68,11 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
     digit_adv = max(int(round(font.getlength(d, features=feats))) for d in "0123456789")
     for c in range(first, last + 1):
         ch = "?" if 127 <= c <= 159 else chr(c)
+        # Compact face is only for the four badge digits and octave hint.
+        # Keep the lookup indices stable, but omit glyphs never used by FONT_T.
+        if px == 9 and ch not in "0123456789OCT +/-()orhld?":
+            glyphs.append((0, 0, []))
+            continue
         natural_adv = int(round(font.getlength(ch, features=feats)))
         adv = digit_adv if ch in "0123456789" else natural_adv
         bw = adv + 2 * PAD''')
