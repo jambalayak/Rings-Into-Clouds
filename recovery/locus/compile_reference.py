@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False,design_fx=False,native_mod=False,mod_store=False,mod_panel=False,env_source=False,lfo_sync=False,midi_keys=False,rotary_panel=False,panel_banks=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False,design_fx=False,native_mod=False,mod_store=False,mod_panel=False,env_source=False,lfo_sync=False,midi_keys=False,rotary_panel=False,panel_banks=False,fx_panel=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if panel_banks:
+    if fx_panel:
+        if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6 and presets and design_fx and native_mod and mod_store and mod_panel and env_source and lfo_sync and midi_keys and rotary_panel and panel_banks):
+            raise RuntimeError('FX panel requires all previous gates')
+        from fx_panel_profile import verify
+        verify(root)
+    elif panel_banks:
         if not (strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6 and presets and design_fx and native_mod and mod_store and mod_panel and env_source and lfo_sync and midi_keys and rotary_panel):
             raise RuntimeError("Panel banks require all previous gates")
         from panel_banks_profile import verify
@@ -194,8 +199,10 @@ if __name__ == "__main__":
     parser.add_argument('--midi-keys', action='store_true')
     parser.add_argument('--rotary-panel', action='store_true')
     parser.add_argument('--panel-banks',action='store_true')
+    parser.add_argument('--fx-panel',action='store_true')
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets,args.design_fx,args.native_mod,args.mod_store,args.mod_panel,args.env_source,args.lfo_sync,args.midi_keys,args.rotary_panel,args.panel_banks)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets,args.design_fx,args.native_mod,args.mod_store,args.mod_panel,args.env_source,args.lfo_sync,args.midi_keys,args.rotary_panel,args.panel_banks,args.fx_panel)
+
 
 
 
