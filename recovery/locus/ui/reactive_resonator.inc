@@ -25,11 +25,12 @@ static void rs_reactive_resonator(int strip,unsigned age){
     const int pos=rs_v_bound(le_param[LP_RES_POS],0,1000);
     const int structure=rs_v_bound(le_param[LP_RES_STRUCT],0,1000);
     const int bright=rs_v_bound(le_param[LP_RES_BRIGHT],0,1000);
-    const int damp=rs_v_bound(le_param[LP_RES_DAMP],0,1000);
+    /* Rings' DAMP control is decay time: 100% means minimal loss. */
+    const int damp=1000-rs_v_bound(le_param[LP_RES_DAMP],0,1000);
     const int voices=1<<rs_v_bound(le_param[LP_RES_POLY],0,2);
     const int tune=rs_v_bound(le_param[LP_RES_TUNE],-24,24);
     const int focus=pos*64/1000;
-    /* Higher damping gives a tighter, shorter visual impulse; the mallet
+    /* Higher damping loss gives a tighter, shorter visual impulse; the mallet
      * retains its original 600 ms pose timeline, independent of this energy. */
     const unsigned duration=600u-(unsigned)(damp*360/1000);
     const int e=age<duration?(int)(duration-age)*10/(int)duration:0;
