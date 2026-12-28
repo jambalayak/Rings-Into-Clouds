@@ -119,7 +119,22 @@ static void bank_test(void){
     bank_turn(FW_KNOB_ALGO,-1);assert(home_track==0);
     bank_press(FW_BTN_EDIT);assert(page==P_RES&&panel_bank==0);
     bank_press(FW_BTN_SEQ);assert(page==P_CHANCE&&panel_bank==0);
-    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);bank_change(O_STRUM,1);
+    bank_change(O_RATE,1);bank_change(O_DENSITY,2);bank_change(O_JITTER,3);bank_change(O_DEJA,4);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==1);
+    bank_change(O_SPREAD,1);bank_change(O_BIAS,2);bank_change(O_STEPS,3);bank_change(O_LENGTH,4);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==2);
+    bank_change(O_STRUM,1);bank_change(O_PITCH,2);bank_change(O_DRUM,3);bank_change(O_MOD,4);
+    bank_turn(FW_KNOB_SELECT,1);assert(panel_bank==3);
+    bank_change(S_BPM,1);bank_change(S_TRANSPOSE,2);
+    int orb_values[14];for(int i=0;i<14;i++)orb_values[i]=prm_get(panel_param(page,i));
+    bank_turn(FW_KNOB_3,1);bank_turn(FW_KNOB_4,1);
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_SELECT]]+=1;
+    fm1_in.enc_steps[FW_KNOB_MATRIX[FW_KNOB_1]]+=1;
+    host_frames(2);assert(panel_bank==0);
+    for(int i=0;i<14;i++)assert(orb_values[i]==prm_get(panel_param(page,i)));
+    bank_press(FW_BTN_SEQ);assert(page==P_SEQ);
+    bank_press(FW_BTN_SEQ);assert(page==P_DRUM_SEQ);
+    bank_press(FW_BTN_SEQ);assert(page==P_CHANCE&&panel_bank==0);
     bank_press(FW_BTN_SAVE);assert(page==P_PROJECT);
     int prev_slot=project_slot;bank_turn(FW_KNOB_SELECT,prev_slot<3?1:-1);assert(project_slot!=prev_slot);
     bank_press(FW_BTN_HOME);assert(page==P_RES&&panel_bank==0);
@@ -209,7 +224,14 @@ static void bank_test(void){
         live=capture("sky-live",press("FX")+["knob PRESET 1","frames 3"])
         frozen=capture("sky-frozen",press("FX")+["knob PRESET 1","frames 3"]+press("EDIT"))
         assert live[219*240*3:]!=frozen[219*240*3:]
-        capture("orbiter-bank-1",press("SEQ"));capture("orbiter-bank-2",press("SEQ")+["knob SELECT 1","frames 3"])
+        orb_frames=[capture("orbiter-bank-"+str(i+1),press("SEQ")+([] if i==0 else ["knob SELECT "+str(i),"frames 3"])) for i in range(4)]
+        assert len(set(orb_frames))==4
+        # Fixed knob centers and 45% compositing (sample away from pointers).
+        assert px(orb_frames[0],55,70)==cap and px(orb_frames[1],55,70)==faded
+        assert px(orb_frames[0],177,70)==faded and px(orb_frames[1],177,70)==cap
+        assert px(orb_frames[2],55,70)==faded and px(orb_frames[3],177,70)==faded
+        assert capture("orbiter-playing",press("SEQ")+press("PLAY")+["frames 30"])==orb_frames[0]
+        print("PASS Orbiter all eight original dials, six routing/tempo controls, 45% inactive ink and static playback panel")
         drum=press("HOME")+press("HOME")+["knob ALGO 1","frames 3"]+press("EDIT")
         capture("visual-drums-active",drum+["key 0 down","frames 4","key 0 up","frames 2"])
         capture("visual-orbiter-active",press("SEQ")+press("PLAY")+["frames 30"])
