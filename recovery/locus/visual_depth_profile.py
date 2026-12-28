@@ -55,6 +55,26 @@ static void rs_oct_hint(uint16_t ink){
     app=rep(app,"rs_dial(25,29,16,v,p->lo,p->hi,accent,1);\n            rs_fit(53,11,w-55,\"FREQ\",text);\n            rs_fit(53,31,w-55,value,hot?RS_PANEL_CHAMP:val);","rs_dial(25,37,16,v,p->lo,p->hi,accent,1);\n            rs_fit(53,19,w-55,\"FREQ\",text);\n            rs_fit(53,39,w-55,value,hot?RS_PANEL_CHAMP:val);")
     app=rep(app,"int cx=slot<4?27:15, cy=25;","int cx=slot<4?27:15, cy=slot==3?37:31;")
     app=rep(app,"rs_fit(tx,4,w-tx-2,l,text);\n            rs_fit(tx,27,w-tx-2,value,val);","rs_fit(tx,slot==3?19:8,w-tx-2,l,text);\n            rs_fit(tx,slot==3?39:34,w-tx-2,value,val);")
+    # Stage 10L: the reverb tile is a function of quantized wet energy,
+    # send meters and active flag only. Avoid continuous LCD DMA for an
+    # unchanged tile (especially at idle or a low send). Page re-entry
+    # always redraws; the normal draw_page/le_prepare cadence is retained.
+    a=app.index(b"static void draw_rs_reverb(void)")
+    b=app.index(b"\n}",a)+2
+    tile=app[a:b]
+    tile=rep(tile,"    cv_begin(240,VIS_H,C_BG);\n","")
+    tile=rep(tile,"    const int rev_active=le_master_amount||le_drum_send||wet;",
+        """    const int res=le_master_amount, drum=le_drum_send;
+    const int rev_active=res||drum||wet;
+    const int a=res*60/1000,b=drum*60/1000;
+    static uint32_t shown_rev_tile;
+    const uint32_t signature=(uint32_t)e|((uint32_t)rev_active<<5)|
+        ((uint32_t)a<<6)|((uint32_t)b<<12);
+    if(shown_page==page && shown_rev_tile==signature)return;
+    shown_rev_tile=signature;
+    cv_begin(240,VIS_H,C_BG);""")
+    tile=rep(tile,"    int a=le_master_amount*60/1000,b=le_drum_send*60/1000;\n","")
+    app=app[:a]+tile+app[b:]
     files[sky.APP]=app
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
