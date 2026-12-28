@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/resonant-sky-locus-stage10l-reverb-stability]
-    paths: ['.github/workflows/locus-ui-stage10l-reverb-stability.yml']
+    paths: ['.github/workflows/locus-ui-stage10l-reverb-stability.yml', 'recovery/locus/visual_depth_profile.py', 'recovery/locus/test_visual_depth_profile.py']
 permissions:
   contents: read
 jobs:
