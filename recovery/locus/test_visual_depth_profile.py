@@ -12,7 +12,7 @@ def pixels(path):
 
 def press(key):return [f"btn {key}","frames 1",f"btn {key} up","frames 2"]
 def transition_stress():
-    # Real K1 model and K2 voice encoders, with MIDI notes held through
+    # Stage 10F SELECT model and K2 voice encoders, with MIDI notes held through
     # switches. Walk all directed model pairs at 1, 2, and 4 voices.
     cmd=press("HOME")+["master 900","frames 4"]
     current=0
@@ -25,7 +25,7 @@ def transition_stress():
                     if dest!=current:
                         step=1 if dest>current else -1
                         for _ in range(abs(dest-current)):
-                            cmd += [f"knob K1 {step}","frames 1"]
+                            cmd += [f"knob SELECT {step}","frames 1"]
                         current=dest
                     if dest==start:
                         cmd+=["midi 0x90 60 110","midi 0x90 67 105","frames 3"]
@@ -41,30 +41,38 @@ def main(root):
     release=["midi 0x80 60 0","frames 30"]
     cases={}
     for i in range(5):
-        cases[f"resonator-{i}"]=press("HOME")+["knob K1 1","frames 2"]*i+hit
+        cases[f"resonator-{i}"]=press("HOME")+["knob SELECT 1","frames 2"]*i+hit
     for i in range(4):
         cases[f"living-{i}"]=press("FX")+["knob PRESET 1","frames 2"]+["knob ALGO 1","frames 2"]*i+press("GLO")+hit
     cases["reverb"]=press("FX")*3+["knob K3 100","frames 4"]+hit
-    cases["drums"]=press("HOME")*2+["knob ALGO 1","frames 3"]+press("EDIT")+["key 0 down","frames 4","key 0 up","frames 2"]
+    cases["drums"]=press("GLO")*3+["knob ALGO 1","frames 3"]+press("EDIT")+["key 0 down","frames 4","key 0 up","frames 2"]
     cases["lfo"]=press("LFO")
     cases["env"]=press("ENV")
     cases["patchbay"]=press("ARP")
     cases["sky"]=press("FX")
     cases["orbiter"]=press("SEQ")
     cases["transition-stress"]=transition_stress()
+    cases["tune-tap"]=press("HOME")+["frames 1","knob K3 1","frames 2"]+hit
     captures={}
     try:
         for label,files in (("base",base),("depth",variant)):
             for path,data in files.items():(root/path).write_bytes(data)
+            if label=="depth":
+                # Host-only control state probe; the production overlay is restored
+                # before native verification. Never alter the audio render path.
+                app=files[s.sky.APP]
+                hook=b"    if (page == P_VIS) {\n        draw_living_sky();"
+                assert app.count(hook)==1
+                app=b"#include <stdio.h>\n#include <stdlib.h>\n"+app.replace(hook,b"""    if(getenv("RS_PANEL_TRACE"))printf("RS_PANEL %d %u %d %d %d %d %d %d\\n",
+                    page==P_RES,panel_bank,(int)prm_get(R_MODEL),(int)prm_get(R_POLY),
+                    (int)prm_get(R_TUNE),key_oct,page==P_SEQ,step_page);
+"""+hook)
+                (root/s.sky.APP).write_bytes(app)
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
-                if label=="depth":
-                    if name.startswith("resonator-") or name=="transition-stress":
-                        cmd=[c.replace("knob K1 ","knob SELECT ") for c in cmd]
-                    elif name=="drums":
-                        cmd=press("GLO")*3+cmd[len(press("HOME")*2):]
-                elif name=="drums":
-                    cmd=["frames 3"]+cmd
+                if label=="depth" and (name.startswith("resonator-") or name=="transition-stress"):
+                    cmd=[c.replace("knob SELECT ","knob ALGO ") if c.startswith("knob SELECT ") else c.replace("knob K2 ","knob SELECT ") for c in cmd]
+                if label=="depth" and name=="tune-tap":cmd=press("HOME")+press("OCT+")+hit
                 stem=work/f"{label}-{name}"
                 if name=="transition-stress":
                     env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
@@ -107,7 +115,7 @@ def main(root):
                 def changed(a,b):return sum(a[i:i+3]!=b[i:i+3] for i in range(0,len(a),3))
                 def luminance(im):return sum(im[0::3])*3+sum(im[1::3])*6+sum(im[2::3])
                 for model in range(5):
-                    shape=["knob SELECT 1","frames 2"]*model
+                    shape=["knob ALGO 1","frames 2"]*model
                     for knob,param in enumerate(("structure","brightness","damp","position"),1):
                         views={}
                         for level,delta in (("min",-25),("max",25)):
@@ -129,7 +137,7 @@ def main(root):
                 # the mallet timeline, determines motion. Check all modes,
                 # and confirm that muting MASTER yields a stationary tile.
                 for model in range(5):
-                    setup=["knob SELECT 1","frames 2"]*model+["knob K3 25","frames 6"]+hit+["midi 0x80 60 0","frames 48"]
+                    setup=["knob ALGO 1","frames 2"]*model+["knob K3 25","frames 6"]+hit+["midi 0x80 60 0","frames 48"]
                     one=region(capture(f"tail-{model}-a",setup))
                     two=region(capture(f"tail-{model}-b",setup+["frames 8"]))
                     quiet=setup+["master 0","frames 80"]
@@ -140,18 +148,54 @@ def main(root):
                     # movement without a signal. Sustained Sympathy must move.
                     if model==1:assert one!=two,"sympathetic tail stopped"
                     print("TAIL",model,changed(one,two))
-                # Bank 2 K1 is inert. SELECT works on both Resonator banks.
+                # A single screen, forever. Test actual input values
+                # via the host-only probe rather than interpreting pixels.
                 shape=capture("navigation-shape",["frames 5"])
-                bank=capture("navigation-bank",press("HOME")+["frames 5"])
-                assert bank==capture("navigation-bank-k1",press("HOME")+["knob K1 1","frames 5"])
-                assert shape==capture("navigation-home-cycle",press("HOME")*2+["frames 5"])
-                sel1=capture("navigation-mode-shape",["knob SELECT 1","frames 5"])
-                sel2=capture("navigation-mode-bank",press("HOME")+["knob SELECT 1","frames 5"])
-                assert region(sel1)==region(sel2) and region(sel1)!=region(shape)
+                assert shape==capture("navigation-home-cycle",press("HOME")*4+["frames 5"])
                 overview=capture("navigation-overview",press("GLO")*3+["frames 5"])
-                assert overview!=shape and overview!=bank
+                assert overview!=shape
                 assert shape==capture("navigation-glo-return",press("GLO")*4+["frames 5"])
-                assert region(shape)==region(capture("navigation-sky-select",press("FX")+["knob SELECT 1","frames 5"]+press("HOME")+["frames 5"]))
+                def state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_PANEL_TRACE="1"),
+                        input="\n".join(["frames 1"]+cmd+["frames 1","quit"])+"\n",text=True,check=True,
+                        timeout=60,stdout=subprocess.PIPE)
+                    states=[tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_PANEL ")]
+                    assert states,run.stdout
+                    return states
+                # columns: resonator, bank, model, poly, tune, key octave, sequencer, step page
+                idle=state([])[-1]
+                mode=state(["knob ALGO 1","frames 3"])[-1]
+                voices=state(["knob SELECT 1","frames 3"])[-1]
+                voice4=state(["knob SELECT 2","frames 3"])[-1]
+                assert idle[:2]==(1,0) and mode[2]==idle[2]+1 and mode[3]==idle[3]
+                assert voices[3]==min(2,idle[3]+1) and voices[2]==idle[2]
+                assert voice4[3]==2 and state(["knob SELECT -25","frames 3"])[-1][3]==0
+                assert state(["knob SELECT -25","frames 3","knob SELECT 1","frames 3"])[-1][3]==1
+                assert state(press("HOME")*4)[-1][:5]==idle[:5]
+                assert state(press("FX")+["knob ALGO 1","knob SELECT 1","frames 4"]+press("HOME"))[-1][:5]==idle[:5]
+                tapup=press("OCT+");tapdown=press("OCT-")
+                def hold(button,n=40):return [f"btn {button}",f"frames {n}",f"btn {button} up","frames 3"]
+                assert state(tapup)[-1][4]==idle[4]+1
+                assert state(tapdown)[-1][4]==idle[4]-1
+                assert state(tapup+tapdown)[-1][4]==idle[4]
+                for btn,sign in (("OCT+",1),("OCT-",-1)):
+                    timeline=state(hold(btn,100))
+                    assert timeline[-1][4]==idle[4]+12*sign
+                    assert set(row[4] for row in timeline)=={idle[4],idle[4]+12*sign},"hold made a preliminary semitone or repeated"
+                    assert state(hold(btn,15))[-1][4]==idle[4]+sign
+                assert state(hold("OCT+",40)*4)[-1][4]==24
+                assert state(hold("OCT-",40)*4)[-1][4]==-24
+                assert state(hold("OCT+",40)+tapdown)[-1][4]==11
+                assert state(["btn OCT+","frames 8","btn OCT-","frames 50","btn OCT+ up","btn OCT- up","frames 3"])[-1][4]==idle[4]
+                assert state(["btn OCT+","frames 8"]+press("FX")+["frames 40","btn OCT+ up","frames 3"]+press("HOME"))[-1][4]==idle[4]
+                other=state(press("FX")+tapup+press("HOME"))[-1]
+                assert other[4]==idle[4] and other[5]==idle[5]+1
+                seq=state(press("SEQ")*2+tapup+tapdown)
+                assert seq[-1][4]==idle[4] and seq[-1][5]==idle[5] and seq[-1][6]==1
+                print("PASS single HOME screen; ALGO model; SELECT polyphony; semitone tap; one octave hold; bounds; chords of buttons cancelled; page isolation")
+                for knob in ("K1","K2","K3","K4"):
+                    assert state([f"knob {knob} 1","frames 3"])[-1][:5]==idle[:5]
+                capture("navigation-tuning",hold("OCT+",40)+tapdown)
                 frozen=press("FX")+["knob PRESET 1","frames 2"]+press("GLO")+["frames 12"]+press("REC")+["frames 12"]
                 assert capture("frozen",frozen)==capture("frozen-later",frozen+["frames 30"])
                 assert len({captures[("depth",f"living-{i}")] for i in range(4)})==4
@@ -163,8 +207,10 @@ def main(root):
             old,new=captures[("base",name)],captures[("depth",name)]
             if name in ("sky","orbiter","lfo","env","patchbay","reverb","drums"):
                 assert old==new,name
-            elif name.startswith("living") or name.startswith("resonator") or name=="transition-stress":
-                assert old!=new,name
+            elif name.startswith("living"):
+                assert old==new,name
+            elif name.startswith("resonator") or name in ("transition-stress","tune-tap"):
+                assert old[144*240*3:]==new[144*240*3:],name
 
         print("PASS exact before/after audio and unchanged control panels; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable live-position mallet, freeze, all 60 directed mode transitions with held notes and 1/2/4 voices")
     finally:
