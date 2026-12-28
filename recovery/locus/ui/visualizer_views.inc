@@ -1,29 +1,4 @@
 /* Real transport counters and worker hit markers, never UI-generated notes. */
-static void draw_rs_orbiter(void){
-    static uint8_t seen[3];
-    static uint16_t pulse_ms[3];
-    const uint32_t counts[3]={orb_view.t1,orb_view.t2,orb_view.t3};
-    const uint16_t now=(uint16_t)fm1_ms;
-    cv_begin(240,VIS_H,C_BG);
-    for(int j=0;j<3;j++){
-        uint8_t n=(uint8_t)counts[j];
-        if(shown_page!=page){seen[j]=n;pulse_ms[j]=now-1000u;}
-        if(n!=seen[j]){seen[j]=n;pulse_ms[j]=now;}
-        int rx=26+j*19,ry=12+j*9,a=orb_view.x[j]/2;
-        uint16_t c=j==0?RS_PANEL_JADE:j==1?RS_PANEL_LILAC:RS_PANEL_CHAMP;
-        rs_ellipse(120,36,rx,ry,rs_tint(c,36+orb_view.x[3]/4));
-        int x=120+rs_sin(a+16)*rx/64,y=36+rs_sin(a)*ry/64;
-        rs_disk(x,y,5,rs_tint(c,48));rs_disk(x-1,y-1,3,c);
-        if((uint16_t)(now-pulse_ms[j])<160u){rs_ellipse(x,y,8,7,c);}
-        else pulse_ms[j]=now-1000u;
-        char v[12];fmt_int(v,(int32_t)(counts[j]%10000u));
-        cv_text(j*80+4,77,&FONT_S,j==0?"T1":j==1?"T2":"T3",c);
-        cv_text(j*80+25,77,&FONT_S,v,C_WHITE);
-    }
-    cv_rect(5,36,2,2,rs_tint(RS_PANEL_LILAC,30+orb_view.x[3]/2));
-    cv_rect(233,26,2,2,rs_tint(RS_PANEL_LILAC,30+orb_view.x[3]/2));
-    cv_blit(0,VIS_Y);
-}
 static void draw_rs_drums(void){
     static uint8_t seen[8];
     static uint16_t time[8];
