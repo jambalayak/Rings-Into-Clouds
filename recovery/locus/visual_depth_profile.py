@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 10D: softer live palette, continuous mallet tracking and lighter FM rendering."""
+"""Stage 10E: all Resonator shape controls drive shared live geometry."""
 import argparse
 from pathlib import Path
 import boot_identity_profile as prev
@@ -107,6 +107,14 @@ static const int8_t rs_wave[64]''')
     app=section(app,"living_background",[
         ("int px=8,py=30+j*22;","int px=8,py=30+j*22;\n            uint16_t ink=j==4?rs_tint(RS_V_GOLD,42):j&1?jade:lilac;"),
         ("living_line(strip,px,py,x,y,j==4?rs_tint(RS_V_GOLD,42):j&1?jade:lilac);","living_line(strip,px,py,x,y,ink);")])
+    # Replace only the foreground model renderer; both Home and Living Sky
+    # use the same bounded shape/brightness/damping/position mapping.
+    a=app.index(b"static void draw_resonator(void)")
+    b=app.index(b"\n}\n",a)+3
+    app=app[:a]+(Path(__file__).parent/"ui/reactive_resonator.inc").read_bytes()+app[b:]
+    a=app.index(b"static void living_resonator(")
+    b=app.index(b"\n}\n",a)+3
+    app=app[:a]+b"static void living_resonator(int strip,unsigned age)\n{\n    rs_reactive_resonator(strip,age);\n}\n"+app[b:]
     files[sky.APP]=app
     return files
 
