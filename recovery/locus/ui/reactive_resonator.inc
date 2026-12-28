@@ -93,10 +93,11 @@ static void rs_reactive_resonator(int strip,unsigned age){
             int x=120+(j-3)*spacing+(pos-500)/50,cy=30+(j*(9+structure/125))%35;
             int w=rs_v_focus(j*64/6,focus,damp);
             int sway=(e+2)*w*rs_sin(phase+j*8+focus)/4096;
+            int node=rs_v_bound(x+sway,16,223);
             uint16_t ink=rs_v_ink(j==pos*6/1000?RS_V_GOLD:j&1?RS_V_LAV:RS_V_JADE,54+w/2+(j<voices?4:0),bright);
-            rs_v_line(strip,x,7,x+sway,cy-ry,rs_v_ink(RS_V_LAV,62,bright));
-            rs_v_ellipse(strip,x+sway,cy,rx,ry,ink);
-            if(e)rs_v_ellipse(strip,x+sway,cy,rx+3+e/3,ry+4,rs_v_ink(RS_V_JADE,30,bright));
+            rs_v_line(strip,x,7,node,cy-ry,rs_v_ink(RS_V_LAV,62,bright));
+            rs_v_ellipse(strip,node,cy,rx,ry,ink);
+            if(e)rs_v_ellipse(strip,node,cy,rx+3+e/3,ry+4,rs_v_ink(RS_V_JADE,30,bright));
         }
     }
 }
