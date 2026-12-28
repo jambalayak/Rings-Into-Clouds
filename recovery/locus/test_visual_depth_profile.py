@@ -131,8 +131,8 @@ def main(root):
                 for model in range(5):
                     setup=["knob SELECT 1","frames 2"]*model+["knob K3 25","frames 6"]+hit+["midi 0x80 60 0","frames 48"]
                     one=region(capture(f"tail-{model}-a",setup))
-                    two=region(capture(f"tail-{model}-b",setup+["frames 3"]))
-                    quiet=setup+["master 0","frames 12"]
+                    two=region(capture(f"tail-{model}-b",setup+["frames 8"]))
+                    quiet=setup+["master 0","frames 80"]
                     ma=region(capture(f"tail-{model}-mute",quiet))
                     mb=region(capture(f"tail-{model}-mute-later",quiet+["frames 9"]))
                     assert ma==mb,("muted animation",model)
