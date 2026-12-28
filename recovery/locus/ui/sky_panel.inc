@@ -56,7 +56,6 @@ static void draw_sky_panel(void)
 {
     /* Cache only 11 small native parameter values. Updated on bank/page change,
      * not every display tick, and yield to the existing audio worker per tile. */
-    static int16_t values[11];
     static uint8_t flags;
     int force=shown_page!=page;
     if(force){
@@ -69,7 +68,7 @@ static void draw_sky_panel(void)
     }
     for(int slot=0;slot<11;slot++){
         int id=panel_param(page,slot);int32_t v=prm_get(id);
-        if(force||values[slot]!=v){sky_tile(slot,id,v);values[slot]=(int16_t)v;le_prepare();}
+        if(force||panel_values[slot]!=v){sky_tile(slot,id,v);panel_values[slot]=(int16_t)v;le_prepare();}
     }
     unsigned current=(le_param[LP_LOC_FREEZE]?1u:0u)|(le_sky_enabled?2u:0u);
     if(force||flags!=current){
