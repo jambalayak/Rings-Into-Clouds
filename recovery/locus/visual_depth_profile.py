@@ -44,6 +44,17 @@ static void rs_oct_hint(uint16_t ink){
     cv_text((120-text_w(&FONT_T,hint))/2,0,&FONT_T,hint,ink);
 }
 '''+app[b:]
+    # Stage 10J: scale only the Resonator view and expand control rows.
+    app=rep(app,"if(strip<0)cv_line(x0,y0,x1,y1,c);","if(strip<0)cv_line(24+x0*4/5,y0*4/5,24+x1*4/5,y1*4/5,c);")
+    app=rep(app,"if(strip<0)rs_ellipse(x,y,rx,ry,c);","if(strip<0)rs_ellipse(24+x*4/5,y*4/5,rx*4/5,ry*4/5,c);")
+    app=rep(app,"if(strip<0)rs_membrane(120,51,rx,ry,","if(strip<0)rs_membrane(120,51*4/5,rx*4/5,ry*4/5,")
+    app=rep(app,"if(strip<0)rs_disk(sx,sy,2,RS_V_GOLD);","if(strip<0)rs_disk(24+sx*4/5,sy*4/5,2,RS_V_GOLD);")
+    app=rep(app,"cv_begin(240,VIS_H,C_BG);\n    rs_reactive_resonator(-1,rs_res_age());\n    cv_blit(0,VIS_Y);","cv_begin(240,77,C_BG);\n    rs_reactive_resonator(-1,rs_res_age());\n    cv_blit(0,163);")
+    app=rep(app,"else if(slot<4){x=(slot-2)*120;y=44;w=120;h=50;}\n        else{x=(slot-4)*80;y=94;w=80;h=50;}","else if(slot<4){x=(slot-2)*120;y=44;w=120;h=60;}\n        else{x=(slot-4)*80;y=104;w=80;h=59;}")
+    app=rep(app,"cv_text((120-text_w(&FONT_T,hint))/2,0,&FONT_T,hint,ink);","cv_text((120-text_w(&FONT_S,hint))/2,0,&FONT_S,hint,C_WHITE);\n    (void)ink;")
+    app=rep(app,"rs_dial(25,29,16,v,p->lo,p->hi,accent,1);\n            rs_fit(53,11,w-55,\"FREQ\",text);\n            rs_fit(53,31,w-55,value,hot?RS_PANEL_CHAMP:val);","rs_dial(25,37,16,v,p->lo,p->hi,accent,1);\n            rs_fit(53,19,w-55,\"FREQ\",text);\n            rs_fit(53,39,w-55,value,hot?RS_PANEL_CHAMP:val);")
+    app=rep(app,"int cx=slot<4?27:15, cy=25;","int cx=slot<4?27:15, cy=31;")
+    app=rep(app,"rs_fit(tx,4,w-tx-2,l,text);\n            rs_fit(tx,27,w-tx-2,value,val);","rs_fit(tx,8,w-tx-2,l,text);\n            rs_fit(tx,34,w-tx-2,value,val);")
     files[sky.APP]=app
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
