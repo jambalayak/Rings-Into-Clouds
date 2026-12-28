@@ -43,13 +43,14 @@ def expected(root):
         l=l<0.f?-l:l; r=r<0.f?-r:r;
         if(l>visual_peak)visual_peak=l;
         if(r>visual_peak)visual_peak=r;
+      }
+      // Publish once after the last block; keep the established host trace
+      // anchor at the end of rings_batch intact.
+      if(t==b->n-1 && k+kRingsBlock==kTick) {
+        uint16_t measured=visual_peak>=1.f?32767u:static_cast<uint16_t>(visual_peak*32767.f);
+        uint16_t held=static_cast<uint16_t>((le_visual_res_peak*7u)/8u);
+        le_visual_res_peak=measured>held?measured:held;
       }""")
-    batch=rep(batch,"  rings_us =","""  if(b->n) {
-    uint16_t measured=visual_peak>=1.f?32767u:static_cast<uint16_t>(visual_peak*32767.f);
-    uint16_t held=static_cast<uint16_t>((le_visual_res_peak*7u)/8u);
-    le_visual_res_peak=measured>held?measured:held;
-  }
-  rings_us =""")
     engine=engine[:a]+batch+engine[b:]
     files.update({sky.APP:app,sky.ENGINE:engine,sky.HEADER:header})
     return files
