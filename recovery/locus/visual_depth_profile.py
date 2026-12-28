@@ -67,11 +67,14 @@ static void rs_oct_hint(uint16_t ink){
         """    const int res=le_master_amount, drum=le_drum_send;
     const int rev_active=res||drum||wet;
     const int a=res*60/1000,b=drum*60/1000;
-    static uint32_t shown_rev_tile FW_POOL;
     const uint32_t signature=(uint32_t)e|((uint32_t)rev_active<<5)|
         ((uint32_t)a<<6)|((uint32_t)b<<12);
-    if(shown_page==page && shown_rev_tile==signature)return;
-    shown_rev_tile=signature;
+    /* Sky/Orbiter panel cache is unused on this page and invalidated
+     * on page changes; share two entries rather than allocate RAM. */
+    if(shown_page==page && panel_values[0]==(int16_t)(signature&4095u) &&
+        panel_values[1]==(int16_t)(signature>>12))return;
+    panel_values[0]=(int16_t)(signature&4095u);
+    panel_values[1]=(int16_t)(signature>>12);
     cv_begin(240,VIS_H,C_BG);""")
     tile=rep(tile,"    int a=le_master_amount*60/1000,b=le_drum_send*60/1000;\n","")
     app=app[:a]+tile+app[b:]
