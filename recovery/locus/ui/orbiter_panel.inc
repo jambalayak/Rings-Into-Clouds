@@ -15,7 +15,7 @@ static const uint8_t orb_tiles[8][5]={
 };
 static const char* const orb_names[]={
     "DEJA VU","RATE","SPREAD","LENGTH","T BIAS","X BIAS","JITTER","STEPS",
-    "STRUM","PITCH","DRUM","MOD","BPM","TRANS"
+    "STRM","PIT","DRUM","MOD","BPM","TRN"
 };
 static void orb_tile(int slot,int id,int32_t v)
 {
