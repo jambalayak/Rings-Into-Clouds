@@ -12,12 +12,12 @@ def pixels(path):
 
 def press(key):return [f"btn {key}","frames 1",f"btn {key} up","frames 2"]
 def transition_stress():
-    # Stage 10F SELECT model and K2 voice encoders, with MIDI notes held through
+    # ALGO model and SELECT voice encoders, with MIDI notes held through
     # switches. Walk all directed model pairs at 1, 2, and 4 voices.
-    cmd=press("HOME")+["master 900","frames 4"]
+    cmd=["frames 3","master 900","frames 4"]
     current=0
     for poly in range(3):
-        if poly:cmd+=["knob K2 1","frames 4"]
+        if poly:cmd+=["knob SELECT 1","frames 4"]
         for start in range(5):
             for end in range(5):
                 if start==end:continue
@@ -25,7 +25,7 @@ def transition_stress():
                     if dest!=current:
                         step=1 if dest>current else -1
                         for _ in range(abs(dest-current)):
-                            cmd += [f"knob SELECT {step}","frames 1"]
+                            cmd += [f"knob ALGO {step}","frames 1"]
                         current=dest
                     if dest==start:
                         cmd+=["midi 0x90 60 110","midi 0x90 67 105","frames 3"]
@@ -41,9 +41,9 @@ def main(root):
     release=["midi 0x80 60 0","frames 30"]
     cases={}
     for i in range(5):
-        cases[f"resonator-{i}"]=press("HOME")+["knob SELECT 1","frames 2"]*i+hit
+        cases[f"resonator-{i}"]=["frames 3"]+["knob ALGO 1","frames 2"]*i+hit
     for i in range(4):
-        cases[f"living-{i}"]=press("FX")+["knob PRESET 1","frames 2"]+["knob ALGO 1","frames 2"]*i+press("GLO")+hit
+        cases[f"living-{i}"]=press("FX")+["knob PRESET 1","frames 2"]+["knob ALGO 1","frames 2"]*i+["frames 3"]+press("GLO")+hit
     cases["reverb"]=press("FX")*3+["knob K3 100","frames 4"]+hit
     cases["drums"]=press("GLO")*3+["knob ALGO 1","frames 3"]+press("EDIT")+["key 0 down","frames 4","key 0 up","frames 2"]
     cases["lfo"]=press("LFO")
@@ -52,7 +52,7 @@ def main(root):
     cases["sky"]=press("FX")
     cases["orbiter"]=press("SEQ")
     cases["transition-stress"]=transition_stress()
-    cases["tune-tap"]=press("HOME")+["frames 1","knob K3 1","frames 2"]+hit
+    cases["tune-tap"]=["frames 3"]+press("OCT+")+hit
     captures={}
     try:
         for label,files in (("base",base),("depth",variant)):
@@ -63,16 +63,17 @@ def main(root):
                 app=files[s.sky.APP]
                 hook=b"    if (page == P_VIS) {\n        draw_living_sky();"
                 assert app.count(hook)==1
-                app=b"#include <stdio.h>\n#include <stdlib.h>\n"+app.replace(hook,b"""    if(getenv("RS_PANEL_TRACE"))printf("RS_PANEL %d %u %d %d %d %d %d %d\\n",
+                app=b"#include <stdio.h>\n#include <stdlib.h>\n"+app.replace(hook,b"""    if(getenv("RS_PANEL_TRACE"))printf("RS_PANEL %d %u %d %d %d %d %d %d %d %d %d\\n",
                     page==P_RES,panel_bank,(int)prm_get(R_MODEL),(int)prm_get(R_POLY),
-                    (int)prm_get(R_TUNE),key_oct,page==P_SEQ,step_page);
+                    (int)prm_get(R_TUNE),key_oct,page==P_SEQ,step_page,page==P_VIS,page==P_GLOBAL,page==P_HOME);
 """+hook)
                 (root/s.sky.APP).write_bytes(app)
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
-                if label=="depth" and (name.startswith("resonator-") or name=="transition-stress"):
-                    cmd=[c.replace("knob SELECT ","knob ALGO ") if c.startswith("knob SELECT ") else c.replace("knob K2 ","knob SELECT ") for c in cmd]
-                if label=="depth" and name=="tune-tap":cmd=press("HOME")+press("OCT+")+hit
+                if label=="depth" and name.startswith("living-"):
+                    cmd=cmd[:-len(hit)-len(press("GLO"))-1]+press("HOME")*2+hit
+                if label=="depth" and name=="drums":
+                    cmd=["frames 3"]+press("GLO")*2+cmd[len(press("GLO")*3):]
                 stem=work/f"{label}-{name}"
                 if name=="transition-stress":
                     env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
@@ -93,7 +94,7 @@ def main(root):
                 settled=hit+["midi 0x80 60 0","master 0","frames 80"]
                 a=capture("settled",settled)
                 b=capture("settled-later",settled+["frames 80"])
-                c=capture("settled-bank",settled+press("HOME"))
+                c=capture("settled-bank",settled+press("HOME")*2)
                 assert a[144*240*3:]==b[144*240*3:]==c[144*240*3:],"mallet snaps"
                 # A post-strike POSITION turn must reposition the head without
                 # a subsequent note, while the vertical endpoint stays fixed.
@@ -123,7 +124,7 @@ def main(root):
                             idle=Path(str(stem)+"-idle.ppm")
                             active=Path(str(stem)+"-active.ppm")
                             living=Path(str(stem)+"-living.ppm")
-                            cmd=shape+[f"knob K{knob} {delta}","frames 6",f"screen {idle}"]+hit+[f"screen {active}"]+press("GLO")+[f"screen {living}","quit"]
+                            cmd=shape+[f"knob K{knob} {delta}","frames 6",f"screen {idle}"]+hit+[f"screen {active}"]+press("HOME")+[f"screen {living}","quit"]
                             subprocess.run([str(exe)],cwd=root,input="\n".join(cmd)+"\n",text=True,check=True,timeout=60,stdout=subprocess.DEVNULL)
                             views[level]=(region(pixels(idle)),region(pixels(active)),pixels(living))
                         low,high=views["min"],views["max"]
@@ -152,9 +153,11 @@ def main(root):
                 # via the host-only probe rather than interpreting pixels.
                 shape=capture("navigation-shape",["frames 5"])
                 assert shape==capture("navigation-home-cycle",press("HOME")*4+["frames 5"])
-                overview=capture("navigation-overview",press("GLO")*3+["frames 5"])
+                living=capture("navigation-living",press("HOME")+["frames 5"])
+                assert living!=shape
+                overview=capture("navigation-overview",press("GLO")*2+["frames 5"])
                 assert overview!=shape
-                assert shape==capture("navigation-glo-return",press("GLO")*4+["frames 5"])
+                assert shape==capture("navigation-glo-return",press("GLO")*3+["frames 5"])
                 def state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_PANEL_TRACE="1"),
                         input="\n".join(["frames 1"]+cmd+["frames 1","quit"])+"\n",text=True,check=True,
@@ -172,6 +175,13 @@ def main(root):
                 assert voice4[3]==2 and state(["knob SELECT -25","frames 3"])[-1][3]==0
                 assert state(["knob SELECT -25","frames 3","knob SELECT 1","frames 3"])[-1][3]==1
                 assert state(press("HOME")*4)[-1][:5]==idle[:5]
+                assert state(press("HOME"))[-1][8:]==(1,0,0)
+                assert state(press("HOME")*2)[-1][0]==1
+                assert state(press("GLO"))[-1][8:]==(0,1,0)
+                assert state(press("GLO")*2)[-1][8:]==(0,0,1)
+                assert state(press("GLO")*3)[-1][0]==1
+                assert state(press("HOME")+press("GLO")*3)[-1][8:]==(1,0,0)
+                assert state(press("FX")+press("HOME"))[-1][0]==1
                 assert state(press("FX")+["knob ALGO 1","knob SELECT 1","frames 4"]+press("HOME"))[-1][:5]==idle[:5]
                 tapup=press("OCT+");tapdown=press("OCT-")
                 def hold(button,n=40):return [f"btn {button}",f"frames {n}",f"btn {button} up","frames 3"]
@@ -192,11 +202,16 @@ def main(root):
                 assert other[4]==idle[4] and other[5]==idle[5]+1
                 seq=state(press("SEQ")*2+tapup+tapdown)
                 assert seq[-1][4]==idle[4] and seq[-1][5]==idle[5] and seq[-1][6]==1
-                print("PASS single HOME screen; ALGO model; SELECT polyphony; semitone tap; one octave hold; bounds; chords of buttons cancelled; page isolation")
+                print("PASS two HOME screens; GLO Global/Overview/return; moving frequency dial; ALGO model; SELECT polyphony; semitone tap; one octave hold; bounds; page isolation")
                 for knob in ("K1","K2","K3","K4"):
                     assert state([f"knob {knob} 1","frames 3"])[-1][:5]==idle[:5]
+                t1=capture("navigation-tune-one",tapup)
+                t12=capture("navigation-tune-octave",hold("OCT+",40))
+                # Only sample the dial, excluding the numeric readout and hint.
+                dial=lambda im:b"".join(im[(y*240+3)*3:(y*240+47)*3] for y in range(54,94))
+                assert dial(t1)!=dial(t12),"frequency dial did not rotate"
                 capture("navigation-tuning",hold("OCT+",40)+tapdown)
-                frozen=press("FX")+["knob PRESET 1","frames 2"]+press("GLO")+["frames 12"]+press("REC")+["frames 12"]
+                frozen=press("FX")+["knob PRESET 1","frames 2"]+press("HOME")*2+["frames 12"]+press("REC")+["frames 12"]
                 assert capture("frozen",frozen)==capture("frozen-later",frozen+["frames 30"])
                 assert len({captures[("depth",f"living-{i}")] for i in range(4)})==4
         for name in cases:
