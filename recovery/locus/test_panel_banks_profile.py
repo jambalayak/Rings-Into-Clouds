@@ -227,9 +227,13 @@ static void bank_test(void){
         orb_frames=[capture("orbiter-bank-"+str(i+1),press("SEQ")+([] if i==0 else ["knob SELECT "+str(i),"frames 3"])) for i in range(4)]
         assert len(set(orb_frames))==4
         # Fixed knob centers and 45% compositing (sample away from pointers).
-        assert px(orb_frames[0],55,70)==cap and px(orb_frames[1],55,70)==faded
-        assert px(orb_frames[0],177,70)==faded and px(orb_frames[1],177,70)==cap
-        assert px(orb_frames[2],55,70)==faded and px(orb_frames[3],177,70)==faded
+        # Pointer crosses some cap pixels at every setting: use a central
+        # square and majority RGB565 color rather than a single pixel.
+        def orb_cap(frame,x,y,color):
+            return sum(px(frame,x+dx,y+dy)==color for dx in range(-5,6) for dy in range(-5,6))>80
+        assert orb_cap(orb_frames[0],59,70,cap) and orb_cap(orb_frames[1],59,70,faded)
+        assert orb_cap(orb_frames[0],181,70,faded) and orb_cap(orb_frames[1],181,70,cap)
+        assert orb_cap(orb_frames[2],59,70,faded) and orb_cap(orb_frames[3],181,70,faded)
         assert capture("orbiter-playing",press("SEQ")+press("PLAY")+["frames 30"])==orb_frames[0]
         print("PASS Orbiter all eight original dials, six routing/tempo controls, 45% inactive ink and static playback panel")
         drum=press("HOME")+press("HOME")+["knob ALGO 1","frames 3"]+press("EDIT")
