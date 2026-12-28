@@ -19,11 +19,16 @@ def symbol(syms, name):
     return int(matches[0], 16)
 
 
-def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False,design_fx=False,native_mod=False,mod_store=False,mod_panel=False,env_source=False,lfo_sync=False,midi_keys=False,rotary_panel=False,panel_banks=False,fx_panel=False,reverb_space=False,wet_dry=False,boot_identity=False):
+def run(root, strict, storage_pool=False, resonator_profile=False, sky_profile=False, master_reverb=False, drums=False, orbiter=False, stage6=False,presets=False,design_fx=False,native_mod=False,mod_store=False,mod_panel=False,env_source=False,lfo_sync=False,midi_keys=False,rotary_panel=False,panel_banks=False,fx_panel=False,reverb_space=False,wet_dry=False,boot_identity=False,visual_depth=False):
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if head != PIN:
         raise RuntimeError(f"unexpected upstream: {head}")
-    if boot_identity:
+    if visual_depth:
+        if not (boot_identity and wet_dry and reverb_space and fx_panel and strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6 and presets and design_fx and native_mod and mod_store and mod_panel and env_source and lfo_sync and midi_keys and rotary_panel and panel_banks):
+            raise RuntimeError('Visual depth requires all previous gates')
+        from visual_depth_profile import verify
+        verify(root)
+    elif boot_identity:
         if not (wet_dry and reverb_space and fx_panel and strict and storage_pool and resonator_profile and sky_profile and master_reverb and drums and orbiter and stage6 and presets and design_fx and native_mod and mod_store and mod_panel and env_source and lfo_sync and midi_keys and rotary_panel and panel_banks):
             raise RuntimeError('Boot identity requires all previous gates')
         from boot_identity_profile import verify
@@ -218,8 +223,9 @@ if __name__ == "__main__":
     parser.add_argument('--reverb-space',action='store_true')
     parser.add_argument('--wet-dry',action='store_true')
     parser.add_argument('--boot-identity',action='store_true')
+    parser.add_argument('--visual-depth',action='store_true')
     args = parser.parse_args()
-    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets,args.design_fx,args.native_mod,args.mod_store,args.mod_panel,args.env_source,args.lfo_sync,args.midi_keys,args.rotary_panel,args.panel_banks,args.fx_panel,args.reverb_space,args.wet_dry,args.boot_identity)
+    run(args.reference.resolve(), args.require_project_reserves, args.storage_pool_variant, args.resonator_profile, args.sky_profile, args.master_reverb, args.drums, args.orbiter,args.stage6,args.presets,args.design_fx,args.native_mod,args.mod_store,args.mod_panel,args.env_source,args.lfo_sync,args.midi_keys,args.rotary_panel,args.panel_banks,args.fx_panel,args.reverb_space,args.wet_dry,args.boot_identity,args.visual_depth)
 
 
 
