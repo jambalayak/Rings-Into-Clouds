@@ -10,19 +10,19 @@
 #define C_GRAY RGB(128,128,128)
 #define VIS_H 96
 #define VIS_Y 144
-enum {P_RES,P_LOC_A,P_LOC_B,P_DRUM,P_ONLY_K,P_HOME,P_COUNT};
+enum {P_RES,P_LOC_A,P_LOC_B,P_DRUM,P_ONLY_K,P_HOME,P_VIS,P_COUNT};
 enum {F_ENUM,F_NOTE,F_MIDI,F_PCT};
 enum {D_SEND=1,L_POS=1,L_SIZE=1,L_PITCH=0,O_RES_LOC=1,L_DENS=1,L_TEX=1,L_BLEND=1,L_SPREAD=1,L_FB=1,L_MODE=2,L_QUALITY=2};
-enum {LP_RES_STRUCT,LP_RES_POS,LP_RES_MODEL,LP_LOC_FREEZE};
+enum {LP_RES_STRUCT,LP_RES_POS,LP_RES_MODEL,LP_LOC_FREEZE,LP_LOC_MODE};
 enum {LS_BPM,LS_PLAY};
 typedef struct {int32_t lo,hi;int fmt;} prm_t;
 static const prm_t PRM[]={{-24,24,F_PCT},{0,1000,F_PCT},{0,4,F_ENUM}};
 static const int8_t PAGE_PRM[P_COUNT][7]={
     {2,2,0,1,1,1,1},{2,0,2,1,1,1,1},{2,0,2,1,1,1,2},
-    {2,1,1,-1,-1,-1,-1},{-1,-1,-1,1,1,2,-1},{-1,-1,-1,-1,-1,-1,-1}
+    {2,1,1,-1,-1,-1,-1},{-1,-1,-1,1,1,2,-1},{-1,-1,-1,-1,-1,-1,-1},{-1,-1,-1,-1,-1,-1,-1}
 };
 static int page,touched=-1,shown_page=-1;static uint32_t fm1_ms,touched_ms;
-static int le_param[4],le_drum_kit,le_drum_volume=800,le_sky_enabled,ls_param[2]={120,0};
+static int le_param[5],le_drum_kit,le_drum_volume=800,le_sky_enabled,ls_param[2]={120,0};
 static const char *N_MODEL[]={"MODAL","SYMPATHY","STRING","FM VOICE","CHORDS"};
 static const char *N_DRUM_KIT[]={"STANDARD","80","PERC"};
 static int W,H,sample_mode;static uint8_t le_visual_res_hit;static uint16_t le_visual_res_position;
@@ -62,6 +62,8 @@ static unsigned mod_src,mod_dest,mod_module,mod_full;
 static int mod_route_amount(void){return 50;}
 static unsigned mod_lfo_index(void){return 0;}
 #include "visualizer_views.inc"
+static unsigned frame_n;
+#include "living_sky.inc"
 
 int main(void){
     assert(panel_bank_count(P_RES)==2);
@@ -118,7 +120,18 @@ int main(void){
     page=P_LFO1;
     for(unsigned w=0;w<5;w++){for(int j=0;j<4;j++){mod_ui.lfo[j].waveform=w;mod_ui.lfo[j].depth=32767;mod_ui.lfo[j].offset=0xffffffffu;mod_ui.lfo[j].unipolar=j&1;le_visual_cv[j]=j&1?32767:-32768;}draw_rs_mod();}
     page=P_PATCH;draw_rs_mod();mod_module=1;draw_rs_mod();
+    page=P_VIS;shown_page=-1;le_sky_enabled=1;le_master_enabled=1;le_rev_diag[RD_WET]=32768;
+    for(int mode=0;mode<4;mode++)for(int model=0;model<5;model++){
+        le_param[LP_LOC_MODE]=mode;le_param[LP_RES_MODEL]=model;
+        ++le_visual_res_hit;le_visual_res_position=1000;fm1_ms+=40;
+        for(int j=0;j<8;j++)++le_visual_drum_hit[j];
+        draw_living_sky();shown_page=P_VIS;
+        fm1_ms+=35;draw_living_sky();
+    }
+    uint16_t phase=living_sky_phase;le_param[LP_LOC_FREEZE]=1;
+    fm1_ms+=500;draw_living_sky();assert(living_sky_phase==phase);
+    le_sky_enabled=0;draw_living_sky();
     assert(calls>3000);
-    puts("PASS two Resonator banks, continuous mallet recoil and held endpoint, all module primitive bounds");
+    puts("PASS all module bounds, Living Sky strips, all five models/four modes, freeze phase, Home and mallet");
 }
 
