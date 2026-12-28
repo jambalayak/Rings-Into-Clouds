@@ -118,8 +118,8 @@ def main(root):
                         if param=="brightness":
                             assert all(luminance(high[i])>luminance(low[i]) for i in range(3)),(model,param)
                         print("PASS reactive",model,param,*(changed(low[i],high[i]) for i in range(3)))
-                # A fresh strike at full damping must be settled earlier than
-                # at zero damping (same frame count, same model, no knob move).
+                # A fresh strike at minimum DAMP must settle earlier than
+                # at maximum DAMP (same frame count, same model, no knob move).
                 # Compare with a late reference at each damping endpoint,
                 # ignoring the independent modal mallet by using the string model.
                 shape=press("HOME")+["knob K1 1","frames 2"]+press("HOME")*2
@@ -127,8 +127,8 @@ def main(root):
                     setup=shape+[f"knob K3 {delta}","frames 6"]+hit+["midi 0x80 60 0"]
                     early=region(capture(f"damp-{label}-early",setup+["frames 18"]))
                     late=region(capture(f"damp-{label}-late",setup+["frames 80"]))
-                    if delta>0:assert early==late,"high damping did not settle"
-                    else:assert early!=late,"low damping stopped too soon"
+                    if delta<0:assert early==late,"minimum DAMP did not settle"
+                    else:assert early!=late,"maximum DAMP stopped too soon"
                 frozen=press("FX")+["knob PRESET 1","frames 2"]+press("GLO")+["frames 12"]+press("REC")+["frames 12"]
                 assert capture("frozen",frozen)==capture("frozen-later",frozen+["frames 30"])
                 assert len({captures[("depth",f"living-{i}")] for i in range(4)})==4
