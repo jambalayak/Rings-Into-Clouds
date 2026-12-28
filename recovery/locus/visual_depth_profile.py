@@ -1,87 +1,99 @@
 #!/usr/bin/env python3
-"""Stage 10H: frequency dial and Living Sky as the second HOME page."""
+"""Stage 10I: open DIN-family typography across the on-device interface."""
 import argparse
+import base64
+import hashlib
+import re
 from pathlib import Path
-import visual_depth_stage10g as prev
+import visual_depth_stage10h as prev
 sky=prev.sky
 rep=sky.replace
+FONT_GEN="tools/gen_font.py"
+FONT="assets/fonts/D-DIN.ttf"
+OFL="assets/fonts/D-DIN-OFL.txt"
+FONTLOG="assets/fonts/D-DIN-FONTLOG.txt"
+ASSETS={FONT,OFL,FONTLOG}
+FONT_SHA="705bece88e33c8f86d0ace0c7d93ee143b745cba7a99643753a4f91c3c22e204"
 
 def expected(root):
     files=prev.expected(root)
     app=files[sky.APP]
-    # Full hint in a small 5x7 pixel face, in one line above the dial.
-    # The normal 16px font would exceed the 120px tile width.
-    app=rep(app,"static void draw_slot(int slot,int id,int32_t v)", """static void rs_oct_hint(uint16_t ink){
-    /* OCT +/- (or hold), 17 glyphs, 5 pixels wide plus spacing. */
-    static const uint8_t glyph[17][7]={
-        {14,17,17,17,17,17,14}, {14,17,16,16,16,17,14}, {31,4,4,4,4,4,4},
-        {0,0,0,0,0,0,0}, {0,4,4,31,4,4,0}, {1,1,2,4,8,16,16},
-        {0,0,0,31,0,0,0}, {0,0,0,0,0,0,0}, {2,4,8,8,8,4,2},
-        {0,0,14,17,17,17,14}, {0,0,22,25,16,16,16}, {0,0,0,0,0,0,0},
-        {16,16,22,25,17,17,17}, {0,0,14,17,17,17,14}, {12,4,4,4,4,4,14},
-        {1,1,13,19,17,19,13}, {8,4,2,2,2,4,8}
-    };
-    for(unsigned i=0;i<17;i++)for(unsigned y=0;y<7;y++)for(unsigned x=0;x<5;x++)
-        if(glyph[i][y]&(16u>>x))cv_rect(9+(int)(6*i+x),1+(int)y,1,1,ink);
+    # Only page titles are recased. Acronyms stay uppercase; parameter
+    # labels, enum values, mode names and units retain their earlier case.
+    a=app.index(b"static const char* const PAGE_TITLE[P_COUNT]")
+    b=app.index(b"};",a)+2
+    block=app[a:b]
+    def title(m):
+        value=m.group(1).decode()
+        return ('"'+ ' '.join(w if w in ("ENV","LFO","MIDI","FX") else w.capitalize() for w in value.split(" "))+'"').encode()
+    app=app[:a]+re.sub(rb'"([^"]*)"',title,block)+app[b:]
+    app=rep(app,'"SKY: GRANULAR AUDIO PROCESSOR"','"Sky: Granular Audio Processor"')
+    app=rep(app,'cv_text(4,4,&FONT_S,"ORBITER",C_WHITE);','cv_text(4,4,&FONT_S,"Orbiter",C_WHITE);')
+    app=rep(app,'cv_text(6,4,&FONT_S,"OVERVIEW",C_WHITE);','cv_text(6,4,&FONT_S,"Overview",C_WHITE);')
+    # The last hand-drawn text (tiny encoder numbers and octave hint) uses
+    # the same DIN family as the other screen text. Keep badge geometry.
+    a=app.index(b"static void rs_knob_number(")
+    b=app.index(b"static void draw_slot(",a)
+    app=app[:a]+b'''static void rs_knob_number(int x,int y,unsigned k,uint16_t color)
+{
+    char n[2]={(char)('0'+k),0};
+    cv_text(x,y,&FONT_T,n,color);
 }
-static void draw_slot(int slot,int id,int32_t v)""")
-    app=rep(app,'''cv_text(1,4,&FONT_S,"OCT +/-",accent);
-            rs_fit(57,4,w-59,"FREQ",text);
-            rs_fit(1,27,w-2,value,hot?RS_PANEL_CHAMP:val);''',
-        '''rs_oct_hint(accent);
-            rs_dial(25,29,16,v,p->lo,p->hi,accent,1);
-            rs_fit(53,11,w-55,"FREQ",text);
-            rs_fit(53,31,w-55,value,hot?RS_PANEL_CHAMP:val);''')
-    # HOME: instrument panel -> combined visualiser -> instrument panel.
-    # HOME from elsewhere always returns to the instrument panel.
-    app=rep(app,"/* HOME always opens the same Resonator screen. */\n                page=P_RES;",
-        """/* HOME cycles Resonator and Living Sky, defaulting to Resonator from elsewhere. */
-                if(page==P_RES){page=P_VIS;shown_page=-1;}
-                else page=P_RES;""")
-    app=rep(app,"""        if (page == P_VIS)
-            page = P_GLOBAL;
-        else if (page == P_GLOBAL)
-            page = P_HOME;
-        else if (page == P_HOME)
-            page = page_back;
-        else {
-            page_back = page;
-            page = P_VIS;
-            shown_page=-1;
-        }
-    }
-    if (page != P_VIS && page != P_GLOBAL && page != P_HOME)
-        page_back = page;""",
-        """        if (page == P_GLOBAL)
-            page = P_HOME;
-        else if (page == P_HOME)
-            page = page_back;
-        else {
-            page_back = page;
-            page = P_GLOBAL;
-        }
-    }
-    if (page != P_GLOBAL && page != P_HOME)
-        page_back = page;""")
-    app=rep(app,"fw_led_button(FW_BTN_HOME, page == P_RES);","fw_led_button(FW_BTN_HOME, page == P_RES || page == P_VIS);")
-    app=rep(app,"fw_led_button(FW_BTN_GLO, page == P_VIS || page == P_GLOBAL || page == P_HOME);","fw_led_button(FW_BTN_GLO, page == P_GLOBAL || page == P_HOME);")
+static void rs_oct_hint(uint16_t ink){
+    const char* hint="OCT +/- (or hold)";
+    cv_text((120-text_w(&FONT_T,hint))/2,0,&FONT_T,hint,ink);
+}
+'''+app[b:]
     files[sky.APP]=app
+    fontdir=Path(__file__).parent/"fonts"
+    data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
+    assert hashlib.sha256(data).hexdigest()==FONT_SHA
+    files[FONT]=data
+    files[OFL]=(fontdir/"D-DIN-OFL.txt").read_bytes()
+    files[FONTLOG]=(fontdir/"D-DIN-FONTLOG.txt").read_bytes()
+    git=sky.stage1.git
+    gen=git(root,"show",f"HEAD:{FONT_GEN}")
+    gen=rep(gen,'SIZES = [("S", "ter-u16n.bdf", 16, 1, True, 32, 255),   # Latin-1 (Hügelton needs the umlaut)\n         ("L", "ter-u16n.bdf", 16, 2, True, 32, 95)]   # values / titles: digits, signs, capitals',
+        '''# D-DIN original font from Datto/Monotype, SIL OFL 1.1.
+# S retains the old 16px row height; L shares its 2x raster; T is compact UI text.
+SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
+         ("L", "D-DIN.ttf", 15, 2, False, 32, 95),
+         ("T", "D-DIN.ttf", 9, 1, False, 32, 126)]''')
+    gen=rep(gen,'font = ImageFont.truetype(str(FONTS / ttf), px)\n    feats = None if pixel else ["tnum"]',
+        'font = ImageFont.truetype(str(FONTS / ttf), px, layout_engine=ImageFont.Layout.BASIC)\n    feats = None')
+    gen=rep(gen,'    glyphs = []\n    for c in range(first, last + 1):\n        ch = chr(c)\n        adv = int(round(font.getlength(ch, features=feats)))\n        bw = adv + 2 * PAD',
+        '''    glyphs = []
+    # D-DIN's figures are proportional even when tnum is requested.
+    # Allocate equal-width advances so rapidly changing values do not jitter.
+    digit_adv = max(int(round(font.getlength(d, features=feats))) for d in "0123456789")
+    for c in range(first, last + 1):
+        ch = "?" if 127 <= c <= 159 else chr(c)
+        natural_adv = int(round(font.getlength(ch, features=feats)))
+        adv = digit_adv if ch in "0123456789" else natural_adv
+        bw = adv + 2 * PAD''')
+    gen=rep(gen,'ImageDraw.Draw(img).text((PAD, 0), ch, font=font, fill=255, features=feats)',
+        'ImageDraw.Draw(img).text((PAD+(adv-natural_adv)//2, 0), ch, font=font, fill=255, features=feats)')
+    gen=rep(gen,'if scale > 1 and pixel and base is not None:', 'if scale > 1 and base is not None:')
+    files[FONT_GEN]=gen
     return files
 
 def verify(root,apply=False):
     if apply:
-        prev.prev.prev.prev.verify(root)
-        for path,data in expected(root).items():(root/path).write_bytes(data)
+        prev.prev.prev.prev.prev.verify(root)
+        for path,data in expected(root).items():
+            (root/path).parent.mkdir(parents=True,exist_ok=True)
+            (root/path).write_bytes(data)
     files=expected(root)
     for path,data in files.items():assert (root/path).read_bytes()==data,path
     baseline=prev.expected(root)
-    assert set(files)==set(baseline)
-    assert all(files[p]==baseline[p] for p in files if p!=sky.APP)
-    git=sky.stage1.git;storage=sky.storage;logo=prev.prev.prev.prev.LOGO
+    assert set(files)==set(baseline)|ASSETS|{FONT_GEN}
+    assert all(files[p]==baseline[p] for p in baseline if p!=sky.APP)
+    git=sky.stage1.git;storage=sky.storage;logo=prev.prev.prev.prev.prev.LOGO
     assert (root/storage.PATH).read_bytes()==git(root,"show",f"HEAD:{storage.PATH}").replace(storage.OLD,storage.NEW)
-    tracked=set(git(root,"diff","--name-only","HEAD","--","firmware","third_party","tools","host").decode().splitlines())
-    assert tracked==(set(files)-{logo})|{storage.PATH},tracked
-    assert set(git(root,"ls-files","--others","--exclude-standard","--","firmware","third_party","tools","host").decode().splitlines())<={logo}
+    tracked=set(git(root,"diff","--name-only","HEAD","--","firmware","third_party","tools","host","assets").decode().splitlines())
+    assert tracked==(set(files)-{logo}-ASSETS)|{storage.PATH},tracked
+    untracked=set(git(root,"ls-files","--others","--exclude-standard","--","firmware","third_party","tools","host","assets").decode().splitlines())
+    assert untracked<={logo}|ASSETS,untracked
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("root",type=Path);p.add_argument("--apply",action="store_true")
