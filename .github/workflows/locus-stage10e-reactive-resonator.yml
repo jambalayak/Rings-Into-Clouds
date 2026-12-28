@@ -1,13 +1,13 @@
 name: RESONANT SKY Stage 10E reactive Resonator visual regression
 on:
   push:
-    branches: [feature/resonant-sky-locus-stage10e-reactive-resonator]
+    branches: [feature/resonant-sky-locus-stage10e-reactive-resonator-v2]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   reference:
-    if: github.ref == 'refs/heads/feature/resonant-sky-locus-stage10e-reactive-resonator'
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-stage10e-reactive-resonator-v2'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
