@@ -101,24 +101,24 @@ def main(root):
                 a=capture("settled",settled)
                 b=capture("settled-later",settled+["frames 80"])
                 c=capture("settled-bank",settled+press("HOME")*2)
-                assert a[144*240*3:]==b[144*240*3:]==c[144*240*3:],"mallet snaps"
+                assert a[163*240*3:]==b[163*240*3:]==c[163*240*3:],"mallet snaps"
                 # A post-strike POSITION turn must reposition the head without
                 # a subsequent note, while the vertical endpoint stays fixed.
                 right=settled+["knob K4 25","frames 8"]
                 left=right+["knob K4 -25","frames 8"]
                 r=capture("mallet-right",right)
                 l=capture("mallet-left",left)
-                assert r[144*240*3:]!=l[144*240*3:],"mallet ignores position after a strike"
-                assert l[144*240*3:]==capture("mallet-left-later",left+["frames 80"])[144*240*3:],"mallet snapped after knob turn"
+                assert r[163*240*3:]!=l[163*240*3:],"mallet ignores position after a strike"
+                assert l[163*240*3:]==capture("mallet-left-later",left+["frames 80"])[163*240*3:],"mallet snapped after knob turn"
                 def px(im,x,y):return tuple(im[(y*240+x)*3:(y*240+x)*3+3])
                 def gold(p):return all(abs(a-b)<=8 for a,b in zip(p,(219,200,169)))
-                assert gold(px(r,185,179)) and gold(px(l,55,179)),("settled head endpoint",px(r,185,179),px(l,55,179))
+                assert gold(px(r,172,191)) and gold(px(l,68,191)),("settled head endpoint",px(r,172,191),px(l,68,191))
                 active=capture("mallet-active-right",hit+["knob K4 25","frames 4"])
-                assert any(gold(px(active,185,y)) for y in range(179,196)),"mallet ignores position during recoil"
+                assert any(gold(px(active,172,y)) for y in range(191,205)),"mallet ignores position during recoil"
                 # Actual physical K1-K4 input, two endpoints, all five models.
                 # Compare only the visual tile (not the changed knob/readout).
                 # Also compare the corresponding full Living Sky foreground.
-                def region(im):return im[144*240*3:]
+                def region(im):return im[163*240*3:]
                 def changed(a,b):return sum(a[i:i+3]!=b[i:i+3] for i in range(0,len(a),3))
                 def luminance(im):return sum(im[0::3])*3+sum(im[1::3])*6+sum(im[2::3])
                 for model in range(5):
@@ -214,7 +214,7 @@ def main(root):
                 t1=capture("navigation-tune-one",tapup)
                 t12=capture("navigation-tune-octave",hold("OCT+",40))
                 # Only sample the dial, excluding the numeric readout and hint.
-                dial=lambda im:b"".join(im[(y*240+3)*3:(y*240+47)*3] for y in range(54,94))
+                dial=lambda im:b"".join(im[(y*240+3)*3:(y*240+47)*3] for y in range(62,104))
                 assert dial(t1)!=dial(t12),"frequency dial did not rotate"
                 capture("navigation-tuning",hold("OCT+",40)+tapdown)
                 capture("navigation-font-sky",press("FX"))
@@ -233,11 +233,11 @@ def main(root):
             if name.startswith("living"):
                 assert old==new,name # artwork / audio-reactive geometry only
             elif name.startswith("resonator") or name in ("transition-stress","tune-tap"):
-                assert old[144*240*3:]==new[144*240*3:],name
-                assert old[:144*240*3]!=new[:144*240*3],name
+                assert old[163*240*3:]!=new[163*240*3:],name
+                assert old[:163*240*3]!=new[:163*240*3],name
             else:
                 assert old!=new,name # font and/or page title changed
-        print("PASS exact before/after audio and unchanged Resonator geometry; DIN text and title-case page headers; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable live-position mallet, freeze, all 60 directed mode transitions with held notes and 1/2/4 voices")
+        print("PASS exact before/after audio and scaled Resonator geometry; DIN text and title-case page headers; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable live-position mallet, freeze, all 60 directed mode transitions with held notes and 1/2/4 voices")
     finally:
         for path,data in variant.items():(root/path).write_bytes(data)
     s.verify(root)
