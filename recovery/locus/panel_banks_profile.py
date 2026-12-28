@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 9H: Living Sky performance view on existing GLO visualizer."""
+"""Stage 9I: fixed Marbles-style Orbiter panel; existing audio and Living Sky preserved."""
 import argparse
 from pathlib import Path
 import rotary_panel_profile as prev
@@ -26,10 +26,11 @@ def expected(root):
     app=app[:a]+header+app[b:]
     a=app.index(b"/* Stage 9A:");b=app.index(b"static void draw_slots(void)",a)
     app=app[:a]+(here/"banked_rotary.inc").read_bytes()+b"\n"+app[b:]
-    app=rep(app,"static void draw_page(void)",(here/"resonator_view.inc").read_text()+"\n"+(here/"sky_panel.inc").read_text()+"\nstatic void draw_page(void)")
+    app=rep(app,"static void draw_page(void)",(here/"resonator_view.inc").read_text()+"\n"+(here/"sky_panel.inc").read_text()+"\n"+(here/"orbiter_panel.inc").read_text()+"\nstatic void draw_page(void)")
     app=rep(app,"    if(page==P_PROJECT){draw_project();shown_page=page;return;}",
         '''    if(page==P_PROJECT){draw_project();shown_page=page;return;}
     if(panel_is_sky(page)){draw_sky_panel();shown_page=page;le_prepare();return;}
+    if(panel_is_orbiter(page)){draw_orbiter_panel();shown_page=page;le_prepare();return;}
     if(page==P_HOME){
         if(shown_page!=page||frame_n%3u==0u)draw_home();
         shown_page=page;le_prepare();return;
@@ -109,7 +110,7 @@ def expected(root):
         app=app[:start]+app[end:]
     app=rep(app,"static void draw_page(void)",(here/"visualizer_views.inc").read_text()+"\nstatic void draw_page(void)")
     app=rep(app,"static void draw_page(void)\n{","static void draw_page(void)\n{\n    rs_resonator_observe();")
-    app=rep(app,"draw_orbiter(); break;","draw_rs_orbiter(); break;")
+    app=rep(app,"draw_orbiter(); break;","break; /* full panel above */")
     app=rep(app,"draw_drums(); break;","draw_rs_drums(); break;")
     app=rep(app,"draw_mod_panel(); break;","draw_rs_mod(); break;")
     app=rep(app,"case P_GLOBAL: case P_REVERB: case P_REV_SENDS: draw_global(); break;","case P_GLOBAL: draw_global(); break;\n        case P_REVERB: case P_REV_SENDS: draw_rs_reverb(); break;")
