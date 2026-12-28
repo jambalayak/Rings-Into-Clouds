@@ -121,3 +121,10 @@ jobs:
         run: python3 recovery/locus/test_boot_identity_profile.py .locus-reference --native
       - name: Confirm no package generated
         run: test -z "$(find .locus-reference/build -name '*.fwsc' -print)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage10j-simulator-screens
+          path: .locus-reference/build/rs-visual-depth/*.ppm
+          include-hidden-files: true
+          if-no-files-found: warn
