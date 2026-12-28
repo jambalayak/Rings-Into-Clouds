@@ -23,6 +23,7 @@ static void banks_audio_setup(void){
     if(!strncmp(mode,"model",5)){page=P_RES;le_param[LP_RES_MODEL]=atoi(mode+5);}
     else if(!strncmp(mode,"sky",3)){page=P_LOC_A;le_param[LP_LOC_MODE]=atoi(mode+3);le_sky_enabled=1;}
     else if(!strcmp(mode,"drums"))page=P_DRUM;
+
 }
 """
     probe=b"""
@@ -125,12 +126,22 @@ static void bank_test(void){
     bank_press(FW_BTN_HOME);assert(page==P_RES&&panel_bank==1);
     bank_press(FW_BTN_HOME);assert(page==P_HOME);
     bank_press(FW_BTN_HOME);assert(page==P_RES&&panel_bank==0);
+    bank_press(FW_BTN_GLO);assert(page==P_VIS);
+    bank_press(FW_BTN_GLO);assert(page==P_GLOBAL);
+    bank_press(FW_BTN_GLO);assert(page==P_RES&&panel_bank==0);
+    bank_press(FW_BTN_GLO);assert(page==P_VIS);
+    int playing=ls_param[LS_PLAY];
+    bank_press(FW_BTN_PLAY);assert(ls_param[LS_PLAY]!=playing&&page==P_VIS);
+    bank_press(FW_BTN_HOME);assert(page==P_HOME&&ls_param[LS_PLAY]!=playing);
+    bank_press(FW_BTN_PLAY);assert(ls_param[LS_PLAY]==playing);
+    bank_press(FW_BTN_HOME);assert(page==P_RES&&panel_bank==0);
     puts("PASS all page banks unique K1-K4, inactive no-op, atomic bank change, Home track selection, FX/Orbiter/project navigation");
 }
 """
     cmds=["master 800","frames 15","midi 0x90 60 110","frames 8","midi 0x90 67 85","frames 20","midi 0x80 60 0","midi 0x80 67 0","frames 40"]
     cases=[("model"+str(i),cmds) for i in range(5)]+[("sky"+str(i),cmds) for i in range(4)]+[
         ("drums",["master 800","frames 10","key 0 down","frames 2","key 0 up","frames 60"]),
+        ("living",["btn GLO","frames 1","btn GLO up","frames 2"]+cmds),
         ("play",["master 800","frames 10","btn PLAY","frames 1","btn PLAY up","frames 60"])]
     try:
         for label,files in (("base",base),("variant",variant)):
@@ -206,6 +217,19 @@ static void bank_test(void){
         capture("visual-lfo",press("LFO"))
         capture("visual-env",press("ENV"))
         capture("visual-patchbay",press("ARP"))
+        living_idle=capture("living-sky-bypass",press("GLO")+["frames 12"])
+        living=[]
+        for mode in range(4):
+            commands=press("FX")+["knob PRESET 1","frames 2"]+["knob ALGO 1","frames 2"]*mode+press("GLO")+["frames 12"]
+            living.append(capture(f"living-sky-mode-{mode}",commands))
+        assert len(set(living+[living_idle]))==5
+        commands=press("FX")+["knob PRESET 1","frames 2"]+press("GLO")+["frames 12"]+press("REC")+["frames 12"]
+        frozen1=capture("living-sky-freeze",commands)
+        frozen2=capture("living-sky-freeze-later",commands+["frames 30"])
+        assert frozen1==frozen2
+        capture("living-sky-return",press("GLO")+press("HOME"))
+        print("PASS Living Sky GLO navigation, four backgrounds, bypass and frozen phase")
+
         print("PASS module visualizer capture set (drums, Orbiter, reverb, LFO, ENV, patchbay)")
         print("PASS actual HOME cycle, two bank highlights, retained mallet endpoint and five distinct model visuals")
     finally:
@@ -214,5 +238,6 @@ static void bank_test(void){
         for path,data in variant.items():(root/path).write_bytes(data)
     s.verify(root)
 if __name__=="__main__":main(Path(sys.argv[1]).resolve())
+
 
 
