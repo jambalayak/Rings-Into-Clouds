@@ -28,6 +28,7 @@ static void fx_audio_setup(void){
     if(!strcmp(m,"drum-wet")){le_drum_send=1000;le_master_mix=1000;}
     if(!strcmp(m,"both-wet")){le_master_amount=1000;le_drum_send=1000;le_master_mix=1000;}
     if(!strcmp(m,"both-muted")){le_master_amount=1000;le_drum_send=1000;le_master_mix=0;}
+    if(!strcmp(m,"tail")||!strcmp(m,"dry-tail"))le_master_decay=1000;
     if(!strcmp(m,"tail")){le_master_amount=1000;le_master_mix=1000;}
 """)
     probe=b"""
@@ -119,11 +120,13 @@ static void fx_test(void){
         for mode,pcm in audio.items():
             assert max(max(abs(l),abs(r)) for l,r in pcm)<32767,mode
         # Sending zero stops new excitation but not the already-generated tail.
-        tail_cmd=notes+press("FX")*3+["knob K3 -100","frames 3","frames 90"]
+        tail_cmd=["master 800","frames 30"]+press("FX")*3+[
+            "midi 0x90 60 110","frames 12","midi 0x80 60 0","frames 2",
+            "knob K3 -100","frames 3","frames 24"]
         for mode in ("tail","dry-tail"):
             os.environ["RS_FX_AUDIO"]=mode
             audio[mode]=d.mix(d.render(root,work/mode,tail_cmd))
-        assert audio["tail"][-24000:-12000]!=audio["dry-tail"][-24000:-12000],"tail cut at zero send"
+        assert audio["tail"][-8000:]!=audio["dry-tail"][-8000:],"tail cut at zero send"
         print("PASS both independent sends, Mix zero exact dry, audible wet return, no hard rails, natural zero-send tail")
         os.environ.pop("RS_FX_AUDIO",None)
         def capture(name,cmd):
