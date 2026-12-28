@@ -67,7 +67,7 @@ static void rs_oct_hint(uint16_t ink){
         """    const int res=le_master_amount, drum=le_drum_send;
     const int rev_active=res||drum||wet;
     const int a=res*60/1000,b=drum*60/1000;
-    static uint32_t shown_rev_tile;
+    static uint32_t shown_rev_tile FW_POOL;
     const uint32_t signature=(uint32_t)e|((uint32_t)rev_active<<5)|
         ((uint32_t)a<<6)|((uint32_t)b<<12);
     if(shown_page==page && shown_rev_tile==signature)return;
