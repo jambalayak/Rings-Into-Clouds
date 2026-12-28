@@ -71,6 +71,11 @@ def main(root):
                     page==P_RES,panel_bank,(int)prm_get(R_MODEL),(int)prm_get(R_POLY),
                     (int)prm_get(R_TUNE),key_oct,page==P_SEQ,step_page,page==P_VIS,page==P_GLOBAL,page==P_HOME);
 """+hook)
+                # Count actual lower-tile draws, not the ordinary UI frames.
+                # The trace is host-only and sits after the cache guard.
+                marker=b"    shown_rev_tile=signature;"
+                assert app.count(marker)==1
+                app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 (root/s.sky.APP).write_bytes(app)
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
@@ -97,6 +102,24 @@ def main(root):
                     path=work/(name+".ppm")
                     subprocess.run([str(exe)],cwd=root,input="\n".join(cmd+[f"screen {path}","quit"])+"\n",text=True,check=True,timeout=60)
                     return pixels(path)
+                # Idle on Master Rev for many frames: one tile transfer,
+                # then a low send (the reported state), another idle interval,
+                # and a Home/FX round trip. The tile must repaint on re-entry.
+                def rev_trace(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_REVERB_TRACE="1"),
+                        input="\n".join(cmd+["quit"])+"\n",text=True,check=True,timeout=60,
+                        stdout=subprocess.PIPE)
+                    return [int(row.split()[1]) for row in run.stdout.splitlines() if row.startswith("RS_REVERB ")]
+                rev=press("FX")*3+["knob K3 -100","knob K4 -100","frames 12"]
+                idle=rev_trace(rev)
+                assert idle and rev_trace(rev+["frames 90"])==idle,("idle tile redraw",idle)
+                low=rev+["knob K3 1","frames 12"]
+                active=rev_trace(low)
+                assert len(active)==len(idle)+1 and active[-1]&32,("low-send tile did not repaint",active)
+                assert rev_trace(low+["frames 90"])==active,"low-send unchanged tile redraw"
+                reenter=rev_trace(low+press("HOME")+press("FX")*3+["frames 12"])
+                assert reenter==active+[active[-1]],("re-entry tile missing",reenter)
+                print("PASS unchanged master reverb tile skips transfers; low send and page re-entry repaint")
                 settled=hit+["midi 0x80 60 0","master 0","frames 80"]
                 a=capture("settled",settled)
                 b=capture("settled-later",settled+["frames 80"])
