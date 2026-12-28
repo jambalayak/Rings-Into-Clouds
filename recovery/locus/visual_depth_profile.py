@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 10C: original splash-inspired live visual depth, no new state or DSP."""
+"""Stage 10D: softer live palette, continuous mallet tracking and lighter FM rendering."""
 import argparse
 from pathlib import Path
 import boot_identity_profile as prev
@@ -76,6 +76,37 @@ static const int8_t rs_wave[64]''')
     app=section(app,"draw_living_sky",[
         ("rs_tint(RS_PANEL_LILAC,12+level)","rs_tint(j==1?RS_V_JADE:RS_V_LAV,16+level)"),
         ("rs_tint(RS_PANEL_CHAMP,20+living_drum_glow[j]*9)","rs_tint(RS_V_GOLD,20+living_drum_glow[j]*9)")])
+    # Stage 10D: soft pastel ink, while keeping active/inactive control contrast.
+    for old,new in (
+        ("RGB(115,231,224)","RGB(146,199,194)"),
+        ("RGB(188,165,247)","RGB(183,169,213)"),
+        ("RGB(245,211,146)","RGB(219,200,169)"),
+        ("RGB(220,250,246)","RGB(207,223,225)"),
+    ):app=rep(app,old,new)
+    # Keep the strike ripple at the actual impact point, but move the mallet
+    # horizontally with the live panel knob even while recoiling/settled.
+    app=section(app,"draw_resonator",[
+        ("rs_mallet_pose(rs_res_struck?(int)rs_res_strike_pos:pos,age,rs_res_struck,&sx,&sy);",
+         "rs_mallet_pose(pos,age,rs_res_struck,&sx,&sy);"),
+        ("if(e)rs_ellipse(sx,51,","if(e)rs_ellipse(55+rs_res_strike_pos*130/1000,51,"),
+        # FM drawing: 32 segments per loop rather than 64, same endpoints.
+        ("for(int a=0;a<=64;a++){","for(int a=0;a<=64;a+=2){")])
+    app=section(app,"living_resonator",[
+        ("rs_mallet_pose(rs_res_struck?(int)rs_res_strike_pos:le_param[LP_RES_POS],age,rs_res_struck,&sx,&sy);",
+         "rs_mallet_pose(le_param[LP_RES_POS],age,rs_res_struck,&sx,&sy);"),
+        ("if(e)living_ellipse(strip,sx,120,","if(e)living_ellipse(strip,55+rs_res_strike_pos*130/1000,120,"),
+        ("living_line(strip,120,74,sx,69+sy,RS_PANEL_CHAMP);","living_line(strip,120,74,sx,69+sy,RS_V_GOLD);"),
+        ("living_line(strip,sx-2,69+sy,sx+2,69+sy,RS_PANEL_CHAMP);","living_line(strip,sx-2,69+sy,sx+2,69+sy,RS_V_GOLD);"),
+        ("int cy=70+j*16,px=27,py=cy;","int cy=70+j*16,px=27,py=cy;\n            uint16_t ink=rs_tint(model==1?(j==3?RS_V_GOLD:RS_V_JADE):(j==3?RS_V_ICE:RS_V_LAV),55+j*5);"),
+        ("living_line(strip,px,py,x,y,rs_tint(model==1?(j==3?RS_V_GOLD:RS_V_JADE):(j==3?RS_V_ICE:RS_V_LAV),55+j*5));","living_line(strip,px,py,x,y,ink);"),
+        ("int px=0,py=0;\n            for(int a=0;a<=64;a++){","int px=0,py=0;\n            uint16_t ink=rs_tint(j==5?RS_V_GOLD:j&1?RS_V_LAV:RS_V_JADE,49+j*9);\n            for(int a=0;a<=64;a+=2){"),
+        ("living_line(strip,px,py,x,y,rs_tint(j==5?RS_V_GOLD:j&1?RS_V_LAV:RS_V_JADE,49+j*9));","living_line(strip,px,py,x,y,ink);"),
+        ("rs_tint(RS_PANEL_LILAC,68)","rs_tint(RS_V_LAV,68)"),
+        ("living_ellipse(strip,x+sway,y,6,13,RS_PANEL_JADE);","living_ellipse(strip,x+sway,y,6,13,RS_V_JADE);"),
+        ("rs_tint(RS_PANEL_JADE,35)","rs_tint(RS_V_JADE,35)")])
+    app=section(app,"living_background",[
+        ("int px=8,py=30+j*22;","int px=8,py=30+j*22;\n            uint16_t ink=j==4?rs_tint(RS_V_GOLD,42):j&1?jade:lilac;"),
+        ("living_line(strip,px,py,x,y,j==4?rs_tint(RS_V_GOLD,42):j&1?jade:lilac);","living_line(strip,px,py,x,y,ink);")])
     files[sky.APP]=app
     return files
 
