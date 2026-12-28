@@ -36,7 +36,7 @@ static void draw_slot(int slot,int id,int32_t v)""")
     # HOME from elsewhere always returns to the instrument panel.
     app=rep(app,"/* HOME always opens the same Resonator screen. */\n                page=P_RES;",
         """/* HOME cycles Resonator and Living Sky, defaulting to Resonator from elsewhere. */
-                if(page==P_RES){page=P_VIS;avis_start(in->ms);}
+                if(page==P_RES){page=P_VIS;shown_page=-1;}
                 else page=P_RES;""")
     app=rep(app,"""        if (page == P_VIS)
             page = P_GLOBAL;
@@ -47,7 +47,7 @@ static void draw_slot(int slot,int id,int32_t v)""")
         else {
             page_back = page;
             page = P_VIS;
-            avis_start(in->ms);
+            shown_page=-1;
         }
     }
     if (page != P_VIS && page != P_GLOBAL && page != P_HOME)
