@@ -53,8 +53,8 @@ static void rs_oct_hint(uint16_t ink){
     app=rep(app,"else if(slot<4){x=(slot-2)*120;y=44;w=120;h=50;}\n        else{x=(slot-4)*80;y=94;w=80;h=50;}","else if(slot<4){x=(slot-2)*120;y=44;w=120;h=60;}\n        else{x=(slot-4)*80;y=104;w=80;h=59;}")
     app=rep(app,"cv_text((120-text_w(&FONT_T,hint))/2,0,&FONT_T,hint,ink);","cv_text((120-text_w(&FONT_S,hint))/2,0,&FONT_S,hint,C_WHITE);\n    (void)ink;")
     app=rep(app,"rs_dial(25,29,16,v,p->lo,p->hi,accent,1);\n            rs_fit(53,11,w-55,\"FREQ\",text);\n            rs_fit(53,31,w-55,value,hot?RS_PANEL_CHAMP:val);","rs_dial(25,37,16,v,p->lo,p->hi,accent,1);\n            rs_fit(53,19,w-55,\"FREQ\",text);\n            rs_fit(53,39,w-55,value,hot?RS_PANEL_CHAMP:val);")
-    app=rep(app,"int cx=slot<4?27:15, cy=25;","int cx=slot<4?27:15, cy=31;")
-    app=rep(app,"rs_fit(tx,4,w-tx-2,l,text);\n            rs_fit(tx,27,w-tx-2,value,val);","rs_fit(tx,8,w-tx-2,l,text);\n            rs_fit(tx,34,w-tx-2,value,val);")
+    app=rep(app,"int cx=slot<4?27:15, cy=25;","int cx=slot<4?27:15, cy=slot==3?37:31;")
+    app=rep(app,"rs_fit(tx,4,w-tx-2,l,text);\n            rs_fit(tx,27,w-tx-2,value,val);","rs_fit(tx,slot==3?19:8,w-tx-2,l,text);\n            rs_fit(tx,slot==3?39:34,w-tx-2,value,val);")
     files[sky.APP]=app
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
