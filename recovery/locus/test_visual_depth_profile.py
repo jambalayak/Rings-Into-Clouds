@@ -73,7 +73,7 @@ def main(root):
 """+hook)
                 # Count actual lower-tile draws, not the ordinary UI frames.
                 # The trace is host-only and sits after the cache guard.
-                marker=b"    shown_rev_tile=signature;"
+                marker=b"    panel_values[1]=(int16_t)(signature>>12);"
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 (root/s.sky.APP).write_bytes(app)
