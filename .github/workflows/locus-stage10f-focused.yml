@@ -1,0 +1,131 @@
+name: RESONANT SKY Stage 10F focused simulator and native verification
+on:
+  push:
+    branches: [feature/resonant-sky-locus-stage10f-focused-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.ref == 'refs/heads/feature/resonant-sky-locus-stage10f-focused-verification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CC: clang
+      CXX: clang++
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/.locus-toolchain/toolchain
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: stevexfer/FM1_Locus
+          ref: c76385794448a1f688e302674468ca41469696dd
+          path: .locus-reference
+          persist-credentials: false
+      - name: Verify immutable release source and license
+        working-directory: .locus-reference
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c76385794448a1f688e302674468ca41469696dd
+          test -s LICENSE && test -s LICENSING.md
+          grep -F '08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4' third_party/eurorack/PATCHES.md
+          grep -F 'd18def816c51d1da0c108236928b2bbd25c17481' third_party/eurorack/PATCHES.md
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install release-pinned Python dependency
+        run: python3 -m pip install 'Pillow==11.1.0'
+      - name: Apply accepted Stage 1 through Stage 3 overlays
+        run: |
+          python3 recovery/locus/storage_pool_variant.py .locus-reference --apply
+          python3 recovery/locus/resonator_profile.py .locus-reference --apply
+          python3 recovery/locus/sky_profile.py .locus-reference --apply
+          python3 recovery/locus/master_reverb_profile.py .locus-reference --apply
+      - name: Apply Stage 4 drum overlay
+        run: python3 recovery/locus/drums_profile.py .locus-reference --apply
+      - name: Apply Stage 5 overlay and execute production audio and transport regressions
+        run: |
+          python3 recovery/locus/orbiter_profile.py .locus-reference --apply
+      - name: Apply Stage 6 and execute persistence, MIDI and exact audio regressions
+        run: |
+          python3 recovery/locus/stage6_profile.py .locus-reference --apply
+      - name: Apply preset workflow and verify actual panel storage controls
+        run: |
+          python3 recovery/locus/preset_profile.py .locus-reference --apply
+      - name: Apply design v1.2 FX and exercise actual controls
+        run: |
+          python3 recovery/locus/design_fx_profile.py .locus-reference --apply
+      - name: Apply native modulation adapter and verify real audio comparisons
+        run: |
+          python3 recovery/locus/native_mod_profile.py .locus-reference --apply
+      - name: Apply and test versioned modulation preset migration
+        run: |
+          python3 recovery/locus/mod_store_profile.py .locus-reference --apply
+      - name: Apply and test modulation panel physical controls
+        run: |
+          python3 recovery/locus/mod_panel_profile.py .locus-reference --apply
+      - name: Apply and test actual ENV source routing and gate durations
+        run: |
+          python3 recovery/locus/env_source_profile.py .locus-reference --apply
+      - name: Apply and test production LFO synchronization
+        run: |
+          python3 recovery/locus/lfo_sync_profile.py .locus-reference --apply
+      - name: Apply MIDI keys and execute focused and baseline regression
+        run: |
+          python3 recovery/locus/midi_keys_profile.py .locus-reference --apply
+      - name: Apply rotary panels and verify real panel geometry and audio
+        run: |
+          python3 recovery/locus/rotary_panel_profile.py .locus-reference --apply
+      - name: Apply fixed banks and test Resonator-first Home and dedicated Sky controls
+        run: |
+          python3 recovery/locus/panel_banks_profile.py .locus-reference --apply
+      - name: Apply and test Stage 9J FX panel and reverb
+        run: |
+          python3 recovery/locus/fx_panel_profile.py .locus-reference --apply
+      - name: Apply and test expanded reverb
+        run: |
+          python3 recovery/locus/reverb_space_profile.py .locus-reference --apply
+      - name: Apply and test true wet/dry master crossfade
+        run: |
+          python3 recovery/locus/wet_dry_profile.py .locus-reference --apply
+      - name: Run production variant host storage and uninstrumented simulator
+        working-directory: .locus-reference
+        run: |
+          python3 tools/sim.py --test
+          python3 tools/sim.py
+      - name: Apply and test the real pre-init splash renderer
+        run: |
+          python3 recovery/locus/boot_identity_profile.py .locus-reference --apply
+      - name: Apply visual-only depth and compare real audio and screens
+        run: |
+          python3 recovery/locus/visual_depth_profile.py .locus-reference --apply
+          python3 recovery/locus/test_visual_depth_profile.py .locus-reference
+      - name: Sanitize every reactive model at all geometry extremes
+        run: python3 recovery/locus/test_reactive_bounds.py .locus-reference
+      - name: Install original JieLi toolchain
+        working-directory: .locus-reference
+        run: sh tools/get_toolchain.sh "$GITHUB_WORKSPACE/.locus-toolchain"
+      - name: Link native reference and check memory and audio symbols (no package)
+        run: python3 recovery/locus/compile_reference.py .locus-reference --storage-pool-variant --resonator-profile --sky-profile --master-reverb --drums --orbiter --stage6 --presets --design-fx --native-mod --mod-store --mod-panel --env-source --lfo-sync --midi-keys --rotary-panel --panel-banks --fx-panel --reverb-space --wet-dry --boot-identity --visual-depth --require-project-reserves
+      - name: Verify exact overlay and no installer package exists
+        working-directory: .locus-reference
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/recovery/locus/visual_depth_profile.py" .
+          test -z "$(find build -name '*.fwsc' -print)"
+
+      - name: Verify artwork resides in flash and retain all native reserves
+        run: python3 recovery/locus/test_boot_identity_profile.py .locus-reference --native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage10f-visual-captures
+          path: |
+            .locus-reference/build/rs-visual-depth/depth-*.ppm
+            .locus-reference/build/rs-visual-depth/mallet-*.ppm
+            .locus-reference/build/rs-visual-depth/reactive-*.ppm
+            .locus-reference/build/rs-visual-depth/tail-*.ppm
+            .locus-reference/build/rs-visual-depth/navigation-*.ppm
+          include-hidden-files: true
+          if-no-files-found: error
