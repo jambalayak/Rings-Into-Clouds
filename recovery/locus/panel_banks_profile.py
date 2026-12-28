@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 9G: HOME cycles two Resonator banks then Overview; continuous mallet pose."""
+"""Stage 9H: Living Sky performance view on existing GLO visualizer."""
 import argparse
 from pathlib import Path
 import rotary_panel_profile as prev
@@ -37,7 +37,7 @@ def expected(root):
     app=rep(app,"        case P_ROUTE: draw_route(); break;","        case P_RES: draw_resonator(); break;\n        case P_ROUTE: draw_route(); break;")
     app=rep(app,"    static const int PAGE_OF[] = { P_RES, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };",
         "    static const int PAGE_OF[] = { P_RES, P_LOC_A, P_ROUTE, P_SEQ, P_CHANCE };\n    const int prior_page=page;\n    const unsigned prior_bank=panel_bank;")
-    app=rep(app,"            if (PAGE_BTN[i] == FW_BTN_SEQ)","            if (PAGE_BTN[i] == FW_BTN_HOME){\n                /* HOME: shape -> model/frequency -> overview -> shape. */\n                if(page==P_RES&&panel_bank==0){panel_bank=1;touched=-1;shown_page=-1;}\n                else if(page==P_RES)page=P_HOME;\n                else page=P_RES;\n            }else if (PAGE_BTN[i] == FW_BTN_SEQ)")
+    app=rep(app,"            if (PAGE_BTN[i] == FW_BTN_SEQ)","            if (PAGE_BTN[i] == FW_BTN_HOME){\n                /* HOME: shape -> model/frequency -> overview -> shape. */\n                if(page==P_RES&&panel_bank==0){panel_bank=1;touched=-1;shown_page=-1;}\n                else if(page==P_RES||page==P_VIS)page=P_HOME;\n                else page=P_RES;\n            }else if (PAGE_BTN[i] == FW_BTN_SEQ)")
     app=rep(app,"page = page == P_LOC_A ? P_LOC_B : page == P_LOC_B ? P_REVERB :",
         "page = (page == P_LOC_A || page == P_LOC_B) ? P_REVERB :")
     app=rep(app,"    if (page == P_RES && (in->pressed & FW_BIT(FW_BTN_EDIT))) page = P_DRUM;",
@@ -113,6 +113,11 @@ def expected(root):
     app=rep(app,"draw_drums(); break;","draw_rs_drums(); break;")
     app=rep(app,"draw_mod_panel(); break;","draw_rs_mod(); break;")
     app=rep(app,"case P_GLOBAL: case P_REVERB: case P_REV_SENDS: draw_global(); break;","case P_GLOBAL: draw_global(); break;\n        case P_REVERB: case P_REV_SENDS: draw_rs_reverb(); break;")
+    # GLO already enters P_VIS, then Global, then the prior page.
+    # Keep that sequence; HOME exits the performance view to Overview.
+    app=rep(app,"static void draw_page(void)",(here/"living_sky.inc").read_text()+"\nstatic void draw_page(void)")
+    app=rep(app,"avis_start(in->ms);","shown_page=-1;")
+    app=rep(app,"avis_frame(in->ms);","draw_living_sky();")
     files[sky.APP]=app
     return files
 
@@ -127,5 +132,6 @@ def verify(root,apply=False):
     assert not git(root,"ls-files","--others","--exclude-standard","--","firmware","third_party","tools","host")
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("root",type=Path);p.add_argument("--apply",action="store_true");a=p.parse_args();verify(a.root.resolve(),a.apply)
+
 
 
