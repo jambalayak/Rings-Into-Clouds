@@ -11,6 +11,28 @@ def pixels(path):
     return data
 
 def press(key):return [f"btn {key}","frames 1",f"btn {key} up","frames 2"]
+def transition_stress():
+    # Real K1 model and K2 voice encoders, with MIDI notes held through
+    # switches. Walk all directed model pairs at 1, 2, and 4 voices.
+    cmd=press("HOME")+["master 900","frames 4"]
+    current=0
+    for poly in range(3):
+        if poly:cmd+=["knob K2 1","frames 4"]
+        for start in range(5):
+            for end in range(5):
+                if start==end:continue
+                for dest in (start,end):
+                    if dest!=current:
+                        step=1 if dest>current else -1
+                        for _ in range(abs(dest-current)):
+                            cmd += [f"knob K1 {step}","frames 1"]
+                        current=dest
+                    if dest==start:
+                        cmd+=["midi 0x90 60 110","midi 0x90 67 105","frames 3"]
+                    else:
+                        cmd+=["frames 4","midi 0x80 60 0","midi 0x80 67 0","frames 2"]
+    return cmd+["midi 0x90 64 110","frames 10","midi 0x80 64 0","frames 20"]
+
 def main(root):
     s.verify(root)
     work=root/"build/rs-visual-depth";work.mkdir(parents=True,exist_ok=True)
@@ -29,6 +51,7 @@ def main(root):
     cases["patchbay"]=press("ARP")
     cases["sky"]=press("FX")
     cases["orbiter"]=press("SEQ")
+    cases["transition-stress"]=transition_stress()
     captures={}
     try:
         for label,files in (("base",base),("depth",variant)):
@@ -36,19 +59,40 @@ def main(root):
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
                 stem=work/f"{label}-{name}"
-                d.render(root,stem,cmd+[f"screen {stem.with_suffix('.ppm')}"]+release)
+                if name=="transition-stress":
+                    env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
+                             RS_MIX_TRACE=str(stem.with_suffix(".mix")),RS_SKY_TRACE=str(stem.with_suffix(".sky")))
+                    subprocess.run([str(root/"build/host/sim")],cwd=root,env=env,check=True,timeout=120,
+                        input="\n".join(cmd+[f"screen {stem.with_suffix('.ppm')}"]+release+[f"wav {stem.with_suffix('.wav')}","quit"])+"\n",
+                        text=True,stdout=subprocess.DEVNULL)
+                    assert d.rms(d.mix(stem))>1,"mode switching silenced audio"
+                else:
+                    d.render(root,stem,cmd+[f"screen {stem.with_suffix('.ppm')}"]+release)
                 captures[(label,name)]=pixels(stem.with_suffix(".ppm"))
             if label=="depth":
                 exe=root/"build/host/sim"
                 def capture(name,cmd):
                     path=work/(name+".ppm")
-                    subprocess.run([str(exe)],cwd=root,input="\n".join(cmd+[f"screen {path}","quit"])+"\n",text=True,check=True)
+                    subprocess.run([str(exe)],cwd=root,input="\n".join(cmd+[f"screen {path}","quit"])+"\n",text=True,check=True,timeout=60)
                     return pixels(path)
                 settled=hit+["midi 0x80 60 0","frames 80"]
                 a=capture("settled",settled)
                 b=capture("settled-later",settled+["frames 80"])
                 c=capture("settled-bank",settled+press("HOME"))
                 assert a[144*240*3:]==b[144*240*3:]==c[144*240*3:],"mallet snaps"
+                # A post-strike POSITION turn must reposition the head without
+                # a subsequent note, while the vertical endpoint stays fixed.
+                right=settled+["knob K4 25","frames 8"]
+                left=right+["knob K4 -25","frames 8"]
+                r=capture("mallet-right",right)
+                l=capture("mallet-left",left)
+                assert r[144*240*3:]!=l[144*240*3:],"mallet ignores position after a strike"
+                assert l[144*240*3:]==capture("mallet-left-later",left+["frames 80"])[144*240*3:],"mallet snapped after knob turn"
+                def px(im,x,y):return tuple(im[(y*240+x)*3:(y*240+x)*3+3])
+                def gold(p):return all(abs(a-b)<=8 for a,b in zip(p,(219,200,169)))
+                assert gold(px(r,185,179)) and gold(px(l,55,179)),("settled head endpoint",px(r,185,179),px(l,55,179))
+                active=capture("mallet-active-right",hit+["knob K4 25","frames 4"])
+                assert any(gold(px(active,185,y)) for y in range(179,196)),"mallet ignores position during recoil"
                 frozen=press("FX")+["knob PRESET 1","frames 2"]+press("GLO")+["frames 12"]+press("REC")+["frames 12"]
                 assert capture("frozen",frozen)==capture("frozen-later",frozen+["frames 30"])
                 assert len({captures[("depth",f"living-{i}")] for i in range(4)})==4
@@ -65,7 +109,7 @@ def main(root):
             else:
                 assert old[:144*240*3]==new[:144*240*3],name
                 assert old[144*240*3:]!=new[144*240*3:],name
-        print("PASS exact before/after audio and unchanged control panels; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable mallet and freeze")
+        print("PASS exact before/after audio and unchanged control panels; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable live-position mallet, freeze, all 60 directed mode transitions with held notes and 1/2/4 voices")
     finally:
         for path,data in variant.items():(root/path).write_bytes(data)
     s.verify(root)
