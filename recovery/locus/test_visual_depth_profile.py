@@ -43,9 +43,9 @@ def main(root):
     for i in range(5):
         cases[f"resonator-{i}"]=["frames 3"]+["knob ALGO 1","frames 2"]*i+hit
     for i in range(4):
-        cases[f"living-{i}"]=press("FX")+["knob PRESET 1","frames 2"]+["knob ALGO 1","frames 2"]*i+["frames 3"]+press("GLO")+hit
+        cases[f"living-{i}"]=press("FX")+["knob PRESET 1","frames 2"]+["knob ALGO 1","frames 2"]*i+press("HOME")*2+hit
     cases["reverb"]=press("FX")*3+["knob K3 100","frames 4"]+hit
-    cases["drums"]=press("GLO")*3+["knob ALGO 1","frames 3"]+press("EDIT")+["key 0 down","frames 4","key 0 up","frames 2"]
+    cases["drums"]=["frames 3"]+press("GLO")*2+["knob ALGO 1","frames 3"]+press("EDIT")+["key 0 down","frames 4","key 0 up","frames 2"]
     cases["lfo"]=press("LFO")
     cases["env"]=press("ENV")
     cases["patchbay"]=press("ARP")
@@ -57,6 +57,10 @@ def main(root):
     try:
         for label,files in (("base",base),("depth",variant)):
             for path,data in files.items():(root/path).write_bytes(data)
+            if label=="base":
+                # Only the variant owns the new generator; build the baseline
+                # with the immutable Terminus generator for exact audio comparison.
+                (root/s.FONT_GEN).write_bytes(s.sky.stage1.git(root,"show",f"HEAD:{s.FONT_GEN}"))
             if label=="depth":
                 # Host-only control state probe; the production overlay is restored
                 # before native verification. Never alter the audio render path.
@@ -70,10 +74,6 @@ def main(root):
                 (root/s.sky.APP).write_bytes(app)
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
-                if label=="depth" and name.startswith("living-"):
-                    cmd=cmd[:-len(hit)-len(press("GLO"))-1]+press("HOME")*2+hit
-                if label=="depth" and name=="drums":
-                    cmd=["frames 3"]+press("GLO")*2+cmd[len(press("GLO")*3):]
                 stem=work/f"{label}-{name}"
                 if name=="transition-stress":
                     env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
@@ -86,6 +86,12 @@ def main(root):
                     d.render(root,stem,cmd+[f"screen {stem.with_suffix('.ppm')}"]+release)
                 captures[(label,name)]=pixels(stem.with_suffix(".ppm"))
             if label=="depth":
+                hdr=(root/"build/gen/felucca_font.h")
+                if not hdr.exists():
+                    candidates=list((root/"build").rglob("felucca_font.h"))
+                    assert candidates
+                    hdr=candidates[0]
+                assert "D-DIN.ttf" in hdr.read_text() and "FONT_T" in hdr.read_text()
                 exe=root/"build/host/sim"
                 def capture(name,cmd):
                     path=work/(name+".ppm")
@@ -211,6 +217,10 @@ def main(root):
                 dial=lambda im:b"".join(im[(y*240+3)*3:(y*240+47)*3] for y in range(54,94))
                 assert dial(t1)!=dial(t12),"frequency dial did not rotate"
                 capture("navigation-tuning",hold("OCT+",40)+tapdown)
+                capture("navigation-font-sky",press("FX"))
+                capture("navigation-font-orbiter",press("SEQ"))
+                capture("navigation-font-global",press("GLO"))
+                capture("navigation-font-overview",press("GLO")*2)
                 frozen=press("FX")+["knob PRESET 1","frames 2"]+press("HOME")*2+["frames 12"]+press("REC")+["frames 12"]
                 assert capture("frozen",frozen)==capture("frozen-later",frozen+["frames 30"])
                 assert len({captures[("depth",f"living-{i}")] for i in range(4)})==4
@@ -220,14 +230,14 @@ def main(root):
                 v=a.with_suffix(ext).read_bytes()
                 assert v and v==b.with_suffix(ext).read_bytes(),(name,ext)
             old,new=captures[("base",name)],captures[("depth",name)]
-            if name in ("sky","orbiter","lfo","env","patchbay","reverb","drums"):
-                assert old==new,name
-            elif name.startswith("living"):
-                assert old==new,name
+            if name.startswith("living"):
+                assert old==new,name # artwork / audio-reactive geometry only
             elif name.startswith("resonator") or name in ("transition-stress","tune-tap"):
                 assert old[144*240*3:]==new[144*240*3:],name
-
-        print("PASS exact before/after audio and unchanged control panels; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable live-position mallet, freeze, all 60 directed mode transitions with held notes and 1/2/4 voices")
+                assert old[:144*240*3]!=new[:144*240*3],name
+            else:
+                assert old!=new,name # font and/or page title changed
+        print("PASS exact before/after audio and unchanged Resonator geometry; DIN text and title-case page headers; five model and four Sky backgrounds, wet reverb, drums, LFO, ENV, patchbay; stable live-position mallet, freeze, all 60 directed mode transitions with held notes and 1/2/4 voices")
     finally:
         for path,data in variant.items():(root/path).write_bytes(data)
     s.verify(root)
