@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2026-12-28 — Stage 10 memory attribution (CI running)
+- Isolated `feature/resonant-sky-locus-stage10-memory-audit` from verified 9L source. `72cdc479236866c4f82c6cf741de4e6d896b8756` adds read-only native symbol interval attribution, alias de-duplication and reserve reconciliation; local Python syntax and synthetic overlapping/alias interval test PASS. `8817ac472e1d12264ad81299760692b6d337609d` runs all inherited regressions and native link; audit rejects any different approved app/loader hash. [CI 52249102153](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52249102153) pending. No firmware source, sound, package or protected branch changes.
+- Remaining design priorities: First Resonance startup identity and independent Midnight/Silver preference. Current RAM/POOL slack above floors 12/472 B. Attribute actual linked objects before selecting memory reclamation; do not shrink audio delay/tail buffers or alter 9L reverb. Startup app init currently synchronously initializes USB, sequencer, DSP and project data; avoid blocking or compromising startup audio/transport. User's drum-LFO opt-out and deferred USB tests remain in force.
+
 ## 2026-12-28 — Stage 9L listening approval and protected baseline
 - User listening feedback on packaged Stage 9L: “That's a beautiful sound”. Treat the 9L master reverb sound, long decay, stereo width and true WET/DRY mapping as the approved listening baseline; preserve its DSP and coefficients during subsequent changes. This is subjective listening approval, not a quantitative performance or full hardware regression result. Exact source `372c6351d29216639c0aab859aec19ad46ea0f9c`, package SHA256 `8985b7c2a5e89b9342b57e899d2645d5fab1be12c61c6ea8146faa3d8853bc11`. RAM headroom above 4096 B project floor is only 12 B; next work must keep reserves and avoid audio regressions. USB remains deferred until final testing.
 
