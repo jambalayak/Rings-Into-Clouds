@@ -10,13 +10,13 @@
 #define C_GRAY RGB(128,128,128)
 #define VIS_H 96
 #define VIS_Y 144
-enum {P_RES,P_LOC_A,P_LOC_B,P_DRUM,P_ONLY_K,P_HOME,P_VIS,P_COUNT};
+enum {P_RES,P_LOC_A,P_LOC_B,P_DRUM,P_ONLY_K,P_HOME,P_VIS,P_CHANCE,P_ORB_MOD,P_COUNT};
 enum {F_ENUM,F_NOTE,F_MIDI,F_PCT};
-enum {D_SEND=1,L_POS=1,L_SIZE=1,L_PITCH=0,O_RES_LOC=1,L_DENS=1,L_TEX=1,L_BLEND=1,L_SPREAD=1,L_FB=1,L_MODE=2,L_QUALITY=2};
+enum {D_SEND=1,L_POS=1,L_SIZE=1,L_PITCH=0,O_RES_LOC=1,L_DENS=1,L_TEX=1,L_BLEND=1,L_SPREAD=1,L_FB=1,L_MODE=2,L_QUALITY=2,O_DEJA=3,O_RATE,O_SPREAD,O_LENGTH,O_DENSITY,O_BIAS,O_JITTER,O_STEPS,O_STRUM,O_PITCH,O_DRUM,O_MOD,S_BPM,S_TRANSPOSE};
 enum {LP_RES_STRUCT,LP_RES_POS,LP_RES_MODEL,LP_LOC_FREEZE,LP_LOC_MODE};
 enum {LS_BPM,LS_PLAY};
 typedef struct {int32_t lo,hi;int fmt;} prm_t;
-static const prm_t PRM[]={{-24,24,F_PCT},{0,1000,F_PCT},{0,4,F_ENUM}};
+static const prm_t PRM[]={{-24,24,F_PCT},{0,1000,F_PCT},{0,4,F_ENUM},{0,1000,F_PCT},{0,1000,F_PCT},{0,1000,F_PCT},{0,1000,F_PCT},{0,1000,F_PCT},{0,1000,F_PCT},{0,1000,F_PCT},{0,1000,F_PCT},{0,1,F_ENUM},{0,1,F_ENUM},{0,2,F_ENUM},{0,1000,F_PCT},{30,300,F_PCT},{-24,24,F_PCT}};
 static const int8_t PAGE_PRM[P_COUNT][7]={
     {2,2,0,1,1,1,1},{2,0,2,1,1,1,1},{2,0,2,1,1,1,2},
     {2,1,1,-1,-1,-1,-1},{-1,-1,-1,1,1,2,-1},{-1,-1,-1,-1,-1,-1,-1},{-1,-1,-1,-1,-1,-1,-1}
@@ -46,9 +46,9 @@ static void lcd_fill(int x,int y,int w,int h,uint16_t c){(void)c;assert(x>=0&&y>
 #include "banked_rotary.inc"
 #include "resonator_view.inc"
 #include "sky_panel.inc"
+#include "orbiter_panel.inc"
 enum { P_ENV=100,P_ENV_CFG,P_PATCH,P_LFO1,P_LFO2,P_LFO3,P_LFO4,P_LFO_SYNC };
 enum {RD_WET};
-static struct { uint8_t x[4]; uint32_t t1,t2,t3; } orb_view;
 static uint8_t le_visual_drum_hit[8],le_visual_cv_active;
 static int16_t le_visual_cv[5],le_master_amount=1000,le_drum_send=1000,le_master_enabled=1;
 static uint32_t le_rev_diag[1];
@@ -96,6 +96,8 @@ int main(void){
                 int id=panel_param(page,slot);
                 if(panel_is_sky(page)){
                     sky_tile(slot,id,-100);sky_tile(slot,id,0);sky_tile(slot,id,1000);
+                }else if(panel_is_orbiter(page)){
+                    orb_tile(slot,id,PRM[id].lo);orb_tile(slot,id,PRM[id].hi);
                 }else{draw_slot(slot,id,-100);draw_slot(slot,id,0);draw_slot(slot,id,1000);}
             }
         }
@@ -111,8 +113,17 @@ int main(void){
     for(home_track=0;home_track<2;home_track++)draw_home();
     page=P_DRUM;shown_page=page;
     draw_rs_drums();for(int j=0;j<8;j++)++le_visual_drum_hit[j];draw_rs_drums();
-    for(int i=0;i<4;i++)orb_view.x[i]=127;
-    orb_view.t1=orb_view.t2=orb_view.t3=9999;draw_rs_orbiter();
+    page=P_CHANCE;
+    assert(panel_bank_count(page)==4&&panel_slot_count(page)==14);
+    assert(orb_tiles[1][4]==18&&orb_tiles[2][4]==18);
+    for(int i=0;i<8;i++)for(int j=i+1;j<8;j++){
+        const uint8_t *a=orb_tiles[i],*b=orb_tiles[j];
+        assert(a[0]+a[2]<=b[0]||b[0]+b[2]<=a[0]||a[1]+a[3]<=b[1]||b[1]+b[3]<=a[1]);
+    }
+    for(panel_bank=0;panel_bank<4;panel_bank++){shown_page=-1;draw_orbiter_panel();}
+    assert(panel_key_slot(page,0,1)==1&&panel_key_slot(page,0,2)==4&&panel_key_slot(page,0,3)==6&&panel_key_slot(page,0,4)==0);
+    assert(panel_key_slot(page,1,1)==2&&panel_key_slot(page,1,4)==3);
+    assert(panel_key_slot(page,3,3)==-1&&panel_key_slot(page,3,4)==-1);
     le_rev_diag[RD_WET]=32768;draw_rs_reverb();le_master_enabled=0;draw_rs_reverb();
     page=P_ENV;mod_ui.attack=10000;mod_ui.decay=10000;mod_ui.release=10000;
     mod_ui.sustain=65535;le_visual_cv_active=1;le_visual_cv[4]=32767;draw_rs_mod();
