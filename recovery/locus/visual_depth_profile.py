@@ -104,7 +104,8 @@ static void rs_oct_hint(uint16_t ink){
 # S retains the old 16px row height; L shares its 2x raster; T is compact UI text.
 SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
          ("L", "D-DIN.ttf", 15, 2, False, 32, 95),
-         ("T", "D-DIN.ttf", 9, 1, False, 32, 126)]''')
+         ("T", "D-DIN.ttf", 9, 1, False, 32, 126),
+         ("D", "D-DIN.ttf", 11, 1, False, 32, 90)]''')
     gen=rep(gen,'font = ImageFont.truetype(str(FONTS / ttf), px)\n    feats = None if pixel else ["tnum"]',
         'font = ImageFont.truetype(str(FONTS / ttf), px, layout_engine=ImageFont.Layout.BASIC)\n    feats = None')
     gen=rep(gen,'    glyphs = []\n    for c in range(first, last + 1):\n        ch = chr(c)\n        adv = int(round(font.getlength(ch, features=feats)))\n        bw = adv + 2 * PAD',
@@ -117,6 +118,10 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
         # Compact face is only for the four badge digits and octave hint.
         # Keep the lookup indices stable, but omit glyphs never used by FONT_T.
         if px == 9 and ch not in "0123456789OCT +/-()orhld?":
+            glyphs.append((0, 0, []))
+            continue
+        # Orbiter destination-only glyphs fit seven 33px output columns.
+        if px == 11 and ch not in " ABCDEFGHIJKLMNOPQRSTUVWXYZ":
             glyphs.append((0, 0, []))
             continue
         natural_adv = int(round(font.getlength(ch, features=feats)))
