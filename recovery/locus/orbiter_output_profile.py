@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 11B: weighted factory scales and dedicated Orbiter STEPS bank."""
+"""Stage 11C: shared Orbiter STEPS dial, scale label and header waveform."""
 import re
 
 PACK=r"""
@@ -342,68 +342,38 @@ static void rs_orb_slew_tick(const rs_orbiter_event_t *o,unsigned bpm){
 """
 STEPS_UI=r"""
 static const char* rs_orb_scale_name(unsigned s){
-    static const char* const names[]={"Major","Minor","Pentatonic","Gamelan (Pelog)","Raag Bhairav","Raag Shree"};
+    static const char* const names[]={"MAJOR","MINOR","PENTATONIC","GAMELAN (PELOG)","RAAG BHAIRAV","RAAG SHREE"};
     return names[s];
 }
-/* The waveform displays actual quantizer transfer steps, not a numeric value.
- * Below centre it displays a time-domain glide curve instead. */
+/* Original STEPS dial remains at (153,146). The name lives beside
+ * its label; the second encoder badge appears only in the STEPS bank. */
+static void rs_orb_scale_label(void){
+    cv_begin(70,24,C_BG);
+    if(panel_bank==2)rs_knob_number(2,0,2,RS_PANEL_JADE);
+    cv_text(2,12,&FONT_T,rs_orb_scale_name(rs_orb_scale()),C_WHITE);
+    cv_blit(170,161);le_prepare();
+}
+/* Miniature waveform in the usual last-touched header value area.
+ * For quantized mode use the same factory mask as the actual pitch path. */
 static void rs_orb_steps_graph(unsigned steps,unsigned scale){
     unsigned level=rs_orb_steps_level(steps);
-    int px=88,py=56;
-    for(int i=0;i<=128;i++){
+    int px=76,py=19;
+    for(int i=0;i<=64;i++){
         int y;
         if(steps<500){
-            unsigned span=12u+(500u-steps)*116u/500u;
+            unsigned span=6u+(500u-steps)*58u/500u;
             unsigned p=(unsigned)i>=span?256u:(unsigned)i*256u/span;
-            y=56-(int)((p*p*(768u-2u*p)>>16)*43u/256u);
+            y=19-(int)((p*p*(768u-2u*p)>>16)*15u/256u);
         }else{
-            int cents=rs_orb_quantize_cents(i*1200/128,scale,level);
-            y=56-cents*43/1200;
+            int cents=rs_orb_quantize_cents(i*1200/64,scale,level);
+            y=19-cents*15/1200;
         }
         if(i){
-            if(level){cv_line(px,py,88+i,py,RS_PANEL_LILAC);cv_line(88+i,py,88+i,y,RS_PANEL_LILAC);}
-            else cv_line(px,py,88+i,y,RS_PANEL_LILAC);
+            if(level){cv_line(px,py,76+i,py,RS_PANEL_CHAMP);cv_line(76+i,py,76+i,y,RS_PANEL_CHAMP);}
+            else cv_line(px,py,76+i,y,RS_PANEL_CHAMP);
         }
-        px=88+i;py=y;
+        px=76+i;py=y;
     }
-}
-static void draw_orbiter_steps(void){
-    const int force=shown_page!=page;
-    unsigned steps=rs_orb_control(OP_STEPS),scale=rs_orb_scale(),level=rs_orb_steps_level(steps);
-    const int bpm=prm_get(S_BPM),tr=prm_get(S_TRANSPOSE);
-    if(!force&&panel_values[0]==(int)steps&&panel_values[1]==(int)scale&&panel_values[2]==bpm&&panel_values[3]==tr)return;
-    if(force)lcd_fill(0,0,240,240,C_BG);
-    panel_values[0]=steps;panel_values[1]=scale;panel_values[2]=bpm;panel_values[3]=tr;
-    cv_begin(240,24,C_BG);
-    cv_text(4,4,&FONT_S,"Orbiter",C_WHITE);
-    const char* bank=panel_bank_name();
-    cv_text(236-text_w(&FONT_S,bank),4,&FONT_S,bank,RS_PANEL_LILAC);
-    cv_rect(0,23,240,1,C_LINE);cv_blit(0,0);le_prepare();
-    rs_orb_transport_corners();
-    cv_begin(240,75,C_BG);
-    rs_knob_number(3,2,1,RS_PANEL_LILAC);
-    rs_dial(43,33,24,steps,0,1000,RS_PANEL_LILAC,1);
-    rs_fit(0,60,86,"STEPS",C_WHITE);
-    rs_orb_steps_graph(steps,scale);
-    rs_fit(84,60,152,steps<500?"SLEW":level?"QUANTIZED":"UNQUANTIZED",RS_PANEL_LILAC);
-    cv_blit(0,50);le_prepare();
-    cv_begin(240,60,C_BG);
-    cv_rect(0,0,240,1,C_LINE);
-    rs_knob_number(3,5,2,RS_PANEL_JADE);
-    cv_text(17,4,&FONT_O,"SCALE",RS_PANEL_JADE);
-    cv_text(82,4,&FONT_O,rs_orb_scale_name(scale),C_WHITE);
-    const unsigned mask=rs_orb_scale_mask(scale,level);
-    static const char* const names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-    for(unsigned i=0;i<12;i++){
-        unsigned found=0,enabled=0;
-        for(unsigned j=0;j<rs_orb_scale_count[scale];j++)
-            if((rs_orb_scale_cents[scale][j]+50u)/100u==i){found=1;enabled=!!(mask&(1u<<j));}
-        const int x=5+19*i;
-        cv_rect(x,25,14,5,enabled?RS_PANEL_JADE:found?C_GRAY:C_LINE);
-        cv_text(x+(14-text_w(&FONT_O,names[i]))/2,36,&FONT_O,names[i],enabled?C_WHITE:C_GRAY);
-    }
-    cv_blit(0,125);le_prepare();
-    if(force)rs_orb_outputs();
 }
 """
 CORNERS=r"""
@@ -485,14 +455,13 @@ def apply(files,sky,rep,seq_path):
     a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 7;")
     a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/7":panel_bank==1?"X 2/7":panel_bank==2?"STEPS 3/7":panel_bank==3?"T A 4/7":panel_bank==4?"CV A 5/7":panel_bank==5?"T B 6/7":"CV B 7/7"')
     # Routing banks do not highlight any generator knob.
-    a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank<2&&slot!=7?keys[bank][slot]:0;")
+    a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank==2&&slot==7?1:bank<2&&slot!=7?keys[bank][slot]:0;")
     a=rep(a,"}else for(unsigned k=1;k<=4;k++){","""}else if(panel_is_orbiter(page)&&panel_bank>=2){
             for(unsigned k=0;k<4;k++){
                 int d=in->knob[FW_KNOB_1+k];if(!d)continue;
                 if(panel_bank==2){
-                    if(k==0)prm_set(O_STEPS,prm_get(O_STEPS)+d*PRM[O_STEPS].step);
-                    if(k==1){int next=(int)rs_orb_scale()+d;rs_orb_set_scale(next<0?0:next>5?5:next);}
-                    touched=-1;
+                    if(k==0){prm_set(O_STEPS,prm_get(O_STEPS)+d*PRM[O_STEPS].step);touched=7;}
+                    if(k==1){int next=(int)rs_orb_scale()+d;rs_orb_set_scale(next<0?0:next>5?5:next);touched=-1;}
                 }else if((panel_bank==3||panel_bank==5)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
                 else {
                     unsigned row=panel_bank>=5,i=rs_orb_panel_output((panel_bank&1)?k:k+3);
@@ -518,7 +487,7 @@ def apply(files,sky,rep,seq_path):
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]
-    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();\n        else draw_orbiter_panel();","if(panel_bank==2)draw_orbiter_steps();\n        else draw_orbiter_panel();")
+    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();\n        else draw_orbiter_panel();","draw_orbiter_panel();")
     start=a.index(b"static void rs_orb_tempo(void)")
     end=a.index(b"\n}\n",start)+3
     a=a[:start]+a[end:]
@@ -568,7 +537,18 @@ def apply(files,sky,rep,seq_path):
     panel=a[start:end]
     panel=rep(panel,"if(changed){\n        cv_begin(240,24,C_BG);","if(changed){\n        rs_orb_transport_corners();\n        cv_begin(240,24,C_BG);")
     a=a[:start]+panel+a[end:]
-    a=rep(a,"for(int slot=0;slot<8;slot++){","for(int slot=0;slot<7;slot++){")
+    # Pack scale in the upper bits of slot 7's display cache. Preserve the
+    # raw dial value, and redraw the adjacent name even on scale-only edits.
+    a=rep(a,"if(force||panel_values[slot]!=v){\n            orb_tile(slot,id,v);panel_values[slot]=(int16_t)v;le_prepare();changed=1;",
+        """int16_t sig=(int16_t)(v|(slot==7?(rs_orb_scale()<<10):0));
+        if(force||panel_values[slot]!=sig){
+            orb_tile(slot,id,v);panel_values[slot]=sig;le_prepare();
+            if(slot==7)rs_orb_scale_label();
+            changed=1;""")
+    a=rep(a,"}else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){",
+        """}else if(panel_bank==2&&touched==7){
+            rs_orb_steps_graph(rs_orb_control(OP_STEPS),rs_orb_scale());
+        }else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){""")
     a=rep(a,"char v[20];prm_text(v,panel_param(page,touched),panel_values[touched]);",
         """char v[20];
             if(touched==1)str_cpy(v,rs_orb_rate_label(panel_values[touched])+5,sizeof v);

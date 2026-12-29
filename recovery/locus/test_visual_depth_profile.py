@@ -101,7 +101,7 @@ def main(root):
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 # Host-only Orbiter bank and transport trace.
-                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==2)draw_orbiter_steps();"
+                orb_hook=b"    if(panel_is_orbiter(page)){\n        draw_orbiter_panel();"
                 assert app.count(orb_hook)==1
                 app=app.replace(orb_hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_ORB %u %d %d %d %d %d %d %u %u %u %u %u %u %u\\n",panel_bank,
@@ -301,19 +301,29 @@ def main(root):
                     assert orb_state(cmd)[5:]==t0[5:]
                 assert step_state(steps+["knob K1 50","frames 3"])==(1000,0,7)
                 assert step_state(steps+["knob K1 -50","frames 3"])==(0,0,0)
-                capture("orbiter-steps-slew",steps+["knob K1 -40","frames 3"])
-                scale_screen=capture("orbiter-steps-scale",steps+["knob K1 27","frames 3"])
-                for i in range(12):
-                    # Every note cell must contain visible glyph pixels below its bar.
-                    colors={scale_screen[(y*240+x)*3:(y*240+x)*3+3] for y in range(161,175) for x in range(4+19*i,20+19*i)}
-                    assert len(colors)>1,(i,colors)
-                capture("orbiter-steps-pelog",steps+["knob K2 3","knob K1 20","frames 3"])
-                capture("orbiter-steps-root",steps+["knob K2 5","knob K1 50","frames 3"])
+                idle=capture("orbiter-steps-idle",steps)
+                slew=capture("orbiter-steps-slew",steps+["knob K1 -40","frames 3"])
+                quant=capture("orbiter-steps-scale",steps+["knob K1 27","frames 3"])
+                pelog=capture("orbiter-steps-pelog",steps+["knob K2 3","knob K1 20","frames 3"])
+                root=capture("orbiter-steps-root",steps+["knob K2 5","knob K1 50","frames 3"])
+                graph=lambda im:crop(im,76,141,4,20)
+                assert len({graph(idle),graph(slew),graph(quant),graph(root)})==4
+                # Scale-only edit redraws its name; all other generator tiles stay fixed.
+                selected=capture("orbiter-steps-scale-only",steps+["knob K2 3","frames 3"])
+                assert crop(idle,170,240,173,184)!=crop(selected,170,240,173,184)
+                assert crop(idle,0,170,24,240)==crop(selected,0,170,24,240)
+                assert crop(idle,0,240,185,240)==crop(root,0,240,185,240)
+                assert crop(idle,0,120,50,185)==crop(quant,0,120,50,185)
+                assert crop(idle,120,170,131,169)!=crop(quant,120,170,131,169)
+                # Exact compact DIN font width, with all six names at the right of STEPS.
+                small=ImageFont.truetype(str(root/s.FONT),9,layout_engine=ImageFont.Layout.BASIC)
+                for name in ("MAJOR","MINOR","PENTATONIC","GAMELAN (PELOG)","RAAG BHAIRAV","RAAG SHREE"):
+                    assert sum(round(small.getlength(ch)) for ch in name)<=68,name
                 saved_steps=steps+["knob K2 4","knob K1 30","frames 3"]+press("SAVE")*2+press("HOME")+press("SEQ")+nxt*2
                 assert step_state(saved_steps)==(800,4,4)
                 recall_steps=saved_steps+["knob K1 -30","knob K2 -4","frames 3"]+press("SAVE")+press("EDIT")+press("HOME")+press("SEQ")+nxt*2
                 assert step_state(recall_steps)==(800,4,4)
-                print("PASS STEPS dedicated bank, scale navigation, graphics and save/recall")
+                print("PASS STEPS shared panel, scale name beside dial, header waveform, seven-bank navigation and save/recall")
                 rout=x+nxt*2+["knob K3 3","knob K4 1","frames 3"]
                 rt=orb_state(rout)
                 assert rt[0]==3 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt

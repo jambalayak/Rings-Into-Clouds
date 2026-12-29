@@ -117,7 +117,7 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
         ch = "?" if 127 <= c <= 159 else chr(c)
         # Compact face is only for the four badge digits and octave hint.
         # Keep the lookup indices stable, but omit glyphs never used by FONT_T.
-        if px == 9 and ch not in "0123456789OCT +/-()orhld?":
+        if px == 9 and ch not in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +/-()orhld?":
             glyphs.append((0, 0, []))
             continue
         # Shared 12px Orbiter face for compact generator labels, headings and both destination rows.
