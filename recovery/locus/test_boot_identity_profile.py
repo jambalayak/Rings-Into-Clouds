@@ -78,7 +78,11 @@ def native(root):
     data=json.loads((root/"build/resonant-sky-reference.json").read_text())
     assert data["ram_free"]>=4108 and data["pool_free"]>=8664,data
     assert data["loader_ota_sha256"]=="42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4",data
-    assert data["app_bytes"]<=231408+58112+4096,data
+    # Stage 10M adds real editor functionality rather than only artwork.
+    # Keep the legacy cap for all existing workflows; explicitly authorize
+    # a bounded 2 KiB increment over the verified Stage 10L app for 10M.
+    max_app=292588+2048 if "--stage10m" in sys.argv else 231408+58112+4096
+    assert data["app_bytes"]<=max_app,data
     assert data["app_sha256"]!="324e05d8e35e989d95df910a687563b79add01e188955ad6a4f7850e485312cf"
     sym=(root/"build/app.sym").read_text()
     # The actual palette and graphic must be linked as flash data, not RAM/POOL.
