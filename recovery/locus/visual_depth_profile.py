@@ -6,6 +6,7 @@ import hashlib
 import re
 from pathlib import Path
 import visual_depth_stage10h as prev
+import sloop_sequence_ui as seq_ui
 sky=prev.sky
 rep=sky.replace
 FONT_GEN="tools/gen_font.py"
@@ -78,6 +79,7 @@ static void rs_oct_hint(uint16_t ink){
     cv_begin(240,VIS_H,C_BG);""")
     tile=rep(tile,"    int a=le_master_amount*60/1000,b=le_drum_send*60/1000;\n","")
     app=app[:a]+tile+app[b:]
+    app=seq_ui.apply(app,rep)
     files[sky.APP]=app
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
