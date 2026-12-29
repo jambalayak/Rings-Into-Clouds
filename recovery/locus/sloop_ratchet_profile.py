@@ -61,6 +61,10 @@ def apply(files,sky,rep):
             fmt_int(num,LS_RAT_COUNT(p->step[pick].flags,drums?LS_DRUM_RAT_SHIFT:LS_MELODY_RAT_SHIFT));
             cv_text(126,76,&FONT_S,num,RS_PANEL_CHAMP);
             rs_fit(143,76,96,"HOLD K1/K3",C_GRAY);""")
+    # The grid has its own dirty signature; update it on the same frame as
+    # the encoder readout rather than waiting for the visualizer cadence.
+    app=rep(app,"    if (shown_page != page || frame_n % 3u == 0u) {",
+        "    if (shown_page != page || page==P_SEQ || page==P_DRUM_SEQ || frame_n % 3u == 0u) {")
     # Contextual knob display. Match sentinel exclusively to sequencer K3.
     app=rep(app,"        const int32_t v = id >= 0 ? prm_get(id) : 0;",
         """        const int32_t v = (s==5&&(page==P_SEQ||page==P_DRUM_SEQ)&&panel_values[13])?
