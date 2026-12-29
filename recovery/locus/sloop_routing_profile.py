@@ -12,8 +12,11 @@ def apply(app,rep):
     app=rep(app,"    const int drums=page==P_DRUM_SEQ;\n    int pat=",
         """    const int drums=page==P_DRUM_SEQ;
     if(in->knob[FW_KNOB_SELECT]){
-        panel_bank^=1u;touched=-1;shown_page=-1;
-        panel_values[10]=-1;panel_values[12]=panel_values[13]=0;
+        const unsigned next=in->knob[FW_KNOB_SELECT]>0;
+        if(panel_bank!=next){
+            panel_bank=(uint8_t)next;touched=-1;shown_page=-1;
+            panel_values[10]=-1;panel_values[12]=panel_values[13]=0;
+        }
         return;
     }
     if(panel_bank){
@@ -26,7 +29,7 @@ def apply(app,rep):
     }
     int pat=""")
     app=rep(app,'            cv_text(175,59,&FONT_S,"PRESET",C_GRAY);',
-        '''            rs_fit(104,59,70,"SEL: ROUTE",C_GRAY);
+        '''            rs_fit(104,59,70,"SEL+ ROUTE",C_GRAY);
             cv_text(175,59,&FONT_S,"PRESET",C_GRAY);''')
     app=rep(app,"    if((page==P_SEQ||page==P_DRUM_SEQ)&&!(page==P_SEQ&&",
         "    if((page==P_SEQ||page==P_DRUM_SEQ)&&!panel_bank&&!(page==P_SEQ&&")
@@ -45,7 +48,7 @@ static void rs_seq_routes(void)
         cv_rect(0,23,240,1,C_LINE);
         cv_blit(0,0);le_prepare();
         cv_begin(240,40,C_BG);
-        rs_fit(0,10,240,"SELECT: EDIT STEPS",C_GRAY);
+        rs_fit(0,10,240,"SELECT -: EDIT STEPS",C_GRAY);
         cv_blit(0,200);le_prepare();
     }
     for(unsigned k=0;k<4;k++){
