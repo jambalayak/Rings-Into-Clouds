@@ -197,7 +197,7 @@ def main(root):
                 print("PASS shared Strum/V-Oct/Drum/Mod routing from Melody, Drums and Orbiter; no step edits in routing")
                 def orb_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
-                        input="\\n".join(cmd+["frames 4","quit"])+"\\n",text=True,check=True,timeout=60,
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,
                         stdout=subprocess.PIPE)
                     rows=[tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_ORB ")]
                     assert rows,run.stdout
