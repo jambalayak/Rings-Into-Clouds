@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile actual packed-routing and CV helpers; exhaust default gate parity."""
+"""Compile actual packed-routing and CV helpers; verify explicit defaults and migration."""
 import os, subprocess, tempfile
 from pathlib import Path
 from orbiter_output_profile import PACK, TRANSPORT, DIRECT, OUTPUTS
@@ -71,25 +71,52 @@ static void test_panel_order(){
   }
 }
 int main() {
+  const unsigned defaults[]={2,5,1,2,1,1,1};
+  // Zero-valued old projects become explicit, retaining all source bits.
+  rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);rs_orb_set_source(OP_DRUM,2);
+  rs_orb_migrate_destinations();
+  for(unsigned i=0;i<7;i++){
+    assert(rs_orb_dest(i)==defaults[i]);
+    assert(((unsigned)orb_param[rs_orb_word(i)]>>rs_orb_shift(i)&15u)==defaults[i]);
+  }
+  assert(rs_orb_source(OP_STRUM)==1&&rs_orb_source(OP_PITCH)==1&&rs_orb_source(OP_DRUM)==2);
   for(unsigned i=0;i<8;i++){
     rs_orbiter_event_t o={{13,107,47,91},uint8_t(i&1),uint8_t((i>>1)&1),uint8_t((i>>2)&1)};
-    assert(rs_orb_gate_count(&o,ORB_STRUM)==o.t1+o.t3);
-    assert(rs_orb_gate_count(&o,ORB_ENV)==o.t1+o.t3);
+    assert(rs_orb_gate_count(&o,ORB_STRUM)==o.t1);
+    assert(rs_orb_gate_count(&o,ORB_ENV)==0);
     assert(rs_orb_gate_count(&o,ORB_SKY)==0);
-    assert(rs_orb_routed_pitch(&o)==60+(13+107-128)*12/128);
-    assert(rs_orb_routed_drums(RS_DRUM_ORBITER,255,&o)==((o.t1?1u<<(13&7):0)|(o.t3?1u<<(107&7):0)));
+    assert(rs_orb_routed_pitch(&o)==60+(13-64)*12/64);
+    assert(rs_orb_routed_drums(RS_DRUM_ORBITER,255,&o)==0);
     assert(rs_orb_routed_drums(RS_DRUM_STANDARD,0x55,&o)==0x55);
     assert(!rs_orb_routed_drums(RS_DRUM_OFF,255,&o));
   }
-  for(unsigned i=0;i<7;i++)for(unsigned d=0;d<16;d++){
-    for(unsigned j=0;j<7;j++)rs_orb_set_dest(j,0);
+  orb_param[OP_MOD]=500;ls_param[LS_PLAY]=1;
+  for(unsigned i=0;i<4;i++)orb_view.x[i]=127;
+  rs_orb_direct_cv();
+  for(unsigned i=0;i<RS_CV_DESTINATIONS;i++)assert(!rs_mod_sum[i]);
+  assert(!rs_orb_direct_active());
+  for(unsigned i=0;i<7;i++)for(unsigned d=1;d<=(i<3?14u:15u);d++){
+    for(unsigned j=0;j<7;j++)rs_orb_set_dest(j,ORB_OFF);
     rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);rs_orb_set_source(OP_DRUM,2);
     rs_orb_set_dest(i,d);
-    for(unsigned j=0;j<7;j++)assert(rs_orb_dest(j)==(i==j?d:0));
+    rs_orb_migrate_destinations();
+    for(unsigned j=0;j<7;j++)assert(rs_orb_dest(j)==(i==j?d:ORB_OFF));
+    assert(strcmp(rs_orb_dest_name(i,d),"AUT")&&strcmp(rs_orb_dest_full(i,d),"AUTO"));
     assert(rs_orb_source(OP_STRUM)==1&&rs_orb_source(OP_PITCH)==1&&rs_orb_source(OP_DRUM)==2);
     rs_orb_set_source(OP_STRUM,0);rs_orb_set_source(OP_PITCH,0);rs_orb_set_source(OP_DRUM,0);
     assert(rs_orb_dest(i)==d);
   }
+  // Mixed legacy zeros and explicit assignments, including explicit OFF.
+  orb_param[OP_STRUM]=(int16_t)(1u|(ORB_OFF<<2)|(ORB_KICK<<10));
+  orb_param[OP_PITCH]=(int16_t)(1u|(8u<<6));
+  orb_param[OP_DRUM]=(int16_t)(2u|(5u<<2));
+  rs_orb_migrate_destinations();
+  const unsigned mixed[]={ORB_OFF,ORB_CLOCK,ORB_KICK,2,8,ORB_OFF,5};
+  for(unsigned i=0;i<7;i++)assert(rs_orb_dest(i)==mixed[i]);
+  const int16_t saved[]={orb_param[0],orb_param[1],orb_param[2]};
+  rs_orb_migrate_destinations();
+  for(unsigned i=0;i<3;i++)assert(orb_param[i]==saved[i]);
+  assert(rs_orb_source(OP_STRUM)==1&&rs_orb_source(OP_PITCH)==1&&rs_orb_source(OP_DRUM)==2);
   rs_orbiter_event_t o={{0,127,64,96},1,1,1};
   rs_orb_set_dest(0,ORB_OFF);rs_orb_set_dest(1,ORB_STRUM);rs_orb_set_dest(2,ORB_SKY);
   assert(rs_orb_gate_count(&o,ORB_STRUM)==1&&rs_orb_gate_count(&o,ORB_SKY)==1);
@@ -114,4 +141,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: defaults, 112 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10S panel order/geometry/badges and unchanged packed storage")
+print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10T panel order/geometry/badges and unchanged packed storage")

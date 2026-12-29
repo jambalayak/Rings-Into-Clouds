@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10S: display-ordered Orbiter destinations, existing preset footprint."""
+"""Stage 10T: explicit Orbiter destinations, same preset footprint."""
 import re
 
 PACK=r"""
-/* Low two bits retain shared sequencer source; zero high bits = legacy AUTO.
- * Three 4-bit destinations in STRUM/PITCH, one in DRUM. No new RAM or schema. */
-enum { ORB_AUTO, ORB_OFF, ORB_STRUM, ORB_SKY, ORB_ENV, ORB_CLOCK,
+/* Low two bits retain shared sequencer source. Zero is a legacy migration
+ * sentinel, never a selectable route. All existing explicit IDs stay fixed. */
+enum { ORB_LEGACY_ZERO, ORB_OFF, ORB_STRUM, ORB_SKY, ORB_ENV, ORB_CLOCK,
        ORB_RANDOM_DRUM, ORB_KICK };
 static inline unsigned rs_orb_source(unsigned id) {
     return (unsigned)orb_param[id]&3u;
@@ -21,27 +21,39 @@ static inline unsigned rs_orb_word(unsigned output) {
 static inline unsigned rs_orb_shift(unsigned output) {
     return 2u+4u*(output<3?output:output<6?output-3:0);
 }
+static inline unsigned rs_orb_default_dest(unsigned output) {
+    return output==0?ORB_STRUM:output==1?ORB_CLOCK:output==3?2u:ORB_OFF;
+}
+static inline unsigned rs_orb_normalize_dest(unsigned output,unsigned dest) {
+    if(!dest)return rs_orb_default_dest(output);
+    return output<3&&dest==15?ORB_OFF:dest;
+}
 static inline unsigned rs_orb_dest(unsigned output) {
-    return ((unsigned)orb_param[rs_orb_word(output)]>>rs_orb_shift(output))&15u;
+    unsigned d=((unsigned)orb_param[rs_orb_word(output)]>>rs_orb_shift(output))&15u;
+    return rs_orb_normalize_dest(output,d);
 }
 static inline void rs_orb_set_dest(unsigned output,unsigned dest) {
     unsigned id=rs_orb_word(output),shift=rs_orb_shift(output);
-    orb_param[id]=(int16_t)(((unsigned)orb_param[id]&~(15u<<shift))|((dest&15u)<<shift));
+    dest=rs_orb_normalize_dest(output,dest&15u);
+    orb_param[id]=(int16_t)(((unsigned)orb_param[id]&~(15u<<shift))|(dest<<shift));
+}
+/* Materialize legacy zero routes after cold init or preset load; preserve source bits. */
+static inline void rs_orb_migrate_destinations(void) {
+    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,rs_orb_dest(i));
 }
 static inline void rs_orb_set_source(unsigned id,unsigned value) {
     orb_param[id]=(int16_t)(((unsigned)orb_param[id]&~3u)|(value&3u));
 }
 """
 TRANSPORT=r"""
-/* Each T output carries its own gate role. AUTO exactly retains the old
- * T1/T3 fan-out, T2 clock, and old X1/X2 pitch average. */
+/* Every gate has exactly the selected role; no implicit fan-out. */
 static unsigned rs_orb_gate_count(const rs_orbiter_event_t *o,unsigned target) {
     if(!(o->t1||o->t2||o->t3))return 0;
     unsigned count=0;
     for(unsigned i=0;i<3;i++){
         unsigned gate=i==0?o->t1:i==1?o->t2:o->t3;
         unsigned d=rs_orb_dest(i);
-        count+=!!gate&&(d==target||(d==ORB_AUTO&&i!=1&&(target==ORB_STRUM||target==ORB_ENV)));
+        count+=!!gate&&d==target;
     }
     return count;
 }
@@ -52,8 +64,7 @@ static uint8_t rs_orb_routed_drums(unsigned source,uint8_t standard,const rs_orb
     for(unsigned i=0;i<3;i++){
         if(!(i==0?o->t1:i==1?o->t2:o->t3))continue;
         unsigned d=rs_orb_dest(i);
-        if(d==ORB_AUTO&&i!=1)mask|=1u<<(o->x[i==0?0:1]&7u);
-        else if(d==ORB_RANDOM_DRUM)mask|=1u<<(o->x[i]&7u);
+        if(d==ORB_RANDOM_DRUM)mask|=1u<<(o->x[i]&7u);
         else if(d>=ORB_KICK&&d<ORB_KICK+8)mask|=1u<<(d-ORB_KICK);
     }
     return (uint8_t)mask;
@@ -62,12 +73,11 @@ static uint8_t rs_orb_routed_pitch(const rs_orbiter_event_t *o) {
     int sum=0,n=0;
     for(unsigned i=0;i<4;i++){
         unsigned d=rs_orb_dest(i+3);
-        if(d==2||(d==ORB_AUTO&&i<2)){sum+=(int)o->x[i]-64;++n;}
+        if(d==2){sum+=(int)o->x[i]-64;++n;}
     }
     return (uint8_t)(60+(n?sum*12/(64*n):0));
 }
 static unsigned rs_orb_direct_active(void) {
-    if(!((orb_param[OP_STRUM]|orb_param[OP_PITCH]|orb_param[OP_DRUM])&~3u))return 0;
     for(unsigned i=0;i<7;i++){
         unsigned d=rs_orb_dest(i);
         if(i<3?(d==ORB_SKY||d==ORB_ENV):d>=3)return 1;
@@ -91,14 +101,13 @@ static void rs_orb_direct_cv() {
 """
 OUTPUTS=r"""
 static const char* rs_orb_dest_name(unsigned i,unsigned d) {
-    static const char* const t[]={"AUT","OFF","R STR","S TRG","ENV","CLK","D RND","D KCK","D SNR","D CLP","D HCL","D HOP","D TOM","D RIM","D BEL","OFF"};
-    static const char* const cv[]={"AUT","OFF","R PIT","R FRQ","R STR","R BRI","R DMP","R POS","S POS","S SIZ","S PIT","S DNS","S TEX","S BLD","S SPR","S FDB"};
-    if(!d)return i<3?(i==1?"CLK":"AUT"):i<5?"R PIT":i==5?"R STR":"R BRI";
+    static const char* const t[]={"OFF","OFF","R STR","S TRG","ENV","CLK","D RND","D KCK","D SNR","D CLP","D HCL","D HOP","D TOM","D RIM","D BEL","OFF"};
+    static const char* const cv[]={"OFF","OFF","R PIT","R FRQ","R STR","R BRI","R DMP","R POS","S POS","S SIZ","S PIT","S DNS","S TEX","S BLD","S SPR","S FDB"};
     return i<3?t[d]:cv[d];
 }
 static const char* rs_orb_dest_full(unsigned i,unsigned d) {
-    static const char* const t[]={"AUTO","OFF","RES STRUM","SKY GRAIN","ENV TRIG","CLOCK","RANDOM DRUM","KICK","SNARE","CLAP","CLOSED HAT","OPEN HAT","TOM","RIM","BELL","OFF"};
-    static const char* const cv[]={"AUTO","OFF","RES PITCH","RES FREQ","RES STRUCT","RES BRIGHT","RES DAMP","RES POS","SKY POS","SKY SIZE","SKY PITCH","SKY DENS","SKY TEXTURE","SKY BLEND","SKY SPREAD","SKY FDBK"};
+    static const char* const t[]={"OFF","OFF","RES STRUM","SKY GRAIN","ENV TRIG","CLOCK","RANDOM DRUM","KICK","SNARE","CLAP","CLOSED HAT","OPEN HAT","TOM","RIM","BELL","OFF"};
+    static const char* const cv[]={"OFF","OFF","RES PITCH","RES FREQ","RES STRUCT","RES BRIGHT","RES DAMP","RES POS","SKY POS","SKY SIZE","SKY PITCH","SKY DENS","SKY TEXTURE","SKY BLEND","SKY SPREAD","SKY FDBK"};
     return i<3?t[d]:cv[d];
 }
 static void rs_orb_outputs(void)
@@ -129,6 +138,8 @@ def apply(files,sky,rep,seq_path):
     h=rep(h,"extern volatile int16_t orb_param[OP_COUNT];","extern volatile int16_t orb_param[OP_COUNT];\n"+PACK)
     # Mask only shared-source reads/writes. Save raw packed words; old records
     # contain only source values. Invalid negative words are reset safely.
+    # Materialize defaults after both the cold generator init and preset load.
+    q=rep(q,"orb_param[OP_RATE]=200;","rs_orb_migrate_destinations();\n    orb_param[OP_RATE]=200;")
     a=rep(a,"case B_ORB: return orb_param[p->idx];","case B_ORB: return p->idx<=OP_DRUM?rs_orb_source(p->idx):orb_param[p->idx];")
     a=rep(a,"case B_ORB: orb_param[p->idx] = (int16_t)v; return;","case B_ORB: if(p->idx<=OP_DRUM)rs_orb_set_source(p->idx,v);else orb_param[p->idx]=(int16_t)v; return;")
     a=rep(a,"for(i=0;i<OP_COUNT;i++)orb_param[i]=project_clamp(p->orb[i],0,i==OP_STRUM||i==OP_PITCH?1:i==OP_DRUM?2:1000);",
@@ -139,7 +150,8 @@ def apply(files,sky,rep,seq_path):
             unsigned mask=i==OP_DRUM?0x003cu:0x3ffcu;
             orb_param[i]=(int16_t)((u&mask)|project_clamp(u&3u,0,i==OP_DRUM?2:1));
         }else orb_param[i]=project_clamp(v,0,1000);
-    }""")
+    }
+    rs_orb_migrate_destinations();""")
     q=rep(q,"uint32_t lseq_tick(int32_t* note,uint8_t* drums){",TRANSPORT+"\nuint32_t lseq_tick(int32_t* note,uint8_t* drums){")
     q=rep(q,"strum_src=orb_param[OP_STRUM],pitch_src=orb_param[OP_PITCH],drum_src=orb_param[OP_DRUM]","strum_src=rs_orb_source(OP_STRUM),pitch_src=rs_orb_source(OP_PITCH),drum_src=rs_orb_source(OP_DRUM)")
     q=rep(q,"|| le_mod_orbiter_active;","|| le_mod_orbiter_active || rs_orb_direct_active();")
@@ -153,9 +165,8 @@ def apply(files,sky,rep,seq_path):
     """)
     q=rep(q,"if(pending_t3){out=LE_EV_STRUM;pending_t3=0;}","if(pending_t3){out=LE_EV_STRUM;--pending_t3;}")
     q=rep(q,"    if((pitch_src==RS_SRC_STANDARD","    if(play&&rs_orb_gate_count(&o,ORB_SKY))out|=LE_EV_GRAIN;\n    if((pitch_src==RS_SRC_STANDARD")
-    e=rep(e,"(orb_param[OP_STRUM] || orb_param[OP_PITCH])","(rs_orb_source(OP_STRUM) || rs_orb_source(OP_PITCH))")
-    e=rep(e,"    rt->patch.structure=std::min(0.9995f,clamp01(rt->patch.structure+depth*(orb_view.x[2]-64)*(1.f/64.f)));","    if(!rs_orb_dest(5))rt->patch.structure=std::min(0.9995f,clamp01(rt->patch.structure+depth*(orb_view.x[2]-64)*(1.f/64.f)));")
-    e=rep(e,"    rt->patch.brightness=clamp01(rt->patch.brightness+depth*(orb_view.x[3]-64)*(1.f/64.f));","    if(!rs_orb_dest(6))rt->patch.brightness=clamp01(rt->patch.brightness+depth*(orb_view.x[3]-64)*(1.f/64.f));")
+    # Delete the old implicit X3/Y modulation; explicit CV and patchbay remain.
+    e=rep(e,"  // X3 and Y modulate only the Resonator, never drums or Sky.\n  if(ls_param[LS_PLAY] && (orb_param[OP_STRUM] || orb_param[OP_PITCH]) && orb_param[OP_MOD]) {\n    const float depth=orb_param[OP_MOD]*0.001f;\n    rt->patch.structure=std::min(0.9995f,clamp01(rt->patch.structure+depth*(orb_view.x[2]-64)*(1.f/64.f)));\n    rt->patch.brightness=clamp01(rt->patch.brightness+depth*(orb_view.x[3]-64)*(1.f/64.f));\n  }\n","")
     e=rep(e,"static void rs_mod_tick(unsigned model) {",DIRECT+"\nstatic void rs_mod_tick(unsigned model) {")
     # No patchbay routes: clear stale direct CV on transport stop or reroute.
     start=e.index(b"static void rs_mod_tick(unsigned model)")
@@ -177,7 +188,7 @@ def apply(files,sky,rep,seq_path):
                     int id=k?S_TRANSPOSE:S_BPM;prm_set(id,prm_get(id)+d*PRM[id].step);touched=-1;
                 }else {
                     unsigned i=rs_orb_panel_output(panel_bank==2?k:k+3);
-                    rs_orb_set_dest(i,project_clamp((int)rs_orb_dest(i)+d,0,i<3?14:15));touched=8+i;
+                    rs_orb_set_dest(i,project_clamp((int)rs_orb_dest(i)+d,1,i<3?14:15));touched=8+i;
                 }
                 touched_ms=in->ms;
             }

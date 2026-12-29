@@ -62,6 +62,9 @@ static void routed(void){
     orb_param[OP_RATE]=500;
     for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,ORB_OFF);
     rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,0);rs_orb_set_source(OP_DRUM,2);
+    ls_param[LS_PLAY]=1;
+    for(unsigned i=0;i<3000;i++){uint32_t f=tick();assert(!(f&(LE_EV_STRUM|LE_EV_GRAIN))&&!drum);}
+    ls_param[LS_PLAY]=0;tick();
     rs_orb_set_dest(1,ORB_KICK+7);
     ls_param[LS_PLAY]=1;unsigned n=0;
     for(unsigned i=0;i<3000;i++){uint32_t f=tick();assert(!(f&LE_EV_STRUM));if(drum){assert(drum==128);++n;}}
@@ -77,11 +80,16 @@ static void routed(void){
     for(unsigned i=0;i<3000;i++){uint32_t f=tick();assert(!drum);if(f&LE_EV_STRUM){assert(note==60+((int)orb_view.x[3]-64)*12/64);++n;}}
     assert(n);
     ls_param[LS_PLAY]=0;tick();
-    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,ORB_AUTO);
+    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,rs_orb_default_dest(i));
     puts("PASS production transport: T2 individual drum, direct Sky trigger, T2 strum and Y pitch");
 }
 int main(void){
     ls_init();
+    const unsigned defaults[]={2,5,1,2,1,1,1};
+    for(unsigned i=0;i<7;i++){
+        assert(rs_orb_dest(i)==defaults[i]);
+        assert(((unsigned)orb_param[rs_orb_word(i)]>>rs_orb_shift(i)&15u)==defaults[i]);
+    }
     for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++){
         internal(m,d,0);internal(m,d,700);
     }

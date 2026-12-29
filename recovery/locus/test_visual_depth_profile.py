@@ -215,16 +215,19 @@ def main(root):
                     return rows[-1]
                 orb=press("SEQ")
                 t0=orb_state(orb)
-                assert t0[0]==0,t0
+                assert t0[0]==0 and t0[7:]==(2,5,1,2,1,1,1),t0
                 nxt=["knob SELECT 1","frames 3"]
                 x=orb+nxt
                 assert orb_state(x)[0]==1
-                rout=x+nxt+["knob K1 2","knob K2 5","knob K3 7","knob K4 1","frames 3"]
+                rout=x+nxt+["knob K3 6","knob K4 1","frames 3"]
                 rt=orb_state(rout)
                 assert rt[0]==2 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt
-                cv=rout+nxt+["knob K1 2","knob K2 3","knob K3 4","knob K4 15","frames 3"]
+                cv=rout+nxt+["knob K1 1","knob K2 1","knob K3 3","knob K4 14","frames 3"]
                 cs=orb_state(cv)
                 assert cs[0]==3 and cs[1:10]==rt[1:10] and cs[10:]==(3,4,15,2),cs
+                low=["knob K1 -100","knob K2 -100","knob K3 -100","knob K4 -100","frames 3"]
+                assert orb_state(rout+low)[7:10]==(1,1,1)
+                assert orb_state(cv+low)[10:]==(1,1,1,1)
                 tempo=cv+nxt+["knob K1 1","knob K2 1","frames 3"]
                 ts=orb_state(tempo)
                 assert ts[0]==4 and ts[1:5]==cs[1:5] and ts[5]>cs[5] and ts[6]>cs[6] and ts[7:]==cs[7:],ts
