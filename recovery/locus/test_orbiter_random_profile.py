@@ -24,6 +24,8 @@ static void dist(void){
             if(s==4)assert(v==0||v==127);
         }
         for(unsigned b=0;b<3;b++)sum[b]+=rs_orb_dist(32768,b*32767u,i);
+        assert(rs_orb_dist(49151,32767,i)==i/512u);
+        assert(rs_orb_dist(49152,32768,i)==i/512u);
         assert(rs_orb_dist(65535,0,i)==0);
         assert(rs_orb_dist(65535,65535,i)==127);
     }

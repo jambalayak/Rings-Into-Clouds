@@ -66,6 +66,7 @@ static inline unsigned rs_orb_lerp(unsigned a,unsigned b,unsigned f,unsigned n){
     return (a*(n-f)+b*f+n/2)/n;
 }
 static inline unsigned rs_orb_beta_cell(unsigned b,unsigned s,unsigned u){
+    if(b==4u&&s==6u)return u>>9;
     unsigned pos=u*32u,idx=pos>>16,f=pos&65535u;
     return rs_orb_lerp(rs_orb_beta[b][s][idx],rs_orb_beta[b][s][idx+1],f,65536u);
 }
@@ -73,6 +74,8 @@ static inline unsigned rs_orb_dist(unsigned spread,unsigned bias,unsigned u){
     /* Controls are 0..65535. The midpoint is the bell-shaped beta(2,2),
      * 3/4 is uniform, maximum is a biased two-outcome random gate. */
     if(!spread)return (bias*127u+32767u)/65535u;
+    /* Exact uniform detent at the neutral-bias, three-quarter-spread anchor. */
+    if(spread>=49151u&&spread<=49152u&&bias>=32767u&&bias<=32768u)return u>>9;
     if(spread==65535u)return bias==65535u||u>=65536u-bias?127u:0u;
     unsigned flip=bias>32767u;
     if(flip){bias=65535u-bias;u=65535u-u;}
