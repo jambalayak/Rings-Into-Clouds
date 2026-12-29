@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10X: compact generator and larger dual-destination footer."""
+"""Stage 10Y: direct Orbiter tempo and semitone/octave transpose controls."""
 import re
 
 PACK=r"""
@@ -193,6 +193,26 @@ static void rs_orb_outputs(void)
     cv_blit(0,185);le_prepare();
 }
 """
+CORNERS=r"""
+/* The 21px blank upper corners sit above Rate/Spread and never intersect Deja Vu.
+ * Use the shared compact face, with the current values always at full opacity. */
+static void rs_orb_transport_corners(void)
+{
+    char v[12];
+    cv_begin(90,21,C_BG);
+    cv_text(4,3,&FONT_O,"BPM",RS_PANEL_JADE);
+    fmt_int(v,prm_get(S_BPM));
+    cv_text(85-text_w(&FONT_O,v),3,&FONT_O,v,C_WHITE);
+    cv_blit(0,24);le_prepare();
+    cv_begin(90,21,C_BG);
+    cv_text(4,3,&FONT_O,"TRANSPOSE",RS_PANEL_LILAC);
+    int tr=prm_get(S_TRANSPOSE);
+    if(tr>0){v[0]='+';fmt_int(v+1,tr);}
+    else fmt_int(v,tr);
+    cv_text(86-text_w(&FONT_O,v),3,&FONT_O,v,C_WHITE);
+    cv_blit(150,24);le_prepare();
+}
+"""
 def apply(files,sky,rep,seq_path):
     a,h,q,e=(files[p] for p in (sky.APP,sky.HEADER,seq_path,sky.ENGINE))
     h=rep(h,"extern volatile int16_t orb_param[OP_COUNT];","extern volatile int16_t orb_param[OP_COUNT];\n"+PACK)
@@ -282,4 +302,35 @@ def apply(files,sky,rep,seq_path):
         }else if(panel_bank>=2&&panel_bank<=5&&touched>=8&&touched<15){
             unsigned i=touched-8;rs_fit(50,4,92,rs_orb_dest_full(i,rs_orb_route(i,panel_bank>=4)),RS_PANEL_CHAMP);
         }else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){""")
+    # Reuse the existing tap/hold state machine; no added mutable gesture state.
+    a=rep(a,"prm_set(R_TUNE,prm_get(R_TUNE)+(res_oct_state==1?-step:step));\n        touched=2;touched_ms=in->ms;",
+        """const int id=page==P_RES?R_TUNE:S_TRANSPOSE;
+        prm_set(id,prm_get(id)+(res_oct_state==1?-step:step));
+        if(page==P_RES){touched=2;touched_ms=in->ms;}""")
+    a=rep(a,"if(page==P_RES)res_octave(in,prior_page!=P_RES);",
+        "if(page==P_RES||panel_is_orbiter(page))res_octave(in,prior_page!=page);")
+    a=rep(a,"const int count=(int)panel_bank_count(page);",
+        """if(panel_is_orbiter(page)){
+            const int algo=in->knob[FW_KNOB_ALGO];
+            if(algo)prm_set(S_BPM,prm_get(S_BPM)+algo*PRM[S_BPM].step);
+        }
+        const int count=(int)panel_bank_count(page);""")
+    # Existing shared cache: combine raw drum source/routes (6 bits) with BPM,
+    # and modulation depth (10 bits) with transpose (6 bits). No extra RAM.
+    a=rep(a,"const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);",
+        """const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);
+    const int16_t drum_bpm=(int16_t)((unsigned)orb_param[OP_DRUM]|((unsigned)prm_get(S_BPM)<<6));
+    const int16_t mod_trans=(int16_t)((unsigned)prm_get(O_MOD)|((unsigned)(prm_get(S_TRANSPOSE)+24)<<10));""")
+    a=rep(a,"panel_values[10]!=orb_param[OP_DRUM]","((panel_values[10]^drum_bpm)&63)")
+    a=rep(a,"panel_values[10]=orb_param[OP_DRUM];","")
+    a=rep(a,"if(force||panel_values[11]!=prm_get(O_MOD)){panel_values[11]=prm_get(O_MOD);changed=1;}",
+        """if(force||panel_values[10]!=drum_bpm||panel_values[11]!=mod_trans){
+        panel_values[10]=drum_bpm;panel_values[11]=mod_trans;changed=1;
+    }""")
+    a=rep(a,"static void draw_orbiter_panel(void)",CORNERS+"\nstatic void draw_orbiter_panel(void)")
+    start=a.index(b"static void draw_orbiter_panel(void)")
+    end=a.index(b"\n}\n",start)+3
+    panel=a[start:end]
+    panel=rep(panel,"if(changed){\n        cv_begin(240,24,C_BG);","if(changed){\n        rs_orb_transport_corners();\n        cv_begin(240,24,C_BG);")
+    a=a[:start]+panel+a[end:]
     files[sky.APP],files[sky.HEADER],files[seq_path],files[sky.ENGINE]=a,h,q,e

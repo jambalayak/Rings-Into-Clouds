@@ -218,17 +218,46 @@ def main(root):
                 bs=seq_state(back)
                 assert bs[0]==0 and bs[10:14]==(1,1,0,1) and bs[14]==us[14],bs
                 print("PASS shared sequencer source selection unaffected by per-output assignments")
-                def orb_state(cmd):
+                def orb_states(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
                         input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,
                         stdout=subprocess.PIPE)
                     rows=[tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_ORB ")]
                     assert rows,run.stdout
-                    return rows[-1]
+                    return rows
+                def orb_state(cmd):return orb_states(cmd)[-1]
                 orb=press("SEQ")
                 t0=orb_state(orb)
                 assert t0[0]==0 and t0[7:]==(2,5,1,2,1,1,1),t0
+                # Dedicated transport controls work without changing banks or routes.
+                def orb_hold(btn,n=40):return [f"btn {btn}",f"frames {n}",f"btn {btn} up","frames 3"]
+                bp=orb_state(orb+["knob ALGO 7","frames 3"])
+                assert bp[5]==t0[5]+7 and bp[:5]==t0[:5] and bp[6:]==t0[6:],bp
+                assert orb_state(orb+["knob ALGO 100","frames 3"]*4)[5]==300
+                assert orb_state(orb+["knob ALGO -100","frames 3"]*4)[5]==30
+                for btn,sign in (("OCT+",1),("OCT-",-1)):
+                    assert orb_state(orb+press(btn))[6]==t0[6]+sign
+                    timeline=orb_states(orb+orb_hold(btn,100))
+                    assert timeline[-1][6]==t0[6]+12*sign
+                    assert set(row[6] for row in timeline)=={t0[6],t0[6]+12*sign}
+                    assert orb_state(orb+orb_hold(btn,15))[6]==t0[6]+sign
+                assert orb_state(orb+orb_hold("OCT+",40)*4)[6]==24
+                assert orb_state(orb+orb_hold("OCT-",40)*4)[6]==-24
+                assert orb_state(orb+orb_hold("OCT+",40)+press("OCT-"))[6]==11
+                assert orb_state(orb+["btn OCT+","frames 8","btn OCT-","frames 50","btn OCT+ up","btn OCT- up","frames 3"])[6]==t0[6]
+                # A held button cannot transfer its unfinished action between pages.
+                assert orb_state(orb+["btn OCT+","frames 8"]+press("FX")+["frames 40","btn OCT+ up","frames 3"]+press("SEQ"))[6]==t0[6]
                 nxt=["knob SELECT 1","frames 3"]
+                for n in range(7):
+                    moved=orb_state(orb+nxt*n+["knob ALGO 1","frames 3"]+press("OCT+"))
+                    assert moved[0]==n and moved[5:7]==(t0[5]+1,t0[6]+1) and moved[7:]==t0[7:],moved
+                original=capture("orbiter-transport-default",orb)
+                changed=capture("orbiter-transport-direct",orb+["knob ALGO 17","frames 3"]+orb_hold("OCT+",40))
+                # Only the direct transport corner values change on the main generator bank.
+                crop=lambda im,x0,x1:b"".join(im[(y*240+x0)*3:(y*240+x1)*3] for y in range(24,45))
+                assert crop(original,0,90)!=crop(changed,0,90)
+                assert crop(original,150,240)!=crop(changed,150,240)
+                print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, seven-bank isolation and live corner redraw")
                 x=orb+nxt
                 assert orb_state(x)[0]==1
                 rout=x+nxt+["knob K3 3","knob K4 1","frames 3"]
