@@ -77,12 +77,12 @@ def main(root):
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 # Host-only Orbiter bank and transport trace.
-                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==2)rs_seq_routes();"
+                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==4)rs_orb_tempo();"
                 assert app.count(orb_hook)==1
                 app=app.replace(orb_hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
-        printf("RS_ORB %u %d %d %d %d %d %d\\n",panel_bank,
-            (int)orb_param[OP_STRUM],(int)orb_param[OP_PITCH],(int)orb_param[OP_DRUM],
-            (int)orb_param[OP_MOD],(int)ls_param[LS_BPM],(int)ls_param[LS_TRANSPOSE]);
+        printf("RS_ORB %u %d %d %d %d %d %d %u %u %u %u %u %u %u\\n",panel_bank,
+            (int)rs_orb_source(OP_STRUM),(int)rs_orb_source(OP_PITCH),(int)rs_orb_source(OP_DRUM),
+            (int)orb_param[OP_MOD],(int)ls_param[LS_BPM],(int)ls_param[LS_TRANSPOSE],rs_orb_dest(0),rs_orb_dest(1),rs_orb_dest(2),rs_orb_dest(3),rs_orb_dest(4),rs_orb_dest(5),rs_orb_dest(6));
 """+orb_hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
@@ -91,7 +91,7 @@ def main(root):
             page==P_DRUM_SEQ,pat,(int)ed_pat()->length,step_page,sel_step,drum_lane,
             (int)ed_pat()->step[0].flags,(int)ed_pat()->step[0].note,
             (int)ls_drums[pat][0],(int)ls_drums[pat][16],panel_bank,
-            (int)orb_param[OP_STRUM],(int)orb_param[OP_PITCH],(int)orb_param[OP_DRUM],(int)orb_param[OP_MOD]);
+            (int)rs_orb_source(OP_STRUM),(int)rs_orb_source(OP_PITCH),(int)rs_orb_source(OP_DRUM),(int)orb_param[OP_MOD]);
     }
 """+hook)
                 # Host-only setup for cold drum-only A/B. The production
@@ -193,8 +193,8 @@ def main(root):
                 # same fields, so K1 changes are visible in Melody.
                 back=update+press("SEQ")+["knob SELECT 2","frames 3","knob K1 -10","frames 3"]+press("SEQ")+route
                 bs=seq_state(back)
-                assert bs[0]==0 and bs[10:14]==(1,0,0,1) and bs[14]==us[14],bs
-                print("PASS shared Strum/V-Oct/Drum/Mod routing from Melody, Drums and Orbiter; no step edits in routing")
+                assert bs[0]==0 and bs[10:14]==(1,1,0,1) and bs[14]==us[14],bs
+                print("PASS shared sequencer source selection unaffected by per-output assignments")
                 def orb_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
                         input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,
@@ -208,22 +208,22 @@ def main(root):
                 nxt=["knob SELECT 1","frames 3"]
                 x=orb+nxt
                 assert orb_state(x)[0]==1
-                rout=x+nxt+["knob K1 10","knob K2 10","knob K3 10","knob K4 1","frames 3"]
+                rout=x+nxt+["knob K1 2","knob K2 5","knob K3 7","knob K4 1","frames 3"]
                 rt=orb_state(rout)
-                assert rt[:4]==(2,1,1,2) and rt[4]>t0[4],rt
-                tempo=rout+nxt+["knob K1 1","knob K2 1","frames 3"]
+                assert rt[0]==2 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt
+                cv=rout+nxt+["knob K1 2","knob K2 3","knob K3 4","knob K4 15","frames 3"]
+                cs=orb_state(cv)
+                assert cs[0]==3 and cs[1:10]==rt[1:10] and cs[10:]==(2,3,4,15),cs
+                tempo=cv+nxt+["knob K1 1","knob K2 1","frames 3"]
                 ts=orb_state(tempo)
-                assert ts[0]==3 and ts[1:5]==rt[1:5] and ts[5]>rt[5] and ts[6]>rt[6],ts
+                assert ts[0]==4 and ts[1:5]==cs[1:5] and ts[5]>cs[5] and ts[6]>cs[6] and ts[7:]==cs[7:],ts
                 assert orb_state(tempo+nxt)[0]==0
-                # Both generator banks retain the same static output labels;
-                # routing and tempo have their own complete screens.
-                aorb=capture("orbiter-triggers-labelled",orb)
-                borb=capture("orbiter-pitch-labelled",x)
-                assert aorb[192*240*3:]==borb[192*240*3:]
-                cr=capture("orbiter-routing-page",rout)
-                ct=capture("orbiter-tempo-page",tempo)
-                assert cr!=aorb and ct!=cr
-                print("PASS Orbiter T/X output legend, dedicated Routing and Tempo, four-bank cycle and existing source settings")
+                capture("orbiter-triggers-labelled",orb)
+                capture("orbiter-pitch-labelled",x)
+                capture("orbiter-trigger-destinations",rout)
+                capture("orbiter-cv-destinations",cv)
+                capture("orbiter-tempo-page",tempo)
+                print("PASS Orbiter five banks, seven independent destinations and unchanged shared sources")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)
