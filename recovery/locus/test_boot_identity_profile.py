@@ -82,6 +82,9 @@ def native(root):
     # Keep the legacy cap for all existing workflows; explicitly authorize
     # a bounded 2 KiB increment over the verified Stage 10L app for 10M.
     max_app=296552+6144 if "--stage10r" in sys.argv else 295864+2048 if "--stage10q" in sys.argv else 294980+2048 if "--stage10p" in sys.argv else 294624+2048 if "--stage10o" in sys.argv else 293740+2048 if "--stage10n" in sys.argv else 292588+2048 if "--stage10m" in sys.argv else 231408+58112+4096
+    # Stage 10W adds fourteen editable routes and packed persistence, not just artwork.
+    # Bound growth to 2 KiB from verified Stage 10V; preserve old stage caps.
+    if "--stage10w" in sys.argv:max_app=301952+2048
     assert data["app_bytes"]<=max_app,data
     assert data["app_sha256"]!="324e05d8e35e989d95df910a687563b79add01e188955ad6a4f7850e485312cf"
     sym=(root/"build/app.sym").read_text()
