@@ -38,16 +38,26 @@ def transition_stress():
 def main(root):
     s.verify(root)
     # Match the actual DIN font generator's advances for every footer label.
-    font=ImageFont.truetype(str(root/s.FONT),11,layout_engine=ImageFont.Layout.BASIC)
+    font=ImageFont.truetype(str(root/s.FONT),12,layout_engine=ImageFont.Layout.BASIC)
     footer=orb_outputs.OUTPUTS.split("static const char* rs_orb_dest_full")[0]
     labels=re.findall(r'"([A-Z ]+)"',footer)
     assert {"D RIM","R STR","S DNS","R DMP","S TRG"}<=set(labels)
     for label in labels:
-        width=sum(round(font.getlength(c)) for c in label)
+        width=sum(1 if c==" " else round(font.getlength(c)) for c in label)
         assert width<=31,(label,width)
     print("PASS all prefixed DIN destination labels fit 33px output columns")
     work=root/"build/rs-visual-depth";work.mkdir(parents=True,exist_ok=True)
     base=s.prev.expected(root);variant=s.expected(root)
+    # The eight generator tiles must end before the 55px footer and not overlap.
+    tile_block=variant[s.sky.APP].split(b"static const uint8_t orb_tiles[8][5]={",1)[1].split(b"};",1)[0]
+    tiles=[tuple(map(int,m)) for m in re.findall(rb"\{(\d+),(\d+),(\d+),(\d+),(\d+)\}",tile_block)]
+    assert len(tiles)==8,tiles
+    for i,(x,y,w,h,radius) in enumerate(tiles):
+        assert x>=0 and y>=24 and x+w<=240 and y+h<=185 and radius in (11,15),tiles
+        for x2,y2,w2,h2,_ in tiles[:i]:
+            assert x+w<=x2 or x2+w2<=x or y+h<=y2 or y2+h2<=y,(i,tiles)
+    assert max(y+h for x,y,w,h,radius in tiles)==185
+    print("PASS compact Orbiter generator tiles and 55px footer geometry")
     hit=["master 900","midi 0x90 60 110","frames 5"]
     release=["midi 0x80 60 0","frames 30"]
     cases={}

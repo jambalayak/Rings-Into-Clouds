@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10W: two independent destinations per output, unchanged record size."""
+"""Stage 10X: compact generator and larger dual-destination footer."""
 import re
 
 PACK=r"""
@@ -164,15 +164,15 @@ static const char* rs_orb_dest_full(unsigned i,unsigned d) {
 static void rs_orb_group(int x,int w,const char* name,uint16_t ink)
 {
     int left=x+(w-text_w(&FONT_O,name)-1)/2;
-    cv_text(left,0,&FONT_O,name,ink);
-    cv_text(left+1,0,&FONT_O,name,ink);
+    cv_text(left,1,&FONT_O,name,ink);
+    cv_text(left+1,1,&FONT_O,name,ink);
 }
 static void rs_orb_outputs(void)
 {
     static const char* const names[]={"T1","T2","T3","X1","X2","X3","Y"};
-    cv_begin(240,48,C_BG);
+    cv_begin(240,55,C_BG);
     cv_rect(0,0,240,1,C_LINE);
-    cv_rect(99,2,1,44,C_LINE);cv_rect(139,2,1,44,C_LINE);
+    cv_rect(99,2,1,51,C_LINE);cv_rect(139,2,1,51,C_LINE);
     rs_orb_group(0,100,"TRIGGERS",RS_PANEL_JADE);
     rs_orb_group(100,40,"MOD",RS_PANEL_CHAMP);
     rs_orb_group(140,100,"PITCH / CV",RS_PANEL_LILAC);
@@ -182,15 +182,15 @@ static void rs_orb_outputs(void)
         int w=slot==3?40:33;
         unsigned k=(panel_bank==2||panel_bank==4)&&slot<3?slot+1:(panel_bank==3||panel_bank==5)&&slot>=3?slot-2:0;
         const uint16_t ink=i<3?RS_PANEL_JADE:i<6?RS_PANEL_LILAC:RS_PANEL_CHAMP;
-        cv_text(x+(w-text_w(&FONT_O,names[i]))/2,12,&FONT_O,names[i],sky_ink(C_WHITE,k));
+        cv_text(x+(w-text_w(&FONT_O,names[i]))/2,15,&FONT_O,names[i],sky_ink(C_WHITE,k));
         for(unsigned row=0;row<2;row++){
             const char* dest=rs_orb_dest_name(i,rs_orb_route(i,row));
             unsigned active=k&&row==(panel_bank>=4);
-            cv_text(x+(w-text_w(&FONT_D,dest))/2,24+12*row,&FONT_D,dest,sky_ink(ink,active));
+            cv_text(x+(w-text_w(&FONT_O,dest))/2,28+13*row,&FONT_O,dest,sky_ink(ink,active));
         }
-        if(k)rs_knob_number(x+1,12,k,ink);
+        if(k)rs_knob_number(x+1,15,k,ink);
     }
-    cv_blit(0,192);le_prepare();
+    cv_blit(0,185);le_prepare();
 }
 """
 def apply(files,sky,rep,seq_path):
@@ -259,6 +259,10 @@ def apply(files,sky,rep,seq_path):
                 touched_ms=in->ms;
             }
         }else for(unsigned k=1;k<=4;k++){""")
+    # Compact only the Orbiter generator tiles; preserve the existing bank/input map.
+    a=rep(a,"    {90,24,60,54,13},   /* Deja Vu */\n    {28,48,62,64,18},   /* Rate */\n    {150,48,62,64,18},  /* Spread */\n    {90,78,60,58,13},   /* Length */\n    {0,112,54,56,13},   /* t Bias */\n    {186,112,54,56,13}, /* X Bias */\n    {54,136,66,56,13},  /* Jitter */\n    {120,136,66,56,13}  /* Steps */","    {90,24,60,50,11},   /* Deja Vu */\n    {28,45,62,60,15},   /* Rate */\n    {150,45,62,60,15},  /* Spread */\n    {90,74,60,54,11},   /* Length */\n    {0,105,54,54,11},   /* t Bias */\n    {186,105,54,54,11}, /* X Bias */\n    {54,131,66,54,11},  /* Jitter */\n    {120,131,66,54,11}  /* Steps */")
+    a=rep(a,"rs_fit(0,h-16,w,orb_names[slot],label);",
+        "cv_text((w-text_w(&FONT_O,orb_names[slot]))/2,h-14,&FONT_O,orb_names[slot],label);")
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]

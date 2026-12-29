@@ -18,39 +18,39 @@ int32_t rs_mod_sum[RS_CV_DESTINATIONS];
 '''+PACK+TRANSPORT+DIRECT+r'''
 // Capture the production output renderer's real text, geometry and encoder badges.
 enum { C_BG=0,C_LINE=1,C_WHITE=2,RS_PANEL_JADE=3,RS_PANEL_LILAC=4,RS_PANEL_CHAMP=5 };
-int FONT_O=0,FONT_D=0;
+int FONT_O=0;
 unsigned panel_bank;
 unsigned labels, destinations, secondary, badges, groups;
 const unsigned order[]={0,1,2,6,3,4,5};
 const int starts[]={0,33,66,100,140,173,206};
 const char* expected_names[]={"T1","T2","T3","Y","X1","X2","X3"};
 const char* expected_dest[]={"R STR","CLK","D RIM","S FDB","R FRQ","S POS","S DNS"};
-void cv_begin(int w,int h,int){assert(w==240&&h==48);}
+void cv_begin(int w,int h,int){assert(w==240&&h==55);}
 void cv_rect(int,int,int,int,int){}
 int text_w(const int*,const char* s){return (int)strlen(s)*5;}
 int sky_ink(int ink,unsigned){return ink;}
 void cv_text(int x,int y,const int* f,const char* s,int ink){
-  if(y==0){
+  if(y==1){
       const char* names[]={"TRIGGERS","MOD","PITCH / CV"};
       const int starts[]={0,100,140}, widths[]={100,40,100};
       const int colors[]={RS_PANEL_JADE,RS_PANEL_CHAMP,RS_PANEL_LILAC};
       unsigned g=groups/2;assert(g<3&&f==&FONT_O&&ink==colors[g]&&!strcmp(s,names[g]));
       assert(x==starts[g]+(widths[g]-text_w(f,s)-1)/2+(int)(groups%2));++groups;return;
   }
-  const unsigned slot=y==12?labels++:y==24?destinations++:secondary++;
-  assert(slot<7&&(y==12||y==24||y==36));
+  const unsigned slot=y==15?labels++:y==28?destinations++:secondary++;
+  assert(slot<7&&(y==15||y==28||y==41));
   const int w=slot==3?40:33;
   assert(x==starts[slot]+(w-text_w(f,s))/2);
-  assert(!strcmp(s,y==12?expected_names[slot]:y==24?expected_dest[slot]:"OFF"));
-  assert(f==(y==12?&FONT_O:&FONT_D));
-  assert(ink==(y==12?C_WHITE:slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));
+  assert(!strcmp(s,y==15?expected_names[slot]:y==28?expected_dest[slot]:"OFF"));
+  assert(f==&FONT_O);
+  assert(ink==(y==15?C_WHITE:slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));
 }
 void rs_knob_number(int x,int y,unsigned k,int ink){
   const unsigned slot=(panel_bank&1)?badges+3:badges;
-  assert(panel_bank>=2&&panel_bank<=5&&slot<7&&x==starts[slot]+1&&y==12&&k==badges+1);
+  assert(panel_bank>=2&&panel_bank<=5&&slot<7&&x==starts[slot]+1&&y==15&&k==badges+1);
   assert(ink==(slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));++badges;
 }
-void cv_blit(int x,int y){assert(x==0&&y==192);}
+void cv_blit(int x,int y){assert(x==0&&y==185);}
 void le_prepare(){}
 '''+OUTPUTS+r'''
 static void test_menu_order(){
@@ -201,4 +201,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10W dual-row geometry/badges, 102 secondary assignments and fan-out, custom menus, 4182 encoder deltas and unchanged packed storage")
+print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10X enlarged dual-row geometry/badges, 102 secondary assignments and fan-out, custom menus, 4182 encoder deltas and unchanged packed storage")

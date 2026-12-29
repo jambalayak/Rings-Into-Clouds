@@ -105,7 +105,6 @@ static void rs_oct_hint(uint16_t ink){
 SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
          ("L", "D-DIN.ttf", 15, 2, False, 32, 95),
          ("T", "D-DIN.ttf", 9, 1, False, 32, 126),
-         ("D", "D-DIN.ttf", 11, 1, False, 32, 90),
          ("O", "D-DIN.ttf", 12, 1, False, 32, 90)]''')
     gen=rep(gen,'font = ImageFont.truetype(str(FONTS / ttf), px)\n    feats = None if pixel else ["tnum"]',
         'font = ImageFont.truetype(str(FONTS / ttf), px, layout_engine=ImageFont.Layout.BASIC)\n    feats = None')
@@ -121,15 +120,12 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
         if px == 9 and ch not in "0123456789OCT +/-()orhld?":
             glyphs.append((0, 0, []))
             continue
-        # Orbiter destination-only glyphs fit seven 33px output columns.
-        if px == 11 and ch not in " ABCDEFGHIJKLMNOPQRSTUVWXYZ":
-            glyphs.append((0, 0, []))
-            continue
-        if px == 12 and ch not in "123TXYRIGESMODPH /CV":
+        # Shared 12px Orbiter face for compact generator labels, headings and both destination rows.
+        if px == 12 and ch not in "123 ABCDEFGHIJKLMNOPQRSTUVWXYZ/":
             glyphs.append((0, 0, []))
             continue
         natural_adv = int(round(font.getlength(ch, features=feats)))
-        adv = digit_adv if ch in "0123456789" else natural_adv
+        adv = 1 if px == 12 and ch == " " else digit_adv if ch in "0123456789" else natural_adv
         bw = adv + 2 * PAD''')
     gen=rep(gen,'ImageDraw.Draw(img).text((PAD, 0), ch, font=font, fill=255, features=feats)',
         'ImageDraw.Draw(img).text((PAD+(adv-natural_adv)//2, 0), ch, font=font, fill=255, features=feats)')
