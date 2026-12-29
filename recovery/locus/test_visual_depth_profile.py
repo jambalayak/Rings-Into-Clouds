@@ -106,6 +106,8 @@ def main(root):
             (int)orb_param[OP_MOD],(int)ls_param[LS_BPM],(int)ls_param[LS_TRANSPOSE],rs_orb_dest(0),rs_orb_dest(1),rs_orb_dest(2),rs_orb_dest(3),rs_orb_dest(4),rs_orb_dest(5),rs_orb_dest(6));
     if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_ORB2 %u %u %u %u %u %u %u\\n",rs_orb_second(0),rs_orb_second(1),rs_orb_second(2),rs_orb_second(3),rs_orb_second(4),rs_orb_second(5),rs_orb_second(6));
+    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
+        printf("RS_RATE %u %u\\n",rs_orb_control(OP_RATE),rs_orb_rate_index(rs_orb_control(OP_RATE)));
 """+orb_hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
@@ -257,6 +259,22 @@ def main(root):
                 crop=lambda im,x0,x1:b"".join(im[(y*240+x0)*3:(y*240+x1)*3] for y in range(24,45))
                 assert crop(original,0,90)!=crop(changed,0,90)
                 assert crop(original,150,240)!=crop(changed,150,240)
+                def rate_state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                    return tuple(map(int,[row for row in run.stdout.splitlines() if row.startswith("RS_RATE ")][-1].split()[1:]))
+                anchors=[0,33,67,133,200,333,467,733,1000]
+                assert rate_state(orb)==(200,4)
+                for delta in range(-5,6):
+                    cmd=orb+[f"knob K1 {delta}","frames 3"]
+                    index=max(0,min(8,4+delta))
+                    assert rate_state(cmd)==(anchors[index],index)
+                    assert orb_state(cmd)[5:]==t0[5:]
+                assert rate_state(orb+["knob K1 1","frames 3","knob K1 -1","frames 3"])==(200,4)
+                capture("orbiter-rate-quarter",orb+["knob K1 -4","frames 3"])
+                capture("orbiter-rate-triplet",orb+["knob K1 1","frames 3"])
+                capture("orbiter-rate-sixty-fourth",orb+["knob K1 4","frames 3"])
+                print("PASS Orbiter rate subdivisions, default, encoder steps, clamps and unchanged BPM/routes")
                 print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, seven-bank isolation and live corner redraw")
                 x=orb+nxt
                 assert orb_state(x)[0]==1

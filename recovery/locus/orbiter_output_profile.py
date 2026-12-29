@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10Y: direct Orbiter tempo and semitone/octave transpose controls."""
+"""Stage 10Z: tempo-synchronised musical Orbiter rate divisions."""
 import re
 
 PACK=r"""
@@ -49,6 +49,28 @@ static inline unsigned rs_orb_control(unsigned id) {
 }
 static inline void rs_orb_set_control(unsigned id,unsigned value) {
     orb_param[id]=(int16_t)(((unsigned)orb_param[id]&0x3c00u)|(value&1023u));
+}
+/* Nearest old continuous rate, with fixed anchors in the existing 0..1000
+ * control field. Secondary route bits remain untouched. The original
+ * 1/4 to 1/64 range is retained, with its triplet subdivisions. */
+enum { RS_ORB_RATE_COUNT=9 };
+static const uint16_t rs_orb_rate_anchor[RS_ORB_RATE_COUNT]={0,33,67,133,200,333,467,733,1000};
+static const uint8_t rs_orb_rate_units[RS_ORB_RATE_COUNT]={48,32,24,16,12,8,6,4,3}; /* units/quarter */
+static inline unsigned rs_orb_rate_index(unsigned v) {
+    for(unsigned i=0;i+1<RS_ORB_RATE_COUNT;i++)
+        if(v<=(unsigned)(rs_orb_rate_anchor[i]+rs_orb_rate_anchor[i+1])/2u)return i;
+    return RS_ORB_RATE_COUNT-1;
+}
+static inline unsigned rs_orb_rate_step(unsigned v,int delta) {
+    int i=(int)rs_orb_rate_index(v)+delta;
+    if(i<0)i=0;
+    if(i>=RS_ORB_RATE_COUNT)i=RS_ORB_RATE_COUNT-1;
+    return rs_orb_rate_anchor[i];
+}
+static inline uint32_t rs_orb_rate_interval(unsigned v,unsigned bpm,unsigned ext) {
+    const unsigned units=rs_orb_rate_units[rs_orb_rate_index(v)];
+    /* External clock uses 1000 virtual samples per 24PPQN pulse. */
+    return ext?500u*units:60000u*units/bpm;
 }
 static inline unsigned rs_orb_route(unsigned output,unsigned row) {
     return row?rs_orb_second(output):rs_orb_dest(output);
@@ -193,6 +215,12 @@ static void rs_orb_outputs(void)
     cv_blit(0,185);le_prepare();
 }
 """
+RATE_LABELS=r"""
+static const char* rs_orb_rate_label(unsigned v){
+    static const char* const names[]={"RATE 1/4","RATE 1/4T","RATE 1/8","RATE 1/8T","RATE 1/16","RATE 1/16T","RATE 1/32","RATE 1/32T","RATE 1/64"};
+    return names[rs_orb_rate_index(v)];
+}
+"""
 CORNERS=r"""
 /* The 21px blank upper corners sit above Rate/Spread and never intersect Deja Vu.
  * Use the shared compact face, with the current values always at full opacity. */
@@ -241,6 +269,8 @@ def apply(files,sky,rep,seq_path):
     q=rep(q,"|| le_mod_orbiter_active;","|| le_mod_orbiter_active || rs_orb_direct_active();")
     q,n=re.subn(rb"q16\(orb_param\[(OP_[A-Z]+)\]\)",rb"q16(rs_orb_control(\1))",q)
     assert n==8,n
+    q=rep(q,"c.value[MARBLES_CLOCK_RATE]=q16(rs_orb_control(OP_RATE));","c.value[MARBLES_CLOCK_RATE]=13107u; /* unity: exact musical interval supplied below */")
+    q=rep(q,"ext_mode?6000u:720000u/(unsigned)bpm","rs_orb_rate_interval(rs_orb_control(OP_RATE),(unsigned)bpm,ext_mode)")
     q=rep(q,"pitch_orbiter=rs_orbiter_pitch(&o);","pitch_orbiter=rs_orb_routed_pitch(&o);")
     q=rep(q,"standard&LE_EV_STRUM,o.t1||o.t3,","standard&LE_EV_STRUM,rs_orb_gate_count(&o,ORB_ENV)!=0,")
     q=rep(q,"rs_drum_source(drum_src,standard_drums,&o)","rs_orb_routed_drums(drum_src,standard_drums,&o)")
@@ -279,10 +309,20 @@ def apply(files,sky,rep,seq_path):
                 touched_ms=in->ms;
             }
         }else for(unsigned k=1;k<=4;k++){""")
+    # The rate knob advances one subdivision per encoder click, no acceleration.
+    old="prm_set(id,prm_get(id)+d*PRM[id].step*(d>2||d< -2?4:1));"
+    at=a.index(b"}else for(unsigned k=1;k<=4;k++){")
+    a=a[:at]+rep(a[at:],old,"if(id==O_RATE&&panel_is_orbiter(page))prm_set(id,rs_orb_rate_step(prm_get(id),d));else "+old)
     # Compact only the Orbiter generator tiles; preserve the existing bank/input map.
     a=rep(a,"    {90,24,60,54,13},   /* Deja Vu */\n    {28,48,62,64,18},   /* Rate */\n    {150,48,62,64,18},  /* Spread */\n    {90,78,60,58,13},   /* Length */\n    {0,112,54,56,13},   /* t Bias */\n    {186,112,54,56,13}, /* X Bias */\n    {54,136,66,56,13},  /* Jitter */\n    {120,136,66,56,13}  /* Steps */","    {90,24,60,50,11},   /* Deja Vu */\n    {28,45,62,60,15},   /* Rate */\n    {150,45,62,60,15},  /* Spread */\n    {90,74,60,54,11},   /* Length */\n    {0,105,54,54,11},   /* t Bias */\n    {186,105,54,54,11}, /* X Bias */\n    {54,131,66,54,11},  /* Jitter */\n    {120,131,66,54,11}  /* Steps */")
     a=rep(a,"rs_fit(0,h-16,w,orb_names[slot],label);",
         "cv_text((w-text_w(&FONT_O,orb_names[slot]))/2,h-14,&FONT_O,orb_names[slot],label);")
+    a=rep(a,"static void orb_tile(int slot,int id,int32_t v)",RATE_LABELS+"\nstatic void orb_tile(int slot,int id,int32_t v)")
+    a=rep(a,"sky_dial(w/2,r+4,r,v,&PRM[id],key);",
+        "sky_dial(w/2,r+4,r,slot==1?(int32_t)(rs_orb_rate_index(v)*1000u/(RS_ORB_RATE_COUNT-1)):v,&PRM[id],key);")
+    a=rep(a,"cv_text((w-text_w(&FONT_O,orb_names[slot]))/2,h-14,&FONT_O,orb_names[slot],label);",
+        """const char* name=slot==1?rs_orb_rate_label(v):orb_names[slot];
+        cv_text((w-text_w(&FONT_O,name))/2,h-14,&FONT_O,name,label);""")
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]
@@ -333,4 +373,8 @@ def apply(files,sky,rep,seq_path):
     panel=a[start:end]
     panel=rep(panel,"if(changed){\n        cv_begin(240,24,C_BG);","if(changed){\n        rs_orb_transport_corners();\n        cv_begin(240,24,C_BG);")
     a=a[:start]+panel+a[end:]
+    a=rep(a,"char v[20];prm_text(v,panel_param(page,touched),panel_values[touched]);",
+        """char v[20];
+            if(touched==1)str_cpy(v,rs_orb_rate_label(panel_values[touched])+5,sizeof v);
+            else prm_text(v,panel_param(page,touched),panel_values[touched]);""")
     files[sky.APP],files[sky.HEADER],files[seq_path],files[sky.ENGINE]=a,h,q,e

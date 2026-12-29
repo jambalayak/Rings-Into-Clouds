@@ -83,6 +83,59 @@ static void routed(void){
     for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,rs_orb_default_dest(i));
     puts("PASS production transport: T2 individual drum, direct Sky trigger, T2 strum and Y pitch");
 }
+/* Real lseq_tick / T2 event timing, not only the menu conversion. */
+static void subdivisions(void){
+    const unsigned anchors[]={0,33,67,133,200,333,467,733,1000};
+    const unsigned units[]={48,32,24,16,12,8,6,4,3};
+    assert(rs_orb_rate_index(200)==4);
+    for(unsigned i=0;i<9;i++){
+        assert(rs_orb_rate_index(anchors[i])==i);
+        assert(rs_orb_rate_interval(anchors[i],120,0)==500u*units[i]);
+        assert(rs_orb_rate_interval(anchors[i],120,1)==500u*units[i]);
+        for(int d=-12;d<=12;d++){
+            int target=(int)i+d;if(target<0)target=0;if(target>8)target=8;
+            assert(rs_orb_rate_step(anchors[i],d)==anchors[target]);
+        }
+    }
+    for(unsigned tempo=90;tempo<=150;tempo+=60)for(unsigned i=0;i<9;i++){
+        ls_param[LS_PLAY]=0;tick();
+        rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_DRUM,0);
+        rs_orb_set_control(OP_RATE,anchors[i]);rs_orb_set_control(OP_JITTER,0);
+        ls_param[LS_BPM]=tempo;ls_param[LS_PLAY]=1;
+        unsigned prev=orb_view.t2,count=0,first=0,last=0;
+        for(unsigned n=0;n<12000&&count<9;n++){
+            tick();
+            if(orb_view.t2!=prev){
+                prev=orb_view.t2;
+                if(!count)first=n;
+                last=n;++count;
+            }
+        }
+        assert(count==9);
+        unsigned samples=(last-first)*48u,expect=8*(60000u*units[i]/tempo);
+        assert(samples+96>=expect&&samples<=expect+96);
+    }
+    ls_param[LS_PLAY]=0;tick();
+    ls_clock_mode=1;ls_transport_reset++;tick();
+    for(unsigned i=0;i<9;i++){
+        rs_orb_set_control(OP_RATE,anchors[i]);ls_midi_realtime(0xfa);tick();
+        unsigned prev=orb_view.t2,count=0,first=0,last=0;
+        for(unsigned pulse=0;pulse<300&&count<9;pulse++){
+            ls_midi_realtime(0xf8);tick();
+            if(orb_view.t2!=prev){
+                prev=orb_view.t2;if(!count)first=pulse;last=pulse;++count;
+            }
+            for(unsigned j=0;j<3;j++){tick();assert(orb_view.t2==prev);}
+        }
+        assert(count==9);
+        unsigned pulses=last-first,expect=4*units[i];
+        assert(pulses+1>=expect&&pulses<=expect+1);
+        ls_midi_realtime(0xfc);tick();
+    }
+    ls_clock_mode=0;ls_transport_reset++;tick();
+    rs_orb_set_control(OP_RATE,200);
+    puts("PASS nine Orbiter subdivisions: native T2 event timing at two BPMs and 24PPQN external pulse quantization");
+}
 int main(void){
     ls_init();
     const unsigned defaults[]={2,5,1,2,1,1,1};
@@ -96,7 +149,7 @@ int main(void){
     ls_clock_mode=1;ls_transport_reset++;tick();
     for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++)external(m,d);
     puts("PASS 96 independent ratchet/accent combinations: internal straight/swing and external 24 PPQN; stop and no free-run");
-    ls_clock_mode=0;ls_transport_reset++;tick();routed();
+    ls_clock_mode=0;ls_transport_reset++;tick();routed();subdivisions();
 }
 '''
 if __name__=="__main__":
