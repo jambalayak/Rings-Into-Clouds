@@ -76,6 +76,15 @@ def main(root):
                 marker=b"    panel_values[1]=(int16_t)(signature>>12);"
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
+                # Host-only step data probe: never part of native firmware.
+                app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
+        const unsigned pat=ls_param[LS_PATTERN]&(LS_PATTERNS-1);
+        printf("RS_SEQ %d %u %d %d %d %d %d %d %d %d\\n",
+            page==P_DRUM_SEQ,pat,(int)ed_pat()->length,step_page,sel_step,drum_lane,
+            (int)ed_pat()->step[0].flags,(int)ed_pat()->step[0].note,
+            (int)ls_drums[pat][0],(int)ls_drums[pat][16]);
+    }
+"""+hook)
                 (root/s.sky.APP).write_bytes(app)
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
@@ -120,6 +129,36 @@ def main(root):
                 reenter=rev_trace(low+press("HOME")+press("FX")*3+["frames 12"])
                 assert reenter==active+[active[-1]],("re-entry tile missing",reenter)
                 print("PASS unchanged master reverb tile skips transfers; low send and page re-entry repaint")
+                # Stage 10M: actual FM-1 key press, held edit, and release.
+                def seq_state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_SEQ_TRACE="1"),
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,
+                        timeout=60,stdout=subprocess.PIPE)
+                    rows=[tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_SEQ ")]
+                    assert rows,run.stdout
+                    return rows[-1]
+                def pad(k):return [f"key {k} down","frames 2",f"key {k} up","frames 2"]
+                melody=press("SEQ")*2+["knob PRESET 1","frames 3"]
+                blank=seq_state(melody)
+                assert blank[:2]==(0,1) and not blank[6]&1,blank
+                on=seq_state(melody+pad(0));assert on[6]&1,on
+                assert not seq_state(melody+pad(0)*2)[6]&1
+                edit=melody+pad(0)+["key 0 down","frames 2","knob K1 1","frames 2","key 0 up","frames 3"]
+                tuned=seq_state(edit)
+                assert tuned[6]&1 and tuned[7]==on[7]+1,(on,tuned)
+                capture("sequencer-melody",edit)
+                drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
+                solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
+                duo=drum+pad(0)+pad(3)+pad(0)
+                both=seq_state(duo);assert both[5]==1 and both[8]==3,both
+                moved=duo+["key 0 down","frames 2","knob K1 1","frames 2","key 0 up","frames 3"]
+                shift=seq_state(moved);assert shift[5]==2 and shift[8]==5,shift
+                assert seq_state(duo+pad(0))[8]==1
+                page2=moved+["knob K4 4","frames 3"]+press("OCT+")+pad(0)
+                second=seq_state(page2);assert second[2]==32 and second[3]==1 and second[9]==4,second
+                capture("sequencer-drums",moved)
+                capture("sequencer-drums-page2",page2)
+                print("PASS SLOOP-style step set/remove, hold edit, lane move, two drum lanes and page-two input")
                 settled=hit+["midi 0x80 60 0","master 0","frames 80"]
                 a=capture("settled",settled)
                 b=capture("settled-later",settled+["frames 80"])
