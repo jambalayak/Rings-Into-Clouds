@@ -305,19 +305,19 @@ def main(root):
                 slew=capture("orbiter-steps-slew",steps+["knob K1 -40","frames 3"])
                 quant=capture("orbiter-steps-scale",steps+["knob K1 27","frames 3"])
                 pelog=capture("orbiter-steps-pelog",steps+["knob K2 3","knob K1 20","frames 3"])
-                root=capture("orbiter-steps-root",steps+["knob K2 5","knob K1 50","frames 3"])
+                root_frame=capture("orbiter-steps-root",steps+["knob K2 5","knob K1 50","frames 3"])
                 graph=lambda im:crop(im,76,141,4,20)
-                assert len({graph(idle),graph(slew),graph(quant),graph(root)})==4
+                assert len({graph(idle),graph(slew),graph(quant),graph(root_frame)})==4
                 # Scale-only edit redraws its name; all other generator tiles stay fixed.
                 selected=capture("orbiter-steps-scale-only",steps+["knob K2 3","frames 3"])
                 assert crop(idle,170,240,173,184)!=crop(selected,170,240,173,184)
                 assert crop(idle,0,170,24,240)==crop(selected,0,170,24,240)
-                assert crop(idle,0,240,185,240)==crop(root,0,240,185,240)
+                assert crop(idle,0,240,185,240)==crop(root_frame,0,240,185,240)
                 assert crop(idle,0,120,50,185)==crop(quant,0,120,50,185)
                 assert crop(idle,120,170,131,169)!=crop(quant,120,170,131,169)
                 # Exact compact DIN font width, with all six names at the right of STEPS.
                 small=ImageFont.truetype(str(root/s.FONT),9,layout_engine=ImageFont.Layout.BASIC)
-                for name in ("MAJOR","MINOR","PENTATONIC","GAMELAN (PELOG)","RAAG BHAIRAV","RAAG SHREE"):
+                for name in ("MAJOR","MINOR","PENTATONIC","GAMELAN PELOG","RAAG BHAIRAV","RAAG SHREE"):
                     assert sum(round(small.getlength(ch)) for ch in name)<=68,name
                 saved_steps=steps+["knob K2 4","knob K1 30","frames 3"]+press("SAVE")*2+press("HOME")+press("SEQ")+nxt*2
                 assert step_state(saved_steps)==(800,4,4)

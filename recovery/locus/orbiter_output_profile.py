@@ -342,7 +342,7 @@ static void rs_orb_slew_tick(const rs_orbiter_event_t *o,unsigned bpm){
 """
 STEPS_UI=r"""
 static const char* rs_orb_scale_name(unsigned s){
-    static const char* const names[]={"MAJOR","MINOR","PENTATONIC","GAMELAN (PELOG)","RAAG BHAIRAV","RAAG SHREE"};
+    static const char* const names[]={"MAJOR","MINOR","PENTATONIC","GAMELAN PELOG","RAAG BHAIRAV","RAAG SHREE"};
     return names[s];
 }
 /* Original STEPS dial remains at (153,146). The name lives beside
@@ -461,7 +461,7 @@ def apply(files,sky,rep,seq_path):
                 int d=in->knob[FW_KNOB_1+k];if(!d)continue;
                 if(panel_bank==2){
                     if(k==0){prm_set(O_STEPS,prm_get(O_STEPS)+d*PRM[O_STEPS].step);touched=7;}
-                    if(k==1){int next=(int)rs_orb_scale()+d;rs_orb_set_scale(next<0?0:next>5?5:next);touched=-1;}
+                    if(k==1){int next=(int)rs_orb_scale()+d;rs_orb_set_scale(next<0?0:next>5?5:next);if(!in->knob[FW_KNOB_1])touched=-1;}
                 }else if((panel_bank==3||panel_bank==5)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
                 else {
                     unsigned row=panel_bank>=5,i=rs_orb_panel_output((panel_bank&1)?k:k+3);
