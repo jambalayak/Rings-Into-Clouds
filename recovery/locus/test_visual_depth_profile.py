@@ -85,6 +85,22 @@ def main(root):
             (int)ls_drums[pat][0],(int)ls_drums[pat][16]);
     }
 """+hook)
+                # Host-only setup for cold drum-only A/B. The production
+                # tick, velocity adapter, mixer and render remain unmodified.
+                app=app.replace(hook,b"""    static int dynamics_setup;
+    const char* dyn=getenv("RS_DYNAMICS_TEST");
+    if(dyn&&!dynamics_setup){
+        dynamics_setup=1;
+        ls_param[LS_PATTERN]=1;
+        ls_pat[1].length=1;
+        ls_pat[1].step[0].flags=atoi(dyn)?LS_DRUM_ACCENT:0;
+        ls_drums[1][0]=1;
+        orb_param[OP_DRUM]=1;
+        orb_param[OP_STRUM]=0;
+        orb_param[OP_PITCH]=0;
+        le_drum_send=0;
+    }
+"""+hook)
                 (root/s.sky.APP).write_bytes(app)
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
@@ -191,6 +207,18 @@ def main(root):
                 both_accent=seq_state(mix)
                 assert both_accent[6]&130==130 and both_accent[8]==1,both_accent
                 print("PASS physical K2 dynamics; independent melody/drum accents; clear and delete")
+                try:
+                    for level in ("0","1"):
+                        os.environ["RS_DYNAMICS_TEST"]=level
+                        d.render(root,work/("dynamics-audio-"+level),["master 700","frames 4"]+press("PLAY")+["frames 60"])
+                finally:
+                    os.environ.pop("RS_DYNAMICS_TEST",None)
+                norm=work/"dynamics-audio-0"; acc=work/"dynamics-audio-1"
+                nr,ar=d.rms(d.mix(norm)),d.rms(d.mix(acc))
+                assert nr>1 and ar>nr,(nr,ar)
+                for ext in (".rings",".sky"):
+                    assert norm.with_suffix(ext).read_bytes()==acc.with_suffix(ext).read_bytes(),ext
+                print("PASS actual drum-only accent amplitude and unchanged Rings/Sky",nr,ar)
                 print("PASS SLOOP-style step set/remove, hold edit, lane move, two drum lanes and page-two input")
                 settled=hit+["midi 0x80 60 0","master 0","frames 80"]
                 a=capture("settled",settled)
