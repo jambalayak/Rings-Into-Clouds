@@ -10,7 +10,7 @@ enum { OP_STRUM, OP_PITCH, OP_DRUM, OP_MOD, OP_COUNT };
 volatile int16_t orb_param[OP_COUNT];
 enum { RS_DRUM_OFF, RS_DRUM_STANDARD, RS_DRUM_ORBITER };
 struct rs_orbiter_event_t { uint8_t x[4],t1,t2,t3; };
-enum { RS_CV_DESTINATIONS=13,LS_PLAY };
+enum { RS_CV_DESTINATIONS=13,LS_PLAY=0 };
 volatile int16_t ls_param[1];
 volatile struct { uint8_t x[4]; } orb_view;
 int32_t rs_mod_sum[RS_CV_DESTINATIONS];
@@ -56,6 +56,6 @@ int main() {
 with tempfile.TemporaryDirectory() as work:
     p=Path(work)
     (p/"routing.cpp").write_text(src)
-    subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
+    subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
 print("PASS production packed routing: defaults, 112 independent assignments, shared source isolation, gate/drum/pitch fan-in and direct CV")
