@@ -87,9 +87,9 @@ static void rs_orb_direct_cv() {
 """
 OUTPUTS=r"""
 static const char* rs_orb_dest_name(unsigned i,unsigned d) {
-    static const char* const t[]={"AUTO","OFF","STR","SKY","ENV","CLK","RND","KCK","SNR","CLP","HCL","HOP","TOM","RIM","BEL","OFF"};
-    static const char* const cv[]={"AUTO","OFF","PIT","FRQ","STR","BRI","DMP","POS","SPO","SIZ","SPI","DNS","TEX","BLD","SPR","FDB"};
-    if(!d)return i<3?(i==1?"CLK":"AUT"):i<5?"PIT":i==5?"STR":"BRI";
+    static const char* const t[]={"AUT","OFF","R STR","S TRG","ENV","CLK","D RND","D KCK","D SNR","D CLP","D HCL","D HOP","D TOM","D RIM","D BEL","OFF"};
+    static const char* const cv[]={"AUT","OFF","R PIT","R FRQ","R STR","R BRI","R DMP","R POS","S POS","S SIZ","S PIT","S DNS","S TEX","S BLD","S SPR","S FDB"};
+    if(!d)return i<3?(i==1?"CLK":"AUT"):i<5?"R PIT":i==5?"R STR":"R BRI";
     return i<3?t[d]:cv[d];
 }
 static const char* rs_orb_dest_full(unsigned i,unsigned d) {
@@ -112,7 +112,8 @@ static void rs_orb_outputs(void)
         unsigned k=panel_bank==2&&i<3?i+1:panel_bank==3&&i>=3?i-2:0;
         const uint16_t ink=i<3?RS_PANEL_JADE:i<6?RS_PANEL_LILAC:RS_PANEL_CHAMP;
         rs_fit(x,17,w,names[i],sky_ink(C_WHITE,k));
-        rs_fit(x,32,w,rs_orb_dest_name(i,rs_orb_dest(i)),sky_ink(ink,k));
+        const char* dest=rs_orb_dest_name(i,rs_orb_dest(i));
+        cv_text(x+(w-text_w(&FONT_D,dest))/2,34,&FONT_D,dest,sky_ink(ink,k));
         if(k)rs_knob_number(x+1,17,k,ink);
     }
     cv_blit(0,192);le_prepare();
