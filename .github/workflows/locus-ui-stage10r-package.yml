@@ -1,9 +1,6 @@
 name: RESONANT SKY Stage 10R authorized Harbor package
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/resonant-sky-locus-stage10r-package]
-    paths: ['.github/workflows/locus-ui-stage10r-package.yml']
 permissions:
   contents: read
 jobs:
