@@ -28,8 +28,8 @@ def apply(app,rep):
     }
     int pat=""")
     app=rep(app,'            cv_text(175,59,&FONT_S,"PRESET",C_GRAY);',
-        '''            rs_fit(104,59,70,"SEL+ ROUTE",C_GRAY);
-            cv_text(175,59,&FONT_S,"PRESET",C_GRAY);''')
+        '''            rs_fit(101,59,84,"SEL+ ROUTE",C_GRAY);
+            cv_text(194,59,&FONT_S,"PRST",C_GRAY);''')
     app=rep(app,"    if((page==P_SEQ||page==P_DRUM_SEQ)&&!(page==P_SEQ&&",
         "    if((page==P_SEQ||page==P_DRUM_SEQ)&&!panel_bank&&!(page==P_SEQ&&")
     return app
@@ -47,7 +47,7 @@ static void rs_seq_routes(void)
         cv_rect(0,23,240,1,C_LINE);
         cv_blit(0,0);le_prepare();
         cv_begin(240,40,C_BG);
-        rs_fit(0,10,240,"SELECT -: EDIT STEPS",C_GRAY);
+        rs_fit(0,10,240,"SELECT -: STEPS",C_GRAY);
         cv_blit(0,200);le_prepare();
     }
     for(unsigned k=0;k<4;k++){
