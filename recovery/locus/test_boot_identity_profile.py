@@ -76,7 +76,7 @@ int main(void){
 def native(root):
     import json
     data=json.loads((root/"build/resonant-sky-reference.json").read_text())
-    assert data["ram_free"]>=4108 and data["pool_free"]>=8664,data
+    assert data["ram_free"]>=4108 and data["pool_free"]>=(8632 if "--stage11b" in sys.argv else 8664),data
     assert data["loader_ota_sha256"]=="42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4",data
     # Stage 10M adds real editor functionality rather than only artwork.
     # Keep the legacy cap for all existing workflows; explicitly authorize
@@ -85,6 +85,7 @@ def native(root):
     # Stage 10W adds fourteen editable routes and packed persistence, not just artwork.
     # Bound growth to 2 KiB from verified Stage 10V; preserve old stage caps.
     if "--stage10w" in sys.argv:max_app=301952+2048
+    if "--stage11b" in sys.argv:max_app=303304+8192
     assert data["app_bytes"]<=max_app,data
     assert data["app_sha256"]!="324e05d8e35e989d95df910a687563b79add01e188955ad6a4f7850e485312cf"
     sym=(root/"build/app.sym").read_text()

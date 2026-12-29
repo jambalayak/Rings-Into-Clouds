@@ -101,7 +101,7 @@ def main(root):
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 # Host-only Orbiter bank and transport trace.
-                orb_hook=b"    if(panel_is_orbiter(page)){\n        draw_orbiter_panel();"
+                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==2)draw_orbiter_steps();"
                 assert app.count(orb_hook)==1
                 app=app.replace(orb_hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_ORB %u %d %d %d %d %d %d %u %u %u %u %u %u %u\\n",panel_bank,
@@ -111,6 +111,8 @@ def main(root):
         printf("RS_ORB2 %u %u %u %u %u %u %u\\n",rs_orb_second(0),rs_orb_second(1),rs_orb_second(2),rs_orb_second(3),rs_orb_second(4),rs_orb_second(5),rs_orb_second(6));
     if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_RATE %u %u\\n",rs_orb_control(OP_RATE),rs_orb_rate_index(rs_orb_control(OP_RATE)));
+    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
+        printf("RS_STEPS %u %u %u\\n",rs_orb_control(OP_STEPS),rs_orb_scale(),rs_orb_steps_level(rs_orb_control(OP_STEPS)));
 """+orb_hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
@@ -219,7 +221,7 @@ def main(root):
                 assert us[10:14]==(1,1,0,1),us
                 # SEQ goes back to Orbiter; its own third bank uses the
                 # same fields, so K1 changes are visible in Melody.
-                back=update+press("SEQ")+["knob SELECT 2","frames 3","knob K1 -10","frames 3"]+press("SEQ")+route
+                back=update+press("SEQ")+["knob SELECT 3","frames 3","knob K1 -10","frames 3"]+press("SEQ")+route
                 bs=seq_state(back)
                 assert bs[0]==0 and bs[10:14]==(1,1,0,1) and bs[14]==us[14],bs
                 print("PASS shared sequencer source selection unaffected by per-output assignments")
@@ -253,7 +255,7 @@ def main(root):
                 # A held button cannot transfer its unfinished action between pages.
                 assert orb_state(orb+["btn OCT+","frames 8"]+press("FX")+["frames 40","btn OCT+ up","frames 3"]+press("SEQ"))[6]==t0[6]
                 nxt=["knob SELECT 1","frames 3"]
-                for n in range(6):
+                for n in range(7):
                     moved=orb_state(orb+nxt*n+["knob ALGO 1","frames 3"]+press("OCT+"))
                     assert moved[0]==n and moved[5:7]==(t0[5]+1,t0[6]+1) and moved[7:]==t0[7:],moved
                 original=capture("orbiter-transport-default",orb)
@@ -264,8 +266,8 @@ def main(root):
                     assert crop(original,x0,x1,24,37)==crop(changed,x0,x1,24,37) # labels stay put
                     assert crop(original,x0,x1,37,50)!=crop(changed,x0,x1,37,50) # values beneath labels
                 assert crop(original,0,240,50,240)==crop(changed,0,240,50,240)
-                assert orb_state(orb+nxt*6)[0]==0
-                assert orb_state(orb+["knob SELECT -1","frames 3"])[0]==5
+                assert orb_state(orb+nxt*7)[0]==0
+                assert orb_state(orb+["knob SELECT -1","frames 3"])[0]==6
                 def rate_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
                         input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
@@ -282,15 +284,38 @@ def main(root):
                 capture("orbiter-rate-triplet",orb+["knob K1 1","frames 3"])
                 capture("orbiter-rate-sixty-fourth",orb+["knob K1 4","frames 3"])
                 print("PASS Orbiter rate subdivisions, default, encoder steps, clamps and unchanged BPM/routes")
-                print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, six-bank isolation and live corner redraw")
+                print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, seven-bank isolation and live corner redraw")
                 x=orb+nxt
                 assert orb_state(x)[0]==1
-                rout=x+nxt+["knob K3 3","knob K4 1","frames 3"]
+                steps=x+nxt
+                def step_state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                    return tuple(map(int,[row for row in run.stdout.splitlines() if row.startswith("RS_STEPS ")][-1].split()[1:]))
+                assert step_state(steps)==(500,0,0)
+                assert step_state(x+["knob K3 10","frames 3"])==(500,0,0)
+                assert orb_state(steps)[0]==2
+                for i in range(6):
+                    cmd=steps+["knob K2 "+str(i),"frames 3"]
+                    assert step_state(cmd)==(500,i,0)
+                    assert orb_state(cmd)[5:]==t0[5:]
+                assert step_state(steps+["knob K1 50","frames 3"])==(1000,0,7)
+                assert step_state(steps+["knob K1 -50","frames 3"])==(0,0,0)
+                capture("orbiter-steps-slew",steps+["knob K1 -40","frames 3"])
+                capture("orbiter-steps-scale",steps+["knob K1 27","frames 3"])
+                capture("orbiter-steps-pelog",steps+["knob K2 3","knob K1 20","frames 3"])
+                capture("orbiter-steps-root",steps+["knob K2 5","knob K1 50","frames 3"])
+                saved_steps=steps+["knob K2 4","knob K1 30","frames 3"]+press("SAVE")*2+press("HOME")+press("SEQ")+nxt*2
+                assert step_state(saved_steps)==(800,4,4)
+                recall_steps=saved_steps+["knob K1 -30","knob K2 -4","frames 3"]+press("SAVE")+press("EDIT")+press("HOME")+press("SEQ")+nxt*2
+                assert step_state(recall_steps)==(800,4,4)
+                print("PASS STEPS dedicated bank, scale navigation, graphics and save/recall")
+                rout=x+nxt*2+["knob K3 3","knob K4 1","frames 3"]
                 rt=orb_state(rout)
-                assert rt[0]==2 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt
+                assert rt[0]==3 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt
                 cv=rout+nxt+["knob K1 1","knob K2 1","knob K3 3","knob K4 10","frames 3"]
                 cs=orb_state(cv)
-                assert cs[0]==3 and cs[1:10]==rt[1:10] and cs[10:]==(3,4,15,2),cs
+                assert cs[0]==4 and cs[1:10]==rt[1:10] and cs[10:]==(3,4,15,2),cs
                 low=["knob K1 -100","knob K2 -100","knob K3 -100","knob K4 -100","frames 3"]
                 assert orb_state(rout+low)[7:10]==(1,1,1)
                 assert orb_state(cv+low)[10:]==(1,1,1,1)
@@ -306,13 +331,13 @@ def main(root):
                     return tuple(map(int,[r for r in run.stdout.splitlines() if r.startswith("RS_ORB2 ")][-1].split()[1:]))
                 assert orb_second(cv)==(1,)*7
                 t_second=cv+nxt+["knob K1 2","knob K2 3","knob K3 4","frames 3"]
-                assert orb_state(t_second)[0]==4 and orb_state(t_second)[7:]==cs[7:]
+                assert orb_state(t_second)[0]==5 and orb_state(t_second)[7:]==cs[7:]
                 assert orb_second(t_second)==(3,7,8,1,1,1,1)
                 cv_second=t_second+nxt+["knob K1 1","knob K2 2","knob K3 3","knob K4 4","frames 3"]
-                assert orb_state(cv_second)[0]==5 and orb_state(cv_second)[7:]==cs[7:]
+                assert orb_state(cv_second)[0]==6 and orb_state(cv_second)[7:]==cs[7:]
                 assert orb_second(cv_second)==(3,7,8,3,4,5,2)
                 saved=cv_second+press("SAVE")*2+press("HOME")+press("SEQ")
-                changed=saved+["knob SELECT 4","frames 3","knob K1 -100","knob K2 -100","knob K3 -100","frames 3"]
+                changed=saved+["knob SELECT 5","frames 3","knob K1 -100","knob K2 -100","knob K3 -100","frames 3"]
                 assert orb_second(changed)[:3]==(1,1,1)
                 recalled=changed+press("SAVE")+press("EDIT")+press("HOME")+press("SEQ")
                 assert orb_second(recalled)==(3,7,8,3,4,5,2)
@@ -333,8 +358,8 @@ def main(root):
                 cv_dest=cv+["knob K1 4","knob K2 7","knob K3 8","frames 3"]
                 assert orb_state(cv_dest)[10:]==(11,8,15,6)
                 capture("orbiter-prefixed-cv",cv_dest)
-                capture("orbiter-six-bank-wrap",wrapped)
-                print("PASS Orbiter custom destination rotary navigation, six banks, CV encoder order Y/X1/X2/X3, fourteen independent destinations and unchanged shared sources")
+                capture("orbiter-seven-bank-wrap",wrapped)
+                print("PASS Orbiter custom destination rotary navigation, seven banks, CV encoder order Y/X1/X2/X3, fourteen independent destinations and unchanged shared sources")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)

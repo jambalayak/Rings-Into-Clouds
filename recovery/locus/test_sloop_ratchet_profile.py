@@ -136,6 +136,29 @@ static void subdivisions(void){
     rs_orb_set_control(OP_RATE,200);
     puts("PASS nine Orbiter subdivisions: native T2 event timing at two BPMs and 24PPQN external pulse quantization");
 }
+static void scale_transport(void){
+    ls_param[LS_PLAY]=0;tick();
+    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,ORB_OFF);
+    rs_orb_set_dest(3,2);rs_orb_set_source(OP_PITCH,1);rs_orb_set_source(OP_DRUM,0);rs_orb_set_source(OP_STRUM,0);
+    ls_param[LS_TRANSPOSE]=0;ls_param[LS_BPM]=120;rs_orb_set_control(OP_RATE,1000);
+    rs_orb_set_control(OP_JITTER,0);
+    for(unsigned s=0;s<6;s++){
+        rs_orb_set_scale(s);rs_orb_set_control(OP_STEPS,1000);
+        ls_param[LS_PLAY]=1;unsigned n=0;
+        for(unsigned i=0;i<700;i++)if(tick()&LE_EV_PITCH){assert(note%12==0);++n;}
+        assert(n>8);ls_param[LS_PLAY]=0;tick();
+    }
+    rs_orb_set_scale(0);rs_orb_set_control(OP_STEPS,0);rs_orb_set_control(OP_RATE,0);
+    ls_param[LS_PLAY]=1;unsigned changes=0;unsigned prev=orb_view.x[0],clock=orb_view.t2;
+    for(unsigned i=0;i<2000;i++){
+        tick();
+        if(clock==orb_view.t2&&prev!=orb_view.x[0])++changes;
+        prev=orb_view.x[0];clock=orb_view.t2;
+    }
+    assert(changes>4);ls_param[LS_PLAY]=0;tick();
+    rs_orb_set_control(OP_STEPS,500);
+    puts("PASS six factory scales root-only production pitch and between-clock X slew");
+}
 int main(void){
     ls_init();
     const unsigned defaults[]={2,5,1,2,1,1,1};
@@ -149,7 +172,7 @@ int main(void){
     ls_clock_mode=1;ls_transport_reset++;tick();
     for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++)external(m,d);
     puts("PASS 96 independent ratchet/accent combinations: internal straight/swing and external 24 PPQN; stop and no free-run");
-    ls_clock_mode=0;ls_transport_reset++;tick();routed();subdivisions();
+    ls_clock_mode=0;ls_transport_reset++;tick();routed();subdivisions();scale_transport();
 }
 '''
 if __name__=="__main__":

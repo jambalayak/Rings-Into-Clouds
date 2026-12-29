@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 11A: stacked Orbiter transport readouts and six-bank navigation."""
+"""Stage 11B: weighted factory scales and dedicated Orbiter STEPS bank."""
 import re
 
 PACK=r"""
@@ -50,6 +50,97 @@ static inline unsigned rs_orb_control(unsigned id) {
 static inline void rs_orb_set_control(unsigned id,unsigned value) {
     orb_param[id]=(int16_t)(((unsigned)orb_param[id]&0x3c00u)|(value&1023u));
 }
+
+/* Factory scale voltage/weight data from Mutable Instruments Marbles
+ * settings.cc and thresholds from random/quantizer.cc, pin f4cfa7697095a28d292bff758beb51deb49b5a86.
+ * Copyright 2015 Emilie Gillet.
+ * 
+ * Author: Emilie Gillet (emilie.o.gillet@gmail.com)
+ * 
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ * 
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ * 
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ * 
+ * Integer cents and stateless nearest-degree lookup adapted for the FM-1
+ * control-rate CV domain. No upstream UI or audio is copied.
+ */
+enum { RS_ORB_SCALE_COUNT=6 };
+static const uint8_t rs_orb_scale_count[]={12,12,12,7,12,12};
+static const uint16_t rs_orb_scale_cents[6][12]={
+ {0,100,200,300,400,500,600,700,800,900,1000,1100},
+ {0,100,200,300,400,500,600,700,800,900,1000,1100},
+ {0,100,200,300,400,500,600,700,800,900,1000,1100},
+ {0,153,315,552,706,848,1058},
+ {0,90,204,316,386,498,590,702,792,906,1017,1088},
+ {0,90,204,316,386,498,590,702,792,906,1017,1088}
+};
+static const uint8_t rs_orb_scale_weight[6][12]={
+ {255,16,96,24,128,64,8,192,16,96,24,128},
+ {255,16,96,128,8,64,4,192,96,16,128,16},
+ {255,4,96,4,4,140,4,192,4,96,4,4},
+ {255,128,32,8,192,64,16},
+ {255,128,4,4,128,64,4,192,64,4,4,64},
+ {255,4,128,64,4,128,4,192,4,64,128,4}
+};
+/* Drum source bits 0..1 and Y route bits 2..5 are unchanged.
+ * Bits 6..8 hold scale+1; legacy zero means unquantized centre & Major. */
+static inline unsigned rs_orb_scale(void){
+    unsigned v=((unsigned)orb_param[OP_DRUM]>>6)&7u;
+    return v>=1&&v<=6?v-1:0;
+}
+static inline void rs_orb_set_scale(unsigned v){
+    if(v>=6)v=5;
+    orb_param[OP_DRUM]=(int16_t)(((unsigned)orb_param[OP_DRUM]&63u)|((v+1u)<<6));
+}
+static inline void rs_orb_migrate_scale(void){
+    unsigned v=((unsigned)orb_param[OP_DRUM]>>6)&7u;
+    if(!v||v>6){rs_orb_set_scale(0);rs_orb_set_control(OP_STEPS,500);}
+}
+static inline unsigned rs_orb_steps_level(unsigned v){
+    if(v<=500)return 0;
+    if(v>1000)v=1000;
+    return ((v-500)*7u+250u)/500u;
+}
+static inline unsigned rs_orb_scale_mask(unsigned scale,unsigned level){
+    static const uint8_t thresholds[]={0,0,16,32,64,128,192,255};
+    unsigned m=0;
+    for(unsigned i=0;i<rs_orb_scale_count[scale];i++)
+        if(rs_orb_scale_weight[scale][i]>=thresholds[level])m|=1u<<i;
+    return m;
+}
+static inline int rs_orb_quantize_cents(int cents,unsigned scale,unsigned level){
+    if(!level)return cents;
+    int octave=cents/1200, f=cents%1200;
+    if(f<0){f+=1200;--octave;}
+    const unsigned mask=rs_orb_scale_mask(scale,level);
+    int a=0,b=1200;
+    for(unsigned i=0;i<rs_orb_scale_count[scale];i++)if(mask&(1u<<i)){
+        int v=rs_orb_scale_cents[scale][i];
+        if(v<=f)a=v;else{b=v;break;}
+    }
+    return octave*1200+(2*f<a+b?a:b);
+}
+static inline int rs_orb_round(int v,int divisor){return v<0?-((-v+divisor/2)/divisor):(v+divisor/2)/divisor;}
+static inline unsigned rs_orb_cv_quant(unsigned v,unsigned scale,unsigned level){
+    if(!level)return v;
+    int x=64+rs_orb_round(rs_orb_quantize_cents(((int)v-64)*1200/64,scale,level)*64,1200);
+    return x<0?0:x>127?127:(unsigned)x;
+}
+
 /* Nearest old continuous rate, with fixed anchors in the existing 0..1000
  * control field. Secondary route bits remain untouched. The original
  * 1/4 to 1/64 range is retained, with its triplet subdivisions. */
@@ -123,10 +214,12 @@ static uint8_t rs_orb_routed_drums(unsigned source,uint8_t standard,const rs_orb
     return (uint8_t)mask;
 }
 static uint8_t rs_orb_routed_pitch(const rs_orbiter_event_t *o) {
-    int sum=0,n=0;
+    int sum=0,n=0,x=0;
     for(unsigned i=0;i<4;i++){
-        if(rs_orb_has_dest(i+3,2)){sum+=(int)o->x[i]-64;++n;}
+        if(rs_orb_has_dest(i+3,2)){sum+=(int)o->x[i]-64;++n;if(i<3)x=1;}
     }
+    unsigned level=rs_orb_steps_level(rs_orb_control(OP_STEPS));
+    if(n&&x&&level)return (uint8_t)(60+rs_orb_round(rs_orb_quantize_cents(sum*1200/(64*n),rs_orb_scale(),level),100));
     return (uint8_t)(60+(n?sum*12/(64*n):0));
 }
 static unsigned rs_orb_direct_active(void) {
@@ -202,12 +295,12 @@ static void rs_orb_outputs(void)
         const unsigned i=rs_orb_panel_output(slot);
         int x=slot<3?(int)slot*33:slot==3?100:140+(int)(slot-4)*33;
         int w=slot==3?40:33;
-        unsigned k=(panel_bank==2||panel_bank==4)&&slot<3?slot+1:(panel_bank==3||panel_bank==5)&&slot>=3?slot-2:0;
+        unsigned k=(panel_bank==3||panel_bank==5)&&slot<3?slot+1:(panel_bank==4||panel_bank==6)&&slot>=3?slot-2:0;
         const uint16_t ink=i<3?RS_PANEL_JADE:i<6?RS_PANEL_LILAC:RS_PANEL_CHAMP;
         cv_text(x+(w-text_w(&FONT_O,names[i]))/2,15,&FONT_O,names[i],sky_ink(C_WHITE,k));
         for(unsigned row=0;row<2;row++){
             const char* dest=rs_orb_dest_name(i,rs_orb_route(i,row));
-            unsigned active=k&&row==(panel_bank>=4);
+            unsigned active=k&&row==(panel_bank>=5);
             cv_text(x+(w-text_w(&FONT_O,dest))/2,28+13*row,&FONT_O,dest,sky_ink(ink,active));
         }
         if(k)rs_knob_number(x+1,15,k,ink);
@@ -219,6 +312,98 @@ RATE_LABELS=r"""
 static const char* rs_orb_rate_label(unsigned v){
     static const char* const names[]={"RATE 1/4","RATE 1/4T","RATE 1/8","RATE 1/8T","RATE 1/16","RATE 1/16T","RATE 1/32","RATE 1/32T","RATE 1/64"};
     return names[rs_orb_rate_index(v)];
+}
+"""
+SLEW=r"""
+/* Control-rate glide. A clock-period-relative raised smooth-step ramp
+ * approximates the hardware voltage lag without changing gate timing.
+ * The 12-byte state is kept in the audio pool, not the tight main RAM. */
+static struct {uint8_t from[3],to[3];uint16_t elapsed,duration;} rs_orb_slew FW_POOL;
+static void rs_orb_slew_tick(const rs_orbiter_event_t *o,unsigned bpm){
+    unsigned steps=rs_orb_control(OP_STEPS);
+    unsigned level=rs_orb_steps_level(steps),scale=rs_orb_scale();
+    if(o->t2){
+        orb_view.x[3]=o->x[3]; /* Y is independent of X STEPS. */
+        rs_orb_slew.elapsed=0;
+        rs_orb_slew.duration=steps<500?(uint16_t)((rs_orb_rate_interval(rs_orb_control(OP_RATE),bpm,0)/48u)*(500-steps)/500u):0;
+        for(unsigned i=0;i<3;i++){
+            rs_orb_slew.from[i]=orb_view.x[i];
+            rs_orb_slew.to[i]=o->x[i];
+            if(!rs_orb_slew.duration)orb_view.x[i]=(uint8_t)rs_orb_cv_quant(o->x[i],scale,level);
+        }
+    }
+    if(steps>=500){rs_orb_slew.duration=0;return;}
+    if(!rs_orb_slew.duration||rs_orb_slew.elapsed>=rs_orb_slew.duration)return;
+    unsigned p=++rs_orb_slew.elapsed*256u/rs_orb_slew.duration;
+    unsigned smooth=p*p*(768u-2u*p)>>16;
+    for(unsigned i=0;i<3;i++)
+        orb_view.x[i]=(uint8_t)((rs_orb_slew.from[i]*(256u-smooth)+rs_orb_slew.to[i]*smooth+128u)>>8);
+}
+"""
+STEPS_UI=r"""
+static const char* rs_orb_scale_name(unsigned s){
+    static const char* const names[]={"Major","Minor","Pentatonic","Gamelan (Pelog)","Raag Bhairav","Raag Shree"};
+    return names[s];
+}
+/* The waveform displays actual quantizer transfer steps, not a numeric value.
+ * Below centre it displays a time-domain glide curve instead. */
+static void rs_orb_steps_graph(unsigned steps,unsigned scale){
+    unsigned level=rs_orb_steps_level(steps);
+    int px=88,py=56;
+    for(int i=0;i<=128;i++){
+        int y;
+        if(steps<500){
+            unsigned span=12u+(500u-steps)*116u/500u;
+            unsigned p=(unsigned)i>=span?256u:(unsigned)i*256u/span;
+            y=56-(int)((p*p*(768u-2u*p)>>16)*43u/256u);
+        }else{
+            int cents=rs_orb_quantize_cents(i*1200/128,scale,level);
+            y=56-cents*43/1200;
+        }
+        if(i){
+            if(level){cv_line(px,py,88+i,py,RS_PANEL_LILAC);cv_line(88+i,py,88+i,y,RS_PANEL_LILAC);}
+            else cv_line(px,py,88+i,y,RS_PANEL_LILAC);
+        }
+        px=88+i;py=y;
+    }
+}
+static void draw_orbiter_steps(void){
+    const int force=shown_page!=page;
+    unsigned steps=rs_orb_control(OP_STEPS),scale=rs_orb_scale(),level=rs_orb_steps_level(steps);
+    const int bpm=prm_get(S_BPM),tr=prm_get(S_TRANSPOSE);
+    if(!force&&panel_values[0]==(int)steps&&panel_values[1]==(int)scale&&panel_values[2]==bpm&&panel_values[3]==tr)return;
+    if(force)lcd_fill(0,0,240,240,C_BG);
+    panel_values[0]=steps;panel_values[1]=scale;panel_values[2]=bpm;panel_values[3]=tr;
+    cv_begin(240,24,C_BG);
+    cv_text(4,4,&FONT_S,"Orbiter",C_WHITE);
+    const char* bank=panel_bank_name();
+    cv_text(236-text_w(&FONT_S,bank),4,&FONT_S,bank,RS_PANEL_LILAC);
+    cv_rect(0,23,240,1,C_LINE);cv_blit(0,0);le_prepare();
+    rs_orb_transport_corners();
+    cv_begin(240,75,C_BG);
+    rs_knob_number(3,2,1,RS_PANEL_LILAC);
+    rs_dial(43,33,24,steps,0,1000,RS_PANEL_LILAC,1);
+    rs_fit(0,60,86,"STEPS",C_WHITE);
+    rs_orb_steps_graph(steps,scale);
+    rs_fit(84,60,152,steps<500?"SLEW":level?"QUANTIZED":"UNQUANTIZED",RS_PANEL_LILAC);
+    cv_blit(0,50);le_prepare();
+    cv_begin(240,60,C_BG);
+    cv_rect(0,0,240,1,C_LINE);
+    rs_knob_number(3,5,2,RS_PANEL_JADE);
+    cv_text(17,4,&FONT_O,"SCALE",RS_PANEL_JADE);
+    cv_text(82,4,&FONT_O,rs_orb_scale_name(scale),C_WHITE);
+    const unsigned mask=rs_orb_scale_mask(scale,level);
+    static const char* const names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+    for(unsigned i=0;i<12;i++){
+        unsigned found=0,enabled=0;
+        for(unsigned j=0;j<rs_orb_scale_count[scale];j++)
+            if((rs_orb_scale_cents[scale][j]+50u)/100u==i){found=1;enabled=!!(mask&(1u<<j));}
+        const int x=5+19*i;
+        cv_rect(x,25,14,5,enabled?RS_PANEL_JADE:found?C_GRAY:C_LINE);
+        cv_text(x+(14-text_w(&FONT_T,names[i]))/2,36,&FONT_T,names[i],enabled?C_WHITE:C_GRAY);
+    }
+    cv_blit(0,125);le_prepare();
+    if(force)rs_orb_outputs();
 }
 """
 CORNERS=r"""
@@ -255,7 +440,7 @@ def apply(files,sky,rep,seq_path):
         int v=p->orb[i];
         if(i<=OP_DRUM){
             unsigned u=v<0?0:(unsigned)v;
-            unsigned mask=i==OP_DRUM?0x003cu:0x3ffcu;
+            unsigned mask=i==OP_DRUM?0x01fcu:0x3ffcu;
             orb_param[i]=(int16_t)((u&mask)|project_clamp(u&3u,0,i==OP_DRUM?2:1));
         }else{
             unsigned u=v<0?0:(unsigned)v;
@@ -263,15 +448,21 @@ def apply(files,sky,rep,seq_path):
             orb_param[i]=(int16_t)(secondary|project_clamp(u&1023u,0,1000));
         }
     }
-    rs_orb_migrate_destinations();""")
-    q=rep(q,"uint32_t lseq_tick(int32_t* note,uint8_t* drums){",TRANSPORT+"\nuint32_t lseq_tick(int32_t* note,uint8_t* drums){")
+    rs_orb_migrate_destinations();\n    rs_orb_migrate_scale();""")
+    q=rep(q,"uint32_t lseq_tick(int32_t* note,uint8_t* drums){",TRANSPORT+SLEW+"\nuint32_t lseq_tick(int32_t* note,uint8_t* drums){")
     q=rep(q,"strum_src=orb_param[OP_STRUM],pitch_src=orb_param[OP_PITCH],drum_src=orb_param[OP_DRUM]","strum_src=rs_orb_source(OP_STRUM),pitch_src=rs_orb_source(OP_PITCH),drum_src=rs_orb_source(OP_DRUM)")
     q=rep(q,"|| le_mod_orbiter_active;","|| le_mod_orbiter_active || rs_orb_direct_active();")
     q,n=re.subn(rb"q16\(orb_param\[(OP_[A-Z]+)\]\)",rb"q16(rs_orb_control(\1))",q)
     assert n==8,n
     q=rep(q,"c.value[MARBLES_CLOCK_RATE]=q16(rs_orb_control(OP_RATE));","c.value[MARBLES_CLOCK_RATE]=13107u; /* unity: exact musical interval supplied below */")
     q=rep(q,"ext_mode?6000u:720000u/(unsigned)bpm","rs_orb_rate_interval(rs_orb_control(OP_RATE),(unsigned)bpm,ext_mode)")
+    q=rep(q,"orb_param[OP_LENGTH]=1000;orb_param[OP_STEPS]=226;","orb_param[OP_LENGTH]=1000;rs_orb_set_control(OP_STEPS,500);rs_orb_set_scale(0);")
+    q=rep(q,"c.value[MARBLES_CLOCK_STEPS]=q16(rs_orb_control(OP_STEPS));","c.value[MARBLES_CLOCK_STEPS]=c.value[MARBLES_CLOCK_LENGTH];")
     q=rep(q,"pitch_orbiter=rs_orbiter_pitch(&o);","pitch_orbiter=rs_orb_routed_pitch(&o);")
+    q=rep(q,"rs_orbiter_event_t o={{60,60,60,60},0,0,0};","rs_orbiter_event_t o={{60,60,60,60},0,0,0};\n    unsigned slew_pitch=0;")
+    q=rep(q,"if(o.t2){\n            for(unsigned i=0;i<4;i++)orb_view.x[i]=o.x[i];","rs_orb_slew_tick(&o,(unsigned)bpm);\n        if(o.t2){")
+    q=rep(q,"++orb_view.t2;if(o.t1)++orb_view.t1;if(o.t3)++orb_view.t3;\n        }","++orb_view.t2;if(o.t1)++orb_view.t1;if(o.t3)++orb_view.t3;\n        }\n        if(rs_orb_control(OP_STEPS)<500&&(rs_orb_has_dest(3,2)||rs_orb_has_dest(4,2)||rs_orb_has_dest(5,2))){\n            rs_orbiter_event_t smooth={ {orb_view.x[0],orb_view.x[1],orb_view.x[2],orb_view.x[3]},0,0,0};\n            uint8_t next=rs_orb_routed_pitch(&smooth);slew_pitch=next!=pitch_orbiter;pitch_orbiter=next;\n        }")
+    q=rep(q,"(pitch_src==RS_SRC_ORBITER&&o.t2)","(pitch_src==RS_SRC_ORBITER&&(o.t2||slew_pitch))")
     q=rep(q,"standard&LE_EV_STRUM,o.t1||o.t3,","standard&LE_EV_STRUM,rs_orb_gate_count(&o,ORB_ENV)!=0,")
     q=rep(q,"rs_drum_source(drum_src,standard_drums,&o)","rs_orb_routed_drums(drum_src,standard_drums,&o)")
     q=rep(q,"if(o.t1||o.t3){if(out|| (o.t1&&o.t3))pending_t3=1;out|=LE_EV_STRUM;}","""unsigned gates=rs_orb_gate_count(&o,ORB_STRUM);
@@ -291,16 +482,20 @@ def apply(files,sky,rep,seq_path):
     tick=rep(tick,"    return;","    for(unsigned i=0;i<RS_CV_DESTINATIONS;i++)rs_mod_sum[i]=0;\n    rs_orb_direct_cv();\n    return;")
     tick=rep(tick,"rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);","rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);\n  rs_orb_direct_cv();")
     e=e[:start]+tick+e[end:]
-    a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 6;")
-    a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/6":panel_bank==1?"X 2/6":panel_bank==2?"T A 3/6":panel_bank==3?"CV A 4/6":panel_bank==4?"T B 5/6":"CV B 6/6"')
+    a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 7;")
+    a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/7":panel_bank==1?"X 2/7":panel_bank==2?"STEPS 3/7":panel_bank==3?"T A 4/7":panel_bank==4?"CV A 5/7":panel_bank==5?"T B 6/7":"CV B 7/7"')
     # Routing banks do not highlight any generator knob.
-    a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank<2?keys[bank][slot]:0;")
+    a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank<2&&slot!=7?keys[bank][slot]:0;")
     a=rep(a,"}else for(unsigned k=1;k<=4;k++){","""}else if(panel_is_orbiter(page)&&panel_bank>=2){
             for(unsigned k=0;k<4;k++){
                 int d=in->knob[FW_KNOB_1+k];if(!d)continue;
-                if((panel_bank==2||panel_bank==4)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
+                if(panel_bank==2){
+                    if(k==0)prm_set(O_STEPS,prm_get(O_STEPS)+d*PRM[O_STEPS].step);
+                    if(k==1){int next=(int)rs_orb_scale()+d;rs_orb_set_scale(next<0?0:next>5?5:next);}
+                    touched=-1;
+                }else if((panel_bank==3||panel_bank==5)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
                 else {
-                    unsigned row=panel_bank>=4,i=rs_orb_panel_output((panel_bank&1)?k+3:k);
+                    unsigned row=panel_bank>=5,i=rs_orb_panel_output((panel_bank&1)?k:k+3);
                     rs_orb_set_route(i,row,rs_orb_menu_step(i,rs_orb_route(i,row),d));touched=8+i;
                 }
                 touched_ms=in->ms;
@@ -323,7 +518,7 @@ def apply(files,sky,rep,seq_path):
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]
-    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();\n        else draw_orbiter_panel();","draw_orbiter_panel();")
+    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();\n        else draw_orbiter_panel();","if(panel_bank==2)draw_orbiter_steps();\n        else draw_orbiter_panel();")
     start=a.index(b"static void rs_orb_tempo(void)")
     end=a.index(b"\n}\n",start)+3
     a=a[:start]+a[end:]
@@ -336,11 +531,11 @@ def apply(files,sky,rep,seq_path):
         rs_orb_outputs();changed=1;
     }
     if(force||panel_values[11]!=prm_get(O_MOD)){panel_values[11]=prm_get(O_MOD);changed=1;}""")
-    a=rep(a,"if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){","""if((panel_bank==2||panel_bank==4)&&(touched==11||touched<0)){
+    a=rep(a,"if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){","""if((panel_bank==3||panel_bank==5)&&(touched==11||touched<0)){
             char v[20];prm_text(v,O_MOD,prm_get(O_MOD));rs_fit(82,4,48,v,RS_PANEL_CHAMP);
             rs_knob_number(52,7,4,RS_PANEL_CHAMP);cv_text(60,4,&FONT_S,"MOD",RS_PANEL_CHAMP);
-        }else if(panel_bank>=2&&panel_bank<=5&&touched>=8&&touched<15){
-            unsigned i=touched-8;rs_fit(50,4,92,rs_orb_dest_full(i,rs_orb_route(i,panel_bank>=4)),RS_PANEL_CHAMP);
+        }else if(panel_bank>=3&&panel_bank<=6&&touched>=8&&touched<15){
+            unsigned i=touched-8;rs_fit(50,4,92,rs_orb_dest_full(i,rs_orb_route(i,panel_bank>=5)),RS_PANEL_CHAMP);
         }else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){""")
     # Reuse the existing tap/hold state machine; no added mutable gesture state.
     a=rep(a,"prm_set(R_TUNE,prm_get(R_TUNE)+(res_oct_state==1?-step:step));\n        touched=2;touched_ms=in->ms;",
@@ -359,7 +554,7 @@ def apply(files,sky,rep,seq_path):
     # and modulation depth (10 bits) with transpose (6 bits). No extra RAM.
     a=rep(a,"const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);",
         """const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);
-    const int16_t drum_bpm=(int16_t)((unsigned)orb_param[OP_DRUM]|((unsigned)prm_get(S_BPM)<<6));
+    const int16_t drum_bpm=(int16_t)(((unsigned)orb_param[OP_DRUM]&63u)|((unsigned)prm_get(S_BPM)<<6));
     const int16_t mod_trans=(int16_t)((unsigned)prm_get(O_MOD)|((unsigned)(prm_get(S_TRANSPOSE)+24)<<10));""")
     a=rep(a,"panel_values[10]!=orb_param[OP_DRUM]","((panel_values[10]^drum_bpm)&63)")
     a=rep(a,"panel_values[10]=orb_param[OP_DRUM];","")
@@ -367,12 +562,13 @@ def apply(files,sky,rep,seq_path):
         """if(force||panel_values[10]!=drum_bpm||panel_values[11]!=mod_trans){
         panel_values[10]=drum_bpm;panel_values[11]=mod_trans;changed=1;
     }""")
-    a=rep(a,"static void draw_orbiter_panel(void)",CORNERS+"\nstatic void draw_orbiter_panel(void)")
+    a=rep(a,"static void draw_orbiter_panel(void)",CORNERS+STEPS_UI+"\nstatic void draw_orbiter_panel(void)")
     start=a.index(b"static void draw_orbiter_panel(void)")
     end=a.index(b"\n}\n",start)+3
     panel=a[start:end]
     panel=rep(panel,"if(changed){\n        cv_begin(240,24,C_BG);","if(changed){\n        rs_orb_transport_corners();\n        cv_begin(240,24,C_BG);")
     a=a[:start]+panel+a[end:]
+    a=rep(a,"for(int slot=0;slot<8;slot++){","for(int slot=0;slot<7;slot++){")
     a=rep(a,"char v[20];prm_text(v,panel_param(page,touched),panel_values[touched]);",
         """char v[20];
             if(touched==1)str_cpy(v,rs_orb_rate_label(panel_values[touched])+5,sizeof v);

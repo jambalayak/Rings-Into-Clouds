@@ -46,8 +46,8 @@ void cv_text(int x,int y,const int* f,const char* s,int ink){
   assert(ink==(y==15?C_WHITE:slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));
 }
 void rs_knob_number(int x,int y,unsigned k,int ink){
-  const unsigned slot=(panel_bank&1)?badges+3:badges;
-  assert(panel_bank>=2&&panel_bank<=5&&slot<7&&x==starts[slot]+1&&y==15&&k==badges+1);
+  const unsigned slot=(panel_bank&1)?badges:badges+3;
+  assert(panel_bank>=3&&panel_bank<=6&&slot<7&&x==starts[slot]+1&&y==15&&k==badges+1);
   assert(ink==(slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));++badges;
 }
 void cv_blit(int x,int y){assert(x==0&&y==185);}
@@ -86,11 +86,11 @@ static void test_panel_order(){
     assert(rs_orb_panel_output(slot)==order[slot]);
     assert(rs_orb_dest(rs_orb_panel_output(slot))==d[order[slot]]);
   }
-  for(panel_bank=0;panel_bank<6;panel_bank++){
+  for(panel_bank=0;panel_bank<7;panel_bank++){
     labels=destinations=secondary=badges=groups=0;
     rs_orb_outputs();
     assert(labels==7&&destinations==7&&secondary==7&&groups==6);
-    assert(badges==((panel_bank==2||panel_bank==4)?3u:(panel_bank==3||panel_bank==5)?4u:0u));
+    assert(badges==((panel_bank==3||panel_bank==5)?3u:(panel_bank==4||panel_bank==6)?4u:0u));
     for(unsigned i=0;i<3;i++)assert(orb_param[i]==saved[i]);
   }
 }
@@ -128,7 +128,35 @@ static void test_second_routes(){
   for(unsigned i=0;i<7;i++){rs_orb_set_route(i,1,ORB_OFF);rs_orb_set_dest(i,ORB_OFF);}
   for(unsigned i=0;i<OP_COUNT;i++)orb_param[i]=0;memset(rs_mod_sum,0,sizeof rs_mod_sum);
 }
+static void test_scale(){
+  const unsigned counts[]={12,12,12,7,12,12};
+  const unsigned mask_at64[]={0xab5,0x5ad,0x2a5,0x33,0x9b3,0x6ac};
+  for(unsigned s=0;s<6;s++){
+    assert(rs_orb_scale_count[s]==counts[s]);
+    assert(rs_orb_scale_mask(s,1)==(1u<<counts[s])-1);
+    assert(rs_orb_scale_mask(s,7)==1);
+    for(unsigned l=2;l<=7;l++)assert(!(rs_orb_scale_mask(s,l)&~rs_orb_scale_mask(s,l-1)));
+    for(unsigned l=1;l<=7;l++)for(int c=-1200;c<=1200;c+=7){
+      int q=rs_orb_quantize_cents(c,s,l),pitch=(q%1200+1200)%1200;
+      unsigned found=0;for(unsigned j=0;j<counts[s];j++)
+        found|=(rs_orb_scale_mask(s,l)&(1u<<j))&&rs_orb_scale_cents[s][j]==pitch;
+      assert(found);
+      assert(rs_orb_quantize_cents(q,s,l)==q);
+      assert(rs_orb_quantize_cents(c+1200,s,l)==q+1200);
+    }
+    rs_orb_set_dest(6,15);rs_orb_set_source(OP_DRUM,2);rs_orb_set_scale(s);
+    assert(rs_orb_scale()==s&&rs_orb_dest(6)==15&&rs_orb_source(OP_DRUM)==2);
+  }
+  assert(rs_orb_scale_mask(0,4)==0xab5 && rs_orb_scale_mask(1,4)==0x5ad && rs_orb_scale_mask(2,4)==0x2a5);
+  assert(rs_orb_quantize_cents(153,3,1)==153);
+  assert(rs_orb_quantize_cents(386,4,1)==386);
+  assert(rs_orb_quantize_cents(204,5,1)==204);
+  orb_param[OP_DRUM]=2|(15<<2);rs_orb_set_control(OP_STEPS,226);rs_orb_set_route(5,1,12);
+  rs_orb_migrate_scale();assert(rs_orb_scale()==0&&rs_orb_control(OP_STEPS)==500&&rs_orb_second(5)==12&&rs_orb_dest(6)==15);
+  for(unsigned i=0;i<OP_COUNT;i++)orb_param[i]=0;
+}
 int main() {
+  test_scale();
   test_second_routes();
   const unsigned defaults[]={2,5,1,2,1,1,1};
   // Zero-valued old projects become explicit, retaining all source bits.
