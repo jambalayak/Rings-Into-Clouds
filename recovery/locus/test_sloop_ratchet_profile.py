@@ -12,6 +12,7 @@ extern uint32_t lseq_tick(int32_t*,uint8_t*);
 /* DSP publishes this flag; the transport-only harness starts with modulation off. */
 volatile uint8_t le_mod_orbiter_active;
 static int32_t note;
+static unsigned accented;
 static uint8_t drum;
 static uint32_t tick(void){drum=0;return lseq_tick(&note,&drum);}
 static void config(unsigned mn,unsigned dn){
@@ -20,12 +21,14 @@ static void config(unsigned mn,unsigned dn){
     ls_pat[0].length=2;
     ls_pat[0].step[0].note=60;
     ls_pat[0].step[0].flags=LS_ON|LS_ACCENT|((mn-1)<<LS_MELODY_RAT_SHIFT)|((dn-1)<<LS_DRUM_RAT_SHIFT);
+    if(accented)ls_pat[0].step[0].flags|=LS_DRUM_ACCENT;
     ls_pat[0].step[1].flags=0;ls_drums[0][0]=5;ls_drums[0][1]=0;
     orb_param[OP_STRUM]=0;orb_param[OP_PITCH]=0;orb_param[OP_DRUM]=1;
 }
 static void count(uint32_t f,unsigned* m,unsigned* d){
     if(f&LE_EV_STRUM){assert(note==60);assert(f&LE_EV_ACCENT);++*m;}
-    if(drum){assert(drum==5);++*d;}
+    if(drum){assert(drum==5);assert(!!(f&LE_EV_DRUM_ACCENT)==accented);++*d;}
+    else assert(!(f&LE_EV_DRUM_ACCENT));
 }
 static void internal(unsigned mn,unsigned dn,int swing){
     config(mn,dn);ls_param[LS_SWING]=swing;ls_param[LS_PLAY]=1;
@@ -54,12 +57,12 @@ static void external(unsigned mn,unsigned dn){
 }
 int main(void){
     ls_init();
-    for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++){
+    for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++){
         internal(m,d,0);internal(m,d,700);
     }
     ls_clock_mode=1;ls_transport_reset++;tick();
-    for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++)external(m,d);
-    puts("PASS 48 independent ratchet combinations: internal straight/swing and external 24 PPQN; stop and no free-run");
+    for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++)external(m,d);
+    puts("PASS 96 independent ratchet/accent combinations: internal straight/swing and external 24 PPQN; stop and no free-run");
 }
 '''
 if __name__=="__main__":
