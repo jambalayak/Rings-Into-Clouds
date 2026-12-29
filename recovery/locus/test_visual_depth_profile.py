@@ -238,7 +238,7 @@ def main(root):
                 assert orb_state(cv+low+["knob K1 1","knob K2 2","knob K3 3","knob K4 4","frames 3"])[10:]==(3,4,5,2)
                 def orb_second(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
-                        input="\\n".join(cmd+["frames 4","quit"])+"\\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
                     return tuple(map(int,[r for r in run.stdout.splitlines() if r.startswith("RS_ORB2 ")][-1].split()[1:]))
                 assert orb_second(cv)==(1,)*7
                 t_second=cv+nxt+["knob K1 2","knob K2 3","knob K3 4","frames 3"]
