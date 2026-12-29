@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Actual framebuffer captures and exact before/after audio comparison."""
-import os,sys,subprocess
+import os,sys,subprocess,re
+from PIL import ImageFont
+import orbiter_output_profile as orb_outputs
 from pathlib import Path
 import visual_depth_profile as s
 import test_drums_profile as d
@@ -35,6 +37,15 @@ def transition_stress():
 
 def main(root):
     s.verify(root)
+    # Match the actual DIN font generator's advances for every footer label.
+    font=ImageFont.truetype(str(root/s.FONT),11,layout_engine=ImageFont.Layout.BASIC)
+    footer=orb_outputs.OUTPUTS.split("static const char* rs_orb_dest_full")[0]
+    labels=re.findall(r'"([A-Z ]+)"',footer)
+    assert {"D RIM","R STR","S DNS","R DMP","S TRG"}<=set(labels)
+    for label in labels:
+        width=sum(round(font.getlength(c)) for c in label)
+        assert width<=31,(label,width)
+    print("PASS all prefixed DIN destination labels fit 33px output columns")
     work=root/"build/rs-visual-depth";work.mkdir(parents=True,exist_ok=True)
     base=s.prev.expected(root);variant=s.expected(root)
     hit=["master 900","midi 0x90 60 110","frames 5"]
@@ -222,6 +233,12 @@ def main(root):
                 capture("orbiter-pitch-labelled",x)
                 capture("orbiter-trigger-destinations",rout)
                 capture("orbiter-cv-destinations",cv)
+                drums_dest=rout+["knob K1 11","knob K2 7","knob K3 4","frames 3"]
+                assert orb_state(drums_dest)[7:10]==(13,12,11)
+                capture("orbiter-prefixed-drums",drums_dest)
+                cv_dest=cv+["knob K1 4","knob K2 8","knob K3 4","frames 3"]
+                assert orb_state(cv_dest)[10:]==(6,11,8,15)
+                capture("orbiter-prefixed-cv",cv_dest)
                 capture("orbiter-tempo-page",tempo)
                 print("PASS Orbiter five banks, seven independent destinations and unchanged shared sources")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
