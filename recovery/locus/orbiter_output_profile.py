@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 11D: note-name transpose, complementary gates, random loop and distribution."""
+"""Stage 11E: unattenuated explicit Orbiter CV routing; retire global MOD."""
 import re
 from orbiter_random_profile import RANDOM, CORE, GRAPH
 
@@ -235,15 +235,14 @@ static unsigned rs_orb_direct_active(void) {
 }
 """
 DIRECT=r"""
-/* Direct output assignments use the existing CV domain and shared depth.
+/* Direct output assignments use the existing full-depth CV domain.
+ * OFF disconnects the route. Legacy OP_MOD is reserved for project ABI only.
  * No patchbay slot allocated; no per-destination heap or persistent buffer. */
 static void rs_orb_direct_cv() {
   if(!ls_param[LS_PLAY])return;
-  const unsigned depth=orb_param[OP_MOD]/10;
-  if(!depth)return;
   for(unsigned i=0;i<4;i++){
     const unsigned a=rs_orb_dest(i+3),b=rs_orb_second(i+3);
-    const int32_t value=((int32_t)orb_view.x[i]-64)*512*(int32_t)depth;
+    const int32_t value=((int32_t)orb_view.x[i]-64)*51200;
     if(a>=3&&a-3<RS_CV_DESTINATIONS)rs_mod_sum[a-3]+=value;
     if(b!=a&&b>=3&&b-3<RS_CV_DESTINATIONS)rs_mod_sum[b-3]+=value;
   }
@@ -467,6 +466,19 @@ def apply(files,sky,rep,seq_path):
     e=e[:start]+tick+e[end:]
     a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 7;")
     a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/7":panel_bank==1?"X 2/7":panel_bank==2?"STEPS 3/7":panel_bank==3?"T A 4/7":panel_bank==4?"CV A 5/7":panel_bank==5?"T B 6/7":"CV B 7/7"')
+    # Remove the same global control from Melody and Drum Seq routing pages.
+    # Leave the persisted slot reserved so old records retain their layout.
+    a=rep(a,"static const uint8_t rs_seq_route_ids[]={O_STRUM,O_PITCH,O_DRUM,O_MOD};","static const uint8_t rs_seq_route_ids[]={O_STRUM,O_PITCH,O_DRUM};")
+    a=rep(a,'static const char* const rs_seq_route_names[]={"STRUM","V/OCT","DRUMS","ORB MOD"};','static const char* const rs_seq_route_names[]={"STRUM","V/OCT","DRUMS"};')
+    a=rep(a,"for(unsigned k=0;k<4;k++){\n            const int d=in->knob[FW_KNOB_1+k];\n            const int id=rs_seq_route_ids[k];","for(unsigned k=0;k<3;k++){\n            const int d=in->knob[FW_KNOB_1+k];\n            const int id=rs_seq_route_ids[k];")
+    a=rep(a,"for(unsigned k=0;k<4;k++){\n        const int id=rs_seq_route_ids[k],v=prm_get(id);","for(unsigned k=0;k<3;k++){\n        const int id=rs_seq_route_ids[k],v=prm_get(id);")
+    start=a.index(b"static void rs_seq_routes(void)")
+    end=a.index(b"\n}",start)+2
+    routes=a[start:end]
+    routes=rep(routes,"cv_blit(0,200);le_prepare();","cv_blit(0,200);le_prepare();\n        cv_begin(240,44,C_BG);cv_blit(0,156);le_prepare();")
+    routes=rep(routes,"const uint16_t ink=k==3?RS_PANEL_LILAC:RS_PANEL_JADE;","const uint16_t ink=RS_PANEL_JADE;")
+    routes=rep(routes,'char num[20];\n        const char* value=k==3?num:k==2?(v==0?"OFF":v==1?"STANDARD":"ORBITER"):(v==0?"STANDARD":"ORBITER");\n        if(k==3)prm_text(num,id,v);','const char* value=k==2?(v==0?"OFF":v==1?"STANDARD":"ORBITER"):(v==0?"STANDARD":"ORBITER");')
+    a=a[:start]+routes+a[end:]
     # Routing banks do not highlight any generator knob.
     a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank==2&&slot==7?1:bank<2&&slot!=7?keys[bank][slot]:0;")
     a=rep(a,"}else for(unsigned k=1;k<=4;k++){","""}else if(panel_is_orbiter(page)&&panel_bank>=2){
@@ -475,7 +487,7 @@ def apply(files,sky,rep,seq_path):
                 if(panel_bank==2){
                     if(k==0){prm_set(O_STEPS,prm_get(O_STEPS)+d*PRM[O_STEPS].step);touched=7;}
                     if(k==1){int next=(int)rs_orb_scale()+d;rs_orb_set_scale(next<0?0:next>5?5:next);if(!in->knob[FW_KNOB_1])touched=-1;}
-                }else if((panel_bank==3||panel_bank==5)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
+                }else if((panel_bank==3||panel_bank==5)&&k==3){continue;}
                 else {
                     unsigned row=panel_bank>=5,i=rs_orb_panel_output((panel_bank&1)?k:k+3);
                     rs_orb_set_route(i,row,rs_orb_menu_step(i,rs_orb_route(i,row),d));touched=8+i;
@@ -513,10 +525,7 @@ def apply(files,sky,rep,seq_path):
         rs_orb_outputs();changed=1;
     }
     if(force||panel_values[11]!=prm_get(O_MOD)){panel_values[11]=prm_get(O_MOD);changed=1;}""")
-    a=rep(a,"if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){","""if((panel_bank==3||panel_bank==5)&&(touched==11||touched<0)){
-            char v[20];prm_text(v,O_MOD,prm_get(O_MOD));rs_fit(82,4,48,v,RS_PANEL_CHAMP);
-            rs_knob_number(52,7,4,RS_PANEL_CHAMP);cv_text(60,4,&FONT_S,"MOD",RS_PANEL_CHAMP);
-        }else if(panel_bank>=3&&panel_bank<=6&&touched>=8&&touched<15){
+    a=rep(a,"if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){","""if(panel_bank>=3&&panel_bank<=6&&touched>=8&&touched<15){
             unsigned i=touched-8;rs_fit(50,4,92,rs_orb_dest_full(i,rs_orb_route(i,panel_bank>=5)),RS_PANEL_CHAMP);
         }else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){""")
     # Reuse the existing tap/hold state machine; no added mutable gesture state.
@@ -533,16 +542,16 @@ def apply(files,sky,rep,seq_path):
         }
         const int count=(int)panel_bank_count(page);""")
     # Existing shared cache: combine raw drum source/routes (6 bits) with BPM,
-    # and modulation depth (10 bits) with transpose (6 bits). No extra RAM.
+    # and a dedicated transpose cache. No extra RAM.
     a=rep(a,"const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);",
         """const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);
     const int16_t drum_bpm=(int16_t)(((unsigned)orb_param[OP_DRUM]&63u)|((unsigned)prm_get(S_BPM)<<6));
-    const int16_t mod_trans=(int16_t)((unsigned)prm_get(O_MOD)|((unsigned)(prm_get(S_TRANSPOSE)+24)<<10));""")
+    const int16_t transpose=(int16_t)prm_get(S_TRANSPOSE);""")
     a=rep(a,"panel_values[10]!=orb_param[OP_DRUM]","((panel_values[10]^drum_bpm)&63)")
     a=rep(a,"panel_values[10]=orb_param[OP_DRUM];","")
     a=rep(a,"if(force||panel_values[11]!=prm_get(O_MOD)){panel_values[11]=prm_get(O_MOD);changed=1;}",
-        """if(force||panel_values[10]!=drum_bpm||panel_values[11]!=mod_trans){
-        panel_values[10]=drum_bpm;panel_values[11]=mod_trans;changed=1;
+        """if(force||panel_values[10]!=drum_bpm||panel_values[11]!=transpose){
+        panel_values[10]=drum_bpm;panel_values[11]=transpose;changed=1;
     }""")
     a=rep(a,"static void draw_orbiter_panel(void)",CORNERS+STEPS_UI+GRAPH+"\nstatic void draw_orbiter_panel(void)")
     start=a.index(b"static void draw_orbiter_panel(void)")

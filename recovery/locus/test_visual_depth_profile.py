@@ -209,7 +209,7 @@ def main(root):
                 route=["knob SELECT 1","frames 3"]
                 mroutes=melody+route+["knob K1 10","knob K2 10","knob K3 10","knob K4 1","frames 4"]
                 ms=seq_state(mroutes)
-                assert ms[10:14]==(1,1,1,2) and ms[14]>0,ms
+                assert ms[10:14]==(1,1,1,2) and ms[14]==blank[14],ms
                 assert seq_state(mroutes+pad(0))[:10]==ms[:10]
                 capture("routing-melody",mroutes)
                 editor=mroutes+["knob SELECT -1","frames 3"]
@@ -356,7 +356,7 @@ def main(root):
                 print("PASS STEPS shared panel, scale name beside dial, header waveform, seven-bank navigation and save/recall")
                 rout=x+nxt*2+["knob K3 3","knob K4 1","frames 3"]
                 rt=orb_state(rout)
-                assert rt[0]==3 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt
+                assert rt[0]==3 and rt[1:4]==t0[1:4] and rt[4]==t0[4] and rt[7:10]==(2,5,7),rt
                 cv=rout+nxt+["knob K1 1","knob K2 1","knob K3 3","knob K4 10","frames 3"]
                 cs=orb_state(cv)
                 assert cs[0]==4 and cs[1:10]==rt[1:10] and cs[10:]==(3,4,15,2),cs
@@ -376,6 +376,12 @@ def main(root):
                 assert orb_second(cv)==(1,)*7
                 t_second=cv+nxt+["knob K1 2","knob K2 3","knob K3 4","frames 3"]
                 assert orb_state(t_second)[0]==5 and orb_state(t_second)[7:]==cs[7:]
+                unused=["knob K4 100","frames 3"]
+                assert orb_state(rout+unused)==rt and orb_second(rout+unused)==orb_second(rout)
+                assert orb_state(t_second+unused)==orb_state(t_second) and orb_second(t_second+unused)==orb_second(t_second)
+                assert crop(capture("orbiter-tb-idle",t_second),0,240,0,240)==crop(capture("orbiter-tb-k4-unused",t_second+unused),0,240,0,240)
+                assert seq_state(mroutes+unused)==ms and seq_state(droutes+unused)==ds
+                print("PASS unused fourth encoder on both trigger and shared sequencer route banks")
                 assert orb_second(t_second)==(3,7,8,1,1,1,1)
                 cv_second=t_second+nxt+["knob K1 1","knob K2 2","knob K3 3","knob K4 4","frames 3"]
                 assert orb_state(cv_second)[0]==6 and orb_state(cv_second)[7:]==cs[7:]

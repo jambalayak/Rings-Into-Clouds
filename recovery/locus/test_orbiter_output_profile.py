@@ -122,9 +122,16 @@ static void test_second_routes(){
   assert(rs_orb_routed_pitch(&o)==60);
   rs_orb_set_dest(3,3);rs_orb_set_route(3,1,4);
   rs_orb_set_dest(4,5);rs_orb_set_route(4,1,5);
-  orb_param[OP_MOD]=500;ls_param[LS_PLAY]=1;orb_view.x[0]=96;orb_view.x[1]=80;
+  ls_param[LS_PLAY]=1;orb_view.x[0]=96;orb_view.x[1]=80;
+  for(int legacy=0;legacy<=1000;legacy+=250){
+    orb_param[OP_MOD]=legacy;
+    memset(rs_mod_sum,0,sizeof rs_mod_sum);rs_orb_direct_cv();
+    assert(rs_mod_sum[0]==32*51200&&rs_mod_sum[1]==32*51200&&rs_mod_sum[2]==16*51200);
+  }
+  // An explicit OFF disconnects the output even at a nonzero old depth.
+  rs_orb_set_dest(3,ORB_OFF);rs_orb_set_route(3,1,ORB_OFF);
   memset(rs_mod_sum,0,sizeof rs_mod_sum);rs_orb_direct_cv();
-  assert(rs_mod_sum[0]==32*512*50&&rs_mod_sum[1]==32*512*50&&rs_mod_sum[2]==16*512*50);
+  assert(!rs_mod_sum[0]&&!rs_mod_sum[1]&&rs_mod_sum[2]==16*51200);
   for(unsigned i=0;i<7;i++){rs_orb_set_route(i,1,ORB_OFF);rs_orb_set_dest(i,ORB_OFF);}
   for(unsigned i=0;i<OP_COUNT;i++)orb_param[i]=0;memset(rs_mod_sum,0,sizeof rs_mod_sum);
 }
@@ -217,9 +224,9 @@ int main() {
   rs_orb_set_dest(3,3);rs_orb_set_dest(5,15);rs_orb_set_dest(6,3);
   orb_param[OP_MOD]=500;ls_param[LS_PLAY]=1;orb_view.x[0]=96;orb_view.x[2]=32;orb_view.x[3]=80;
   rs_orb_direct_cv();
-  assert(rs_mod_sum[0]==(32+16)*512*50&&rs_mod_sum[12]==-32*512*50);
+  assert(rs_mod_sum[0]==(32+16)*51200&&rs_mod_sum[12]==-32*51200);
   for(unsigned i=1;i<12;i++)assert(!rs_mod_sum[i]);
-  ls_param[LS_PLAY]=0;rs_orb_direct_cv();assert(rs_mod_sum[0]==48*512*50);
+  ls_param[LS_PLAY]=0;rs_orb_direct_cv();assert(rs_mod_sum[0]==48*51200);
   test_panel_order();
   test_menu_order();
 }
@@ -229,4 +236,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10X enlarged dual-row geometry/badges, 102 secondary assignments and fan-out, custom menus, 4182 encoder deltas and unchanged packed storage")
+print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, full-depth direct CV independent of legacy depth, OFF, actual Stage 10X enlarged dual-row geometry/badges, 102 secondary assignments and fan-out, custom menus, 4182 encoder deltas and unchanged packed storage")
