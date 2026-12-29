@@ -79,10 +79,11 @@ def main(root):
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
         const unsigned pat=ls_param[LS_PATTERN]&(LS_PATTERNS-1);
-        printf("RS_SEQ %d %u %d %d %d %d %d %d %d %d\\n",
+        printf("RS_SEQ %d %u %d %d %d %d %d %d %d %d %u %d %d %d %d\\n",
             page==P_DRUM_SEQ,pat,(int)ed_pat()->length,step_page,sel_step,drum_lane,
             (int)ed_pat()->step[0].flags,(int)ed_pat()->step[0].note,
-            (int)ls_drums[pat][0],(int)ls_drums[pat][16]);
+            (int)ls_drums[pat][0],(int)ls_drums[pat][16],panel_bank,
+            (int)orb_param[OP_STRUM],(int)orb_param[OP_PITCH],(int)orb_param[OP_DRUM],(int)orb_param[OP_MOD]);
     }
 """+hook)
                 # Host-only setup for cold drum-only A/B. The production
@@ -163,6 +164,29 @@ def main(root):
                 tuned=seq_state(edit)
                 assert tuned[6]&1 and tuned[7]==on[7]+1,(on,tuned)
                 capture("sequencer-melody",edit)
+                # SELECT opens a shared routing bank. Verify independent
+                # source choices, page exit, and bidirectional Orbiter parity.
+                route=["knob SELECT 1","frames 3"]
+                mroutes=melody+route+["knob K1 10","knob K2 10","knob K3 10","knob K4 1","frames 4"]
+                ms=seq_state(mroutes)
+                assert ms[10:14]==(1,1,1,2) and ms[14]>0,ms
+                assert seq_state(mroutes+pad(0))[:10]==ms[:10]
+                capture("routing-melody",mroutes)
+                editor=mroutes+["knob SELECT -1","frames 3"]
+                assert seq_state(editor)[10:]==(0,*ms[11:]),seq_state(editor)
+                droutes=editor+press("SEQ")+route
+                ds=seq_state(droutes)
+                assert ds[0]==1 and ds[10:]==ms[10:],ds
+                capture("routing-drums",droutes)
+                update=droutes+["knob K2 -10","knob K3 -1","frames 3"]
+                us=seq_state(update)
+                assert us[10:14]==(1,1,0,1),us
+                # SEQ goes back to Orbiter; its own third bank uses the
+                # same fields, so K1 changes are visible in Melody.
+                back=update+press("SEQ")+["knob SELECT 2","frames 3","knob K1 -10","frames 3"]+press("SEQ")+route
+                bs=seq_state(back)
+                assert bs[0]==0 and bs[10:14]==(1,0,0,1) and bs[14]==us[14],bs
+                print("PASS shared Strum/V-Oct/Drum/Mod routing from Melody, Drums and Orbiter; no step edits in routing")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)
