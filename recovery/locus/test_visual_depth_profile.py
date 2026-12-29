@@ -88,12 +88,14 @@ def main(root):
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 # Host-only Orbiter bank and transport trace.
-                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==4)rs_orb_tempo();"
+                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==6)rs_orb_tempo();"
                 assert app.count(orb_hook)==1
                 app=app.replace(orb_hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_ORB %u %d %d %d %d %d %d %u %u %u %u %u %u %u\\n",panel_bank,
             (int)rs_orb_source(OP_STRUM),(int)rs_orb_source(OP_PITCH),(int)rs_orb_source(OP_DRUM),
             (int)orb_param[OP_MOD],(int)ls_param[LS_BPM],(int)ls_param[LS_TRANSPOSE],rs_orb_dest(0),rs_orb_dest(1),rs_orb_dest(2),rs_orb_dest(3),rs_orb_dest(4),rs_orb_dest(5),rs_orb_dest(6));
+    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
+        printf("RS_ORB2 %u %u %u %u %u %u %u\\n",rs_orb_second(0),rs_orb_second(1),rs_orb_second(2),rs_orb_second(3),rs_orb_second(4),rs_orb_second(5),rs_orb_second(6));
 """+orb_hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
@@ -234,9 +236,29 @@ def main(root):
                 # Physical encoder steps from OFF traverse the custom menus.
                 assert orb_state(rout+low+["knob K1 1","knob K2 2","knob K3 3","frames 3"])[7:10]==(2,3,7)
                 assert orb_state(cv+low+["knob K1 1","knob K2 2","knob K3 3","knob K4 4","frames 3"])[10:]==(3,4,5,2)
-                tempo=cv+nxt+["knob K1 1","knob K2 1","frames 3"]
+                def orb_second(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
+                        input="\\n".join(cmd+["frames 4","quit"])+"\\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                    return tuple(map(int,[r for r in run.stdout.splitlines() if r.startswith("RS_ORB2 ")][-1].split()[1:]))
+                assert orb_second(cv)==(1,)*7
+                t_second=cv+nxt+["knob K1 2","knob K2 3","knob K3 4","frames 3"]
+                assert orb_state(t_second)[0]==4 and orb_state(t_second)[7:]==cs[7:]
+                assert orb_second(t_second)==(3,7,8,1,1,1,1)
+                cv_second=t_second+nxt+["knob K1 1","knob K2 2","knob K3 3","knob K4 4","frames 3"]
+                assert orb_state(cv_second)[0]==5 and orb_state(cv_second)[7:]==cs[7:]
+                assert orb_second(cv_second)==(3,7,8,3,4,5,2)
+                saved=cv_second+press("SAVE")*2+press("HOME")+press("SEQ")
+                changed=saved+["knob SELECT 4","frames 3","knob K1 -100","knob K2 -100","knob K3 -100","frames 3"]
+                assert orb_second(changed)[:3]==(1,1,1)
+                recalled=changed+press("SAVE")+press("EDIT")+press("HOME")+press("SEQ")
+                assert orb_second(recalled)==(3,7,8,3,4,5,2)
+                assert orb_state(recalled)[7:]==cs[7:]
+                print("PASS dual destinations persist through production preset save and recall")
+                capture("orbiter-secondary-triggers",t_second)
+                capture("orbiter-secondary-cv",cv_second)
+                tempo=cv_second+nxt+["knob K1 1","knob K2 1","frames 3"]
                 ts=orb_state(tempo)
-                assert ts[0]==4 and ts[1:5]==cs[1:5] and ts[5]>cs[5] and ts[6]>cs[6] and ts[7:]==cs[7:],ts
+                assert ts[0]==6 and ts[1:5]==cs[1:5] and ts[5]>cs[5] and ts[6]>cs[6] and ts[7:]==cs[7:],ts
                 assert orb_state(tempo+nxt)[0]==0
                 capture("orbiter-triggers-labelled",orb)
                 capture("orbiter-pitch-labelled",x)
@@ -249,7 +271,7 @@ def main(root):
                 assert orb_state(cv_dest)[10:]==(11,8,15,6)
                 capture("orbiter-prefixed-cv",cv_dest)
                 capture("orbiter-tempo-page",tempo)
-                print("PASS Orbiter custom destination rotary navigation, five banks, CV encoder order Y/X1/X2/X3, seven independent destinations and unchanged shared sources")
+                print("PASS Orbiter custom destination rotary navigation, seven banks, CV encoder order Y/X1/X2/X3, fourteen independent destinations and unchanged shared sources")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)

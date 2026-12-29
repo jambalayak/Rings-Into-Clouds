@@ -7,7 +7,7 @@ src=r'''
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-enum { OP_STRUM, OP_PITCH, OP_DRUM, OP_MOD, OP_COUNT };
+enum { OP_STRUM, OP_PITCH, OP_DRUM, OP_RATE, OP_JITTER, OP_DEJA, OP_DENSITY, OP_LENGTH, OP_STEPS, OP_SPREAD, OP_BIAS, OP_MOD, OP_COUNT };
 volatile int16_t orb_param[OP_COUNT];
 enum { RS_DRUM_OFF, RS_DRUM_STANDARD, RS_DRUM_ORBITER };
 struct rs_orbiter_event_t { uint8_t x[4],t1,t2,t3; };
@@ -20,34 +20,34 @@ int32_t rs_mod_sum[RS_CV_DESTINATIONS];
 enum { C_BG=0,C_LINE=1,C_WHITE=2,RS_PANEL_JADE=3,RS_PANEL_LILAC=4,RS_PANEL_CHAMP=5 };
 int FONT_O=0,FONT_D=0;
 unsigned panel_bank;
-unsigned labels, destinations, badges, groups;
+unsigned labels, destinations, secondary, badges, groups;
 const unsigned order[]={0,1,2,6,3,4,5};
 const int starts[]={0,33,66,100,140,173,206};
 const char* expected_names[]={"T1","T2","T3","Y","X1","X2","X3"};
 const char* expected_dest[]={"R STR","CLK","D RIM","S FDB","R FRQ","S POS","S DNS"};
 void cv_begin(int w,int h,int){assert(w==240&&h==48);}
 void cv_rect(int,int,int,int,int){}
-void rs_fit(int x,int y,int w,const char* s,int ink){
-  const char* group_names[]={"TRIGGERS","MOD","PITCH / CV"};
-  const int group_start[]={0,100,140}, group_width[]={100,40,100};
-  const int group_ink[]={RS_PANEL_JADE,RS_PANEL_CHAMP,RS_PANEL_LILAC};
-  assert(groups<3&&x==group_start[groups]&&y==1&&w==group_width[groups]);
-  assert(!strcmp(s,group_names[groups])&&ink==group_ink[groups]);++groups;
-}
 int text_w(const int*,const char* s){return (int)strlen(s)*5;}
 int sky_ink(int ink,unsigned){return ink;}
 void cv_text(int x,int y,const int* f,const char* s,int ink){
-  const unsigned slot=y==19?labels++:destinations++;
-  assert(slot<7&&(y==19||y==34));
+  if(y==0){
+      const char* names[]={"TRIGGERS","MOD","PITCH / CV"};
+      const int starts[]={0,100,140}, widths[]={100,40,100};
+      const int colors[]={RS_PANEL_JADE,RS_PANEL_CHAMP,RS_PANEL_LILAC};
+      unsigned g=groups/2;assert(g<3&&f==&FONT_O&&ink==colors[g]&&!strcmp(s,names[g]));
+      assert(x==starts[g]+(widths[g]-text_w(f,s)-1)/2+(int)(groups%2));++groups;return;
+  }
+  const unsigned slot=y==12?labels++:y==24?destinations++:secondary++;
+  assert(slot<7&&(y==12||y==24||y==36));
   const int w=slot==3?40:33;
   assert(x==starts[slot]+(w-text_w(f,s))/2);
-  assert(!strcmp(s,y==19?expected_names[slot]:expected_dest[slot]));
-  assert(f==(y==19?&FONT_O:&FONT_D));
-  assert(ink==(y==19?C_WHITE:slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));
+  assert(!strcmp(s,y==12?expected_names[slot]:y==24?expected_dest[slot]:"OFF"));
+  assert(f==(y==12?&FONT_O:&FONT_D));
+  assert(ink==(y==12?C_WHITE:slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));
 }
 void rs_knob_number(int x,int y,unsigned k,int ink){
-  const unsigned slot=panel_bank==2?badges:badges+3;
-  assert((panel_bank==2||panel_bank==3)&&slot<7&&x==starts[slot]+1&&y==17&&k==badges+1);
+  const unsigned slot=(panel_bank&1)?badges+3:badges;
+  assert(panel_bank>=2&&panel_bank<=5&&slot<7&&x==starts[slot]+1&&y==12&&k==badges+1);
   assert(ink==(slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));++badges;
 }
 void cv_blit(int x,int y){assert(x==0&&y==192);}
@@ -86,15 +86,50 @@ static void test_panel_order(){
     assert(rs_orb_panel_output(slot)==order[slot]);
     assert(rs_orb_dest(rs_orb_panel_output(slot))==d[order[slot]]);
   }
-  for(panel_bank=0;panel_bank<5;panel_bank++){
-    labels=destinations=badges=groups=0;
+  for(panel_bank=0;panel_bank<7;panel_bank++){
+    labels=destinations=secondary=badges=groups=0;
     rs_orb_outputs();
-    assert(labels==7&&destinations==7&&groups==3);
-    assert(badges==(panel_bank==2?3u:panel_bank==3?4u:0u));
+    assert(labels==7&&destinations==7&&secondary==7&&groups==6);
+    assert(badges==((panel_bank==2||panel_bank==4)?3u:(panel_bank==3||panel_bank==5)?4u:0u));
     for(unsigned i=0;i<3;i++)assert(orb_param[i]==saved[i]);
   }
 }
+static void test_second_routes(){
+  for(unsigned i=0;i<7;i++)assert(rs_orb_second(i)==ORB_OFF);
+  for(unsigned i=0;i<7;i++){
+    rs_orb_set_dest(i,ORB_OFF);
+    rs_orb_set_control(OP_RATE+i,999-i);
+  }
+  for(unsigned i=0;i<7;i++)for(unsigned d=1;d<=(i<3?14u:15u);d++){
+    rs_orb_set_route(i,1,d);
+    for(unsigned j=0;j<7;j++){
+      assert(rs_orb_dest(j)==ORB_OFF);
+      assert(rs_orb_second(j)==(i==j?d:ORB_OFF));
+      assert(rs_orb_control(OP_RATE+j)==999-j);
+    }
+    rs_orb_set_control(OP_RATE+i,123);
+    assert(rs_orb_second(i)==d);
+    rs_orb_set_control(OP_RATE+i,999-i);
+    rs_orb_set_route(i,1,ORB_OFF);
+  }
+  rs_orbiter_event_t o={{0,127,64,96},1,1,1};
+  rs_orb_set_dest(0,ORB_STRUM);rs_orb_set_route(0,1,ORB_STRUM);
+  rs_orb_set_route(1,1,ORB_STRUM);
+  assert(rs_orb_gate_count(&o,ORB_STRUM)==2);
+  rs_orb_set_dest(0,ORB_KICK);rs_orb_set_route(0,1,ORB_KICK+1);
+  assert(rs_orb_routed_drums(RS_DRUM_ORBITER,0,&o)==3);
+  rs_orb_set_dest(3,2);rs_orb_set_route(3,1,2);rs_orb_set_route(4,1,2);
+  assert(rs_orb_routed_pitch(&o)==60);
+  rs_orb_set_dest(3,3);rs_orb_set_route(3,1,4);
+  rs_orb_set_dest(4,5);rs_orb_set_route(4,1,5);
+  orb_param[OP_MOD]=500;ls_param[LS_PLAY]=1;orb_view.x[0]=96;orb_view.x[1]=80;
+  memset(rs_mod_sum,0,sizeof rs_mod_sum);rs_orb_direct_cv();
+  assert(rs_mod_sum[0]==32*512*50&&rs_mod_sum[1]==32*512*50&&rs_mod_sum[2]==16*512*50);
+  for(unsigned i=0;i<7;i++){rs_orb_set_route(i,1,ORB_OFF);rs_orb_set_dest(i,ORB_OFF);}
+  for(unsigned i=0;i<OP_COUNT;i++)orb_param[i]=0;memset(rs_mod_sum,0,sizeof rs_mod_sum);
+}
 int main() {
+  test_second_routes();
   const unsigned defaults[]={2,5,1,2,1,1,1};
   // Zero-valued old projects become explicit, retaining all source bits.
   rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);rs_orb_set_source(OP_DRUM,2);
@@ -166,4 +201,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10V panel order/geometry/badges, custom menus, 4182 encoder deltas and unchanged packed storage")
+print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10W dual-row geometry/badges, 102 secondary assignments and fan-out, custom menus, 4182 encoder deltas and unchanged packed storage")

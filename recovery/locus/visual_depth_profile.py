@@ -106,7 +106,7 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
          ("L", "D-DIN.ttf", 15, 2, False, 32, 95),
          ("T", "D-DIN.ttf", 9, 1, False, 32, 126),
          ("D", "D-DIN.ttf", 11, 1, False, 32, 90),
-         ("O", "D-DIN.ttf", 12, 1, False, 48, 89)]''')
+         ("O", "D-DIN.ttf", 12, 1, False, 32, 90)]''')
     gen=rep(gen,'font = ImageFont.truetype(str(FONTS / ttf), px)\n    feats = None if pixel else ["tnum"]',
         'font = ImageFont.truetype(str(FONTS / ttf), px, layout_engine=ImageFont.Layout.BASIC)\n    feats = None')
     gen=rep(gen,'    glyphs = []\n    for c in range(first, last + 1):\n        ch = chr(c)\n        adv = int(round(font.getlength(ch, features=feats)))\n        bw = adv + 2 * PAD',
@@ -125,7 +125,7 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
         if px == 11 and ch not in " ABCDEFGHIJKLMNOPQRSTUVWXYZ":
             glyphs.append((0, 0, []))
             continue
-        if px == 12 and ch not in "123TXY":
+        if px == 12 and ch not in "123TXYRIGESMODPH /CV":
             glyphs.append((0, 0, []))
             continue
         natural_adv = int(round(font.getlength(ch, features=feats)))

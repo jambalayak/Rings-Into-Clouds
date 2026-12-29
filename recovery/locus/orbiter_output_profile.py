@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10V: custom destination menus, unchanged routing IDs."""
+"""Stage 10W: two independent destinations per output, unchanged record size."""
 import re
 
 PACK=r"""
@@ -37,6 +37,36 @@ static inline void rs_orb_set_dest(unsigned output,unsigned dest) {
     dest=rs_orb_normalize_dest(output,dest&15u);
     orb_param[id]=(int16_t)(((unsigned)orb_param[id]&~(15u<<shift))|(dest<<shift));
 }
+/* Secondary IDs use the unused high nibble of seven 0..1000 controls.
+ * Legacy presets have zero high bits, meaning an unpatched second route.
+ * All control reads and writes mask those bits; the project layout is unchanged. */
+static inline unsigned rs_orb_second(unsigned output) {
+    unsigned d=((unsigned)orb_param[OP_RATE+output]>>10)&15u;
+    return !d||(output<3&&d==15)?ORB_OFF:d;
+}
+static inline unsigned rs_orb_control(unsigned id) {
+    return (unsigned)orb_param[id]&1023u;
+}
+static inline void rs_orb_set_control(unsigned id,unsigned value) {
+    orb_param[id]=(int16_t)(((unsigned)orb_param[id]&0x3c00u)|(value&1023u));
+}
+static inline unsigned rs_orb_route(unsigned output,unsigned row) {
+    return row?rs_orb_second(output):rs_orb_dest(output);
+}
+static inline void rs_orb_set_route(unsigned output,unsigned row,unsigned dest) {
+    if(!row){rs_orb_set_dest(output,dest);return;}
+    unsigned id=OP_RATE+output;
+    if(dest==ORB_OFF||!dest||(output<3&&dest==15))dest=0;
+    orb_param[id]=(int16_t)(rs_orb_control(id)|((dest&15u)<<10));
+}
+static inline unsigned rs_orb_has_dest(unsigned output,unsigned dest) {
+    return rs_orb_dest(output)==dest||rs_orb_second(output)==dest;
+}
+static inline unsigned rs_orb_second_sig(unsigned first,unsigned count) {
+    unsigned sig=0;
+    for(unsigned j=0;j<count;j++)sig|=rs_orb_second(first+j)<<(4*j);
+    return sig;
+}
 /* Materialize legacy zero routes after cold init or preset load; preserve source bits. */
 static inline void rs_orb_migrate_destinations(void) {
     for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,rs_orb_dest(i));
@@ -46,14 +76,13 @@ static inline void rs_orb_set_source(unsigned id,unsigned value) {
 }
 """
 TRANSPORT=r"""
-/* Every gate has exactly the selected role; no implicit fan-out. */
+/* Only explicit routes fan out; identical destinations coalesce. */
 static unsigned rs_orb_gate_count(const rs_orbiter_event_t *o,unsigned target) {
     if(!(o->t1||o->t2||o->t3))return 0;
     unsigned count=0;
     for(unsigned i=0;i<3;i++){
         unsigned gate=i==0?o->t1:i==1?o->t2:o->t3;
-        unsigned d=rs_orb_dest(i);
-        count+=!!gate&&d==target;
+        count+=!!gate&&rs_orb_has_dest(i,target);
     }
     return count;
 }
@@ -63,24 +92,27 @@ static uint8_t rs_orb_routed_drums(unsigned source,uint8_t standard,const rs_orb
     unsigned mask=0;
     for(unsigned i=0;i<3;i++){
         if(!(i==0?o->t1:i==1?o->t2:o->t3))continue;
-        unsigned d=rs_orb_dest(i);
-        if(d==ORB_RANDOM_DRUM)mask|=1u<<(o->x[i]&7u);
-        else if(d>=ORB_KICK&&d<ORB_KICK+8)mask|=1u<<(d-ORB_KICK);
+        for(unsigned row=0;row<2;row++){
+            unsigned d=rs_orb_route(i,row);
+            if(d==ORB_RANDOM_DRUM)mask|=1u<<(o->x[i]&7u);
+            else if(d>=ORB_KICK&&d<ORB_KICK+8)mask|=1u<<(d-ORB_KICK);
+        }
     }
     return (uint8_t)mask;
 }
 static uint8_t rs_orb_routed_pitch(const rs_orbiter_event_t *o) {
     int sum=0,n=0;
     for(unsigned i=0;i<4;i++){
-        unsigned d=rs_orb_dest(i+3);
-        if(d==2){sum+=(int)o->x[i]-64;++n;}
+        if(rs_orb_has_dest(i+3,2)){sum+=(int)o->x[i]-64;++n;}
     }
     return (uint8_t)(60+(n?sum*12/(64*n):0));
 }
 static unsigned rs_orb_direct_active(void) {
     for(unsigned i=0;i<7;i++){
-        unsigned d=rs_orb_dest(i);
-        if(i<3?(d==ORB_SKY||d==ORB_ENV):d>=3)return 1;
+        for(unsigned row=0;row<2;row++){
+            unsigned d=rs_orb_route(i,row);
+            if(i<3?(d==ORB_SKY||d==ORB_ENV):d>=3)return 1;
+        }
     }
     return 0;
 }
@@ -93,9 +125,10 @@ static void rs_orb_direct_cv() {
   const unsigned depth=orb_param[OP_MOD]/10;
   if(!depth)return;
   for(unsigned i=0;i<4;i++){
-    const unsigned d=rs_orb_dest(i+3);
-    if(d>=3&&d-3<RS_CV_DESTINATIONS)
-      rs_mod_sum[d-3]+=((int32_t)orb_view.x[i]-64)*512*(int32_t)depth;
+    const unsigned a=rs_orb_dest(i+3),b=rs_orb_second(i+3);
+    const int32_t value=((int32_t)orb_view.x[i]-64)*512*(int32_t)depth;
+    if(a>=3&&a-3<RS_CV_DESTINATIONS)rs_mod_sum[a-3]+=value;
+    if(b!=a&&b>=3&&b-3<RS_CV_DESTINATIONS)rs_mod_sum[b-3]+=value;
   }
 }
 """
@@ -128,25 +161,34 @@ static const char* rs_orb_dest_full(unsigned i,unsigned d) {
     static const char* const cv[]={"OFF","OFF","RES PITCH","RES FREQ","RES STRUCT","RES BRIGHT","RES DAMP","RES POS","SKY POS","SKY SIZE","SKY PITCH","SKY DENS","SKY TEXTURE","SKY BLEND","SKY SPREAD","SKY FDBK"};
     return i<3?t[d]:cv[d];
 }
+static void rs_orb_group(int x,int w,const char* name,uint16_t ink)
+{
+    int left=x+(w-text_w(&FONT_O,name)-1)/2;
+    cv_text(left,0,&FONT_O,name,ink);
+    cv_text(left+1,0,&FONT_O,name,ink);
+}
 static void rs_orb_outputs(void)
 {
     static const char* const names[]={"T1","T2","T3","X1","X2","X3","Y"};
     cv_begin(240,48,C_BG);
     cv_rect(0,0,240,1,C_LINE);
     cv_rect(99,2,1,44,C_LINE);cv_rect(139,2,1,44,C_LINE);
-    rs_fit(0,1,100,"TRIGGERS",RS_PANEL_JADE);
-    rs_fit(100,1,40,"MOD",RS_PANEL_CHAMP);
-    rs_fit(140,1,100,"PITCH / CV",RS_PANEL_LILAC);
+    rs_orb_group(0,100,"TRIGGERS",RS_PANEL_JADE);
+    rs_orb_group(100,40,"MOD",RS_PANEL_CHAMP);
+    rs_orb_group(140,100,"PITCH / CV",RS_PANEL_LILAC);
     for(unsigned slot=0;slot<7;slot++){
         const unsigned i=rs_orb_panel_output(slot);
         int x=slot<3?(int)slot*33:slot==3?100:140+(int)(slot-4)*33;
         int w=slot==3?40:33;
-        unsigned k=panel_bank==2&&slot<3?slot+1:panel_bank==3&&slot>=3?slot-2:0;
+        unsigned k=(panel_bank==2||panel_bank==4)&&slot<3?slot+1:(panel_bank==3||panel_bank==5)&&slot>=3?slot-2:0;
         const uint16_t ink=i<3?RS_PANEL_JADE:i<6?RS_PANEL_LILAC:RS_PANEL_CHAMP;
-        cv_text(x+(w-text_w(&FONT_O,names[i]))/2,19,&FONT_O,names[i],sky_ink(C_WHITE,k));
-        const char* dest=rs_orb_dest_name(i,rs_orb_dest(i));
-        cv_text(x+(w-text_w(&FONT_D,dest))/2,34,&FONT_D,dest,sky_ink(ink,k));
-        if(k)rs_knob_number(x+1,17,k,ink);
+        cv_text(x+(w-text_w(&FONT_O,names[i]))/2,12,&FONT_O,names[i],sky_ink(C_WHITE,k));
+        for(unsigned row=0;row<2;row++){
+            const char* dest=rs_orb_dest_name(i,rs_orb_route(i,row));
+            unsigned active=k&&row==(panel_bank>=4);
+            cv_text(x+(w-text_w(&FONT_D,dest))/2,24+12*row,&FONT_D,dest,sky_ink(ink,active));
+        }
+        if(k)rs_knob_number(x+1,12,k,ink);
     }
     cv_blit(0,192);le_prepare();
 }
@@ -157,9 +199,9 @@ def apply(files,sky,rep,seq_path):
     # Mask only shared-source reads/writes. Save raw packed words; old records
     # contain only source values. Invalid negative words are reset safely.
     # Materialize defaults after both the cold generator init and preset load.
-    q=rep(q,"orb_param[OP_RATE]=200;","rs_orb_migrate_destinations();\n    orb_param[OP_RATE]=200;")
-    a=rep(a,"case B_ORB: return orb_param[p->idx];","case B_ORB: return p->idx<=OP_DRUM?rs_orb_source(p->idx):orb_param[p->idx];")
-    a=rep(a,"case B_ORB: orb_param[p->idx] = (int16_t)v; return;","case B_ORB: if(p->idx<=OP_DRUM)rs_orb_set_source(p->idx,v);else orb_param[p->idx]=(int16_t)v; return;")
+    q=rep(q,"orb_param[OP_RATE]=200;","for(unsigned i=0;i<7;i++)rs_orb_set_route(i,1,ORB_OFF);\n    rs_orb_migrate_destinations();\n    orb_param[OP_RATE]=200;")
+    a=rep(a,"case B_ORB: return orb_param[p->idx];","case B_ORB: return p->idx<=OP_DRUM?rs_orb_source(p->idx):rs_orb_control(p->idx);")
+    a=rep(a,"case B_ORB: orb_param[p->idx] = (int16_t)v; return;","case B_ORB: if(p->idx<=OP_DRUM)rs_orb_set_source(p->idx,v);else rs_orb_set_control(p->idx,v); return;")
     a=rep(a,"for(i=0;i<OP_COUNT;i++)orb_param[i]=project_clamp(p->orb[i],0,i==OP_STRUM||i==OP_PITCH?1:i==OP_DRUM?2:1000);",
         """for(i=0;i<OP_COUNT;i++){
         int v=p->orb[i];
@@ -167,12 +209,18 @@ def apply(files,sky,rep,seq_path):
             unsigned u=v<0?0:(unsigned)v;
             unsigned mask=i==OP_DRUM?0x003cu:0x3ffcu;
             orb_param[i]=(int16_t)((u&mask)|project_clamp(u&3u,0,i==OP_DRUM?2:1));
-        }else orb_param[i]=project_clamp(v,0,1000);
+        }else{
+            unsigned u=v<0?0:(unsigned)v;
+            unsigned secondary=i>=OP_RATE&&i<OP_RATE+7?u&0x3c00u:0;
+            orb_param[i]=(int16_t)(secondary|project_clamp(u&1023u,0,1000));
+        }
     }
     rs_orb_migrate_destinations();""")
     q=rep(q,"uint32_t lseq_tick(int32_t* note,uint8_t* drums){",TRANSPORT+"\nuint32_t lseq_tick(int32_t* note,uint8_t* drums){")
     q=rep(q,"strum_src=orb_param[OP_STRUM],pitch_src=orb_param[OP_PITCH],drum_src=orb_param[OP_DRUM]","strum_src=rs_orb_source(OP_STRUM),pitch_src=rs_orb_source(OP_PITCH),drum_src=rs_orb_source(OP_DRUM)")
     q=rep(q,"|| le_mod_orbiter_active;","|| le_mod_orbiter_active || rs_orb_direct_active();")
+    q,n=re.subn(rb"q16\(orb_param\[(OP_[A-Z]+)\]\)",rb"q16(rs_orb_control(\1))",q)
+    assert n==8,n
     q=rep(q,"pitch_orbiter=rs_orbiter_pitch(&o);","pitch_orbiter=rs_orb_routed_pitch(&o);")
     q=rep(q,"standard&LE_EV_STRUM,o.t1||o.t3,","standard&LE_EV_STRUM,rs_orb_gate_count(&o,ORB_ENV)!=0,")
     q=rep(q,"rs_drum_source(drum_src,standard_drums,&o)","rs_orb_routed_drums(drum_src,standard_drums,&o)")
@@ -193,20 +241,20 @@ def apply(files,sky,rep,seq_path):
     tick=rep(tick,"    return;","    for(unsigned i=0;i<RS_CV_DESTINATIONS;i++)rs_mod_sum[i]=0;\n    rs_orb_direct_cv();\n    return;")
     tick=rep(tick,"rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);","rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);\n  rs_orb_direct_cv();")
     e=e[:start]+tick+e[end:]
-    a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 5;")
-    a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/5":panel_bank==1?"X 2/5":panel_bank==2?"T ROUTE 3/5":panel_bank==3?"CV 4/5":"TEMPO 5/5"')
+    a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 7;")
+    a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/7":panel_bank==1?"X 2/7":panel_bank==2?"T A 3/7":panel_bank==3?"CV A 4/7":panel_bank==4?"T B 5/7":panel_bank==5?"CV B 6/7":"TEMPO 7/7"')
     # Banks 3/4 do not highlight any generator knob. Tempo is separate.
     a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank<2?keys[bank][slot]:0;")
     a=rep(a,"}else for(unsigned k=1;k<=4;k++){","""}else if(panel_is_orbiter(page)&&panel_bank>=2){
             for(unsigned k=0;k<4;k++){
                 int d=in->knob[FW_KNOB_1+k];if(!d)continue;
-                if(panel_bank==2&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
-                else if(panel_bank==4){
+                if((panel_bank==2||panel_bank==4)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
+                else if(panel_bank==6){
                     if(k>=2)continue;
                     int id=k?S_TRANSPOSE:S_BPM;prm_set(id,prm_get(id)+d*PRM[id].step);touched=-1;
                 }else {
-                    unsigned i=rs_orb_panel_output(panel_bank==2?k:k+3);
-                    rs_orb_set_dest(i,rs_orb_menu_step(i,rs_orb_dest(i),d));touched=8+i;
+                    unsigned row=panel_bank>=4,i=rs_orb_panel_output((panel_bank&1)?k+3:k);
+                    rs_orb_set_route(i,row,rs_orb_menu_step(i,rs_orb_route(i,row),d));touched=8+i;
                 }
                 touched_ms=in->ms;
             }
@@ -214,18 +262,20 @@ def apply(files,sky,rep,seq_path):
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]
-    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();","if(panel_bank==4)rs_orb_tempo();")
+    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();","if(panel_bank==6)rs_orb_tempo();")
     a=rep(a,'"SEL -: ROUTE / +: T"','"SEL -: CV / +: T"')
     a=rep(a,"if(force){lcd_fill(0,0,240,240,C_BG);rs_orb_outputs();}", """if(force)lcd_fill(0,0,240,240,C_BG);
-    if(force||panel_values[8]!=orb_param[OP_STRUM]||panel_values[9]!=orb_param[OP_PITCH]||panel_values[10]!=orb_param[OP_DRUM]){
+    const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);
+    if(force||panel_values[8]!=orb_param[OP_STRUM]||panel_values[9]!=orb_param[OP_PITCH]||panel_values[10]!=orb_param[OP_DRUM]||panel_values[12]!=second_t||panel_values[13]!=second_cv){
+        panel_values[12]=second_t;panel_values[13]=second_cv;
         panel_values[8]=orb_param[OP_STRUM];panel_values[9]=orb_param[OP_PITCH];panel_values[10]=orb_param[OP_DRUM];
         rs_orb_outputs();changed=1;
     }
     if(force||panel_values[11]!=prm_get(O_MOD)){panel_values[11]=prm_get(O_MOD);changed=1;}""")
-    a=rep(a,"if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){","""if(panel_bank==2&&(touched==11||touched<0)){
+    a=rep(a,"if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){","""if((panel_bank==2||panel_bank==4)&&(touched==11||touched<0)){
             char v[20];prm_text(v,O_MOD,prm_get(O_MOD));rs_fit(82,4,48,v,RS_PANEL_CHAMP);
             rs_knob_number(52,7,4,RS_PANEL_CHAMP);cv_text(60,4,&FONT_S,"MOD",RS_PANEL_CHAMP);
-        }else if((panel_bank==2||panel_bank==3)&&touched>=8&&touched<15){
-            unsigned i=touched-8;rs_fit(50,4,92,rs_orb_dest_full(i,rs_orb_dest(i)),RS_PANEL_CHAMP);
+        }else if(panel_bank>=2&&panel_bank<=5&&touched>=8&&touched<15){
+            unsigned i=touched-8;rs_fit(50,4,92,rs_orb_dest_full(i,rs_orb_route(i,panel_bank>=4)),RS_PANEL_CHAMP);
         }else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){""")
     files[sky.APP],files[sky.HEADER],files[seq_path],files[sky.ENGINE]=a,h,q,e
