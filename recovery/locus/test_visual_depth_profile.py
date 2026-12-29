@@ -302,7 +302,11 @@ def main(root):
                 assert step_state(steps+["knob K1 50","frames 3"])==(1000,0,7)
                 assert step_state(steps+["knob K1 -50","frames 3"])==(0,0,0)
                 capture("orbiter-steps-slew",steps+["knob K1 -40","frames 3"])
-                capture("orbiter-steps-scale",steps+["knob K1 27","frames 3"])
+                scale_screen=capture("orbiter-steps-scale",steps+["knob K1 27","frames 3"])
+                for i in range(12):
+                    # Every note cell must contain visible glyph pixels below its bar.
+                    colors={scale_screen[(y*240+x)*3:(y*240+x)*3+3] for y in range(161,175) for x in range(4+19*i,20+19*i)}
+                    assert len(colors)>1,(i,colors)
                 capture("orbiter-steps-pelog",steps+["knob K2 3","knob K1 20","frames 3"])
                 capture("orbiter-steps-root",steps+["knob K2 5","knob K1 50","frames 3"])
                 saved_steps=steps+["knob K2 4","knob K1 30","frames 3"]+press("SAVE")*2+press("HOME")+press("SEQ")+nxt*2

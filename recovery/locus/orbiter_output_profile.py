@@ -400,7 +400,7 @@ static void draw_orbiter_steps(void){
             if((rs_orb_scale_cents[scale][j]+50u)/100u==i){found=1;enabled=!!(mask&(1u<<j));}
         const int x=5+19*i;
         cv_rect(x,25,14,5,enabled?RS_PANEL_JADE:found?C_GRAY:C_LINE);
-        cv_text(x+(14-text_w(&FONT_T,names[i]))/2,36,&FONT_T,names[i],enabled?C_WHITE:C_GRAY);
+        cv_text(x+(14-text_w(&FONT_O,names[i]))/2,36,&FONT_O,names[i],enabled?C_WHITE:C_GRAY);
     }
     cv_blit(0,125);le_prepare();
     if(force)rs_orb_outputs();

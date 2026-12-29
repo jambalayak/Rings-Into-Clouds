@@ -148,6 +148,14 @@ static void scale_transport(void){
         for(unsigned i=0;i<700;i++)if(tick()&LE_EV_PITCH){assert(note%12==0);++n;}
         assert(n>8);ls_param[LS_PLAY]=0;tick();
     }
+    for(unsigned s=0;s<6;s++){
+        rs_orb_set_scale(s);rs_orb_set_control(OP_STEPS,800);
+        unsigned mask=rs_orb_scale_mask(s,rs_orb_steps_level(800)),classes=0,seen=0;
+        for(unsigned j=0;j<rs_orb_scale_count[s];j++)if(mask&(1u<<j))classes|=1u<<((rs_orb_scale_cents[s][j]+50u)/100u);
+        ls_param[LS_PLAY]=1;
+        for(unsigned i=0;i<4000;i++)if(tick()&LE_EV_PITCH){unsigned bit=1u<<(note%12);assert(classes&bit);seen|=bit;}
+        assert(seen&&(seen&(seen-1)));ls_param[LS_PLAY]=0;tick();
+    }
     rs_orb_set_scale(0);rs_orb_set_control(OP_STEPS,0);rs_orb_set_control(OP_RATE,0);
     ls_param[LS_PLAY]=1;unsigned changes=0;unsigned prev=orb_view.x[0],clock=orb_view.t2;
     for(unsigned i=0;i<2000;i++){

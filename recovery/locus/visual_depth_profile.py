@@ -121,7 +121,7 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
             glyphs.append((0, 0, []))
             continue
         # Shared 12px Orbiter face for compact generator labels, headings and both destination rows.
-        if px == 12 and ch not in "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ/+-":
+        if px == 12 and ch not in "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ/+-#()":
             glyphs.append((0, 0, []))
             continue
         natural_adv = int(round(font.getlength(ch, features=feats)))
