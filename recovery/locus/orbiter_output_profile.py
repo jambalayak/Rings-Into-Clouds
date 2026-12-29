@@ -111,7 +111,7 @@ static void rs_orb_outputs(void)
         int w=i==6?40:33;
         unsigned k=panel_bank==2&&i<3?i+1:panel_bank==3&&i>=3?i-2:0;
         const uint16_t ink=i<3?RS_PANEL_JADE:i<6?RS_PANEL_LILAC:RS_PANEL_CHAMP;
-        rs_fit(x,17,w,names[i],sky_ink(C_WHITE,k));
+        cv_text(x+(w-text_w(&FONT_O,names[i]))/2,19,&FONT_O,names[i],sky_ink(C_WHITE,k));
         const char* dest=rs_orb_dest_name(i,rs_orb_dest(i));
         cv_text(x+(w-text_w(&FONT_D,dest))/2,34,&FONT_D,dest,sky_ink(ink,k));
         if(k)rs_knob_number(x+1,17,k,ink);
