@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10Z: tempo-synchronised musical Orbiter rate divisions."""
+"""Stage 11A: stacked Orbiter transport readouts and six-bank navigation."""
 import re
 
 PACK=r"""
@@ -222,22 +222,22 @@ static const char* rs_orb_rate_label(unsigned v){
 }
 """
 CORNERS=r"""
-/* The 21px blank upper corners sit above Rate/Spread and never intersect Deja Vu.
- * Use the shared compact face, with the current values always at full opacity. */
+/* Two 13px rows in each corner, clear of the generator tile canvases. */
 static void rs_orb_transport_corners(void)
 {
     char v[12];
-    cv_begin(90,21,C_BG);
-    cv_text(4,3,&FONT_O,"BPM",RS_PANEL_JADE);
+    cv_begin(90,26,C_BG);
+    cv_text(4,0,&FONT_O,"BPM",RS_PANEL_JADE);
     fmt_int(v,prm_get(S_BPM));
-    cv_text(85-text_w(&FONT_O,v),3,&FONT_O,v,C_WHITE);
+    cv_text(4+(text_w(&FONT_O,"BPM")-text_w(&FONT_O,v))/2,13,&FONT_O,v,C_WHITE);
     cv_blit(0,24);le_prepare();
-    cv_begin(90,21,C_BG);
-    cv_text(4,3,&FONT_O,"TRANSPOSE",RS_PANEL_LILAC);
+    cv_begin(90,26,C_BG);
+    const int width=text_w(&FONT_O,"TRANSPOSE");
+    cv_text(86-width,0,&FONT_O,"TRANSPOSE",RS_PANEL_LILAC);
     int tr=prm_get(S_TRANSPOSE);
     if(tr>0){v[0]='+';fmt_int(v+1,tr);}
     else fmt_int(v,tr);
-    cv_text(86-text_w(&FONT_O,v),3,&FONT_O,v,C_WHITE);
+    cv_text(86-width+(width-text_w(&FONT_O,v))/2,13,&FONT_O,v,C_WHITE);
     cv_blit(150,24);le_prepare();
 }
 """
@@ -291,18 +291,15 @@ def apply(files,sky,rep,seq_path):
     tick=rep(tick,"    return;","    for(unsigned i=0;i<RS_CV_DESTINATIONS;i++)rs_mod_sum[i]=0;\n    rs_orb_direct_cv();\n    return;")
     tick=rep(tick,"rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);","rs_cv_sum(&rs_mod_routes,sources,model,rs_mod_sum);\n  rs_orb_direct_cv();")
     e=e[:start]+tick+e[end:]
-    a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 7;")
-    a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/7":panel_bank==1?"X 2/7":panel_bank==2?"T A 3/7":panel_bank==3?"CV A 4/7":panel_bank==4?"T B 5/7":panel_bank==5?"CV B 6/7":"TEMPO 7/7"')
-    # Banks 3/4 do not highlight any generator knob. Tempo is separate.
+    a=rep(a,"if(panel_is_orbiter(p))return 4;","if(panel_is_orbiter(p))return 6;")
+    a=rep(a,'panel_bank==0?"T 1/4":panel_bank==1?"X 2/4":panel_bank==2?"ROUTE 3/4":"TEMPO 4/4"','panel_bank==0?"T 1/6":panel_bank==1?"X 2/6":panel_bank==2?"T A 3/6":panel_bank==3?"CV A 4/6":panel_bank==4?"T B 5/6":"CV B 6/6"')
+    # Routing banks do not highlight any generator knob.
     a=rep(a,"return bank<4?keys[bank][slot]:0;","return bank<2?keys[bank][slot]:0;")
     a=rep(a,"}else for(unsigned k=1;k<=4;k++){","""}else if(panel_is_orbiter(page)&&panel_bank>=2){
             for(unsigned k=0;k<4;k++){
                 int d=in->knob[FW_KNOB_1+k];if(!d)continue;
                 if((panel_bank==2||panel_bank==4)&&k==3){prm_set(O_MOD,prm_get(O_MOD)+d*PRM[O_MOD].step);touched=11;}
-                else if(panel_bank==6){
-                    if(k>=2)continue;
-                    int id=k?S_TRANSPOSE:S_BPM;prm_set(id,prm_get(id)+d*PRM[id].step);touched=-1;
-                }else {
+                else {
                     unsigned row=panel_bank>=4,i=rs_orb_panel_output((panel_bank&1)?k+3:k);
                     rs_orb_set_route(i,row,rs_orb_menu_step(i,rs_orb_route(i,row),d));touched=8+i;
                 }
@@ -314,7 +311,7 @@ def apply(files,sky,rep,seq_path):
     at=a.index(b"}else for(unsigned k=1;k<=4;k++){")
     a=a[:at]+rep(a[at:],old,"if(id==O_RATE&&panel_is_orbiter(page))prm_set(id,rs_orb_rate_step(prm_get(id),d));else "+old)
     # Compact only the Orbiter generator tiles; preserve the existing bank/input map.
-    a=rep(a,"    {90,24,60,54,13},   /* Deja Vu */\n    {28,48,62,64,18},   /* Rate */\n    {150,48,62,64,18},  /* Spread */\n    {90,78,60,58,13},   /* Length */\n    {0,112,54,56,13},   /* t Bias */\n    {186,112,54,56,13}, /* X Bias */\n    {54,136,66,56,13},  /* Jitter */\n    {120,136,66,56,13}  /* Steps */","    {90,24,60,50,11},   /* Deja Vu */\n    {28,45,62,60,15},   /* Rate */\n    {150,45,62,60,15},  /* Spread */\n    {90,74,60,54,11},   /* Length */\n    {0,105,54,54,11},   /* t Bias */\n    {186,105,54,54,11}, /* X Bias */\n    {54,131,66,54,11},  /* Jitter */\n    {120,131,66,54,11}  /* Steps */")
+    a=rep(a,"    {90,24,60,54,13},   /* Deja Vu */\n    {28,48,62,64,18},   /* Rate */\n    {150,48,62,64,18},  /* Spread */\n    {90,78,60,58,13},   /* Length */\n    {0,112,54,56,13},   /* t Bias */\n    {186,112,54,56,13}, /* X Bias */\n    {54,136,66,56,13},  /* Jitter */\n    {120,136,66,56,13}  /* Steps */","    {90,24,60,50,11},   /* Deja Vu */\n    {28,50,62,55,15},   /* Rate */\n    {150,50,62,55,15},  /* Spread */\n    {90,74,60,54,11},   /* Length */\n    {0,105,54,54,11},   /* t Bias */\n    {186,105,54,54,11}, /* X Bias */\n    {54,131,66,54,11},  /* Jitter */\n    {120,131,66,54,11}  /* Steps */")
     a=rep(a,"rs_fit(0,h-16,w,orb_names[slot],label);",
         "cv_text((w-text_w(&FONT_O,orb_names[slot]))/2,h-14,&FONT_O,orb_names[slot],label);")
     a=rep(a,"static void orb_tile(int slot,int id,int32_t v)",RATE_LABELS+"\nstatic void orb_tile(int slot,int id,int32_t v)")
@@ -326,8 +323,11 @@ def apply(files,sky,rep,seq_path):
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]
-    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();","if(panel_bank==6)rs_orb_tempo();")
-    a=rep(a,'"SEL -: ROUTE / +: T"','"SEL -: CV / +: T"')
+    a=rep(a,"if(panel_bank==2)rs_seq_routes();\n        else if(panel_bank==3)rs_orb_tempo();\n        else draw_orbiter_panel();","draw_orbiter_panel();")
+    start=a.index(b"static void rs_orb_tempo(void)")
+    end=a.index(b"\n}\n",start)+3
+    a=a[:start]+a[end:]
+    a=rep(a,'"SEL -: X / +: TEMPO"','"SEL -: X / +: T"')
     a=rep(a,"if(force){lcd_fill(0,0,240,240,C_BG);rs_orb_outputs();}", """if(force)lcd_fill(0,0,240,240,C_BG);
     const int16_t second_t=rs_orb_second_sig(0,3),second_cv=rs_orb_second_sig(3,4);
     if(force||panel_values[8]!=orb_param[OP_STRUM]||panel_values[9]!=orb_param[OP_PITCH]||panel_values[10]!=orb_param[OP_DRUM]||panel_values[12]!=second_t||panel_values[13]!=second_cv){

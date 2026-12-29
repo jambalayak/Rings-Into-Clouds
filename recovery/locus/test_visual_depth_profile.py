@@ -57,6 +57,9 @@ def main(root):
         for x2,y2,w2,h2,_ in tiles[:i]:
             assert x+w<=x2 or x2+w2<=x or y+h<=y2 or y2+h2<=y,(i,tiles)
     assert max(y+h for x,y,w,h,radius in tiles)==185
+    for left,top,width,height in ((0,24,90,26),(150,24,90,26)):
+        for x,y,w,h,_ in tiles:
+            assert x+w<=left or left+width<=x or y+h<=top or top+height<=y
     print("PASS compact Orbiter generator tiles and 55px footer geometry")
     hit=["master 900","midi 0x90 60 110","frames 5"]
     release=["midi 0x80 60 0","frames 30"]
@@ -98,7 +101,7 @@ def main(root):
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 # Host-only Orbiter bank and transport trace.
-                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==6)rs_orb_tempo();"
+                orb_hook=b"    if(panel_is_orbiter(page)){\n        draw_orbiter_panel();"
                 assert app.count(orb_hook)==1
                 app=app.replace(orb_hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_ORB %u %d %d %d %d %d %d %u %u %u %u %u %u %u\\n",panel_bank,
@@ -250,15 +253,19 @@ def main(root):
                 # A held button cannot transfer its unfinished action between pages.
                 assert orb_state(orb+["btn OCT+","frames 8"]+press("FX")+["frames 40","btn OCT+ up","frames 3"]+press("SEQ"))[6]==t0[6]
                 nxt=["knob SELECT 1","frames 3"]
-                for n in range(7):
+                for n in range(6):
                     moved=orb_state(orb+nxt*n+["knob ALGO 1","frames 3"]+press("OCT+"))
                     assert moved[0]==n and moved[5:7]==(t0[5]+1,t0[6]+1) and moved[7:]==t0[7:],moved
                 original=capture("orbiter-transport-default",orb)
                 changed=capture("orbiter-transport-direct",orb+["knob ALGO 17","frames 3"]+orb_hold("OCT+",40))
                 # Only the direct transport corner values change on the main generator bank.
-                crop=lambda im,x0,x1:b"".join(im[(y*240+x0)*3:(y*240+x1)*3] for y in range(24,45))
-                assert crop(original,0,90)!=crop(changed,0,90)
-                assert crop(original,150,240)!=crop(changed,150,240)
+                crop=lambda im,x0,x1,y0,y1:b"".join(im[(y*240+x0)*3:(y*240+x1)*3] for y in range(y0,y1))
+                for x0,x1 in ((0,90),(150,240)):
+                    assert crop(original,x0,x1,24,37)==crop(changed,x0,x1,24,37) # labels stay put
+                    assert crop(original,x0,x1,37,50)!=crop(changed,x0,x1,37,50) # values beneath labels
+                assert crop(original,0,240,50,240)==crop(changed,0,240,50,240)
+                assert orb_state(orb+nxt*6)[0]==0
+                assert orb_state(orb+["knob SELECT -1","frames 3"])[0]==5
                 def rate_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
                         input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
@@ -275,7 +282,7 @@ def main(root):
                 capture("orbiter-rate-triplet",orb+["knob K1 1","frames 3"])
                 capture("orbiter-rate-sixty-fourth",orb+["knob K1 4","frames 3"])
                 print("PASS Orbiter rate subdivisions, default, encoder steps, clamps and unchanged BPM/routes")
-                print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, seven-bank isolation and live corner redraw")
+                print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, six-bank isolation and live corner redraw")
                 x=orb+nxt
                 assert orb_state(x)[0]==1
                 rout=x+nxt+["knob K3 3","knob K4 1","frames 3"]
@@ -313,10 +320,9 @@ def main(root):
                 print("PASS dual destinations persist through production preset save and recall")
                 capture("orbiter-secondary-triggers",t_second)
                 capture("orbiter-secondary-cv",cv_second)
-                tempo=cv_second+nxt+["knob K1 1","knob K2 1","frames 3"]
-                ts=orb_state(tempo)
-                assert ts[0]==6 and ts[1:5]==cs[1:5] and ts[5]>cs[5] and ts[6]>cs[6] and ts[7:]==cs[7:],ts
-                assert orb_state(tempo+nxt)[0]==0
+                wrapped=cv_second+nxt
+                assert orb_state(wrapped)==(0,)+orb_state(cv_second)[1:]
+                assert orb_second(wrapped)==orb_second(cv_second)
                 capture("orbiter-triggers-labelled",orb)
                 capture("orbiter-pitch-labelled",x)
                 capture("orbiter-trigger-destinations",rout)
@@ -327,8 +333,8 @@ def main(root):
                 cv_dest=cv+["knob K1 4","knob K2 7","knob K3 8","frames 3"]
                 assert orb_state(cv_dest)[10:]==(11,8,15,6)
                 capture("orbiter-prefixed-cv",cv_dest)
-                capture("orbiter-tempo-page",tempo)
-                print("PASS Orbiter custom destination rotary navigation, seven banks, CV encoder order Y/X1/X2/X3, fourteen independent destinations and unchanged shared sources")
+                capture("orbiter-six-bank-wrap",wrapped)
+                print("PASS Orbiter custom destination rotary navigation, six banks, CV encoder order Y/X1/X2/X3, fourteen independent destinations and unchanged shared sources")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)

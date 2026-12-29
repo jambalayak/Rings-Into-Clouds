@@ -86,7 +86,7 @@ static void test_panel_order(){
     assert(rs_orb_panel_output(slot)==order[slot]);
     assert(rs_orb_dest(rs_orb_panel_output(slot))==d[order[slot]]);
   }
-  for(panel_bank=0;panel_bank<7;panel_bank++){
+  for(panel_bank=0;panel_bank<6;panel_bank++){
     labels=destinations=secondary=badges=groups=0;
     rs_orb_outputs();
     assert(labels==7&&destinations==7&&secondary==7&&groups==6);
