@@ -81,7 +81,7 @@ def native(root):
     # Stage 10M adds real editor functionality rather than only artwork.
     # Keep the legacy cap for all existing workflows; explicitly authorize
     # a bounded 2 KiB increment over the verified Stage 10L app for 10M.
-    max_app=295864+2048 if "--stage10q" in sys.argv else 294980+2048 if "--stage10p" in sys.argv else 294624+2048 if "--stage10o" in sys.argv else 293740+2048 if "--stage10n" in sys.argv else 292588+2048 if "--stage10m" in sys.argv else 231408+58112+4096
+    max_app=296552+6144 if "--stage10r" in sys.argv else 295864+2048 if "--stage10q" in sys.argv else 294980+2048 if "--stage10p" in sys.argv else 294624+2048 if "--stage10o" in sys.argv else 293740+2048 if "--stage10n" in sys.argv else 292588+2048 if "--stage10m" in sys.argv else 231408+58112+4096
     assert data["app_bytes"]<=max_app,data
     assert data["app_sha256"]!="324e05d8e35e989d95df910a687563b79add01e188955ad6a4f7850e485312cf"
     sym=(root/"build/app.sym").read_text()
