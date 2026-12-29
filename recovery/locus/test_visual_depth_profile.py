@@ -77,11 +77,13 @@ def main(root):
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
                 # Host-only Orbiter bank and transport trace.
-                app=app.replace(hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
+                orb_hook=b"    if(panel_is_orbiter(page)){\n        if(panel_bank==2)rs_seq_routes();"
+                assert app.count(orb_hook)==1
+                app=app.replace(orb_hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_ORB %u %d %d %d %d %d %d\\n",panel_bank,
             (int)orb_param[OP_STRUM],(int)orb_param[OP_PITCH],(int)orb_param[OP_DRUM],
             (int)orb_param[OP_MOD],(int)ls_param[LS_BPM],(int)ls_param[LS_TRANSPOSE]);
-"""+hook)
+"""+orb_hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
         const unsigned pat=ls_param[LS_PATTERN]&(LS_PATTERNS-1);
