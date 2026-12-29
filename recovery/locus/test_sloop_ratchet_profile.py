@@ -55,6 +55,31 @@ static void external(unsigned mn,unsigned dn){
     ls_midi_realtime(0xfc);assert(!tick()&&!drum);
     for(unsigned i=0;i<12;i++){ls_midi_realtime(0xf8);assert(!tick()&&!drum);}
 }
+static void routed(void){
+    ls_param[LS_PLAY]=0;tick();
+    ls_param[LS_PATTERN]=0;ls_param[LS_TRANSPOSE]=0;ls_param[LS_BPM]=120;
+    ls_pat[0].length=1;ls_pat[0].step[0].flags=0;ls_drums[0][0]=0;
+    orb_param[OP_RATE]=500;
+    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,ORB_OFF);
+    rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,0);rs_orb_set_source(OP_DRUM,2);
+    rs_orb_set_dest(1,ORB_KICK+7);
+    ls_param[LS_PLAY]=1;unsigned n=0;
+    for(unsigned i=0;i<3000;i++){uint32_t f=tick();assert(!(f&LE_EV_STRUM));if(drum){assert(drum==128);++n;}}
+    assert(n);
+    ls_param[LS_PLAY]=0;tick();rs_orb_set_dest(1,ORB_SKY);
+    rs_orb_set_source(OP_STRUM,0);rs_orb_set_source(OP_DRUM,0);
+    ls_param[LS_PLAY]=1;n=0;
+    for(unsigned i=0;i<3000;i++){uint32_t f=tick();assert(!(f&LE_EV_STRUM)&&!drum);if(f&LE_EV_GRAIN)++n;}
+    assert(n); /* Direct Sky gate must clock even with Standard selected. */
+    ls_param[LS_PLAY]=0;tick();rs_orb_set_dest(1,ORB_STRUM);rs_orb_set_dest(6,2);
+    rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);
+    ls_param[LS_PLAY]=1;n=0;
+    for(unsigned i=0;i<3000;i++){uint32_t f=tick();assert(!drum);if(f&LE_EV_STRUM){assert(note==60+((int)orb_view.x[3]-64)*12/64);++n;}}
+    assert(n);
+    ls_param[LS_PLAY]=0;tick();
+    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,ORB_AUTO);
+    puts("PASS production transport: T2 individual drum, direct Sky trigger, T2 strum and Y pitch");
+}
 int main(void){
     ls_init();
     for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++){
