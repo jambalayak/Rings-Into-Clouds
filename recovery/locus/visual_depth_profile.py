@@ -10,6 +10,7 @@ import sloop_sequence_ui as seq_ui
 import sloop_ratchet_profile as ratchet
 import sloop_dynamics_profile as dynamics
 import sloop_routing_profile as routing
+import orbiter_routing_page as orb_pages
 sky=prev.sky
 rep=sky.replace
 FONT_GEN="tools/gen_font.py"
@@ -87,6 +88,7 @@ static void rs_oct_hint(uint16_t ink){
     ratchet.apply(files,sky,rep)
     dynamics.apply(files,sky,rep)
     files[sky.APP]=routing.apply(files[sky.APP],rep)
+    files[sky.APP]=orb_pages.apply(files[sky.APP],rep)
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
     assert hashlib.sha256(data).hexdigest()==FONT_SHA
