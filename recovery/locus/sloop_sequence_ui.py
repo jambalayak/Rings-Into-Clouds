@@ -38,7 +38,7 @@ def apply(app, rep):
     return app
 
 GRID=r'''/* Stage 10M: SLOOP-inspired note and drum grids, original RS palette.
- * Two 240x76 strips fit the existing canvas. Cache only the displayed
+ * Two bounded strips fit the existing canvas. Cache only the displayed
  * page/step values in the mutually exclusive Sky/Orbiter panel cache. */
 static void rs_seq_grid(int drums){
     const unsigned pat=ls_param[LS_PATTERN]&(LS_PATTERNS-1);
@@ -58,10 +58,10 @@ static void rs_seq_grid(int drums){
     if(shown_page==page&&(uint16_t)panel_values[0]==(uint16_t)sig&&(uint16_t)panel_values[1]==(uint16_t)(sig>>16))return;
     panel_values[0]=(int16_t)sig;panel_values[1]=(int16_t)(sig>>16);
     for(int half=0;half<2;half++){
-        cv_begin(240,76,C_BG);
-        const int rows=drums?4:6,h=drums?15:10;
+        cv_begin(240,half?94:58,C_BG);
+        const int rows=drums?4:6,h=drums?14:9;
         for(int r=0;r<rows;r++){
-            const int row=half*rows+r,y=2+r*h;
+            const int row=half*rows+r,y=1+r*h;
             const int note=low+11-row;
             char label[12];
             if(drums)rs_fit(0,y,45,N_DLANE[row],row==drum_lane?RS_PANEL_CHAMP:C_GRAY);
@@ -80,21 +80,18 @@ static void rs_seq_grid(int drums){
                     cv_rect(x+2,y+2,6,2,RS_PANEL_LILAC);
             }
         }
-        char label[24],num[8];
-        if(!half){
-            str_cpy(label,first?"17-32  OCT +/-":"1-16  OCT +/-",sizeof label);
-            cv_text(5,60,&FONT_S,label,C_GRAY);
-            cv_text(175,60,&FONT_S,"PRESET",C_GRAY);
-        }else{
-            str_cpy(label,"STEP ",sizeof label);fmt_int(num,pick+1);
-            str_cpy(label+str_len(label),num,sizeof label-str_len(label));
-            str_cpy(label+str_len(label),"  ",sizeof label-str_len(label));
-            if(drums)str_cpy(label+str_len(label),N_DLANE[drum_lane],sizeof label-str_len(label));
-            else{note_name(num,p->step[pick].note);str_cpy(label+str_len(label),num,sizeof label-str_len(label));}
-            cv_text(5,60,&FONT_S,label,RS_PANEL_CHAMP);
-            cv_text(158,60,&FONT_S,"HOLD: K1",C_GRAY);
+        if(half){
+            cv_text(5,59,&FONT_S,first?"17-32  OCT +/-":"1-16  OCT +/-",C_GRAY);
+            cv_text(175,59,&FONT_S,"PRESET",C_GRAY);
+            char num[8];
+            fmt_int(num,pick+1);
+            cv_text(5,76,&FONT_S,"STEP",RS_PANEL_CHAMP);
+            cv_text(40,76,&FONT_S,num,RS_PANEL_CHAMP);
+            if(drums)cv_text(62,76,&FONT_S,N_DLANE[drum_lane],RS_PANEL_CHAMP);
+            else{note_name(num,p->step[pick].note);cv_text(62,76,&FONT_S,num,RS_PANEL_CHAMP);}
+            cv_text(158,76,&FONT_S,"HOLD: K1",C_GRAY);
         }
-        cv_blit(0,88+half*76);
+        cv_blit(0,88+half*58);
         le_prepare();
     }
 }
@@ -111,7 +108,7 @@ static void seq_keys(const fw_input_t* in){
     int change=in->knob[FW_KNOB_PRESET];
     if(change){pat=(pat+change)%LS_PATTERNS;if(pat<0)pat+=LS_PATTERNS;prm_set(S_PATTERN,pat);}
     ls_pattern_t* p=ed_pat();
-    int length=p->length<1?1:p->length>LS_STEPS?LS_STEPS:p->length;
+    int length=p->length;
     if(length<=16)step_page=0;
     if(sel_step<0||sel_step>=length)sel_step=0;
     const int edit=!drums&&(in->held&FW_BIT(FW_BTN_EDIT));
@@ -154,10 +151,9 @@ static void seq_keys(const fw_input_t* in){
         }
         if((owned&bit)&&((in->keys|in->keys_released)&FW_BIT(WHITE[j])))held|=bit;
     }
-    const int ids[4]={drums?DSEQ_LANE:S_NOTE,S_BPM,S_SWING,S_LENGTH};
     for(int k=0;k<4;k++){
         const int d=in->knob[FW_KNOB_1+k];if(!d)continue;
-        const int id=ids[k];
+        const int id=PAGE_PRM[page][k+3];
         const int delta=d*PRM[id].step*(d>2||d< -2?4:1);
         if(k==0&&held){
             if(drums){
@@ -167,13 +163,12 @@ static void seq_keys(const fw_input_t* in){
                     ls_drums[pat][i]=(uint8_t)((ls_drums[pat][i]&~(1u<<old))|(1u<<drum_lane));
                 }
             }else for(int j=0;j<16;j++)if(held&(1u<<j)){
-                const int i=step_page*16+j;int n=p->step[i].note+delta;
-                p->step[i].note=(uint8_t)(n<24?24:n>108?108:n);sel_step=i;
+                sel_step=step_page*16+j;prm_set(id,prm_get(id)+delta);
             }
         }else prm_set(id,prm_get(id)+delta);
         pending&=~held;touched=k+3;touched_ms=in->ms;
     }
-    length=p->length<1?1:p->length>LS_STEPS?LS_STEPS:p->length;
+    length=p->length;
     for(int j=0;j<16;j++)if(in->keys_released&FW_BIT(WHITE[j])){
         const unsigned bit=1u<<j;const int i=step_page*16+j;
         if((pending&owned&bit)&&i<length){
