@@ -9,6 +9,8 @@ C=r'''
 #include <stdio.h>
 #include "locus.h"
 extern uint32_t lseq_tick(int32_t*,uint8_t*);
+/* DSP publishes this flag; the transport-only harness starts with modulation off. */
+volatile uint8_t le_mod_orbiter_active;
 static int32_t note;
 static uint8_t drum;
 static uint32_t tick(void){drum=0;return lseq_tick(&note,&drum);}
