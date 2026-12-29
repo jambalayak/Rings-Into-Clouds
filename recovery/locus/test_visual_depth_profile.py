@@ -113,6 +113,8 @@ def main(root):
         printf("RS_RATE %u %u\\n",rs_orb_control(OP_RATE),rs_orb_rate_index(rs_orb_control(OP_RATE)));
     if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
         printf("RS_STEPS %u %u %u\\n",rs_orb_control(OP_STEPS),rs_orb_scale(),rs_orb_steps_level(rs_orb_control(OP_STEPS)));
+    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
+        printf("RS_LENGTH %u\\n",rs_orb_length(rs_orb_control(OP_LENGTH)));
 """+orb_hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
@@ -287,6 +289,34 @@ def main(root):
                 print("PASS Orbiter direct ALGO BPM and OCT transpose tap/hold, clamps, seven-bank isolation and live corner redraw")
                 x=orb+nxt
                 assert orb_state(x)[0]==1
+                # The four transport labels must differ only in the transpose value.
+                note_frames=[capture("orbiter-transpose-"+tag,orb+cmd) for tag,cmd in (
+                    ("c4",[]),("csharp4",press("OCT+")),("d4",press("OCT+")*2),
+                    ("c2",orb_hold("OCT-",40)*2),("c6",orb_hold("OCT+",40)*2))]
+                assert len({crop(im,150,240,37,50) for im in note_frames})==5
+                assert all(crop(im,0,240,50,240)==crop(note_frames[0],0,240,50,240) for im in note_frames)
+                def length_state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                    return int([row for row in run.stdout.splitlines() if row.startswith("RS_LENGTH ")][-1].split()[1])
+                assert length_state(x)==16
+                for delta in range(-20,2):
+                    assert length_state(x+[f"knob K4 {delta}","frames 3"])==max(1,min(16,16+delta))
+                capture("orbiter-length-one",x+["knob K4 -15","frames 3"])
+                capture("orbiter-length-eight",x+["knob K4 -8","frames 3"])
+                graphs=[]
+                for label,cmd in (
+                    ("constant",["knob K1 -100","frames 3"]),
+                    ("bell",["knob K1 -1","frames 3","knob K1 1","frames 3"]),
+                    ("uniform",["knob K1 2","frames 2"]*12+["knob K1 1","frames 3"]),
+                    ("binary",["knob K1 100","frames 3"]),
+                    ("bias-low",["knob K2 -20","frames 3"]),
+                    ("bias-high",["knob K2 20","frames 3"])):
+                    im=capture("orbiter-distribution-"+label,x+cmd)
+                    graphs.append(crop(im,75,141,1,22))
+                    assert crop(im,0,240,185,240)==crop(capture("orbiter-x-routing",x),0,240,185,240)
+                assert len(set(graphs))==len(graphs)
+                print("PASS note-label redraw, exact length knob detents, SPREAD and X BIAS graph updates with unchanged routing")
                 steps=x+nxt
                 def step_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),

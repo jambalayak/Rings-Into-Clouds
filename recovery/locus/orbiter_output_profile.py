@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 11C: shared Orbiter STEPS dial, scale label and header waveform."""
+"""Stage 11D: note-name transpose, complementary gates, random loop and distribution."""
 import re
+from orbiter_random_profile import RANDOM, CORE, GRAPH
 
 PACK=r"""
 /* Low two bits retain shared sequencer source. Zero is a legacy migration
@@ -188,6 +189,7 @@ static inline void rs_orb_set_source(unsigned id,unsigned value) {
     orb_param[id]=(int16_t)(((unsigned)orb_param[id]&~3u)|(value&3u));
 }
 """
+PACK+=RANDOM
 TRANSPORT=r"""
 /* Only explicit routes fan out; identical destinations coalesce. */
 static unsigned rs_orb_gate_count(const rs_orbiter_event_t *o,unsigned target) {
@@ -389,9 +391,11 @@ static void rs_orb_transport_corners(void)
     cv_begin(90,26,C_BG);
     const int width=text_w(&FONT_O,"TRANSPOSE");
     cv_text(86-width,0,&FONT_O,"TRANSPOSE",RS_PANEL_LILAC);
-    int tr=prm_get(S_TRANSPOSE);
-    if(tr>0){v[0]='+';fmt_int(v+1,tr);}
-    else fmt_int(v,tr);
+    unsigned n=(unsigned)(60+prm_get(S_TRANSPOSE)),pc=n%12u;
+    static const char* const names[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+    const char* name=names[pc];v[0]=name[0];
+    unsigned len=1;if(name[1])v[len++]=name[1];
+    fmt_int(v+len,(int)(n/12u)-1);
     cv_text(86-width+(width-text_w(&FONT_O,v))/2,13,&FONT_O,v,C_WHITE);
     cv_blit(150,24);le_prepare();
 }
@@ -419,6 +423,15 @@ def apply(files,sky,rep,seq_path):
         }
     }
     rs_orb_migrate_destinations();\n    rs_orb_migrate_scale();""")
+    # Replace the original embedded Marbles-style core only at this final
+    # stage, preserving earlier overlays, storage, scheduler and MIDI adapter.
+    start=q.index(b"#define MARBLES_SEQUENCE_MAX")
+    end=q.index(b"#endif",start)
+    q=q[:start]+CORE.encode()+q[end:]
+    q=rep(q,"return 1u + marbles_control_scale_31(m->value[MARBLES_CLOCK_LENGTH]);",
+        "return 1u+((uint32_t)m->value[MARBLES_CLOCK_LENGTH]*15u+32767u)/65535u;")
+    q=rep(q,"if(i==0){o.t1=e.gate;o.t2=e.pulse;s->remaining=e.interval_samples>late?e.interval_samples-late:0;}\n        if(i==1)o.t3=e.gate;",
+        "if(i==0){o.t1=e.gate;o.t3=!e.gate;o.t2=e.pulse;s->remaining=e.interval_samples>late?e.interval_samples-late:0;}")
     q=rep(q,"uint32_t lseq_tick(int32_t* note,uint8_t* drums){",TRANSPORT+SLEW+"\nuint32_t lseq_tick(int32_t* note,uint8_t* drums){")
     q=rep(q,"strum_src=orb_param[OP_STRUM],pitch_src=orb_param[OP_PITCH],drum_src=orb_param[OP_DRUM]","strum_src=rs_orb_source(OP_STRUM),pitch_src=rs_orb_source(OP_PITCH),drum_src=rs_orb_source(OP_DRUM)")
     q=rep(q,"|| le_mod_orbiter_active;","|| le_mod_orbiter_active || rs_orb_direct_active();")
@@ -473,7 +486,7 @@ def apply(files,sky,rep,seq_path):
     # The rate knob advances one subdivision per encoder click, no acceleration.
     old="prm_set(id,prm_get(id)+d*PRM[id].step*(d>2||d< -2?4:1));"
     at=a.index(b"}else for(unsigned k=1;k<=4;k++){")
-    a=a[:at]+rep(a[at:],old,"if(id==O_RATE&&panel_is_orbiter(page))prm_set(id,rs_orb_rate_step(prm_get(id),d));else "+old)
+    a=a[:at]+rep(a[at:],old,"if(id==O_RATE&&panel_is_orbiter(page))prm_set(id,rs_orb_rate_step(prm_get(id),d));else if(id==O_LENGTH&&panel_is_orbiter(page))prm_set(id,rs_orb_length_step(prm_get(id),d));else "+old)
     # Compact only the Orbiter generator tiles; preserve the existing bank/input map.
     a=rep(a,"    {90,24,60,54,13},   /* Deja Vu */\n    {28,48,62,64,18},   /* Rate */\n    {150,48,62,64,18},  /* Spread */\n    {90,78,60,58,13},   /* Length */\n    {0,112,54,56,13},   /* t Bias */\n    {186,112,54,56,13}, /* X Bias */\n    {54,136,66,56,13},  /* Jitter */\n    {120,136,66,56,13}  /* Steps */","    {90,24,60,50,11},   /* Deja Vu */\n    {28,50,62,55,15},   /* Rate */\n    {150,50,62,55,15},  /* Spread */\n    {90,74,60,54,11},   /* Length */\n    {0,105,54,54,11},   /* t Bias */\n    {186,105,54,54,11}, /* X Bias */\n    {54,131,66,54,11},  /* Jitter */\n    {120,131,66,54,11}  /* Steps */")
     a=rep(a,"rs_fit(0,h-16,w,orb_names[slot],label);",
@@ -531,7 +544,7 @@ def apply(files,sky,rep,seq_path):
         """if(force||panel_values[10]!=drum_bpm||panel_values[11]!=mod_trans){
         panel_values[10]=drum_bpm;panel_values[11]=mod_trans;changed=1;
     }""")
-    a=rep(a,"static void draw_orbiter_panel(void)",CORNERS+STEPS_UI+"\nstatic void draw_orbiter_panel(void)")
+    a=rep(a,"static void draw_orbiter_panel(void)",CORNERS+STEPS_UI+GRAPH+"\nstatic void draw_orbiter_panel(void)")
     start=a.index(b"static void draw_orbiter_panel(void)")
     end=a.index(b"\n}\n",start)+3
     panel=a[start:end]
@@ -548,9 +561,12 @@ def apply(files,sky,rep,seq_path):
     a=rep(a,"}else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){",
         """}else if(panel_bank==2&&touched==7){
             rs_orb_steps_graph(rs_orb_control(OP_STEPS),rs_orb_scale());
+        }else if(panel_bank==1&&(touched==2||touched==5)){
+            rs_orb_distribution_graph(rs_orb_control(OP_SPREAD),rs_orb_control(OP_BIAS));
         }else if(touched>=0&&touched<8&&panel_slot_key(page,panel_bank,touched)){""")
     a=rep(a,"char v[20];prm_text(v,panel_param(page,touched),panel_values[touched]);",
         """char v[20];
             if(touched==1)str_cpy(v,rs_orb_rate_label(panel_values[touched])+5,sizeof v);
+            else if(touched==3)fmt_int(v,rs_orb_length(panel_values[touched]));
             else prm_text(v,panel_param(page,touched),panel_values[touched]);""")
     files[sky.APP],files[sky.HEADER],files[seq_path],files[sky.ENGINE]=a,h,q,e

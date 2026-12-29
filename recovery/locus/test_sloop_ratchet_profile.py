@@ -167,6 +167,31 @@ static void scale_transport(void){
     rs_orb_set_control(OP_STEPS,500);
     puts("PASS six factory scales root-only production pitch and between-clock X slew");
 }
+static void random_transport(void){
+    ls_param[LS_PLAY]=0;tick();
+    for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,ORB_OFF);
+    rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);
+    rs_orb_set_control(OP_RATE,1000);rs_orb_set_control(OP_JITTER,0);
+    rs_orb_set_control(OP_STEPS,500);rs_orb_set_control(OP_DEJA,0);
+    for(unsigned bias=0;bias<=1000;bias+=500){
+        rs_orb_set_control(OP_DENSITY,bias);
+        unsigned before1=orb_view.t1,before2=orb_view.t2,before3=orb_view.t3;
+        ls_param[LS_PLAY]=1;
+        for(unsigned i=0;i<10000;i++)tick();
+        ls_param[LS_PLAY]=0;tick();
+        unsigned t1=orb_view.t1-before1,t2=orb_view.t2-before2,t3=orb_view.t3-before3;
+        assert(t1+t3==t2&&t2>100);
+        if(!bias)assert(!t3);
+        if(bias==1000)assert(!t1);
+        if(bias==500)assert(t1>t2/4&&t3>t2/4);
+    }
+    rs_orb_set_control(OP_LENGTH,0);rs_orb_set_control(OP_DEJA,500);
+    ls_param[LS_PLAY]=1;unsigned t=orb_view.t2;uint8_t value=0;unsigned count=0;
+    for(unsigned i=0;i<3000;i++){tick();if(orb_view.t2!=t){
+        t=orb_view.t2;if(!count)value=orb_view.x[0];else assert(value==orb_view.x[0]);++count;}}
+    assert(count>10);ls_param[LS_PLAY]=0;tick();
+    puts("PASS production Orbiter complementary T1/T3, T2 master and one-step locked X loop");
+}
 int main(void){
     ls_init();
     const unsigned defaults[]={2,5,1,2,1,1,1};
@@ -180,7 +205,7 @@ int main(void){
     ls_clock_mode=1;ls_transport_reset++;tick();
     for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++)external(m,d);
     puts("PASS 96 independent ratchet/accent combinations: internal straight/swing and external 24 PPQN; stop and no free-run");
-    ls_clock_mode=0;ls_transport_reset++;tick();routed();subdivisions();scale_transport();
+    ls_clock_mode=0;ls_transport_reset++;tick();routed();subdivisions();scale_transport();random_transport();
 }
 '''
 if __name__=="__main__":
