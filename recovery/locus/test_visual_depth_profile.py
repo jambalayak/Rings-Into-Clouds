@@ -76,6 +76,12 @@ def main(root):
                 marker=b"    panel_values[1]=(int16_t)(signature>>12);"
                 assert app.count(marker)==1
                 app=app.replace(marker,marker+b'\n    if(getenv("RS_REVERB_TRACE"))printf("RS_REVERB %u\\n",(unsigned)signature);')
+                # Host-only Orbiter bank and transport trace.
+                app=app.replace(hook,b"""    if(getenv("RS_ORB_TRACE")&&panel_is_orbiter(page))
+        printf("RS_ORB %u %d %d %d %d %d %d\\n",panel_bank,
+            (int)orb_param[OP_STRUM],(int)orb_param[OP_PITCH],(int)orb_param[OP_DRUM],
+            (int)orb_param[OP_MOD],(int)ls_param[LS_BPM],(int)ls_param[LS_TRANSPOSE]);
+"""+hook)
                 # Host-only step data probe: never part of native firmware.
                 app=app.replace(hook,b"""    if(getenv("RS_SEQ_TRACE")&&(page==P_SEQ||page==P_DRUM_SEQ)){
         const unsigned pat=ls_param[LS_PATTERN]&(LS_PATTERNS-1);
@@ -187,6 +193,35 @@ def main(root):
                 bs=seq_state(back)
                 assert bs[0]==0 and bs[10:14]==(1,0,0,1) and bs[14]==us[14],bs
                 print("PASS shared Strum/V-Oct/Drum/Mod routing from Melody, Drums and Orbiter; no step edits in routing")
+                def orb_state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
+                        input="\\n".join(cmd+["frames 4","quit"])+"\\n",text=True,check=True,timeout=60,
+                        stdout=subprocess.PIPE)
+                    rows=[tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_ORB ")]
+                    assert rows,run.stdout
+                    return rows[-1]
+                orb=press("SEQ")
+                t0=orb_state(orb)
+                assert t0[0]==0,t0
+                nxt=["knob SELECT 1","frames 3"]
+                x=orb+nxt
+                assert orb_state(x)[0]==1
+                rout=x+nxt+["knob K1 10","knob K2 10","knob K3 10","knob K4 1","frames 3"]
+                rt=orb_state(rout)
+                assert rt[:4]==(2,1,1,2) and rt[4]>t0[4],rt
+                tempo=rout+nxt+["knob K1 1","knob K2 1","frames 3"]
+                ts=orb_state(tempo)
+                assert ts[0]==3 and ts[1:5]==rt[1:5] and ts[5]>rt[5] and ts[6]>rt[6],ts
+                assert orb_state(tempo+nxt)[0]==0
+                # Both generator banks retain the same static output labels;
+                # routing and tempo have their own complete screens.
+                aorb=capture("orbiter-triggers-labelled",orb)
+                borb=capture("orbiter-pitch-labelled",x)
+                assert aorb[192*240*3:]==borb[192*240*3:]
+                cr=capture("orbiter-routing-page",rout)
+                ct=capture("orbiter-tempo-page",tempo)
+                assert cr!=aorb and ct!=cr
+                print("PASS Orbiter T/X output legend, dedicated Routing and Tempo, four-bank cycle and existing source settings")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)
