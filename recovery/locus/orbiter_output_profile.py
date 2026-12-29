@@ -32,6 +32,7 @@ TRANSPORT=r"""
 /* Each T output carries its own gate role. AUTO exactly retains the old
  * T1/T3 fan-out, T2 clock, and old X1/X2 pitch average. */
 static unsigned rs_orb_gate_count(const rs_orbiter_event_t *o,unsigned target) {
+    if(!(o->t1||o->t2||o->t3))return 0;
     unsigned count=0;
     for(unsigned i=0;i<3;i++){
         unsigned gate=i==0?o->t1:i==1?o->t2:o->t3;
@@ -42,6 +43,7 @@ static unsigned rs_orb_gate_count(const rs_orbiter_event_t *o,unsigned target) {
 }
 static uint8_t rs_orb_routed_drums(unsigned source,uint8_t standard,const rs_orbiter_event_t *o) {
     if(source!=RS_DRUM_ORBITER)return source==RS_DRUM_STANDARD?standard:0;
+    if(!(o->t1||o->t2||o->t3))return 0;
     unsigned mask=0;
     for(unsigned i=0;i<3;i++){
         if(!(i==0?o->t1:i==1?o->t2:o->t3))continue;
@@ -61,6 +63,7 @@ static uint8_t rs_orb_routed_pitch(const rs_orbiter_event_t *o) {
     return (uint8_t)(60+(n?sum*12/(64*n):0));
 }
 static unsigned rs_orb_direct_active(void) {
+    if(!((orb_param[OP_STRUM]|orb_param[OP_PITCH]|orb_param[OP_DRUM])&~3u))return 0;
     for(unsigned i=0;i<7;i++){
         unsigned d=rs_orb_dest(i);
         if(i<3?(d==ORB_SKY||d==ORB_ENV):d>=3)return 1;
@@ -86,7 +89,7 @@ OUTPUTS=r"""
 static const char* rs_orb_dest_name(unsigned i,unsigned d) {
     static const char* const t[]={"AUTO","OFF","STR","SKY","ENV","CLK","RND","KCK","SNR","CLP","HCL","HOP","TOM","RIM","BEL","OFF"};
     static const char* const cv[]={"AUTO","OFF","PIT","FRQ","STR","BRI","DMP","POS","SPO","SIZ","SPI","DNS","TEX","BLD","SPR","FDB"};
-    if(!d)return i<3?(i==1?"CLK":"AUTO"):i<5?"PIT":i==5?"STR":"BRI";
+    if(!d)return i<3?(i==1?"CLK":"AUT"):i<5?"PIT":i==5?"STR":"BRI";
     return i<3?t[d]:cv[d];
 }
 static const char* rs_orb_dest_full(unsigned i,unsigned d) {
