@@ -88,6 +88,7 @@ int main(void){
     ls_clock_mode=1;ls_transport_reset++;tick();
     for(accented=0;accented<2;accented++)for(unsigned m=1;m<=4;m++)for(unsigned d=1;d<=4;d++)external(m,d);
     puts("PASS 96 independent ratchet/accent combinations: internal straight/swing and external 24 PPQN; stop and no free-run");
+    ls_clock_mode=0;ls_transport_reset++;tick();routed();
 }
 '''
 if __name__=="__main__":
