@@ -176,6 +176,21 @@ def main(root):
                 both_rat=seq_state(mixed)
                 assert both_rat[0]==1 and both_rat[6]&121==121 and both_rat[8]==1,both_rat
                 print("PASS physical K3 ratchet editing, independent counts and deletion, actual held-pad screenshots")
+                accent=["key 0 down","frames 2","knob K2 1","frames 2"]
+                normal=["key 0 down","frames 2","knob K2 -1","frames 2"]
+                ma=melody+pad(0)+accent
+                assert seq_state(ma+release_pad)[6]&2
+                assert not seq_state(ma+release_pad+normal+release_pad)[6]&2
+                capture("dynamics-melody-held",ma)
+                da=drum+pad(0)+accent
+                assert seq_state(da+release_pad)[6]&128
+                assert not seq_state(da+release_pad+normal+release_pad)[6]&128
+                assert not seq_state(da+release_pad+pad(0))[6]&128
+                capture("dynamics-drums-held",da)
+                mix=ma+release_pad+press("SEQ")+pad(0)+accent+release_pad
+                both_accent=seq_state(mix)
+                assert both_accent[6]&130==130 and both_accent[8]==1,both_accent
+                print("PASS physical K2 dynamics; independent melody/drum accents; clear and delete")
                 print("PASS SLOOP-style step set/remove, hold edit, lane move, two drum lanes and page-two input")
                 settled=hit+["midi 0x80 60 0","master 0","frames 80"]
                 a=capture("settled",settled)
