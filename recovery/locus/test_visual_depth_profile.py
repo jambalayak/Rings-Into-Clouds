@@ -158,6 +158,24 @@ def main(root):
                 second=seq_state(page2);assert second[2]==32 and second[3]==1 and second[9]==4,second
                 capture("sequencer-drums",moved)
                 capture("sequencer-drums-page2",page2)
+                # Actual held pad + K3 edits the selected track's count only.
+                held=["key 0 down","frames 2","knob K3 3","frames 2"]
+                release_pad=["key 0 up","frames 3"]
+                mr=melody+pad(0)+held
+                m4=seq_state(mr+release_pad)
+                assert m4[6]&1 and (m4[6]&24)==24 and not m4[6]&96,m4
+                assert not seq_state(mr+release_pad+pad(0))[6]&25
+                capture("ratchet-melody-held",mr)
+                dr=drum+pad(0)+held
+                d4=seq_state(dr+release_pad)
+                assert d4[8]==1 and (d4[6]&96)==96 and not d4[6]&24,d4
+                assert not seq_state(dr+release_pad+pad(0))[6]&96
+                capture("ratchet-drums-held",dr)
+                # Both counts coexist in the same flags byte without interference.
+                mixed=mr+release_pad+press("SEQ")+pad(0)+held+release_pad
+                both_rat=seq_state(mixed)
+                assert both_rat[0]==1 and both_rat[6]&121==121 and both_rat[8]==1,both_rat
+                print("PASS physical K3 ratchet editing, independent counts and deletion, actual held-pad screenshots")
                 print("PASS SLOOP-style step set/remove, hold edit, lane move, two drum lanes and page-two input")
                 settled=hit+["midi 0x80 60 0","master 0","frames 80"]
                 a=capture("settled",settled)
