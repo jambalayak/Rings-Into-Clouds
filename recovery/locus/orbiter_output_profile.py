@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10T: explicit Orbiter destinations, same preset footprint."""
+"""Stage 10U: alphabetic destination menus, unchanged routing IDs."""
 import re
 
 PACK=r"""
@@ -100,6 +100,24 @@ static void rs_orb_direct_cv() {
 }
 """
 OUTPUTS=r"""
+/* OFF is the unpatched position. Sort the remaining displayed destination
+ * labels, never the stored routing IDs. These tables live in flash. */
+static unsigned rs_orb_menu_dest(unsigned output,unsigned position) {
+    static const uint8_t t[]={1,5,14,9,10,11,7,13,6,8,12,4,2,3};
+    static const uint8_t cv[]={1,5,6,3,2,7,4,13,11,15,10,8,9,14,12};
+    return output<3?t[position]:cv[position];
+}
+static unsigned rs_orb_menu_step(unsigned output,unsigned current,int delta) {
+    const unsigned count=output<3?14:15;
+    unsigned pos=0;
+    for(unsigned j=0;j<count;j++){
+        if(rs_orb_menu_dest(output,j)==current){pos=j;break;}
+    }
+    int next=(int)pos+delta;
+    if(next<0)next=0;
+    if(next>=(int)count)next=(int)count-1;
+    return rs_orb_menu_dest(output,(unsigned)next);
+}
 static const char* rs_orb_dest_name(unsigned i,unsigned d) {
     static const char* const t[]={"OFF","OFF","R STR","S TRG","ENV","CLK","D RND","D KCK","D SNR","D CLP","D HCL","D HOP","D TOM","D RIM","D BEL","OFF"};
     static const char* const cv[]={"OFF","OFF","R PIT","R FRQ","R STR","R BRI","R DMP","R POS","S POS","S SIZ","S PIT","S DNS","S TEX","S BLD","S SPR","S FDB"};
@@ -188,7 +206,7 @@ def apply(files,sky,rep,seq_path):
                     int id=k?S_TRANSPOSE:S_BPM;prm_set(id,prm_get(id)+d*PRM[id].step);touched=-1;
                 }else {
                     unsigned i=rs_orb_panel_output(panel_bank==2?k:k+3);
-                    rs_orb_set_dest(i,project_clamp((int)rs_orb_dest(i)+d,1,i<3?14:15));touched=8+i;
+                    rs_orb_set_dest(i,rs_orb_menu_step(i,rs_orb_dest(i),d));touched=8+i;
                 }
                 touched_ms=in->ms;
             }

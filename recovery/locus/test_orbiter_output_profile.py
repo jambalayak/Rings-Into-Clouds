@@ -53,6 +53,31 @@ void rs_knob_number(int x,int y,unsigned k,int ink){
 void cv_blit(int x,int y){assert(x==0&&y==192);}
 void le_prepare(){}
 '''+OUTPUTS+r'''
+static void test_menu_order(){
+  // Independent expected label sequences, not derived from route IDs.
+  const char* triggers[]={"OFF","CLK","D BEL","D CLP","D HCL","D HOP","D KCK","D RIM","D RND","D SNR","D TOM","ENV","R STR","S TRG"};
+  const char* cvs[]={"OFF","R BRI","R DMP","R FRQ","R PIT","R POS","R STR","S BLD","S DNS","S FDB","S PIT","S POS","S SIZ","S SPR","S TEX"};
+  for(unsigned i=0;i<7;i++){
+    const unsigned count=i<3?14:15;
+    const char* const* expected=i<3?triggers:cvs;
+    unsigned seen=0;
+    for(unsigned j=0;j<count;j++){
+      const unsigned d=rs_orb_menu_dest(i,j);
+      assert(d>=1&&d<=count&&!(seen&(1u<<d)));
+      seen|=1u<<d;
+      assert(!strcmp(rs_orb_dest_name(i,d),expected[j]));
+      if(j>1)assert(strcmp(expected[j-1],expected[j])<0);
+      assert(rs_orb_menu_step(i,d,0)==d);
+      for(int delta=-20;delta<=20;delta++){
+        int next=(int)j+delta;
+        if(next<0)next=0;
+        if(next>=(int)count)next=(int)count-1;
+        assert(rs_orb_menu_step(i,d,delta)==rs_orb_menu_dest(i,(unsigned)next));
+      }
+    }
+    assert(seen==((1u<<(count+1))-2u));
+  }
+}
 static void test_panel_order(){
   const unsigned d[]={2,5,13,3,8,11,15};
   rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);rs_orb_set_source(OP_DRUM,2);
@@ -134,6 +159,7 @@ int main() {
   for(unsigned i=1;i<12;i++)assert(!rs_mod_sum[i]);
   ls_param[LS_PLAY]=0;rs_orb_direct_cv();assert(rs_mod_sum[0]==48*512*50);
   test_panel_order();
+  test_menu_order();
 }
 '''
 with tempfile.TemporaryDirectory() as work:
@@ -141,4 +167,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10T panel order/geometry/badges and unchanged packed storage")
+print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10U panel order/geometry/badges, alphabetical menus, 4182 encoder deltas and unchanged packed storage")
