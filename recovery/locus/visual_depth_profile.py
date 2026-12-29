@@ -8,6 +8,7 @@ from pathlib import Path
 import visual_depth_stage10h as prev
 import sloop_sequence_ui as seq_ui
 import sloop_ratchet_profile as ratchet
+import sloop_dynamics_profile as dynamics
 sky=prev.sky
 rep=sky.replace
 FONT_GEN="tools/gen_font.py"
@@ -83,6 +84,7 @@ static void rs_oct_hint(uint16_t ink){
     app=seq_ui.apply(app,rep)
     files[sky.APP]=app
     ratchet.apply(files,sky,rep)
+    dynamics.apply(files,sky,rep)
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
     assert hashlib.sha256(data).hexdigest()==FONT_SHA
@@ -130,7 +132,7 @@ def verify(root,apply=False):
     for path,data in files.items():assert (root/path).read_bytes()==data,path
     baseline=prev.expected(root)
     assert set(files)==set(baseline)|ASSETS|{FONT_GEN}
-    assert all(files[p]==baseline[p] for p in baseline if p not in {sky.APP,sky.HEADER,ratchet.SEQ})
+    assert all(files[p]==baseline[p] for p in baseline if p not in {sky.APP,sky.HEADER,ratchet.SEQ,sky.ENGINE})
     git=sky.stage1.git;storage=sky.storage;logo=prev.prev.prev.prev.prev.LOGO
     assert (root/storage.PATH).read_bytes()==git(root,"show",f"HEAD:{storage.PATH}").replace(storage.OLD,storage.NEW)
     tracked=set(git(root,"diff","--name-only","HEAD","--","firmware","third_party","tools","host","assets").decode().splitlines())
