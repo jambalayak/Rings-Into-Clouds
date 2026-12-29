@@ -118,7 +118,7 @@ jobs:
           test -z "$(find build -name '*.fwsc' -print)"
 
       - name: Verify artwork resides in flash and retain all native reserves
-        run: python3 recovery/locus/test_boot_identity_profile.py .locus-reference --native
+        run: python3 recovery/locus/test_boot_identity_profile.py .locus-reference --native --stage10m
       - name: Confirm no package generated
         run: test -z "$(find .locus-reference/build -name '*.fwsc' -print)"
       - uses: actions/upload-artifact@v4
