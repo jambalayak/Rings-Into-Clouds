@@ -55,8 +55,8 @@ void le_prepare(){}
 '''+OUTPUTS+r'''
 static void test_menu_order(){
   // Independent expected label sequences, not derived from route IDs.
-  const char* triggers[]={"OFF","CLK","D BEL","D CLP","D HCL","D HOP","D KCK","D RIM","D RND","D SNR","D TOM","ENV","R STR","S TRG"};
-  const char* cvs[]={"OFF","R BRI","R DMP","R FRQ","R PIT","R POS","R STR","S BLD","S DNS","S FDB","S PIT","S POS","S SIZ","S SPR","S TEX"};
+  const char* triggers[]={"OFF","R STR","S TRG","D KCK","D SNR","D HCL","D HOP","D TOM","D CLP","D BEL","D RIM","D RND","ENV","CLK"};
+  const char* cvs[]={"OFF","R PIT","R FRQ","R STR","R BRI","R DMP","R POS","S PIT","S BLD","S DNS","S FDB","S POS","S SIZ","S SPR","S TEX"};
   for(unsigned i=0;i<7;i++){
     const unsigned count=i<3?14:15;
     const char* const* expected=i<3?triggers:cvs;
@@ -66,7 +66,6 @@ static void test_menu_order(){
       assert(d>=1&&d<=count&&!(seen&(1u<<d)));
       seen|=1u<<d;
       assert(!strcmp(rs_orb_dest_name(i,d),expected[j]));
-      if(j>1)assert(strcmp(expected[j-1],expected[j])<0);
       assert(rs_orb_menu_step(i,d,0)==d);
       for(int delta=-20;delta<=20;delta++){
         int next=(int)j+delta;
@@ -167,4 +166,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10U panel order/geometry/badges, alphabetical menus, 4182 encoder deltas and unchanged packed storage")
+print("PASS production packed routing: explicit defaults, zero migration, 102 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10V panel order/geometry/badges, custom menus, 4182 encoder deltas and unchanged packed storage")

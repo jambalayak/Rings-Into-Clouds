@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10U: alphabetic destination menus, unchanged routing IDs."""
+"""Stage 10V: custom destination menus, unchanged routing IDs."""
 import re
 
 PACK=r"""
@@ -100,11 +100,11 @@ static void rs_orb_direct_cv() {
 }
 """
 OUTPUTS=r"""
-/* OFF is the unpatched position. Sort the remaining displayed destination
- * labels, never the stored routing IDs. These tables live in flash. */
+/* User-approved menu order, independent of stored routing IDs.
+ * OFF remains the unpatched first position. These tables live in flash. */
 static unsigned rs_orb_menu_dest(unsigned output,unsigned position) {
-    static const uint8_t t[]={1,5,14,9,10,11,7,13,6,8,12,4,2,3};
-    static const uint8_t cv[]={1,5,6,3,2,7,4,13,11,15,10,8,9,14,12};
+    static const uint8_t t[]={1,2,3,7,8,10,11,12,9,14,13,6,4,5};
+    static const uint8_t cv[]={1,2,3,4,5,6,7,10,13,11,15,8,9,14,12};
     return output<3?t[position]:cv[position];
 }
 static unsigned rs_orb_menu_step(unsigned output,unsigned current,int delta) {
