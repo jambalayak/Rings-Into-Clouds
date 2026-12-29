@@ -3,12 +3,11 @@
 """Stage 10P: shared Orbiter/Standard routing bank inside each sequencer."""
 def apply(app,rep):
     app=rep(app,"static void draw_page(void)",DRAW+"\nstatic void draw_page(void)")
-    app=rep(app,"    draw_header();\n    draw_slots();",
+    app=rep(app,"    draw_header();",
         """    if((page==P_SEQ||page==P_DRUM_SEQ)&&panel_bank){
         rs_seq_routes();shown_page=page;return;
     }
-    draw_header();
-    draw_slots();""")
+    draw_header();""")
     app=rep(app,"    const int drums=page==P_DRUM_SEQ;\n    int pat=",
         """    const int drums=page==P_DRUM_SEQ;
     if(in->knob[FW_KNOB_SELECT]){
