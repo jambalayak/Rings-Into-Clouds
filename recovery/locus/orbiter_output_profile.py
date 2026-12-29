@@ -430,8 +430,8 @@ def apply(files,sky,rep,seq_path):
     q=q[:start]+CORE.encode()+q[end:]
     q=rep(q,"return 1u + marbles_control_scale_31(m->value[MARBLES_CLOCK_LENGTH]);",
         "return 1u+((uint32_t)m->value[MARBLES_CLOCK_LENGTH]*15u+32767u)/65535u;")
-    q=rep(q,"if(i==0){o.t1=e.gate;o.t2=e.pulse;s->remaining=e.interval_samples>late?e.interval_samples-late:0;}\n        if(i==1)o.t3=e.gate;",
-        "if(i==0){o.t1=e.gate;o.t3=!e.gate;o.t2=e.pulse;s->remaining=e.interval_samples>late?e.interval_samples-late:0;}")
+    q=rep(q,"o.t1=e.gate;","o.t1=e.gate;o.t3=!e.gate;")
+    q=rep(q,"if(i==1)o.t3=e.gate;","")
     q=rep(q,"uint32_t lseq_tick(int32_t* note,uint8_t* drums){",TRANSPORT+SLEW+"\nuint32_t lseq_tick(int32_t* note,uint8_t* drums){")
     q=rep(q,"strum_src=orb_param[OP_STRUM],pitch_src=orb_param[OP_PITCH],drum_src=orb_param[OP_DRUM]","strum_src=rs_orb_source(OP_STRUM),pitch_src=rs_orb_source(OP_PITCH),drum_src=rs_orb_source(OP_DRUM)")
     q=rep(q,"|| le_mod_orbiter_active;","|| le_mod_orbiter_active || rs_orb_direct_active();")
