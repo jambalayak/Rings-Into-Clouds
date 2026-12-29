@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Stage 10R: independent Orbiter destinations, existing preset footprint."""
+"""Stage 10S: display-ordered Orbiter destinations, existing preset footprint."""
 import re
 
 PACK=r"""
@@ -10,6 +10,10 @@ enum { ORB_AUTO, ORB_OFF, ORB_STRUM, ORB_SKY, ORB_ENV, ORB_CLOCK,
        ORB_RANDOM_DRUM, ORB_KICK };
 static inline unsigned rs_orb_source(unsigned id) {
     return (unsigned)orb_param[id]&3u;
+}
+/* Panel order only: T1 T2 T3 Y X1 X2 X3. Storage/DSP IDs stay T1 T2 T3 X1 X2 X3 Y. */
+static inline unsigned rs_orb_panel_output(unsigned slot) {
+    return slot<3?slot:slot==3?6:slot-1;
 }
 static inline unsigned rs_orb_word(unsigned output) {
     return output<3?OP_STRUM:output<6?OP_PITCH:OP_DRUM;
@@ -102,14 +106,15 @@ static void rs_orb_outputs(void)
     static const char* const names[]={"T1","T2","T3","X1","X2","X3","Y"};
     cv_begin(240,48,C_BG);
     cv_rect(0,0,240,1,C_LINE);
-    cv_rect(99,2,1,44,C_LINE);cv_rect(199,2,1,44,C_LINE);
+    cv_rect(99,2,1,44,C_LINE);cv_rect(139,2,1,44,C_LINE);
     rs_fit(0,1,100,"TRIGGERS",RS_PANEL_JADE);
-    rs_fit(100,1,100,"PITCH / CV",RS_PANEL_LILAC);
-    rs_fit(200,1,40,"MOD",RS_PANEL_CHAMP);
-    for(unsigned i=0;i<7;i++){
-        int x=i<3?(int)i*33:i<6?100+(int)(i-3)*33:200;
-        int w=i==6?40:33;
-        unsigned k=panel_bank==2&&i<3?i+1:panel_bank==3&&i>=3?i-2:0;
+    rs_fit(100,1,40,"MOD",RS_PANEL_CHAMP);
+    rs_fit(140,1,100,"PITCH / CV",RS_PANEL_LILAC);
+    for(unsigned slot=0;slot<7;slot++){
+        const unsigned i=rs_orb_panel_output(slot);
+        int x=slot<3?(int)slot*33:slot==3?100:140+(int)(slot-4)*33;
+        int w=slot==3?40:33;
+        unsigned k=panel_bank==2&&slot<3?slot+1:panel_bank==3&&slot>=3?slot-2:0;
         const uint16_t ink=i<3?RS_PANEL_JADE:i<6?RS_PANEL_LILAC:RS_PANEL_CHAMP;
         cv_text(x+(w-text_w(&FONT_O,names[i]))/2,19,&FONT_O,names[i],sky_ink(C_WHITE,k));
         const char* dest=rs_orb_dest_name(i,rs_orb_dest(i));
@@ -171,7 +176,7 @@ def apply(files,sky,rep,seq_path):
                     if(k>=2)continue;
                     int id=k?S_TRANSPOSE:S_BPM;prm_set(id,prm_get(id)+d*PRM[id].step);touched=-1;
                 }else {
-                    unsigned i=panel_bank==2?k:k+3;
+                    unsigned i=rs_orb_panel_output(panel_bank==2?k:k+3);
                     rs_orb_set_dest(i,project_clamp((int)rs_orb_dest(i)+d,0,i<3?14:15));touched=8+i;
                 }
                 touched_ms=in->ms;

@@ -224,7 +224,7 @@ def main(root):
                 assert rt[0]==2 and rt[1:4]==t0[1:4] and rt[4]>t0[4] and rt[7:10]==(2,5,7),rt
                 cv=rout+nxt+["knob K1 2","knob K2 3","knob K3 4","knob K4 15","frames 3"]
                 cs=orb_state(cv)
-                assert cs[0]==3 and cs[1:10]==rt[1:10] and cs[10:]==(2,3,4,15),cs
+                assert cs[0]==3 and cs[1:10]==rt[1:10] and cs[10:]==(3,4,15,2),cs
                 tempo=cv+nxt+["knob K1 1","knob K2 1","frames 3"]
                 ts=orb_state(tempo)
                 assert ts[0]==4 and ts[1:5]==cs[1:5] and ts[5]>cs[5] and ts[6]>cs[6] and ts[7:]==cs[7:],ts
@@ -237,10 +237,10 @@ def main(root):
                 assert orb_state(drums_dest)[7:10]==(13,12,11)
                 capture("orbiter-prefixed-drums",drums_dest)
                 cv_dest=cv+["knob K1 4","knob K2 8","knob K3 4","frames 3"]
-                assert orb_state(cv_dest)[10:]==(6,11,8,15)
+                assert orb_state(cv_dest)[10:]==(11,8,15,6)
                 capture("orbiter-prefixed-cv",cv_dest)
                 capture("orbiter-tempo-page",tempo)
-                print("PASS Orbiter five banks, seven independent destinations and unchanged shared sources")
+                print("PASS Orbiter five banks, CV encoder order Y/X1/X2/X3, seven independent destinations and unchanged shared sources")
                 drum=press("SEQ")*3+["knob PRESET 1","frames 3"]
                 solo=seq_state(drum+pad(0));assert solo[0]==1 and solo[8]==1,solo
                 duo=drum+pad(0)+pad(3)+pad(0)

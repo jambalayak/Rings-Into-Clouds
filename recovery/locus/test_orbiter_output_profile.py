@@ -2,10 +2,11 @@
 """Compile actual packed-routing and CV helpers; exhaust default gate parity."""
 import os, subprocess, tempfile
 from pathlib import Path
-from orbiter_output_profile import PACK, TRANSPORT, DIRECT
+from orbiter_output_profile import PACK, TRANSPORT, DIRECT, OUTPUTS
 src=r'''
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 enum { OP_STRUM, OP_PITCH, OP_DRUM, OP_MOD, OP_COUNT };
 volatile int16_t orb_param[OP_COUNT];
 enum { RS_DRUM_OFF, RS_DRUM_STANDARD, RS_DRUM_ORBITER };
@@ -15,6 +16,60 @@ volatile int16_t ls_param[1];
 volatile struct { uint8_t x[4]; } orb_view;
 int32_t rs_mod_sum[RS_CV_DESTINATIONS];
 '''+PACK+TRANSPORT+DIRECT+r'''
+// Capture the production output renderer's real text, geometry and encoder badges.
+enum { C_BG=0,C_LINE=1,C_WHITE=2,RS_PANEL_JADE=3,RS_PANEL_LILAC=4,RS_PANEL_CHAMP=5 };
+int FONT_O=0,FONT_D=0;
+unsigned panel_bank;
+unsigned labels, destinations, badges, groups;
+const unsigned order[]={0,1,2,6,3,4,5};
+const int starts[]={0,33,66,100,140,173,206};
+const char* expected_names[]={"T1","T2","T3","Y","X1","X2","X3"};
+const char* expected_dest[]={"R STR","CLK","D RIM","S FDB","R FRQ","S POS","S DNS"};
+void cv_begin(int w,int h,int){assert(w==240&&h==48);}
+void cv_rect(int,int,int,int,int){}
+void rs_fit(int x,int y,int w,const char* s,int ink){
+  const char* group_names[]={"TRIGGERS","MOD","PITCH / CV"};
+  const int group_start[]={0,100,140}, group_width[]={100,40,100};
+  const int group_ink[]={RS_PANEL_JADE,RS_PANEL_CHAMP,RS_PANEL_LILAC};
+  assert(groups<3&&x==group_start[groups]&&y==1&&w==group_width[groups]);
+  assert(!strcmp(s,group_names[groups])&&ink==group_ink[groups]);++groups;
+}
+int text_w(const int*,const char* s){return (int)strlen(s)*5;}
+int sky_ink(int ink,unsigned){return ink;}
+void cv_text(int x,int y,const int* f,const char* s,int ink){
+  const unsigned slot=y==19?labels++:destinations++;
+  assert(slot<7&&(y==19||y==34));
+  const int w=slot==3?40:33;
+  assert(x==starts[slot]+(w-text_w(f,s))/2);
+  assert(!strcmp(s,y==19?expected_names[slot]:expected_dest[slot]));
+  assert(f==(y==19?&FONT_O:&FONT_D));
+  assert(ink==(y==19?C_WHITE:slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));
+}
+void rs_knob_number(int x,int y,unsigned k,int ink){
+  const unsigned slot=panel_bank==2?badges:badges+3;
+  assert((panel_bank==2||panel_bank==3)&&slot<7&&x==starts[slot]+1&&y==17&&k==badges+1);
+  assert(ink==(slot<3?RS_PANEL_JADE:slot==3?RS_PANEL_CHAMP:RS_PANEL_LILAC));++badges;
+}
+void cv_blit(int x,int y){assert(x==0&&y==192);}
+void le_prepare(){}
+'''+OUTPUTS+r'''
+static void test_panel_order(){
+  const unsigned d[]={2,5,13,3,8,11,15};
+  rs_orb_set_source(OP_STRUM,1);rs_orb_set_source(OP_PITCH,1);rs_orb_set_source(OP_DRUM,2);
+  for(unsigned i=0;i<7;i++)rs_orb_set_dest(i,d[i]);
+  const int16_t saved[]={orb_param[0],orb_param[1],orb_param[2]};
+  for(unsigned slot=0;slot<7;slot++){
+    assert(rs_orb_panel_output(slot)==order[slot]);
+    assert(rs_orb_dest(rs_orb_panel_output(slot))==d[order[slot]]);
+  }
+  for(panel_bank=0;panel_bank<5;panel_bank++){
+    labels=destinations=badges=groups=0;
+    rs_orb_outputs();
+    assert(labels==7&&destinations==7&&groups==3);
+    assert(badges==(panel_bank==2?3u:panel_bank==3?4u:0u));
+    for(unsigned i=0;i<3;i++)assert(orb_param[i]==saved[i]);
+  }
+}
 int main() {
   for(unsigned i=0;i<8;i++){
     rs_orbiter_event_t o={{13,107,47,91},uint8_t(i&1),uint8_t((i>>1)&1),uint8_t((i>>2)&1)};
@@ -51,6 +106,7 @@ int main() {
   assert(rs_mod_sum[0]==(32+16)*512*50&&rs_mod_sum[12]==-32*512*50);
   for(unsigned i=1;i<12;i++)assert(!rs_mod_sum[i]);
   ls_param[LS_PLAY]=0;rs_orb_direct_cv();assert(rs_mod_sum[0]==48*512*50);
+  test_panel_order();
 }
 '''
 with tempfile.TemporaryDirectory() as work:
@@ -58,4 +114,4 @@ with tempfile.TemporaryDirectory() as work:
     (p/"routing.cpp").write_text(src)
     subprocess.run([os.getenv("CXX","c++"),"-std=c++11","-O2","-fsanitize=address,undefined","-fno-sanitize-recover=all",str(p/"routing.cpp"),"-o",str(p/"routing")],check=True)
     subprocess.run([str(p/"routing")],check=True)
-print("PASS production packed routing: defaults, 112 independent assignments, shared source isolation, gate/drum/pitch fan-in and direct CV")
+print("PASS production packed routing: defaults, 112 independent assignments, shared source isolation, gate/drum/pitch fan-in, direct CV, actual Stage 10S panel order/geometry/badges and unchanged packed storage")
