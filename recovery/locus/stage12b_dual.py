@@ -100,8 +100,12 @@ def apply(root, upstream):
     dsp=root/"third_party/eurorack/rings/dsp"
     for name in FILES:
         data=(upstream/"rings/dsp"/name).read_text()
-        assert "Permission is hereby granted" in data and not (dsp/name).exists(),name
-        (dsp/name).write_text(data)
+        assert "Permission is hereby granted" in data,name
+        target=dsp/name
+        if target.exists():
+            assert target.read_text()==data, ("existing vendor source differs",name)
+        else:
+            target.write_text(data)
     replace(dsp/"string_synth_part.cc",
         "  reverb_.Init(reverb_buffer);\n  chorus_.Init(reverb_buffer);\n  ensemble_.Init(reverb_buffer);",
         """  clear_fx_ = false;
