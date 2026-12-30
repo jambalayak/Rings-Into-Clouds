@@ -81,7 +81,7 @@ def apply(root):
     s=s[:j]+'''    if(rs_x_clock())rs_x_advance(s,c,base_samples,&o,(o.t1?1u:0u)|2u|(o.t3?4u:0u));
     else for(unsigned i=0;i<3;i++)rs_x_hold[i]=o.x[i];
 '''+s[j:];q.write_text(s)
-    s=q.read_text();i=s.index('static struct {uint8_t from[3],to[3];');j=s.index('uint32_t lseq_tick(',i);s=s[:i]+SLEW+'\n'+s[j:];q.write_text(s)
+    s=q.read_text();i=s.index('static struct {uint8_t from[3],to[3];');j=s.index('\n}',s.index('static void rs_orb_slew_tick(',i))+3;s=s[:i]+SLEW+'\n'+s[j:];q.write_text(s)
     replace(q,'if(rs_orb_has_dest(i+3,target)){sum+=(int)o->x[i]-64;', 'if(rs_orb_has_dest(i+3,target)){sum+=(int)(rs_x_mode()&&i<3?orb_view.x[i]:o->x[i])-64;')
     replace(q,'if(n&&x&&level)return','if(n&&x&&level&&!rs_x_mode())return')
     replace(q,'if(o.t1)++orb_view.t1;if(o.t3)++orb_view.t3;','''if(o.t1)++orb_view.t1;if(o.t3)++orb_view.t3;
