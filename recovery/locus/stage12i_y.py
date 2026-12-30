@@ -141,9 +141,9 @@ def main(root):
         return [list(map(int,l.split()[1:])) for l in s.splitlines() if l.startswith('YSHOW ')]
     d=rows('default',[])
     assert d[0][:4]==[16,31,16,0] and len({r[4] for r in d})>5,d
-    a=rows('fresh',['yset 0 11','yset 3 16','ydeja 0'])
-    b=rows('locked',['yset 0 11','yset 3 16','ydeja 500'])
-    assert [r[4] for r in a]==[r[4] for r in b] and len({r[4] for r in a})>8
+    a=rows('fresh',['yset 0 11','yset 1 24','yset 3 16','ydeja 0'])
+    b=rows('locked',['yset 0 11','yset 1 24','yset 3 16','ydeja 500'])
+    assert [r[4] for r in a]==[r[4] for r in b] and len({r[4] for r in a})>8,(a,b)
     _,s=run('ui',tap('SEQ')+['knob SELECT 4','frames 2','knob K1 1','knob K2 -3','knob K3 1','knob K4 1','frames 3','yshow',f'screen {work/"y-bank.ppm"}','ystore'])
     print(s);assert 'YSHOW 12 28 17 1 ' in s and 'Y STORE PASS' in s
     from PIL import Image
