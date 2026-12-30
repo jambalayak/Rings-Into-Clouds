@@ -196,14 +196,14 @@ static void rs_orb_direct_cv(){
 
 def persistence(a):
     s=a.read_text()
-    start=s.index("#define BANK_MAGIC 0x52535033u")
+    start=s.index("#define BANK_MAGIC 0x52535036u")
     end=s.index("static bank_t bank FW_POOL;",start)
     old=s[start:end]
     struct_end=old.index("/* Same header")
     types=old[:struct_end]
-    v3=types.replace("BANK_MAGIC 0x52535033u","BANK_MAGIC_V3 0x52535033u").replace("project_t","project_v3_t").replace("bank_t","bank_v3_t")
-    new=types.replace("0x52535033u","0x52535034u").replace("    le_mod_config_t mod;","    le_mod_config_t mod;\n    uint8_t extra[7][4];\n    int16_t r2[LE_R2_COUNT];\n    uint8_t r2_standard,reserved[3];")
-    assertions=old[struct_end:].replace("sizeof(project_t)","sizeof(project_v3_t)").replace("sizeof(bank_t)","sizeof(bank_v3_t)")
+    v3=types.replace("BANK_MAGIC 0x52535036u","BANK_MAGIC_V6 0x52535036u").replace("project_t","project_v6_t").replace("bank_t","bank_v6_t")
+    new=types.replace("0x52535036u","0x52535037u").replace("    le_mod_config_t mod;","    le_mod_config_t mod;\n    uint8_t extra[7][4];\n    int16_t r2[LE_R2_COUNT];\n    uint8_t r2_standard,reserved[3];")
+    assertions=old[struct_end:].replace("sizeof(project_t)","sizeof(project_v6_t)").replace("sizeof(bank_t)","sizeof(bank_v6_t)")
     s=s[:start]+v3+new+assertions+s[end:]
     a.write_text(s)
     replace(a,"static void capture_extra(project_t* p)",'''
@@ -227,14 +227,23 @@ static void capture_extra(project_t* p)''')
     for(unsigned i=0;i<LE_R2_COUNT;i++)le_r2_set(i,p->r2[i]);
     rs_r2_standard=p->r2_standard&3u;''')
     replace(a,"            mod_defaults(&bank.p[i-1].mod);","            mod_defaults(&bank.p[i-1].mod);r2_project_defaults(&bank.p[i-1]);")
-    replace(a,"    /* V2 banks occupy",'''    /* V3 used the original two packed routes. Copy backwards to retain both slots. */
-    if(len==(int)sizeof(bank_v3_t)&&bank.magic==BANK_MAGIC_V3&&bank.size==sizeof(bank_v3_t)&&bank.active<2&&(bank.valid&~3u)==0){
+    # V3–V6 shared the same layout; retire their old in-place migration
+    # from the new-size check and migrate only after copying their old records.
+    replace(a,"(bank.magic==BANK_MAGIC||bank.magic==BANK_MAGIC_V5||bank.magic==BANK_MAGIC_V4||bank.magic==BANK_MAGIC_V3)","bank.magic==BANK_MAGIC")
+    st=a.read_text();i=st.index("        if(bank.magic!=BANK_MAGIC){",st.index("static void read_bank"));j=st.index("\n        }",i)+10;a.write_text(st[:i]+st[j:])
+    replace(a,"    /* V2 banks occupy",'''    /* V3–V6 used the original two packed routes. Retain both slots. */
+    if(len==(int)sizeof(bank_v6_t)&&(bank.magic==BANK_MAGIC_V6||bank.magic==BANK_MAGIC_V5||bank.magic==BANK_MAGIC_V4||bank.magic==BANK_MAGIC_V3)&&bank.size==sizeof(bank_v6_t)&&bank.active<2&&(bank.valid&~3u)==0){
         uint8_t* first=(uint8_t*)&bank.p[0];
         for(unsigned i=2;i>0;i--){
-            uint8_t* src=first+(i-1)*sizeof(project_v3_t);
+            uint8_t* src=first+(i-1)*sizeof(project_v6_t);
             uint8_t* dst=(uint8_t*)&bank.p[i-1];
-            for(unsigned j=sizeof(project_v3_t);j>0;j--)dst[j-1]=src[j-1];
+            for(unsigned j=sizeof(project_v6_t);j>0;j--)dst[j-1]=src[j-1];
             r2_project_defaults(&bank.p[i-1]);
+            if(bank.magic!=BANK_MAGIC_V6){
+                if(bank.magic==BANK_MAGIC_V3)bank.p[i-1].mod.env_source=0;
+                migrate_reverb(&bank.p[i-1]);
+                for(unsigned j=0;j<4;j++)if(bank.p[i-1].mod.lfo[j].unipolar>1u)bank.valid&=(uint8_t)~(1u<<(i-1));
+            }
             if(!valid_core(&bank.p[i-1].core)||!le_mod_valid(&bank.p[i-1].mod))bank.valid&=(uint8_t)~(1u<<(i-1));
         }
         bank.magic=BANK_MAGIC;bank.size=sizeof bank;return;
