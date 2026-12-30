@@ -4,6 +4,9 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2026-12-30 — Stages 12G–12L all VERIFIED
+- Final cumulative commit `46234c3cd0f196fa03be2877d96ef783a4350655`, branch `feature/resonant-sky-stage12l-learn-selfpatch`, [CI 52712720802](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52712720802) SUCCESS, all 48 production regression/native verification steps. 12L sample histories, independent lock playback, six custom scales, physical key learning, explicit X-clock and CV self-patch, V8/V9 preset migration and exact legacy audio all passed. Native RAM/POOL/flash free 4132/8572/236412 B, floors 4096/8192 retained, app SHA256 `4d77269135a6713d4f42d869b3bf770ee72522525ab8149a4f7d276ef6ee8622`. Verification artifact 18223704297, ZIP SHA256 `edef604e4506056f3810a99fa96135728d0abfe18bef049c4209eabf7cc9dac0` independently matched. New virtual CV input is keyboard/MIDI, not analog; gate timing retains existing 1ms/24PPQN scheduler, actual Harbor performance pending. No packaging, merging or flashing. Ready for authorized packaging of this verified source.
+
 ## 2026-12-30 — Stage 12L first run reached passing behavioral tests; final build retry
 - Initial `3424917fc80801a4acfd2826f30d2fbcbec3d2fe` [CI 52711737231](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52711737231) passed previous stages and 12L behavioral assertions through sample/lock, self clock, self CV, physical keyboard learn and LEARN STORE/LEGACY PASS. Failed only when Python parsed "LEARN STORE PASS" as numeric UI data before the native build step. Parser-only fix `46234c3cd0f196fa03be2877d96ef783a4350655`, [CI 52712720802](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52712720802) pending. No package/merge/flash.
 
