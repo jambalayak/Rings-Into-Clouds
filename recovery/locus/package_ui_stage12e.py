@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Package only the previously verified native Stage 12E dual-Resonator workflow."""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import sys
+
+NAME = "RESONANT-SKY-UI-stage12E.fwsc"
+PRODUCT = "FM-1_902"
+APP_SHA = "ed548ad33ab4c0678954f8992cba843d152bc5d21806b358c24ebeb16e9c6ec7"
+OTA_SHA = "42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4"
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+def main(root):
+    out = root / "build"
+    report = json.loads((out / "stage12e/panel.json").read_text())
+    routing = json.loads((out / "stage12d/routing.json").read_text())
+    app = (out / "app.bin").read_bytes()
+    ota = (out / "loader/ota.bin").read_bytes()
+    require(not list(out.rglob("*.fwsc")), "unexpected preexisting package")
+    require(all(report[k] for k in ("r1_exact", "r2_exact", "shared_dials_pixel_exact")), "matched panel/audio gate")
+    require(routing["route_slots"] == 28 and routing["route_save"] and routing["v6_migration"] and routing["standard_r2"], "four-route/preset gate")
+    require(routing["app_sha256"] == "91f259b3358f67c27a1080a60efc749c4c7aa16eed65a6628d32304760ebffd9", "Stage 12D baseline mismatch")
+    require(report["ram_free"] == 4108 and report["pool_free"] == 11104, "reserve drift")
+    require(sha(app) == report["app_sha256"] == APP_SHA, "app hash differs from tested target")
+    require(sha(ota) == OTA_SHA, "loader hash differs from tested target")
+    require(len(app) == 330688 and report["flash_free"] == 250876, "flash/app size drift")
+    report.update(source="145649e82597d12a2599caa4ee2a5f3714ccea30", app_bytes=len(app),
+                  app_slot=581564, loader_ota_bytes=len(ota), loader_ota_sha256=sha(ota),
+                  project_reserves_pass=True, route_slots=28, route_save=True, v6_migration=True)
+    sys.path.insert(0, str(root / "tools"))
+    import fm1pkg_make as pkg
+    flash = pkg.flash_image(app, pkg.KEY)
+    raw = pkg.ufw(flash, ota, PRODUCT)
+    # Parse the native package, check marker identity, header/table/data CRCs,
+    # and decode the app from the extracted flash payload.
+    identity = "".join(chr((raw[i*48+47]-i-1)&255) for i in range(20) if raw[i*48+47] != 0x7d)
+    require(identity == PRODUCT, "product marker mismatch")
+    logical = b"".join(raw[i*48:i*48+47] for i in range(20)) + raw[960:]
+    hdr = bytearray(logical[:64])
+    pkg.enc(hdr, 0, 64)
+    hcrc, tcrc, total, count = struct.unpack_from("<HHIH", hdr)
+    require(hcrc == pkg.crc16(hdr[2:]) and total == len(logical) and count == 2, "header invalid")
+    table = logical[64:64+80*count]
+    require(tcrc == pkg.crc16(table), "table CRC")
+    for i, (name, expected, typ) in enumerate((("flash.bin", flash, 0), ("ota.bin", ota, 100))):
+        e = bytearray(table[i*80:(i+1)*80])
+        pkg.enc(e, 0, 80)
+        t, idx, crc, _, off, size, _ = struct.unpack_from("<HHHHIII", e)
+        data = logical[off:off+size]
+        require(t == typ and idx == i and e[64:].split(b"\0")[0].decode() == name, "entry identity")
+        require(data == expected and pkg.crc16(data) == crc, "entry payload or CRC")
+    app_region = bytearray(flash[0x4000:0x4000+0x120+pkg.APP_SLOT])
+    pkg.sfc(app_region, 0, len(app_region), 0, pkg.KEY)
+    require(bytes(app_region[0x120:0x120+len(app)]) == app, "decoded app mismatch")
+    require(bytes(app_region[0x120+len(app):]) == b"\xff"*report["flash_free"], "flash padding mismatch")
+    dest = out / NAME
+    dest.write_bytes(raw)
+    require(len(raw) == 610152, "container size drift")
+    checksum = sha(dest.read_bytes())
+    (out / "SHA256SUMS").write_text(f"{checksum}  {NAME}\n")
+    report.update(package=NAME, product=PRODUCT, package_bytes=len(raw), package_sha256=checksum,
+                  package_crc_checks=True, decoded_app_matches=True)
+    (out / "package-verification.json").write_text(json.dumps(report, indent=2)+"\n")
+    print(json.dumps(report, indent=2))
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve())
