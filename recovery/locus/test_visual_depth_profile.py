@@ -204,15 +204,15 @@ def main(root):
                 tuned=seq_state(edit)
                 assert tuned[6]&1 and tuned[7]==on[7]+1,(on,tuned)
                 capture("sequencer-melody",edit)
-                # SELECT opens a shared routing bank. Verify independent
+                # EDIT opens a shared routing view. Verify independent
                 # source choices, page exit, and bidirectional Orbiter parity.
-                route=["knob SELECT 1","frames 3"]
+                route=press("EDIT")
                 mroutes=melody+route+["knob K1 10","knob K2 10","knob K3 10","knob K4 1","frames 4"]
                 ms=seq_state(mroutes)
-                assert ms[10:14]==(1,1,1,2) and ms[14]==blank[14],ms
+                assert ms[10:14]==(128,1,1,2) and ms[14]==blank[14],ms
                 assert seq_state(mroutes+pad(0))[:10]==ms[:10]
                 capture("routing-melody",mroutes)
-                editor=mroutes+["knob SELECT -1","frames 3"]
+                editor=mroutes+route
                 assert seq_state(editor)[10:]==(0,*ms[11:]),seq_state(editor)
                 droutes=editor+press("SEQ")+route
                 ds=seq_state(droutes)
@@ -220,13 +220,18 @@ def main(root):
                 capture("routing-drums",droutes)
                 update=droutes+["knob K2 -10","knob K3 -1","frames 3"]
                 us=seq_state(update)
-                assert us[10:14]==(1,1,0,1),us
-                # SEQ goes back to Orbiter; its own third bank uses the
-                # same fields, so K1 changes are visible in Melody.
-                back=update+press("SEQ")+["knob SELECT 3","frames 3","knob K1 -10","frames 3"]+press("SEQ")+route
+                assert us[10:14]==(128,1,0,1),us
+                # Shared routing from Orbiter is visible in Melody.
+                back=update+press("SEQ")+route+["knob K1 -10","frames 3"]+press("SEQ")+route
                 bs=seq_state(back)
-                assert bs[0]==0 and bs[10:14]==(1,1,0,1) and bs[14]==us[14],bs
-                print("PASS shared sequencer source selection unaffected by per-output assignments")
+                assert bs[0]==0 and bs[10:14]==(128,0,0,1) and bs[14]==us[14],bs
+                assert seq_state(melody+["knob SELECT 1","frames 3"])[10]==0
+                assert seq_state(mroutes+["knob SELECT -1","frames 3"])[10]==128
+                # Held EDIT + key records a note, not a routing toggle.
+                entered=seq_state(melody+["btn EDIT","frames 2","key 0 down","frames 2","key 0 up","frames 2","btn EDIT up","frames 3"])
+                assert entered[10]==0 and entered[6]&1,entered
+                assert seq_state(editor+route+route)[10:]==seq_state(editor)[10:]
+                print("PASS EDIT routing from Melody, Drums and Orbiter; held note entry and SELECT isolation")
                 def orb_states(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_ORB_TRACE="1"),
                         input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,
@@ -268,6 +273,14 @@ def main(root):
                     assert crop(original,x0,x1,24,37)==crop(changed,x0,x1,24,37) # labels stay put
                     assert crop(original,x0,x1,37,50)!=crop(changed,x0,x1,37,50) # values beneath labels
                 assert crop(original,0,240,50,240)==crop(changed,0,240,50,240)
+                # EDIT rejoins each original generator bank without altering
+                # destination IDs; SELECT during the route view is ignored.
+                for n in range(7):
+                    entry=orb+nxt*n
+                    resumed=entry+route+["knob SELECT 3","frames 3"]+route
+                    assert orb_state(resumed)==orb_state(entry)
+                capture("orbiter-edit-on",orb+nxt*4+route)
+                capture("orbiter-edit-off",orb+nxt*4+route+route)
                 assert orb_state(orb+nxt*7)[0]==0
                 assert orb_state(orb+["knob SELECT -1","frames 3"])[0]==6
                 def rate_state(cmd):
