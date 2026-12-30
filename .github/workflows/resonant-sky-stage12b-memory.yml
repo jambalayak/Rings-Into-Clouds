@@ -1,9 +1,9 @@
-name: RESONANT SKY Stage 12B1 Resonator memory regression
+name: RESONANT SKY Stage 12B dual Resonator native integration
 on:
   workflow_dispatch:
   push:
     branches: [feature/resonant-sky-stage12b-dual-resonator]
-    paths: ['.github/workflows/resonant-sky-stage12b-memory.yml', 'recovery/locus/stage12b_memory.py']
+    paths: ['.github/workflows/resonant-sky-stage12b-memory.yml', 'recovery/locus/stage12b_memory.py', 'recovery/locus/stage12b_dual.py']
 permissions:
   contents: read
 jobs:
@@ -135,10 +135,14 @@ jobs:
         run: test -z "$(find .locus-reference/build -name '*.fwsc' -print)"
       - name: Compare R1 audio and link memory candidate
         run: python3 recovery/locus/stage12b_memory.py .locus-reference
+      - name: Integrate and compare independent explicit R2 audio
+        run: python3 recovery/locus/stage12b_dual.py .locus-reference .rings-upstream
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: resonant-sky-stage12b-memory
-          path: .locus-reference/build/stage12b/memory.json
+          path: |
+            .locus-reference/build/stage12b/memory.json
+            .locus-reference/build/stage12b/dual.json
           include-hidden-files: true
           if-no-files-found: warn
