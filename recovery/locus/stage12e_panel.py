@@ -58,7 +58,7 @@ static void rs_r2_page(void){
         if(sig)rs_disk(x,base-h,1,RS_PANEL_CHAMP);
     }
     /* R2's independent PRESET volume remains visible without moving knobs. */
-    char b[16]="PRST VOL ";
+    char b[16]="VOL ";
     fmt_int(b+str_len(b),(volume+5)/10);
     cv_text(4,64,&FONT_O,b,RS_PANEL_CHAMP);
     cv_blit(0,163);le_prepare();
@@ -131,7 +131,7 @@ def main(root):
     r2after,_=run("r2-after",prefix+tap("HOME")+notes)
     assert r1before==r1after and r2before==r2after,"audio changed by panel update"
     _,rows=run("panels",prefix+["r2ui"]+screen("R1")+tap("HOME")+["r2ui"]+screen("R2")+
-        ["r2set 4 300","r2set 3 600","frames 3"]+screen("R2-matched")+
+        ["r2set 4 300","r2set 3 600","r2set 2 500","frames 3"]+screen("R2-matched")+
         ["key 7 down","frames 20"]+screen("R2-playing")+["key 7 up"]+tap("HOME")+["r2ui"]+tap("HOME")+["r2ui"])
     assert [r[:3] for r in rows]==[[1,0,0],[0,1,0],[0,0,1],[1,0,0]],rows
     _,controls=run("controls",prefix+tap("HOME")+["r2ui","knob ALGO 1","knob SELECT 1","knob PRESET 2","knob K1 1","knob K2 -1","knob K3 2","knob K4 -2","frames 2","r2ui"]+screen("R2-controls")+tap("OCT+")+["r2ui"])
