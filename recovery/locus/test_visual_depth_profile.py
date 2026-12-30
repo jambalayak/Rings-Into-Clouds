@@ -60,7 +60,15 @@ def main(root):
     for left,top,width,height in ((0,24,90,26),(150,24,90,26)):
         for x,y,w,h,_ in tiles:
             assert x+w<=left or left+width<=x or y+h<=top or top+height<=y
-    print("PASS compact Orbiter generator tiles and 55px footer geometry")
+    app=variant[s.sky.APP]
+    assert b'slot>=4?h-21:h-14,&FONT_O,name,label' in app
+    assert b'cv_text(4,4,&FONT_S,"Orbiter",C_WHITE);' in app
+    assert b'cv_text(4,13,&FONT_O,"EDIT: OFF",C_GRAY);' in app
+    assert b'cv_blit(0,159);le_prepare();' in app
+    assert sum(1 if c==" " else round(font.getlength(c)) for c in "EDIT: OFF")<=50
+    for x,y,w,h,radius in tiles[4:]:
+        assert h-21-(2*radius+4)==7
+    print("PASS compact Orbiter generator tiles, seven pixel label gap for lower four controls, edit label above routing and 55px footer geometry")
     hit=["master 900","midi 0x90 60 110","frames 5"]
     release=["midi 0x80 60 0","frames 30"]
     cases={}
@@ -280,7 +288,10 @@ def main(root):
                     resumed=entry+route+["knob SELECT 3","frames 3"]+route
                     assert orb_state(resumed)==orb_state(entry)
                 capture("orbiter-edit-on",orb+nxt*4+route)
-                capture("orbiter-edit-off",orb+nxt*4+route+route)
+                edit_off=capture("orbiter-edit-off",orb+nxt*4+route+route)
+                assert crop(edit_off,0,54,159,185)==crop(original,0,54,159,185)
+                assert len(set(crop(edit_off,0,54,172,184)[i:i+3] for i in range(0,54*12*3,3)))>1
+                capture("orbiter-compact-labels",orb)
                 assert orb_state(orb+nxt*7)[0]==0
                 assert orb_state(orb+["knob SELECT -1","frames 3"])[0]==6
                 def rate_state(cmd):
@@ -353,7 +364,7 @@ def main(root):
                 assert len({graph(idle),graph(slew),graph(quant),graph(root_frame)})==4
                 # Scale-only edit redraws its name; all other generator tiles stay fixed.
                 selected=capture("orbiter-steps-scale-only",steps+["knob K2 3","frames 3"])
-                assert crop(idle,170,240,173,184)!=crop(selected,170,240,173,184)
+                assert crop(idle,170,240,164,176)!=crop(selected,170,240,164,176)
                 assert crop(idle,0,170,24,240)==crop(selected,0,170,24,240)
                 assert crop(idle,0,240,185,240)==crop(root_frame,0,240,185,240)
                 assert crop(idle,0,120,50,185)==crop(quant,0,120,50,185)

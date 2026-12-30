@@ -350,8 +350,8 @@ static const char* rs_orb_scale_name(unsigned s){
  * its label; the second encoder badge appears only in the STEPS bank. */
 static void rs_orb_scale_label(void){
     cv_begin(70,24,C_BG);
-    if(panel_bank==2)rs_knob_number(2,0,2,RS_PANEL_JADE);
-    cv_text(2,12,&FONT_T,rs_orb_scale_name(rs_orb_scale()),C_WHITE);
+    if(panel_bank==2)rs_knob_number(2,15,2,RS_PANEL_JADE);
+    cv_text(2,5,&FONT_T,rs_orb_scale_name(rs_orb_scale()),C_WHITE);
     cv_blit(170,161);le_prepare();
 }
 /* Miniature waveform in the usual last-touched header value area.
@@ -508,7 +508,7 @@ def apply(files,sky,rep,seq_path):
         "sky_dial(w/2,r+4,r,slot==1?(int32_t)(rs_orb_rate_index(v)*1000u/(RS_ORB_RATE_COUNT-1)):v,&PRM[id],key);")
     a=rep(a,"cv_text((w-text_w(&FONT_O,orb_names[slot]))/2,h-14,&FONT_O,orb_names[slot],label);",
         """const char* name=slot==1?rs_orb_rate_label(v):orb_names[slot];
-        cv_text((w-text_w(&FONT_O,name))/2,h-14,&FONT_O,name,label);""")
+        cv_text((w-text_w(&FONT_O,name))/2,slot>=4?h-21:h-14,&FONT_O,name,label);""")
     start=a.index(b"static void rs_orb_outputs(void)")
     end=a.index(b"static void draw_orbiter_panel(void)",start)
     a=a[:start]+OUTPUTS.encode()+b"\n"+a[end:]

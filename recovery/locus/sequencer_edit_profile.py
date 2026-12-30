@@ -17,8 +17,19 @@ static const uint8_t rs_seq_route_ids[]={O_STRUM,O_PITCH,O_DRUM};""")
     a=rep(a,'rs_fit(0,10,240,panel_is_orbiter(page)?"SEL -: X / +: T":"SELECT -: STEPS",C_GRAY);',
         'rs_fit(0,10,240,"EDIT: ON",RS_PANEL_JADE);')
     a=rep(a,'rs_fit(101,59,84,"SEL+ ROUTE",C_GRAY);','rs_fit(101,59,84,"EDIT: OFF",C_GRAY);')
-    a=rep(a,'cv_text(4,4,&FONT_S,"Orbiter",C_WHITE);',
-        'cv_text(4,0,&FONT_S,"Orbiter",C_WHITE);\n        cv_text(4,14,&FONT_T,"EDIT: OFF",C_GRAY);')
+    # The free lower-left tile below T BIAS is directly above routing.
+    # Preserve the regular full-size title and last-touched header value.
+    start=a.index(b"static void draw_orbiter_panel(void)")
+    end=a.index(b"\n}",start)+2
+    panel=a[start:end]
+    panel=rep(panel,"if(force)lcd_fill(0,0,240,240,C_BG);",
+        """if(force){
+        lcd_fill(0,0,240,240,C_BG);
+        cv_begin(54,26,C_BG);
+        cv_text(4,13,&FONT_O,"EDIT: OFF",C_GRAY);
+        cv_blit(0,159);le_prepare();
+    }""")
+    a=a[:start]+panel+a[end:]
     # Route screen owns only K1..K3; SELECT no longer enters/exits it.
     start=a.index(b"    if(in->knob[FW_KNOB_SELECT]){",a.index(b"static void seq_keys("))
     end=a.index(b"    int pat=",start)
