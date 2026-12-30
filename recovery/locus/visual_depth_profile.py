@@ -14,6 +14,7 @@ import orbiter_routing_page as orb_pages
 import orbiter_output_profile as orb_outputs
 import sequencer_edit_profile as seq_edit
 import lfo_dashboard_profile as lfo_dash
+import arpeggiator_profile as arp
 sky=prev.sky
 rep=sky.replace
 FONT_GEN="tools/gen_font.py"
@@ -95,6 +96,7 @@ static void rs_oct_hint(uint16_t ink){
     orb_outputs.apply(files,sky,rep,ratchet.SEQ)
     files[sky.APP]=seq_edit.apply(files[sky.APP],rep)
     files[sky.APP]=lfo_dash.apply(files[sky.APP],rep)
+    arp.apply(files,sky,rep,ratchet.SEQ)
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
     assert hashlib.sha256(data).hexdigest()==FONT_SHA

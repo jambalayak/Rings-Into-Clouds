@@ -151,9 +151,14 @@ def main(root):
         le_drum_send=0;
     }
 """+hook)
+                app=app.replace(hook,b"""    if(getenv("RS_ARP_UI"))printf("RS_ARP_UI %d %d %d %d %d %d %u\\n",page==P_ARP,page==P_PATCH,(int)ls_param[LS_CHANCE],(int)ls_param[LS_RATE],(int)ls_param[LS_TARGET],(int)ls_param[LS_SHAPE],(unsigned)mod_src);\n"""+hook)
                 (root/s.sky.APP).write_bytes(app)
+                seqpath=root/s.ratchet.SEQ
+                seqpath.write_bytes(b"#include <stdio.h>\n#include <stdlib.h>\n"+files[s.ratchet.SEQ].replace(b"        return 1;\n    }\n    ls_view.arp_clock",b'        if(getenv("RS_ARP_NOTES"))printf("RS_ARP_NOTE %d\\n",(int)*note);\n        return 1;\n    }\n    ls_view.arp_clock'))
             d.build(root,root/s.sky.ENGINE,files[s.sky.ENGINE],work)
             for name,cmd in cases.items():
+                if name=="patchbay" and label=="depth":cmd=press("ENV")*3
+                elif name=="patchbay":cmd=press("ARP")+["frames 6"]
                 stem=work/f"{label}-{name}"
                 if name=="transition-stress":
                     env=dict(os.environ,RS_RINGS_TRACE=str(stem.with_suffix(".rings")),
@@ -215,6 +220,23 @@ def main(root):
                 capture("lfo-routes",two)
                 capture("lfo-sync",press("LFO")+press("EDIT"))
                 print("PASS LFO dashboard routes independent of oscillator navigation")
+                def arp_run(cmd,trace):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,**{trace:"1"}),
+                        input="\n".join(cmd+["quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                    return [tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_ARP_UI " if trace=="RS_ARP_UI" else "RS_ARP_NOTE ")]
+                arp=press("ARP")
+                assert arp_run(arp,"RS_ARP_UI")[-1][:6]==(1,0,0,3,1,1050)
+                edits=arp+["knob K1 1","knob K2 1","knob K3 1","knob K4 -25","frames 3"]
+                assert arp_run(edits,"RS_ARP_UI")[-1][:6]==(1,0,1,4,2,1025)
+                assert arp_run(press("ENV")*3,"RS_ARP_UI")[-1][1]==1
+                assert arp_run(press("ENV")*3,"RS_ARP_UI")[-1][-1]==8
+                chord=["midi 0x90 60 100","midi 0x90 64 100","midi 0x90 67 100","frames 60"]
+                release=["midi 0x80 60 0","midi 0x80 64 0","midi 0x80 67 0","frames 60"]
+                notes=arp_run(edits+chord,"RS_ARP_NOTES")
+                assert len(notes)>=6 and notes[:6]==[(60,),(64,),(67,),(72,),(76,),(79,)],notes
+                assert arp_run(edits+chord+release,"RS_ARP_NOTES")==notes
+                capture("arp",edits)
+                print("PASS ARP physical encoders, MIDI chord, release and relocated ENV patchbay")
                 # Stage 10M: actual FM-1 key press, held edit, and release.
                 def seq_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_SEQ_TRACE="1"),
