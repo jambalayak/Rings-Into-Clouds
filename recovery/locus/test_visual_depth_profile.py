@@ -235,6 +235,9 @@ def main(root):
                 notes=arp_run(edits+chord,"RS_ARP_NOTES")
                 assert len(notes)>=6 and notes[:6]==[(60,),(64,),(67,),(72,),(76,),(79,)],notes
                 assert arp_run(edits+chord+release,"RS_ARP_NOTES")==notes
+                saved_arp=edits+press("SAVE")*2+press("ARP")
+                recalled_arp=saved_arp+["knob K1 -1","knob K2 -1","knob K3 -1","knob K4 25","frames 3"]+press("SAVE")+press("EDIT")+press("ARP")
+                assert arp_run(recalled_arp,"RS_ARP_UI")[-1][:6]==(1,0,1,4,2,1025)
                 capture("arp",edits)
                 print("PASS ARP physical encoders, MIDI chord, release and relocated ENV patchbay")
                 # Stage 10M: actual FM-1 key press, held edit, and release.

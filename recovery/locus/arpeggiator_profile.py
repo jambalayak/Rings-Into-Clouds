@@ -182,7 +182,7 @@ uint32_t ls_arp_key_snapshot(uint32_t raw);""")
     if(changing_page&&rs_lfo_page(page)){""")
     a=rep(a,"    if(rs_lfo_page(page)){rs_lfo_dashboard();shown_page=page;return;}","    if(page==P_ARP){rs_arp_page();shown_page=page;return;}\n    if(rs_lfo_page(page)){rs_lfo_dashboard();shown_page=page;return;}")
     a=rep(a,"    }else if(rs_lfo_page(page)){\n        if(!changing_page)rs_lfo_input(in);","    }else if(page==P_ARP){\n        if(!changing_page)rs_arp_input(in);\n    }else if(rs_lfo_page(page)){\n        if(!changing_page)rs_lfo_input(in);")
-    a=rep(a,"static void app_frame(const fw_input_t* in)",COLLECT+"\nstatic void app_frame(const fw_input_t* in)")
+    a=rep(a,"void app_frame(const fw_input_t* in)",COLLECT+"\nvoid app_frame(const fw_input_t* in)")
     a=rep(a,"    const unsigned midi_onset=midi_in();","""    ++ls_view.arp_epoch;RING_PUBLISH();
     const unsigned midi_onset=midi_in();
     RING_PUBLISH();++ls_view.arp_epoch;""")
