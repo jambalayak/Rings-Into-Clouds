@@ -261,7 +261,7 @@ def main(root):
     assert run('selfcv-off',inputs+tap('PLAY')+['frames 160'])[0]!=run('selfcv-on',inputs+['selfcv']+tap('PLAY')+['frames 160'])[0],'self-patched spread did not alter routed pitch'
     _,s=run('ui',tap('SEQ')+['knob SELECT 7','frames 2','knob K1 1','knob K2 1','knob K3 1','frames 3','key 7 down','frames 2','key 7 up','frames 2','learnshow',f'screen {work/"learn-bank.ppm"}','learnstore','learnlegacy'])
     print(s);assert 'LEARN 1 1 1 7 ' in s and 'LEARN STORE PASS' in s and 'LEARN LEGACY PASS' in s
-    ui=[list(map(int,l.split()[1:])) for l in s.splitlines() if l.startswith('LEARN ')];assert ui[0][4] not in (0,4095),ui
+    ui=[list(map(int,l.split()[1:])) for l in s.splitlines() if l.startswith('LEARN ') and l.split()[1].isdigit()];assert ui[0][4] not in (0,4095),ui
     from PIL import Image
     Image.open(work/'learn-bank.ppm').save(work/'learn-bank.png')
     subprocess.run([sys.executable,'tools/sim.py','--test'],cwd=root,check=True)
