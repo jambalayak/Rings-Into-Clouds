@@ -18,6 +18,8 @@ static inline void rs_y_migrate(void){
     orb_param[OP_BIAS]=(int16_t)rs_orb_control(OP_BIAS);
     orb_param[OP_MOD]=0;
 }
+static inline int rs_cv_norm(unsigned v);
+static inline int rs_cv_cents(unsigned v);
 static inline int rs_cv_lane_norm(unsigned i,unsigned v){return i==3?(int)v-64:rs_cv_norm(v);}
 static inline int rs_cv_lane_cents(unsigned i,unsigned v){
     if(i==3)return ((int)v-64)*6000/(v>64?63:64);
