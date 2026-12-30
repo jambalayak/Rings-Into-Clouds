@@ -67,7 +67,16 @@ static void rs_orb_route_page(void){
             const char* name=rs_orb_dest_name(i,rs_orb_route(i,r));
             int x=k*34,active=r==row&&((k>=3)==cv);
             if(active)cv_rect(x+1,3,32,1,ink);
-            rs_fit(x,15,34,name,sky_ink(ink,active));
+            const char* suffix=name;
+            while(*suffix&&*suffix!=' ')++suffix;
+            if(*suffix){
+                char prefix[4]={0,0,0,0};
+                unsigned n=(unsigned)(suffix-name);
+                if(n>3)n=3;
+                for(unsigned z=0;z<n;z++)prefix[z]=name[z];
+                rs_fit(x,5,34,prefix,sky_ink(ink,active));
+                rs_fit(x,20,34,suffix+1,sky_ink(ink,active));
+            }else rs_fit(x,15,34,name,sky_ink(ink,active));
         }
         cv_blit(0,58+r*40);le_prepare();
     }
@@ -179,12 +188,15 @@ static void rs_orb_direct_cv(){
     replace(a,'static const char* const rs_seq_route_names[]={"STRUM","V/OCT","DRUMS"};','static const char* const rs_seq_route_names[]={"R1 STR","R1 PIT","DRUMS"};')
     st=a.read_text();i=st.index("static void rs_seq_routes(void)");j=st.index("\n}",i)
     st=st[:j]+'''
+    if(force||panel_values[3]!=rs_r2_standard){
+    panel_values[3]=rs_r2_standard;
     cv_begin(240,44,C_BG);
     rs_knob_number(8,5,4,RS_PANEL_LILAC);
     rs_fit(30,13,100,"R2 STANDARD",C_HI);
     static const char* const opts[]={"OFF","R2 STR","R2 PIT","BOTH"};
     rs_fit(143,13,94,opts[rs_r2_standard&3u],RS_PANEL_CHAMP);
-    cv_blit(0,156);le_prepare();'''+st[j:]
+    cv_blit(0,156);le_prepare();
+    }'''+st[j:]
     a.write_text(st)
     replace(a,"    }else if(page==P_HOME){\n        const int delta=in->knob[FW_KNOB_ALGO];","""        if(!seq_edit_switched&&!changing_page){
             int n=(int)rs_r2_standard+in->knob[FW_KNOB_4];
@@ -279,6 +291,25 @@ def main(root):
         for(unsigned i=0;i<7;i++)for(unsigned r=0;r<4;r++)if(rs_orb_route(i,r)!=(i<3?16:21))abort();
         printf("ROUTE SAVE PASS\n");
     }
+    if (str_eq(cmd, "legacyroute")) {
+        bank_v6_t old={0};
+        project_t tmp={0};
+        old.magic=BANK_MAGIC_V6;old.size=sizeof old;old.active=1;old.valid=3;
+        for(unsigned slot=0;slot<2;slot++){
+            rs_orb_set_route(0,0,slot?7:8);rs_orb_set_route(0,1,slot?8:7);
+            capture_core(&tmp.core);capture_extra(&tmp);
+            memcpy(&old.p[slot],&tmp,sizeof old.p[slot]);
+        }
+        if(fw_store_save(0,&old,sizeof old))abort();
+        read_bank(0);
+        if(bank.valid!=3||bank.active!=1||bank.magic!=BANK_MAGIC)abort();
+        for(unsigned slot=0;slot<2;slot++){
+            restore_project(&bank.p[slot]);
+            if(rs_orb_route(0,0)!=(slot?7:8)||rs_orb_route(0,1)!=(slot?8:7)||rs_orb_route(0,2)!=1||rs_orb_route(0,3)!=1||le_r2_get(LE_R2_VOLUME)!=500)abort();
+        }
+        printf("LEGACY ROUTE PASS\n");
+    }
+    if (str_eq(cmd, "r2standard")) rs_r2_standard=3;
     if (str_eq(cmd, "r2route")) {
         for(unsigned i=0;i<7;i++)for(unsigned r=0;r<4;r++)rs_orb_set_route(i,r,1);
         rs_orb_set_route(1,3,16);rs_orb_set_route(3,3,16);
@@ -287,7 +318,7 @@ def main(root):
     if (str_eq(cmd, "r2ui"))''')
     build_host();assert before==render("r1-after"),"R1 default audio changed"
     def tap(btn):return [f"btn {btn}","frames 1",f"btn {btn} up","frames 2"]
-    lines=["frames 20","routeui"]+tap("SEQ")+["routeui"]+tap("SEQ")+["routeui","knob K1 1","frames 2","routeui",f"screen {work/'routing.ppm'}","routetest","routeui","quit"]
+    lines=["frames 20","routeui"]+tap("SEQ")+["routeui"]+tap("SEQ")+["routeui","knob K1 1","frames 2","routeui",f"screen {work/'routing.ppm'}","routetest","routeui","legacyroute","quit"]
     proc=subprocess.run([str(root/"build/host/sim")],cwd=root,check=True,input="\n".join(lines)+"\n",text=True,capture_output=True)
     print(proc.stdout)
     rows=[list(map(int,s.split()[1:])) for s in proc.stdout.splitlines() if s.startswith("ROUTES ")]
@@ -295,9 +326,11 @@ def main(root):
     assert rows[0][3:]==[2,1,1,1,5,1,1,1,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],rows
     assert rows[1][:2]==[1,0] and rows[2][:2]==[0,1],rows
     assert rows[3][3]==16,rows
-    assert "ROUTE SAVE PASS" in proc.stdout
+    assert "ROUTE SAVE PASS" in proc.stdout and "LEGACY ROUTE PASS" in proc.stdout
     audio=subprocess.run([str(root/"build/host/sim")],cwd=root,check=True,input="\n".join(["master 800","frames 20","r2route"]+tap("PLAY")+["frames 80","r2meter","quit"])+"\n",text=True,capture_output=True)
     assert any(int(line.split()[1])>0 for line in audio.stdout.splitlines() if line.startswith("R2METER ")),audio.stdout
+    standard=subprocess.run([str(root/"build/host/sim")],cwd=root,check=True,input="\n".join(["master 800","frames 20","r2standard"]+tap("PLAY")+["frames 20","r2meter","quit"])+"\n",text=True,capture_output=True)
+    assert any(int(line.split()[1])>0 for line in standard.stdout.splitlines() if line.startswith("R2METER ")),standard.stdout
     from PIL import Image
     im=Image.open(work/"routing.ppm");assert im.size==(240,240);im.save(work/"routing.png")
     subprocess.run([sys.executable,"tools/sim.py","--test"],cwd=root,check=True)
@@ -311,7 +344,7 @@ def main(root):
     pool=344064-(symbol(syms,"_pool_end")-symbol(syms,"_pool_start"))
     assert ram>=4096 and pool>=8192,(ram,pool)
     assert not list(build.OUT.rglob("*.fwsc"))
-    report=dict(ram_free=ram,pool_free=pool,flash_free=build.APP_SLOT-len(img),app_sha256=hashlib.sha256(img).hexdigest(),route_slots=28,route_save=True)
+    report=dict(ram_free=ram,pool_free=pool,flash_free=build.APP_SLOT-len(img),app_sha256=hashlib.sha256(img).hexdigest(),route_slots=28,route_save=True,v6_migration=True,standard_r2=True,r1_exact=True)
     (work/"routing.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report,indent=2))
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("reference",type=Path);main(p.parse_args().reference.resolve())
