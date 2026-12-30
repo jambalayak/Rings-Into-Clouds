@@ -9,7 +9,11 @@ def apply(root):
     d=root/'firmware/apps/locus';h,q,a,e=(d/n for n in ('locus.h','locus_seq.c','app.c','locus_engine.cc'))
     # Upstream Marbles settings.cc: spread/bias 128/256, steps 0,
     # bipolar range, documented X2/16. Keep the original project record layout.
-    s=h.read_text();i=s.index('/* OP_BIAS high nibble stores Y divider');j=s.index('/* X1/2/3 always follow',i)
+    s=h.read_text();old_comment='''/* OP_BIAS high nibble stores Y divider index+1 (zero = legacy).
+   OP_MOD was retired in Stage 11E and stores three 5-bit Y controls.
+   Original 12 divider choices; full-depth direct routing unchanged. */''';assert s.count(old_comment)==1;s=s.replace(old_comment,'')
+    i=s.index('static inline unsigned rs_y_index(void){');j=s.index('/* X1/2/3 always follow',i)
+    assert 'rs_dv_mode' in s[:i] and 'rs_gate_percent' in s[:i] and 'rs_cv_norm' in s[:i]
     s=s[:i]+'''/* Y is always bipolar, smooth and independent of X controls. */
 static inline unsigned rs_y_divider(void){return 16u;}
 static inline unsigned rs_y_raw(unsigned i){return i<2?16u:0u;}
@@ -18,8 +22,6 @@ static inline void rs_y_migrate(void){
     orb_param[OP_BIAS]=(int16_t)rs_orb_control(OP_BIAS);
     orb_param[OP_MOD]=0;
 }
-static inline int rs_cv_norm(unsigned v);
-static inline int rs_cv_cents(unsigned v);
 static inline int rs_cv_lane_norm(unsigned i,unsigned v){return i==3?(int)v-64:rs_cv_norm(v);}
 static inline int rs_cv_lane_cents(unsigned i,unsigned v){
     if(i==3)return ((int)v-64)*6000/(v>64?63:64);
