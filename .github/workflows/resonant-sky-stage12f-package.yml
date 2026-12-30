@@ -1,9 +1,6 @@
 name: RESONANT SKY Stage 12F authorized Harbor package
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/resonant-sky-stage12f-package]
-    paths: ['.github/workflows/resonant-sky-stage12f-package.yml', 'recovery/locus/package_ui_stage12f.py']
 permissions:
   contents: read
 jobs:
