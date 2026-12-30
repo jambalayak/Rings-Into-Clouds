@@ -111,7 +111,7 @@ static void rs_arp_page(void){
     }
     if(force||panel_values[5]!=v[0]){
         panel_values[5]=v[0];cv_begin(240,24,C_BG);cv_rect(0,0,240,1,C_LINE);
-        rs_fit(0,5,240,v[0]?"RESONATOR / HOLD KEYS":"RESONATOR / ARP OFF",RS_PANEL_LILAC);
+        rs_fit(0,5,240,v[0]?"RES / HOLD KEYS":"RES / ARP OFF",RS_PANEL_LILAC);
         cv_blit(0,216);le_prepare();
     }
 }
