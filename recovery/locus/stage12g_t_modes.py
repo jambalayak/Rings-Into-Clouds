@@ -74,9 +74,9 @@ static unsigned rs_t_master(unsigned mode,unsigned bias,uint32_t word,uint32_t i
  unsigned strength=bias>32768u?(bias-32768u)*2u:(32768u-bias)*2u;
  if(strength>65535u)strength=65535u;
  if(mode==5){
-   unsigned none=49152u-strength/4u;
+   unsigned none=49152u-strength/2u;
    unsigned threshold=none+((65536u-none)*(16384u+bias/2u)>>16);
-   return u<none?0u:u<threshold?1u:2u;
+   return u<none?0u:u<threshold?2u:1u;
  }
  if(mode==2){
    if(!t->drum_step){
@@ -181,6 +181,10 @@ def main(root):
     assert results[0][1]+results[0][3]==results[0][2],results
     assert results[4][1]>results[4][2] and results[4][3]<results[4][2],results
     assert results[5][1]+results[5][3]<results[5][2],results
+    for bias in (0,1000):
+        _,out=run('three-state-'+str(bias),['r2route','tmode 5','tbias '+str(bias)]+tap('PLAY')+['frames 960','tcount'])
+        row=[int(v) for v in next(x for x in out.splitlines() if x.startswith('TCOUNT ')).split()[1:]]
+        assert row[1]+row[3]<row[2] and (row[1]>row[3] if bias==0 else row[1]<row[3]),row
     _,out=run('panel',tap('SEQ')+['knob SELECT 2','frames 2','knob K3 1','frames 3','tcount',f'screen {work/"t-modes.ppm"}','tmode_save'])
     print(out);assert 'TCOUNT 1 ' in out and 'T MODE STORE PASS' in out
     from PIL import Image
