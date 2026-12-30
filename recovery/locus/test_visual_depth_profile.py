@@ -103,6 +103,7 @@ def main(root):
                     page==P_RES,panel_bank,(int)prm_get(R_MODEL),(int)prm_get(R_POLY),
                     (int)prm_get(R_TUNE),key_oct,page==P_SEQ,step_page,page==P_VIS,page==P_GLOBAL,page==P_HOME);
 """+hook)
+                app=app.replace(hook,b"""    if(getenv("RS_LFO_TRACE")&&rs_lfo_page(page))printf("RS_LFO %u %u %u %u %u %d\\n",mod_lfo_index(),rs_lfo_mode(),mod_ui.count,mod_src,mod_dst_id(),mod_route_amount());\n"""+hook)
                 # Count actual lower-tile draws, not the ordinary UI frames.
                 # The trace is host-only and sits after the cache guard.
                 marker=b"    panel_values[1]=(int16_t)(signature>>12);"
@@ -194,6 +195,26 @@ def main(root):
                 reenter=rev_trace(low+press("HOME")+press("FX")*3+["frames 12"])
                 assert reenter==active+[active[-1]],("re-entry tile missing",reenter)
                 print("PASS unchanged master reverb tile skips transfers; low send and page re-entry repaint")
+                def lfo_state(cmd):
+                    run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_LFO_TRACE="1"),
+                        input="\n".join(cmd+["frames 4","quit"])+"\n",text=True,check=True,timeout=60,stdout=subprocess.PIPE)
+                    rows=[tuple(map(int,row.split()[1:])) for row in run.stdout.splitlines() if row.startswith("RS_LFO ")]
+                    assert rows,run.stdout
+                    return rows[-1]
+                route=press("LFO")+["knob SELECT 1","frames 3"]
+                initial=lfo_state(route)
+                assert initial[:2]==(0,1) and initial[3]==4,initial
+                changed=lfo_state(route+["knob K3 10","frames 3"])
+                assert changed[-1]!=initial[-1],changed
+                two=route+["knob K3 10","frames 3","knob K2 1","frames 3","knob K3 -6","frames 3"]
+                second=lfo_state(two)
+                assert second[4]!=changed[4] and second[-1]<0,second
+                assert second[2]>=changed[2],second
+                other=lfo_state(two+press("LFO"))
+                assert other[0]==1 and other[3]==5 and other[2]==second[2],other
+                capture("lfo-routes",two)
+                capture("lfo-sync",press("LFO")+press("EDIT"))
+                print("PASS LFO dashboard routes independent of oscillator navigation")
                 # Stage 10M: actual FM-1 key press, held edit, and release.
                 def seq_state(cmd):
                     run=subprocess.run([str(exe)],cwd=root,env=dict(os.environ,RS_SEQ_TRACE="1"),

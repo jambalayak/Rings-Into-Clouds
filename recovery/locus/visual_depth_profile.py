@@ -13,6 +13,7 @@ import sloop_routing_profile as routing
 import orbiter_routing_page as orb_pages
 import orbiter_output_profile as orb_outputs
 import sequencer_edit_profile as seq_edit
+import lfo_dashboard_profile as lfo_dash
 sky=prev.sky
 rep=sky.replace
 FONT_GEN="tools/gen_font.py"
@@ -93,6 +94,7 @@ static void rs_oct_hint(uint16_t ink){
     files[sky.APP]=orb_pages.apply(files[sky.APP],rep)
     orb_outputs.apply(files,sky,rep,ratchet.SEQ)
     files[sky.APP]=seq_edit.apply(files[sky.APP],rep)
+    files[sky.APP]=lfo_dash.apply(files[sky.APP],rep)
     fontdir=Path(__file__).parent/"fonts"
     data=base64.b64decode("".join((fontdir/"D-DIN.ttf.b64").read_text().split()),validate=True)
     assert hashlib.sha256(data).hexdigest()==FONT_SHA
@@ -123,7 +125,7 @@ SIZES = [("S", "D-DIN.ttf", 15, 1, False, 32, 255),
             glyphs.append((0, 0, []))
             continue
         # Shared 12px Orbiter face for compact generator labels, headings and both destination rows.
-        if px == 12 and ch not in "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ:/+-#()":
+        if px == 12 and ch not in "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ:/+-#().%&":
             glyphs.append((0, 0, []))
             continue
         natural_adv = int(round(font.getlength(ch, features=feats)))
