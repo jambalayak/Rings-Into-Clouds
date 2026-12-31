@@ -197,6 +197,7 @@ jobs:
             .locus-reference/firmware/apps/locus/locus.h
             .locus-reference/firmware/apps/locus/locus_engine.cc
             .locus-reference/host/sim.c
+            .locus-reference/build/host/sim
             .locus-reference/build/stage13a/*.json
             .locus-reference/build/stage13b/*.json
             .locus-reference/build/stage13c/*.json

@@ -3,7 +3,13 @@
 """Display-only modulation telemetry, Home navigation and a keyboard scale guide."""
 import argparse, hashlib, importlib.util, json, subprocess, sys, wave
 from pathlib import Path
-from stage13a_presets import build_host, run
+from stage13a_presets import build_host, run as host_run
+
+def run(root,lines):
+    try:return host_run(root,lines)
+    except subprocess.CalledProcessError as e:
+        print("HOST COMMANDS:",lines,"STDOUT:",e.stdout,"STDERR:",e.stderr,flush=True)
+        raise
 
 def patch(s,old,new,count=1):
     assert s.count(old)==count,(old[:100],s.count(old),count)
