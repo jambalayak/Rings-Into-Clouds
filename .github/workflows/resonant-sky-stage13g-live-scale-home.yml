@@ -206,6 +206,7 @@ jobs:
             .locus-reference/build/stage13f/*.json
             .locus-reference/build/stage13f/*.png
             .locus-reference/build/stage13g/*.json
+            .locus-reference/build/stage13g/*.wav
             .locus-reference/build/stage13g/*.png
           include-hidden-files: true
           if-no-files-found: ignore

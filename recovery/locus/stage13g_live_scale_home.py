@@ -19,7 +19,23 @@ def apply_app(root):
     rep('    [P_SEQ_ROUTING] = {-1,-1,-1,-1,-1,-1,-1},','    [P_SEQ_ROUTING] = {-1,-1,-1,-1,-1,-1,-1},\n    [P_SCALE] = {-1,-1,-1,-1,-1,-1,-1},')
     rep('"Mixer", "Sequencer Routing" };','"Mixer", "Sequencer Routing", "Scale" };')
     rep('static void draw_slots(void)', LIVE+'\nstatic void draw_slots(void)')
-    rep('id >= 0 ? prm_get(id) : 0;', 'id >= 0 ? rs_display_param(id) : 0;')
+    rep('id >= 0 ? prm_get(id) : 0;', 'id >= 0 ? prm_get(id) : 0;')
+    rep('const int32_t v = (s==4', 'const int32_t base = (s==4')
+    rep('int force = shown_page != page || shown_prm[s] != id;', '''const int32_t v=page==P_RES&&id>=0?rs_display_param(id):base;
+        int force = shown_page != page || shown_prm[s] != id;''')
+    rep('''        if (!force && shown_val[s] == v)
+            continue;
+        draw_slot(s, id, v);
+        shown_prm[s] = (int8_t)id;
+        shown_val[s] = v;
+        le_prepare();''','''        const int prepare=force||rs_base_cache[s]!=base;
+        rs_base_cache[s]=base;
+        if(force||shown_val[s]!=v){
+            draw_slot(s,id,v);
+            shown_prm[s]=(int8_t)id;
+            shown_val[s]=v;
+        }
+        if(prepare)le_prepare();''')
     for name,p in [('POS','POS'),('STRUCT','STRUCT'),('BRIGHT','BRIGHT'),('DAMP','DAMP'),('TUNE','TUNE')]:
         # Only the renderer reads effective values: controls and save retain base.
         start=s.index('static void rs_reactive_resonator(')
@@ -27,8 +43,27 @@ def apply_app(root):
         block=s[start:end]
         block=patch(block,'le_param[LP_RES_'+name+']','rs_display_param(R_'+p+')')
         s=s[:start]+block+s[end:]
-    rep('int id=panel_param(page,slot);int32_t v=prm_get(id);','int id=panel_param(page,slot);int32_t v=rs_display_param(id);',2)
-    rep('int v=le_r2_get(ids[i]);','int v=rs_display_r2(ids[i]);')
+    rep('''        int id=panel_param(page,slot);int32_t v=prm_get(id);
+        if(force||panel_values[slot]!=v){sky_tile(slot,id,v);panel_values[slot]=(int16_t)v;le_prepare();}''','''        int id=panel_param(page,slot);int32_t v=rs_display_param(id),base=prm_get(id);
+        const int prepare=force||rs_base_cache[slot]!=base;
+        rs_base_cache[slot]=base;
+        if(force||panel_values[slot]!=v){sky_tile(slot,id,v);panel_values[slot]=(int16_t)v;}
+        if(prepare)le_prepare();''')
+    rep('''        int v=le_r2_get(ids[i]);
+        if(force||panel_values[i]!=v||(int)i==hot||(int)i==oldhot){
+            if(force||panel_values[i]!=v||hot!=oldhot){
+                panel_values[i]=(int16_t)v;
+                draw_slot(i,prm[i],v);le_prepare();
+            }
+        }''','''        int v=rs_display_r2(ids[i]),base=le_r2_get(ids[i]);
+        const int highlight=(hot!=oldhot&&((int)i==hot||(int)i==oldhot));
+        const int prepare=force||rs_base_cache[i]!=base||highlight;
+        rs_base_cache[i]=base;
+        if(force||panel_values[i]!=v||highlight){
+            panel_values[i]=(int16_t)v;
+            draw_slot(i,prm[i],v);
+        }
+        if(prepare)le_prepare();''')
     rep('const int bright=le_r2_get(LE_R2_BRIGHTNESS),pos=le_r2_get(LE_R2_POSITION);','const int bright=rs_display_r2(LE_R2_BRIGHTNESS),pos=rs_display_r2(LE_R2_POSITION);')
     # R2 position remains evident even before a note rings; other R2 geometry
     # remains unchanged when controls are not modulated.
@@ -80,6 +115,7 @@ def apply_app(root):
 LIVE=r'''
 /* Read-only audio telemetry; zero means unmodulated, otherwise value+25.
  * Never use this in an encoder, preset capture, or DSP path. */
+static int16_t rs_base_cache[10];
 static int rs_display_param(int id){
     int idx=-1;
     if(id>=R_TUNE&&id<=R_POS)idx=id-R_TUNE;
@@ -265,7 +301,14 @@ def main(root):
     seq=['master 800','frames 10','knob PRESET 3','frames 3']+tap('PLAY')+['frames 240']
     before=pcm('before',seq)
     apply(root);build_host(root,work)
-    assert before==pcm('after',seq),'audio changed'
+    after=pcm('after',seq)
+    import array
+    b=array.array('h',before);a=array.array('h',after)
+    delta=[abs(x-y) for x,y in zip(b,a)]
+    audio=dict(exact=before==after,frames_before=len(b)//2,frames_after=len(a)//2,
+               mismatch=sum(v!=0 for v in delta),max_delta=max(delta,default=0),
+               first_mismatch=next((i for i,v in enumerate(delta) if v),None))
+    (work/'audio.json').write_text(json.dumps(audio,indent=2)+'\n');print(audio,flush=True)
     for cmd in ('stage13gcheck','stage13fcheck','stage13echeck'):
         try: result=run(root,[cmd]).stdout
         except subprocess.CalledProcessError as e:print(e.stdout,e.stderr);raise
@@ -296,6 +339,7 @@ def main(root):
     ram=98304-(symbol(syms,'_bss_end')-0x01C08000);pool=344064-(symbol(syms,'_pool_end')-symbol(syms,'_pool_start'))
     assert ram>=4096 and pool>=previous['pool_free'],(ram,pool)
     assert not list(build.OUT.rglob('*.fwsc'))
+    assert audio['exact'],'audio changed; inspect audio.json'
     report=dict(home_hold_ms=450,home_cycle=['R1','R2','Drums','Living Sky'],routing_in_glo=True,scale_guide=True,
         live_modulation=True,base_values_unchanged=True,audio_exact=True,user_abi_unchanged=True,
         ram_free=ram,pool_free=pool,flash_free=build.APP_SLOT-len(img),app_sha256=hashlib.sha256(img).hexdigest())
