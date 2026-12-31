@@ -4,6 +4,13 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13G live display, Home and Scale guide (candidate)
+- User requested live effective modulation values and responsive visualizer, Drum editor only in HOME after R2, reverse HOME by hold, move former SCL audio routing to GLO settings, new SCL key/scale keyboard guide.
+- Dedicated branch `feature/resonant-sky-stage13g-live-scale-home`, candidate `5e4cbdedb843a9987753523f70838bb7930d2c4a` from verified Stage13F `f0d47b8f1a524c1874ae5efbc80e9ef15b5d8bfd`. [CI 52976431669](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52976431669) running. Local application overlay anchor and Python syntax checks pass.
+- Read-only effective audio-tick telemetry for existing R1/Sky CV/LFO/ENV and R2 direct Orbiter destinations, base feedback on unmodulated values, no changes to route maths or preset ABI. R1 visualizer reads the effective controls; R2 position reacts even without a sounding note. Sky retains its previously approved knob-only panel.
+- HOME tap R1/R2/Drums/Living Sky, hold 450ms reverses once; Overview EDIT opens mixer rather than alternate drum editor link. GLO Global/Audio Routing (two banks via SELECT)/Overview/return. SCL independent guide K1 root, K2 six Orbiter scale names; LEDs and mini keyboard, no quantization, nearest semitones for microtonal scales.
+- New CI tests cover both HOME directions, GLO cycle, keyboard mask, unchanged stored pitch/scale, actual LFO and Orbiter modulation readouts and exact baseline PCM, old Stage13E/F control tests, native reserves and PNGs. No packaging, merge or flash; verification pending.
+
 ## 2027-01-01 — Stage 13F Harbor package VERIFIED
 - Package-only branch `feature/resonant-sky-stage13f-package` commit `78905c1be99ec13c66d068d5593ed6c9cc3107c6` from pinned verified source `f0d47b8f1a524c1874ae5efbc80e9ef15b5d8bfd`. [CI 52970377485](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52970377485) SUCCESS (70 completed steps). [Artifact 18331813250](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52970377485/artifacts/18331813250) ZIP SHA-256 `0676454a0d3ec8c4bffd6c36d5401b83462f8de349386d58ebfeb0c03efa28f0` independently verified.
 - Standalone `RESONANT-SKY-stage13F.fwsc`, 610152 bytes, SHA-256 `7c21d8380b896f8a08e2919a2951a4b997720f15243c8ca6854aeae8f1ba59ca`; independent product/header/table/payload CRC, decoded app and loader hashes, flash padding and memory reserves verified. Native app 421420 bytes, SHA-256 `03865db6df33880423cab58f4b2b4c2512815cd4987e47731bb5ea54db989b70`; RAM/pool/flash free 4148/8668/160144 B.
