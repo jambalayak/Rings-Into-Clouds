@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13G regression correction (candidate)
+- Initial CI 52976431669 failed the exact audio regression after successful Stage13F baseline and candidate host compilation; candidate remains unverified.
+- Commit `e949b985fdc194178f28e1df3684416155083c1f` preserves original base-change audio preparation cadence and adds PCM diagnostic metrics; [CI 52978721080](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52978721080). Follow-up `b1fb70c0b6684bd52bb3b143be1dd2e38614b8d2` reuses idle page caches to reduce added RAM; [CI 52978941339](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52978941339). Both pending. No package or merge.
+
 ## 2027-01-01 — Stage 13G live display, Home and Scale guide (candidate)
 - User requested live effective modulation values and responsive visualizer, Drum editor only in HOME after R2, reverse HOME by hold, move former SCL audio routing to GLO settings, new SCL key/scale keyboard guide.
 - Dedicated branch `feature/resonant-sky-stage13g-live-scale-home`, candidate `5e4cbdedb843a9987753523f70838bb7930d2c4a` from verified Stage13F `f0d47b8f1a524c1874ae5efbc80e9ef15b5d8bfd`. [CI 52976431669](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52976431669) running. Local application overlay anchor and Python syntax checks pass.
