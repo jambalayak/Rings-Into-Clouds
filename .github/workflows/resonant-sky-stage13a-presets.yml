@@ -1,4 +1,4 @@
-name: RESONANT SKY Stage 13A preset storage foundation
+name: RESONANT SKY Stage 13A global preset library and factory bank
 on:
   workflow_dispatch:
   push:
@@ -173,10 +173,13 @@ jobs:
         run: python3 recovery/locus/stage12s_footer_edit.py .locus-reference
       - name: Verify expanded A/B preset storage and native reserves
         run: python3 recovery/locus/stage13a_storage.py .locus-reference
+      - name: Generate 64 immutable factory records, verify global recall and 16 user slots
+        run: python3 recovery/locus/stage13a_presets.py .locus-reference
       - uses: actions/upload-artifact@v4
         with:
-          name: resonant-sky-stage13a-storage
+          name: resonant-sky-stage13a-preview
           path: |
-            .locus-reference/build/stage13a/storage.json
+            .locus-reference/build/stage13a/*.json
+            .locus-reference/build/stage13a/*.png
           include-hidden-files: true
           if-no-files-found: error
