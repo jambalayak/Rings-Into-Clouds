@@ -175,6 +175,18 @@ jobs:
         run: python3 recovery/locus/stage13a_storage.py .locus-reference
       - name: Generate 64 immutable factory records, verify global recall and 16 user slots
         run: python3 recovery/locus/stage13a_presets.py .locus-reference
+      - name: Preserve generated sources if verification fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resonant-sky-stage13a-debug
+          path: |
+            .locus-reference/firmware/apps/locus/app.c
+            .locus-reference/firmware/apps/locus/locus.h
+            .locus-reference/host/sim.c
+            .locus-reference/build/stage13a/*.json
+          include-hidden-files: true
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: resonant-sky-stage13a-preview

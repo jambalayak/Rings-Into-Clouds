@@ -95,6 +95,7 @@ static void rs_make_factory(unsigned n) {
     le_param[LP_LOC_OUT]=r->sky<4?650:0;
     le_sky_enabled=r->sky<4;
     le_param[LP_LOC_MODE]=r->sky<4?r->sky:0;
+    le_param[LP_LOC_QUALITY]=(f==3||f==7)&&v==2?2:0;
     le_param[LP_LOC_BLEND]=r->mix*10;
     le_param[LP_LOC_POS]=220+v*70;
     le_param[LP_LOC_SIZE]=f==0?180+v*25:f==3?100+v*85:450+v*45;
@@ -157,7 +158,14 @@ static void rs_make_factory(unsigned n) {
     rs_dv_set(0, f==4&&v==0?2:0);rs_dv_set(1,f==4&&v==4?1:0);
     rs_gate_width=f==1||f==2?75:35+v*4;
     rs_gate_random=f==6||f==7?10+v*3:0;
-    rs_cv_range=0; /* preserve musical factory-scale quantization */
+    rs_cv_range=(f==7&&v==2)?1:0; /* a single experimental voltage-range patch */
+    if(n==0){ /* exact Glass Orbits design, plus explicit hat and grain hits */
+        rs_orb_set_control(OP_DENSITY,500);
+        le_param[LP_LOC_SIZE]=250;le_param[LP_LOC_FB]=450;
+        le_param[LP_LOC_DENS]=500;le_param[LP_LOC_TEX]=750;
+        rs_orb_set_source(OP_DRUM,2);rs_orb_set_route(2,2,ORB_KICK+3);
+        le_drum_volume=220;le_drum_send=120;
+    }
     /* Original pattern recipes, no borrowed melodies. Keep all eight pattern
        banks editable; the autonomous/ARP patches have silent standard lanes. */
     static const uint8_t intervals[4][8]={{0,7,12,4,7,0,9,4},{0,3,7,10,7,3,0,12},{0,7,2,9,4,7,12,2},{0,5,7,12,5,2,7,0}};
@@ -199,6 +207,11 @@ static void rs_make_factory(unsigned n) {
 }
 static void rs_factory_dump(void){
     project_t initial={0},p={0};
+    printf("RSABI %u %u %u %u %u %u %u %u %u %u\n",(unsigned)sizeof(project_t),
+        (unsigned)__builtin_offsetof(project_t,orb),(unsigned)__builtin_offsetof(project_t,drums),
+        (unsigned)__builtin_offsetof(project_t,mod),(unsigned)__builtin_offsetof(project_t,extra),
+        (unsigned)__builtin_offsetof(project_t,r2),(unsigned)__builtin_offsetof(project_t,orb_gate),
+        (unsigned)__builtin_offsetof(store_t,le),(unsigned)__builtin_offsetof(store_t,ls),(unsigned)__builtin_offsetof(store_t,pat));
     capture_core(&initial.core);capture_extra(&initial);
     for(unsigned n=0;n<64;n++){
         restore_project(&initial);rs_make_factory(n);
