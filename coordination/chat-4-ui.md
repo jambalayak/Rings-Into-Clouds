@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13G exact audio restored; live test diagnostic
+- [CI 52978721080](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52978721080) confirmed 184832 stereo frames identical before/after (0 sample mismatches), plus Stage13G HOME tap/hold, GLO routing, scale guide and effective/base isolation, Stage13F and Stage13E control regressions. Subsequent actual LFO simulator process exited status 1 before captured stderr was printed; final native reserves not checked. No verification or package claim.
+- Commit `cfdad69befcb68bbf6982022b6e21e88231552ef` prints full failed host commands and sanitizer output and preserves host simulator executable for diagnosis. No DSP/test acceptance criteria changed. Latest memory-cache candidate CI 52978941339 also remains pending.
+
 ## 2027-01-01 — Stage 13G regression correction (candidate)
 - Initial CI 52976431669 failed the exact audio regression after successful Stage13F baseline and candidate host compilation; candidate remains unverified.
 - Commit `e949b985fdc194178f28e1df3684416155083c1f` preserves original base-change audio preparation cadence and adds PCM diagnostic metrics; [CI 52978721080](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52978721080). Follow-up `b1fb70c0b6684bd52bb3b143be1dd2e38614b8d2` reuses idle page caches to reduce added RAM; [CI 52978941339](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52978941339). Both pending. No package or merge.
