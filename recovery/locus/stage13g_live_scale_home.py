@@ -209,6 +209,13 @@ static void rs_home_button(const fw_input_t* in){
 '''
 
 def apply(root):
+    # Modulation can legitimately reach exactly 1.0. The upstream interpolator
+    # always reads the next sample, so the final table entry must be returned
+    # directly instead of interpolated past the 257-entry grain-size LUT.
+    grain=root/'third_party/eurorack/clouds/dsp/granular_sample_player.h'
+    grain.write_text(patch(grain.read_text(),
+        'float grain_size = Interpolate(lut_grain_size, parameters.size, 256.0f);',
+        'float grain_size = parameters.size >= 1.0f ? lut_grain_size[256] : Interpolate(lut_grain_size, parameters.size, 256.0f);'))
     apply_app(root)
     h=root/'firmware/apps/locus/locus.h';s=h.read_text()
     h.write_text(patch(s,'extern volatile int16_t le_visual_cv[5];','extern volatile int16_t le_visual_cv[5];\nextern volatile int16_t le_visual_effective[18];'))
@@ -324,6 +331,7 @@ def main(root):
     vals=[list(map(int,l.split()[1:])) for l in result.splitlines() if l.startswith('LIVE ')]
     assert len(vals)==16 and len({v[0] for v in vals})>1 and len({v[1] for v in vals})>1
     assert all(v[2:4]==[500,500] for v in vals)
+    assert any(v[1]==1000 for v in vals) and any(v[1]==0 for v in vals),vals
     result=run(root,['stage13gorbsetup']+['frames 24','stage13gmodget']*20).stdout
     print(result)
     vals=[list(map(int,l.split()[1:])) for l in result.splitlines() if l.startswith('LIVE ')]
