@@ -267,8 +267,9 @@ def apply(root,header):
     s=s[:start]+DRAW+s[end:]
     start=s.index('    if(page==P_PROJECT){\n        if(in->knob[FW_KNOB_SELECT])');end=s.index('    if (in->pressed & FW_BIT(FW_BTN_PLAY))',start)
     s=s[:start]+INPUT+s[end:]
-    old='static void app_frame(const fw_input_t* in)\n{'
-    assert old in s
+    signatures=list(re.finditer(r'\bvoid\s+app_frame\s*\(\s*const\s+fw_input_t\s*\*\s*in\s*\)\s*\{',s))
+    assert len(signatures)==1, [line for line in s.splitlines() if 'app_frame(' in line]
+    old=signatures[0].group(0)
     s=s.replace(old,old+'''\n    /* PRST is global; suppress its old page-local meaning. The same input
        frame still processes MIDI, key releases, buttons and other knobs. */
     fw_input_t recall_input;
