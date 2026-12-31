@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13G Harbor package VERIFIED
+- User authorised packaging only. Package branch `feature/resonant-sky-stage13g-package` commit `30e84b5788aa548d1937b2b960041d535b5fd907` from verified source `5043d32d597dbbee362b04ccee39d85f13ca4d47`. [CI 53041887736](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/53041887736) SUCCESS; [artifact 18362086529](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/53041887736/artifacts/18362086529) ZIP SHA-256 `f026eac07aabacbc3d6e39ef9a73fe9310d9a305d8d3dcebfb9c2a2f036aa435` verified independently.
+- Standalone `RESONANT-SKY-stage13G.fwsc` 610152 bytes; SHA-256 `25e4bff895327ec95958f39e0eb15525c7a250a7c5537db4c1287cbbf3dedb00`. Independent product/header/table/payload CRCs, decoded app and unchanged loader hash, flash padding and memory reserve checks passed. App 423636 bytes, exact pinned SHA `ed1b26bfaaf345dd072d55645014a25389d6f03baf43c6bd8f1014588c7b19af`; RAM/pool/flash free 4100/8668/157928 bytes. All prior preset and live modulation/navigation checks passed. Library ID `libfile_4dc43b8d13c48191b42a45287eba8436`. No merge, release or flash; actual Harbor test outstanding.
+
 ## 2027-01-01 — Stage 13G VERIFIED
 - Source `5043d32d597dbbee362b04ccee39d85f13ca4d47`, dedicated `feature/resonant-sky-stage13g-live-scale-home`, [CI 52981667710](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52981667710) SUCCESS. [Preview artifact 18335864763](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52981667710/artifacts/18335864763), recorded ZIP SHA-256 `c431e708c01d4ed791f232989f3804ce7b185094d2f0b2f1cb8bc02d017822c2`.
 - All previous overlays and Stage13E/F gates passed. Stage13G navigation, scale guide, effective readouts and base isolation passed; real LFO drove R1 POS and Sky SIZE to both endpoints and direct Orbiter Y altered R1 POS/Sky SIZE/R2 POS with all bases remaining 500. Exact baseline PCM: 184832 stereo frames, zero differences. Storage ABI unchanged.
