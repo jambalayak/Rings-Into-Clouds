@@ -4,6 +4,9 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2026-12-31 — Stage 13E conservative Sky tuning candidate
+- Both previous CI runs 52952134146 and 52952666471 passed the new all-64/all-page/user recall and actual running/stopped clock tests, and prior Stage 13D regressions. Audio QA failed in the simulator at slot 2, the first transposed spectral preset (nonzero exit 1; captured stderr was not emitted, root cause unconfirmed). Keep spectral and looping-delay sounds unchanged rather than alter their DSP. New branch head `21bb95e7d80ae491d9adff0d61f188a40d0de2d6`: 30 revised granular/stretch patches, 33 nonzero Sky pitches overall, +19 on Prism Keys. Added per-patch render failure logs. [CI 52953863836](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52953863836) pending; do not package until all QA and native gates pass.
+
 ## 2026-12-31 — Stage 13E candidate refinement
 - Latest branch head `1de93d5cf2803d59e20849985046b27b6320fda6`, [CI 52952666471](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52952666471). Supersedes the first candidate: retain the existing guarded stop while copying project data; restore the pre-recall PLAY state after complete successful load, ensuring no partial pattern runs during restore and no persistent stop. Invalid/empty recall leaves PLAY untouched; boot and SAVE retain existing behavior. Full verification pending.
 
