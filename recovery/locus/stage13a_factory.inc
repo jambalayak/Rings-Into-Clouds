@@ -166,6 +166,26 @@ static void rs_make_factory(unsigned n) {
         rs_orb_set_source(OP_DRUM,2);rs_orb_set_route(2,2,ORB_KICK+3);
         le_drum_volume=220;le_drum_send=120;
     }
+    /* Optional Orbiter percussion on every factory sound. Reserve rows 3/4
+       for drums; leave every melodic/FX route intact. Source OFF stays OFF.
+       Existing rhythm presets retain their selected Standard/Orbiter source. */
+    for(unsigned t=0;t<3;t++){
+        unsigned d=rs_orb_route(t,1);
+        if(d>=ORB_KICK&&d<ORB_KICK+8){
+            rs_orb_set_route(t,1,ORB_OFF);
+            if(rs_orb_route(t,2)==ORB_OFF)rs_orb_set_route(t,2,d);
+            else rs_orb_set_route(t,3,d);
+        }
+        if(rs_orb_route(t,2)==ORB_OFF){
+            const unsigned airy=f==1||f==2;
+            const unsigned lane=t==0?(airy?6:0):t==1?3:(airy?7:1);
+            rs_orb_set_route(t,2,ORB_KICK+lane);
+        }
+        if(rs_orb_route(t,3)==ORB_OFF){
+            const unsigned lane=t==0?(f==6?5:3):t==1?(f==1||f==2?7:6):(f==6?4:2);
+            if(rs_orb_route(t,2)!=ORB_KICK+lane)rs_orb_set_route(t,3,ORB_KICK+lane);
+        }
+    }
     /* Original pattern recipes, no borrowed melodies. Keep all eight pattern
        banks editable; the autonomous/ARP patches have silent standard lanes. */
     static const uint8_t intervals[4][8]={{0,7,12,4,7,0,9,4},{0,3,7,10,7,3,0,12},{0,7,2,9,4,7,12,2},{0,5,7,12,5,2,7,0}};
