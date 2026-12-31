@@ -4,6 +4,11 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2026-12-31 — Stage 13E Sky tuning and persistent PLAY VERIFIED
+- Final source `21bb95e7d80ae491d9adff0d61f188a40d0de2d6`, [CI 52953863836](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52953863836) SUCCESS (68 completed steps). [Artifact 18326071868](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52953863836/artifacts/18326071868) ZIP SHA-256 `1d7562251f79d2202a91f14607162bafc4be573e287ac019d52ad03d9e9f1ae9` independently verified.
+- 30 factory records changed only in Sky pitch, 33 total nonzero; counts: +5=9, +7=7, +12=10, +19=1, -5=1, -7=1, -12=4, zero=31. All 64 renders audible, no clipping; peak 2933..15984, RMS -43.37..-13.18 dBFS. 23 changed patches show different measured peak or RMS; measurement cannot establish subjective pitch audibility for all. Spectral/delay settings retained after previous spectral render failure. Both PLAY states through all pages, 64 factory and user recall, SAVE recall, clock tick behavior, no recall writes, invalid slot, simultaneous PLAY/PRST, boot stopped, previous mixer/routing verified.
+- Native app SHA256 `7f634f27153cb535976a94ec2acbf713240aa404c46d87a73a044e88fadd072f`, RAM/pool/flash free 4164/8668/161544 B (RAM/pool unchanged; flash 16 B less). User ABI unchanged. No package, merge or flash; Harbor audition and subjective musicality pending.
+
 ## 2026-12-31 — Stage 13E conservative Sky tuning candidate
 - Both previous CI runs 52952134146 and 52952666471 passed the new all-64/all-page/user recall and actual running/stopped clock tests, and prior Stage 13D regressions. Audio QA failed in the simulator at slot 2, the first transposed spectral preset (nonzero exit 1; captured stderr was not emitted, root cause unconfirmed). Keep spectral and looping-delay sounds unchanged rather than alter their DSP. New branch head `21bb95e7d80ae491d9adff0d61f188a40d0de2d6`: 30 revised granular/stretch patches, 33 nonzero Sky pitches overall, +19 on Prism Keys. Added per-patch render failure logs. [CI 52953863836](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52953863836) pending; do not package until all QA and native gates pass.
 
