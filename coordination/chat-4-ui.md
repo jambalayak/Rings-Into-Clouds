@@ -4,6 +4,11 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13G VERIFIED
+- Source `5043d32d597dbbee362b04ccee39d85f13ca4d47`, dedicated `feature/resonant-sky-stage13g-live-scale-home`, [CI 52981667710](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52981667710) SUCCESS. [Preview artifact 18335864763](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52981667710/artifacts/18335864763), recorded ZIP SHA-256 `c431e708c01d4ed791f232989f3804ce7b185094d2f0b2f1cb8bc02d017822c2`.
+- All previous overlays and Stage13E/F gates passed. Stage13G navigation, scale guide, effective readouts and base isolation passed; real LFO drove R1 POS and Sky SIZE to both endpoints and direct Orbiter Y altered R1 POS/Sky SIZE/R2 POS with all bases remaining 500. Exact baseline PCM: 184832 stereo frames, zero differences. Storage ABI unchanged.
+- Fixed existing grain-size LUT endpoint read overflow at SIZE 100% by returning final valid entry (256) without interpolation; no ordinary-range DSP change. Native app SHA-256 `ed1b26bfaaf345dd072d55645014a25389d6f03baf43c6bd8f1014588c7b19af`; RAM free 4100 B (48 B less than Stage13F), pool 8668 B unchanged, flash free 157928 B. No packaging, merge or flash; Harbor test pending explicit packaging approval.
+
 ## 2027-01-01 — Stage 13G exact audio restored; live test diagnostic
 - [CI 52978721080](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52978721080) confirmed 184832 stereo frames identical before/after (0 sample mismatches), plus Stage13G HOME tap/hold, GLO routing, scale guide and effective/base isolation, Stage13F and Stage13E control regressions. Subsequent actual LFO simulator process exited status 1 before captured stderr was printed; final native reserves not checked. No verification or package claim.
 - Commit `cfdad69befcb68bbf6982022b6e21e88231552ef` prints full failed host commands and sanitizer output and preserves host simulator executable for diagnosis. No DSP/test acceptance criteria changed. Latest memory-cache candidate CI 52978941339 also remains pending.
