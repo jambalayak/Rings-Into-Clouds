@@ -28,8 +28,8 @@ def apply_app(root):
         draw_slot(s, id, v);
         shown_prm[s] = (int8_t)id;
         shown_val[s] = v;
-        le_prepare();''','''        const int prepare=force||rs_base_cache[s]!=base;
-        rs_base_cache[s]=base;
+        le_prepare();''','''        const int prepare=force||(page==P_RES?panel_values[s]!=base:shown_val[s]!=base);
+        if(page==P_RES)panel_values[s]=(int16_t)base;
         if(force||shown_val[s]!=v){
             draw_slot(s,id,v);
             shown_prm[s]=(int8_t)id;
@@ -45,8 +45,9 @@ def apply_app(root):
         s=s[:start]+block+s[end:]
     rep('''        int id=panel_param(page,slot);int32_t v=prm_get(id);
         if(force||panel_values[slot]!=v){sky_tile(slot,id,v);panel_values[slot]=(int16_t)v;le_prepare();}''','''        int id=panel_param(page,slot);int32_t v=rs_display_param(id),base=prm_get(id);
-        const int prepare=force||rs_base_cache[slot]!=base;
-        rs_base_cache[slot]=base;
+        /* Reuse inactive page caches rather than allocate another array. */
+        const int prepare=force||(slot<7?shown_val[slot]!=base:panel_values[slot+3]!=base);
+        if(slot<7)shown_val[slot]=base;else panel_values[slot+3]=(int16_t)base;
         if(force||panel_values[slot]!=v){sky_tile(slot,id,v);panel_values[slot]=(int16_t)v;}
         if(prepare)le_prepare();''')
     rep('''        int v=le_r2_get(ids[i]);
@@ -57,8 +58,8 @@ def apply_app(root):
             }
         }''','''        int v=rs_display_r2(ids[i]),base=le_r2_get(ids[i]);
         const int highlight=(hot!=oldhot&&((int)i==hot||(int)i==oldhot));
-        const int prepare=force||rs_base_cache[i]!=base||highlight;
-        rs_base_cache[i]=base;
+        const int prepare=force||shown_val[i]!=base||highlight;
+        shown_val[i]=base;
         if(force||panel_values[i]!=v||highlight){
             panel_values[i]=(int16_t)v;
             draw_slot(i,prm[i],v);
@@ -115,7 +116,6 @@ def apply_app(root):
 LIVE=r'''
 /* Read-only audio telemetry; zero means unmodulated, otherwise value+25.
  * Never use this in an encoder, preset capture, or DSP path. */
-static int16_t rs_base_cache[10];
 static int rs_display_param(int id){
     int idx=-1;
     if(id>=R_TUNE&&id<=R_POS)idx=id-R_TUNE;
