@@ -77,20 +77,15 @@ def patch_records(s, manifest):
     return s,list(reversed(report))
 
 def patch_transport(s):
-    old='static void restore_core(const store_t* st)\n{\n    int i,j;\n    ls_param[LS_PLAY]=0;'
+    # Preserve the existing stop guard while restoring pattern and routing
+    # data; publish the user's previous transport state only after the
+    # complete successful restore and existing sequence reset.
+    old='static int project_load_slot(void)\n{\n    if(project_slot<0||project_slot>=RS_PRESET_COUNT)return 0;'
     assert s.count(old)==1
-    s=s.replace(old,'''static void restore_core(const store_t* st)
-{
-    int i,j;
-    /* PLAY is a live control, not part of a recalled project.
-       Do not publish a transient stop to the audio interrupt. */''')
-    old='static void project_load(void)\n{\n    unsigned chosen=0;'
+    s=s.replace(old,old+'\n    const int16_t prior_play=ls_param[LS_PLAY];')
+    old='    /* No write_bank here: preset browsing must not wear flash. */\n    project_active=project_slot;'
     assert s.count(old)==1
-    return s.replace(old,'''static void project_load(void)
-{
-    /* Boot restore never starts transport. */
-    ls_param[LS_PLAY]=0;
-    unsigned chosen=0;''')
+    return s.replace(old,'    ls_param[LS_PLAY]=prior_play;\n'+old)
 
 def apply(root,manifest):
     a=root/'firmware/apps/locus/app.c'
