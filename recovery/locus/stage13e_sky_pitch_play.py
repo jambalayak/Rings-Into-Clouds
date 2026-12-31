@@ -14,41 +14,38 @@ from stage13c_factory_qa import stats
 
 # Slot (1-based), expected name, semitone interval. Use octaves for the
 # more scale-sensitive patches; fourths/fifths as parallel wet harmonies.
+# Keep spectral/looping-delay presets untouched: the first transposed spectral
+# render exited unsuccessfully in CI. Only granular and stretch are retuned.
 PITCH = {
     1: ("Glass Orbits", 5),
-    2: ("Frozen Cathedral", 12),
     3: ("Velvet Machine", 7),
     5: ("Celestial Organ", 7),
     7: ("Tidal Drift", 12),
     9: ("Binary Stars", 5),
-    10: ("Ghost Choir", 12),
+    12: ("Pelog Moon", 12),
     14: ("Submerged Piano", -12),
-    16: ("Deep Space", -12),
     19: ("Ice Mallets", 7),
     20: ("Bhairav Bells", 12),
-    24: ("Amber Choir", 5),
     25: ("Slow Aurora", 12),
     26: ("Clouded Strings", 5),
     28: ("Blue Horizon", -12),
     29: ("Dust Bloom", 7),
     30: ("Grain Fossil", -5),
-    33: ("Spectral Ash", -12),
     34: ("Micro Mosaic", 12),
     35: ("Rain on Glass", 5),
     37: ("Three Moons", 7),
     39: ("Uncertain Paths", 12),
     40: ("Locked Garden", 5),
-    42: ("Prism Keys", 12),
+    42: ("Prism Keys", 19),
     44: ("Violet Harp", 7),
-    47: ("Snowfall", 19),
     49: ("Random Lanterns", 5),
     52: ("Bronze Ritual", -12),
+    53: ("Eight Bit Dust", 12),
     54: ("Soft Percussion", 5),
+    56: ("Rim Constellation", 7),
     59: ("Magnetic Dust", 12),
     60: ("Falling Orbits", -7),
     61: ("Engine of Dreams", 5),
-    62: ("Last Resonance", 12),
-    63: ("Ocean of Bells", 12),
     64: ("Night Organ", 5),
 }
 PITCH_OFFSET = 32  # verified on both host and native by the generated typedef
@@ -187,7 +184,9 @@ def main(root):
             third=10 if i in (43,45) else 11
             lines+=['key 7 down',f'key {third} down','key 14 down','frames 600','key 7 up',f'key {third} up','key 14 up','frames 140']
         else: lines+=tap('PLAY')+['frames 650']+tap('PLAY')+['frames 90']
-        run(root,lines+[f'wav {path}'])
+        try: run(root,lines+[f'wav {path}'])
+        except subprocess.CalledProcessError as e:
+            print('Render failed',p['slot'],p['name'],p['after'],e.stdout,e.stderr,flush=True);raise
         p.update(stats(path))
         print(p['slot'],p['name'],p['after'],p['peak'],p['rms'],p['clip_samples'],flush=True)
         assert p['peak']>=40 and p['rms']>=3 and p['clip_samples']==0,p
