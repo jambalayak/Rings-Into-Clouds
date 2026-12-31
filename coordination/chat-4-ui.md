@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2026-12-31 — Stage 13A packaged for Harbor
+- User authorized package. Verified source `ee8d7a3e8b180bd81b8d24f980c00798a66ab459`, packaging-only branch `feature/resonant-sky-stage13a-package` commit `b36552f82f1961727fad3bfbaeb5e2f85d5c1ac5`, [CI 52877540866](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52877540866) SUCCESS. [Artifact 18293707581](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52877540866/artifacts/18293707581), ZIP SHA256 `123fe304ccbe7437cd708c830c5b402eb088dc6e692373fcb59112733afcdd32` verified.
+- Standalone RESONANT-SKY-stage13A.fwsc 610152 bytes, SHA256 `e1229a9ca4166af6d28a4f4e4df1d57f6f8428a861d306479aafd362313f4c36`. Independent decoder verified FM-1_902 product, header/table/payload CRCs, exact native app SHA256 `337eb707187c436fb55d0beb22cf8a680c202fde1eccf84e58cb839f4f4c5645`, loader SHA and flash padding. 64 factory sounds, 16 user slots, 28 route slots, all reserve checks pass (4164 RAM / 8668 pool / 162468 flash bytes free). Saved standalone in project Library. No merge or flash; Harbor listening and real persistence testing pending.
+
 ## 2026-12-31 — Stage 13A verified, ready for authorized packaging
 - Source branch `feature/resonant-sky-stage13a-presets`, final commit `ee8d7a3e8b180bd81b8d24f980c00798a66ab459`. [Full CI 52875775542](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52875775542) PASS, including all preceding Stage 12S regressions, actual native link, eight A/B storage objects and torn-write tests, 64 distinct immutable factory records (1184 bytes each), 16 writable slots and legacy four-slot preservation, PRST global on all pages, signed navigation, read-only recall and representative audio peaks across all eight families.
 - Native reserves: 4164 bytes RAM, 8668 bytes pool, 162468 bytes app flash; both RAM/pool floor checks pass. Native app SHA-256 `337eb707187c436fb55d0beb22cf8a680c202fde1eccf84e58cb839f4f4c5645`.
