@@ -4,6 +4,9 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2026-12-31 — Stage 13E candidate refinement
+- Latest branch head `1de93d5cf2803d59e20849985046b27b6320fda6`, [CI 52952666471](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52952666471). Supersedes the first candidate: retain the existing guarded stop while copying project data; restore the pre-recall PLAY state after complete successful load, ensuring no partial pattern runs during restore and no persistent stop. Invalid/empty recall leaves PLAY untouched; boot and SAVE retain existing behavior. Full verification pending.
+
 ## 2026-12-31 — Stage 13E Sky pitch and live PLAY (candidate)
 - User requests more musical Sky pitch intervals across the existing presets, and PLAY remains ON/OFF through preset recall. Dedicated branch `feature/resonant-sky-stage13e-sky-pitch-play` commit `180da1e4ba2c219055e9523fc38c05eed1dd2efb` from verified Stage 13D source `79df8af546224c5551e4e8e1b6b736d123d8bc16`. [CI 52952134146](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/52952134146) running.
 - Overlay modifies only Sky pitch bytes for 35 existing factory sounds (38 nonzero total, including the three existing offsets); includes +5/+7/+12/+19 and -5/-7/-12 semitones. Retains factory names/slots, all other record bytes, user data, routing/DSP. Removes stop assignment in restore_core; boot still stops, existing transport reset stays to restart new patterns, no stored PLAY state. Tests all 64 factory recalls, 27 pages, user load, stopped/running actual clock ticks, simultaneous PLAY+PRST, full bank render and native reserve gates. No packaging/merge/flash; verification pending.
