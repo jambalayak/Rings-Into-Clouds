@@ -201,3 +201,11 @@ jobs:
           path: .locus-reference/build/stage13m/
           include-hidden-files: true
           if-no-files-found: error
+      - name: Verify constant chord table and exact audio
+        run: python3 recovery/locus/stage13m2_const.py .locus-reference
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage13m2-verification
+          path: .locus-reference/build/stage13m2/verification.json
+          include-hidden-files: true
+          if-no-files-found: error
