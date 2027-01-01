@@ -187,7 +187,11 @@ HOST=r'''
         if(project_result!=-3||project_active!=63||!ls_param[LS_PLAY]||project_epoch!=epoch)abort();
         in.pressed=FW_BIT(FW_BTN_EDIT);app_frame(&in);
         if(page!=P_MIXER||project_active!=63||!ls_param[LS_PLAY])abort();
-        app_frame(&in);if(page!=P_SEQ_ROUTING)abort();
+        /* Stage 13H made EDIT an idempotent Mixer shortcut, including
+           when it is already on the Mixer. SEQ owns source routing. */
+        in.pressed=0;app_frame(&in);
+        in.pressed=FW_BIT(FW_BTN_EDIT);app_frame(&in);
+        if(page!=P_MIXER||project_active!=63||!ls_param[LS_PLAY])abort();
         /* User save/overwrite protection and load still work. */
         in.pressed=FW_BIT(FW_BTN_SAVE);app_frame(&in);
         if(page!=P_PROJECT)abort();
@@ -203,6 +207,11 @@ HOST=r'''
     }
 '''
 
+# Report the exact failed host assertion's source line and live UI state.
+# The injected test still aborts on every failed assertion.
+DIAGNOSTIC=r'''do { fprintf(stderr,"STAGE13S FAIL line %d: page=%d category=%u selected=%d active=%d result=%d action=%d play=%d epoch=%u\n",
+    __LINE__,page,(unsigned)project_category,project_slot,project_active,project_result,project_action,ls_param[LS_PLAY],(unsigned)project_epoch); abort(); } while(0);'''
+
 def main(root):
     work=root/'build/stage13s';work.mkdir(parents=True,exist_ok=True)
     reports={k:json.loads((root/'build'/stage/'verification.json').read_text())
@@ -216,10 +225,14 @@ def main(root):
     app.write_text(new)
     host=root/'host/sim.c';original=host.read_text()
     anchor='    if (str_eq(cmd, "rdeja"))'
-    host.write_text(replace(original,anchor,HOST+anchor))
+    host.write_text(replace(original,anchor,HOST.replace('abort();', DIAGNOSTIC)+anchor))
     try:
         build_host(root,work)
-        out=run(root,['stage13scheck']).stdout
+        try:
+            out=run(root,['stage13scheck']).stdout
+        except subprocess.CalledProcessError as exc:
+            print(exc.stdout or "",exc.stderr or "",flush=True)
+            raise
         assert 'STAGE13S PASS' in out,out
         print(out)
         for n in range(6):

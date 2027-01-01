@@ -247,3 +247,12 @@ jobs:
             .locus-reference/build/stage13s/verification.json
             .locus-reference/build/stage13s/category-*.ppm
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: resonant-sky-stage13s-failure-source
+          path: |
+            .locus-reference/firmware/apps/locus/app.c
+            .locus-reference/host/sim.c
+            .locus-reference/build/stage13s/verification.json
+          if-no-files-found: ignore
