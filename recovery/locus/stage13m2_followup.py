@@ -168,8 +168,9 @@ def package_verified(root,work,verification):
     subprocess.run(['sha256sum','-c','SHA256SUMS'],cwd=work,check=True)
     print("PACKAGE VERIFIED",json.dumps(report),flush=True)
 
-def main(root):
-    work=root/'build/stage13m2-followup';work.mkdir(parents=True,exist_ok=True)
+def verify_candidates(root,work):
+    # All actual audio output is still checked against the original Stage 13M2 hashes.
+    # Timing counters are synthetic only for the host pixel test and never in native code.
     base=json.loads((root/'build/stage13m2/verification.json').read_text())
     # Capture screens with the already verified 124-row canvas.
     before,screen_before=render(root,work)
@@ -185,7 +186,7 @@ def main(root):
     # Prove LUT audio and screen output separately before touching the canvas.
     lookup_pcm,lookup_screens=render(root,work)
     assert before==lookup_pcm,'Sky lookup PCM changed'
-    assert screen_before==lookup_screens,'Sky lookup screen changed'
+    assert screen_before==lookup_screens,('Sky lookup screen changed',[k for k in screen_before if screen_before[k]!=lookup_screens[k]])
     lookup_report=dict(native=lut,ram_saved=lut['ram_free']-base['ram_free'],
                        exact_pcm_presets=64,exact_screen_count=len(lookup_screens))
     (work/'lookup-verification.json').write_text(json.dumps(lookup_report,indent=2)+'\n')
@@ -235,9 +236,32 @@ def main(root):
     report=dict(baseline_ram=base['ram_free'],baseline_pool=base['pool_free'],lut=lut,final=final,
                 lut_ram_saved=lut['ram_free']-base['ram_free'],canvas_pool_saved=final['pool_free']-lut['pool_free'],
                 exact_pcm_presets=64,exact_screen_count=len(screen_after),boot_pixels_exact=57600,
-                canvas_rows=rows,largest_literal_canvas=largest,canvas_callers=len(calls),pcm_sha256=after,screen_sha256=screen_after)
+                canvas_rows=rows,largest_literal_canvas=largest,canvas_callers=len(calls),host_diagnostic_clock='deterministic test only',pcm_sha256=after,screen_sha256=screen_after)
     (work/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps({k:v for k,v in report.items() if not k.endswith('sha256')},indent=2),flush=True)
+    return report
+
+def main(root):
+    work=root/'build/stage13m2-followup';work.mkdir(parents=True,exist_ok=True)
+    # Global diagnostic pages show CPU-measured ticks. The original host clock
+    # reads clock(), so identical input and pixels except timing counters can
+    # fail depending on runner scheduling. Fix only the simulator's tick stub.
+    host=root/'host/sim.c';source=host.read_text()
+    old='uint32_t fw_ticks(void) { return (uint32_t)((uint64_t)clock() * 24000000u / CLOCKS_PER_SEC); }'
+    new='uint32_t fw_ticks(void) { static uint32_t tick; tick += 24u; return tick; }'
+    assert source.count(old)==1,'unexpected host tick implementation'
+    host.write_text(source.replace(old,new))
+    try:
+        report=verify_candidates(root,work)
+    finally:
+        host.write_text(source)
+    # Verify the uninstrumented host still produces exactly the original audio.
+    pcm,_=render(root,work)
+    assert pcm==report['pcm_sha256'],'real host diagnostic clock changed audio'
+    assert host.read_text()==source
+    # Linking the native app again pins the package to the real firmware build.
+    final=native(root)
+    assert final==report['final'],('native re-link drift',final,report['final'])
     package_verified(root,work,report)
 
 if __name__=='__main__':
