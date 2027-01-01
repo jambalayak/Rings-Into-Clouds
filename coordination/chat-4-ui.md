@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13J continuous-session test exposed spectral phase UB
+- [CI 53082729947](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/53082729947): all previous Stage 13I verification passed with original exact native SHA; new continuous-session ASan/UBSan stress failed at `clouds/dsp/pvoc/frame_transformation.cc:127`: 65545.5 outside uint16_t range. This is concrete reproduced undefined behavior, not yet proven as the exact Harbor failure. Original direct floating-point-to-uint16 conversion should wrap the phase accumulator modulo 65536, but is undefined outside target range.
+- Follow-up commit `299d836d015a7b2195e116bcd46b1eea637f4f0d` widens to uint32 before defined 16-bit narrowing, clears phase/delta arrays on spectral initialization (may reuse previous granular audio memory). No changed preset bytes. Exact pinned-source anchors and 393216 representative phase/rate conversion cases under local UBSan passed. [Repeat CI 53084037828](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/53084037828) queued; full transition stress, native memory and Harbor verification remain pending. No package or merge.
+
 ## 2027-01-01 — Stage 13J live preset stability investigation
 - Harbor report: firmware 635 matching Stage 13I package SHA, freezes when choosing/playing presets; 240 MHz, speed ~2.06x, load 48%, no xruns, no new dropped frames past initial startup. No fault trace, exact failing pair unknown. Do not infer confirmed root cause from metrics.
 - Inspected generated Stage 13H native sources (Stage 13I changes only preset records) and pinned upstream Clouds Prepare/Process. Found non-atomic preset restore relative to audio interrupt, and audio-worker mode/quality setters can change a buffer layout while foreground Prepare is interrupted. Previous QA renders all 64 from clean boots, not sustained switching.
