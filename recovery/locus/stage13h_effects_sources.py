@@ -83,7 +83,7 @@ def apply_app(root):
     s=rep(s,'rs_r2_standard=p->r2_standard&3u;for(unsigned i=0;i<3;i++)le_mfx_set(i,p->reserved[i]);',
         'rs_r2_standard=p->r2_standard&3u;le_mfx_set(0,p->reserved[0]==3?2:p->reserved[0]);for(unsigned i=1;i<3;i++)le_mfx_set(i,p->reserved[i]);')
     s=rep(s,'switch(mode){case 1:return "FORMANT";case 2:return "CHORUS";case 3:return "ENSEMBLE";default:return "OFF";}',
-        'switch(mode){case 2:return "CHORUS";case 4:return "DISTORTION";default:return "OFF";}')
+        'switch(mode){case 2:return "CHORUS";case 4:return "OVERDRIVE";default:return "OFF";}')
     s=rep(s,'le_mfx_set(0,le_mfx_get(0)+in->knob[FW_KNOB_ALGO]);',
         '''int pos=le_mfx_get(0)/2+in->knob[FW_KNOB_ALGO];
         le_mfx_set(0,2*(pos<0?0:pos>2?2:pos));''')
@@ -213,7 +213,7 @@ def main(root):
     for cmd in ('stage13gcheck','stage13echeck'):
         r=run(root,[cmd]).stdout;print(r,flush=True);assert 'PASS' in r
     from PIL import Image
-    for name,lines in [('sources',['frames 5']+tap('SEQ')*3),('master-distortion',['frames 5']+tap('FX')*4+['knob ALGO 2','frames 3']),('master-chorus',['frames 5']+tap('FX')*4+['knob ALGO 1','frames 3'])]:
+    for name,lines in [('sources',['frames 5']+tap('SEQ')*3),('master-overdrive',['frames 5']+tap('FX')*4+['knob ALGO 2','frames 3']),('master-chorus',['frames 5']+tap('FX')*4+['knob ALGO 1','frames 3'])]:
         run(root,lines+[f'screen {work/(name+".ppm")}'])
         im=Image.open(work/(name+'.ppm'));assert im.size==(240,240);im.save(work/(name+'.png'))
     # Confirm every migrated factory preset remains audible and unclipped.
@@ -237,7 +237,7 @@ def main(root):
     ram=98304-(symbol(syms,'_bss_end')-0x01C08000);pool=344064-(symbol(syms,'_pool_end')-symbol(syms,'_pool_start'))
     assert ram>=4096 and pool>=8668,(ram,pool)
     assert not list(build.OUT.rglob('*.fwsc'))
-    report=dict(effects=['REVERB','CHORUS','DISTORTION'],dry_exact=True,chorus_exact=True,distortion_distinct=True,
+    report=dict(effects=['REVERB','CHORUS','OVERDRIVE'],dry_exact=True,chorus_exact=True,distortion_distinct=True,
       independent_r2_sources=True,seq_routing_after_orbiter=True,edit_mixer=True,source_order=['R1 STR','R1 PIT','R2 STR','R2 PIT','DRUMS'],
       encoder_order=['K2','K1','K4','K3','SELECT'],user_abi_unchanged=True,factory_rendered=64,factory_min_peak=min(peaks),
       ram_free=ram,pool_free=pool,flash_free=build.APP_SLOT-len(img),app_sha256=hashlib.sha256(img).hexdigest())
