@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/resonant-sky-stage13m-memory-audit]
-    paths: ['.github/workflows/resonant-sky-stage13m-memory.yml', 'recovery/locus/stage13m_memory_audit.py']
+    paths: ['.github/workflows/resonant-sky-stage13m-memory.yml', 'recovery/locus/stage13m_memory_audit.py', 'recovery/locus/stage13m2_const.py', 'recovery/locus/stage13m2_followup.py']
 permissions:
   contents: read
 jobs:
@@ -207,5 +207,13 @@ jobs:
         with:
           name: stage13m2-verification
           path: .locus-reference/build/stage13m2/verification.json
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Verify Sky lookup flash placement and exact smaller canvas
+        run: python3 recovery/locus/stage13m2_followup.py .locus-reference
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage13m2-lookup-canvas
+          path: .locus-reference/build/stage13m2-followup/
           include-hidden-files: true
           if-no-files-found: error
