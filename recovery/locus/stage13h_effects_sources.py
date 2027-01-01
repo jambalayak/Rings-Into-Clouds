@@ -97,7 +97,7 @@ def apply(root):
     q=root/'firmware/apps/locus/locus_seq.c';s=q.read_text()
     # Retain identical Standard dispatch and all explicit four-row assignments.
     # Gate only R2 pitch/strum destinations; R2 continuous CV stays available.
-    s=rep(s,'if(p&&(o.t2||rs_orb_control(OP_STEPS)<500)){','if(!(rs_r2_standard&2u)&&p&&(o.t2||rs_orb_control(OP_STEPS)<500)){')
+    s=rep(s,'if(p&&(o.t2||((rs_x_clock())','if(!(rs_r2_standard&2u)&&p&&(o.t2||((rs_x_clock())')
     s=rep(s,'if(rs_orb_gate_count(&o,RS_ORB_R2_STR))rs_r2_seq_flags|=1;','if(!(rs_r2_standard&1u)&&rs_orb_gate_count(&o,RS_ORB_R2_STR))rs_r2_seq_flags|=1;')
     q.write_text(s)
     e=root/'firmware/apps/locus/locus_engine.cc';s=e.read_text()
@@ -174,11 +174,12 @@ TEST=r'''
         rs_r2_standard=mask;ls_clock_mode=0;ls_param[LS_PLAY]=1;++ls_transport_reset;
         unsigned st=0,ot=0,rt=0,rp=0,different=0;
         for(unsigned k=0;k<8000;k++){
-            uint32_t old=orb_view.t2;int32_t note=0;uint8_t drums=0;
+            uint32_t old=orb_view.t2,old1=orb_view.t1,old3=orb_view.t3;int32_t note=0;uint8_t drums=0;
             unsigned f=lseq_tick(&note,&drums),std=!!(f&LE_EV_STRUM),orb=orb_view.t2!=old;
+            unsigned orb_pitch=orb||old1!=orb_view.t1||old3!=orb_view.t3;
             st+=std;ot+=orb;rt+=!!(rs_r2_seq_flags&1);rp+=!!(rs_r2_seq_flags&2);
             if(!!(rs_r2_seq_flags&1)!=(mask&1?std:orb))abort();
-            if(!!(rs_r2_seq_flags&2)!=(mask&2?std:orb))abort();
+            if(!!(rs_r2_seq_flags&2)!=(mask&2?std:orb_pitch))abort();
             if(rs_r2_seq_flags&2){
                 if(mask&2){if(rs_r2_seq_note!=36)abort();}
                 else different+=rs_r2_seq_note!=36;
