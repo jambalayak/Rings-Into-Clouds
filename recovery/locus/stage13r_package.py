@@ -3,22 +3,25 @@
 import hashlib,json,os,struct,subprocess,sys
 from pathlib import Path
 def digest(data):return hashlib.sha256(data).hexdigest()
-def package_verified(root,work,verification):
+def package_verified(root,work,verification,name="RESONANT-SKY-stage13R.fwsc"):
     """Package only the app whose native checks and boot/pixel/PCM gates passed."""
-    NAME="RESONANT-SKY-stage13R.fwsc"
+    NAME=name
     PRODUCT="FM-1_902"
     OTA_SHA="42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4"
     sha=digest
     def require(ok,message):
         if not ok: raise RuntimeError(message)
     out=root/'build'
-    q=verification['grooves']; p=verification['drums']; n=verification['safe_presets']; final=p['final']
+    q=verification['grooves']; p=verification['drums']; n=verification['safe_presets']; final=verification.get('browser',{}).get('final',p['final'])
     require(n['recalls']==192 and n['stops_on_recall'] and n['user_slots']==16 and n['exact_pcm_presets']==62,"safe recall gate")
     require(q['replaced_slots']==[38,39] and q['exact_pcm_presets']==62 and q['factory_records_preserved']==62 and q['user_slots']==16,"groove gate")
     require(p['factory_rendered']==64 and p['factory_clipped_samples']==0 and p['factory_records_unchanged'] and {55,61}<=set(p['muted_exact']),"drum gate")
     require(len(p['kit_gain'])==3 and all(4.5<=x['gain_db']<=6.3 for x in p['kit_gain']),"gain gate")
     require(len(p['full_volume_stress'])==9 and all(x['clip_samples']==0 for x in p['full_volume_stress']),"stress gate")
     require([x['slot'] for x in verification['integrated_grooves']]==[38,39] and all(x['seconds']==108 and x['clip_samples']==0 and x['stereo_difference_rms']>=3 for x in verification['integrated_grooves']),"integrated sustained playback gate")
+    if 'browser' in verification:
+        b=verification['browser']
+        require(b['exact_pcm_presets']==64 and b['stable_slot_ids'] and b['explicit_oct_load'] and b['edit_mixer'] and b['user_slots']==16,"browser gate")
     require(final['ram_free']>=6004 and final['pool_free']>=10612,"native reserve gate")
     require(not list(out.rglob('*.fwsc')),"unexpected preexisting firmware")
     app=(out/'app.bin').read_bytes()
@@ -34,6 +37,7 @@ def package_verified(root,work,verification):
                 drum_gain=p['drum_gain_after'],kit_gain=p['kit_gain'],
                 full_volume_stress=p['full_volume_stress'],factory_clipped_samples=p['factory_clipped_samples'],
                 sky_independent_routing_included=False)
+    if "browser" in verification: report["preset_browser"]=verification["browser"]
     sys.path.insert(0, str(root / "tools"))
     import fm1pkg_make as pkg
     flash = pkg.flash_image(app, pkg.KEY)
