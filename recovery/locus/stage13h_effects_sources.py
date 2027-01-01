@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """Stage 13H: compact master distortion and exclusive independent R2 sources."""
-import argparse, hashlib, importlib.util, json, subprocess, sys, wave
+import argparse, hashlib, importlib.util, json, re, subprocess, sys, wave
 from pathlib import Path
 from stage13a_presets import build_host, run as host_run
 
@@ -190,6 +190,74 @@ TEST=r'''
     }
 '''
 
+# Stable one-based slot, exact name, Mix (%), Drive (%), musical intention.
+OVERDRIVE = {
+    4: ("Broken Satellites", 24, 35, "Grainy edges on the fragmented strings"),
+    11: ("Lunar Machinery", 28, 40, "Mechanical FM bass with a firmer backbeat"),
+    13: ("Fractured Memory", 20, 30, "Light grit without obscuring the grain transients"),
+    23: ("Wooden Organ", 12, 18, "Gentle tube-like warmth for the organ"),
+    30: ("Grain Fossil", 26, 41, "Weathered, tape-like grain coloration"),
+    41: ("Solar Pendulum", 20, 27, "Warm edge on repetitive FM pulses"),
+    46: ("Neon FM", 23, 38, "Harmonic bite for the played FM arpeggio"),
+    50: ("Analog Dawn", 19, 30, "Rounded bass and kick saturation"),
+    51: ("Circuit Shuffle", 35, 45, "Crunchier syncopated electronic drums"),
+    53: ("Eight Bit Dust", 42, 60, "Strong gritty lo-fi pulses"),
+    55: ("Splinter Beat", 31, 46, "Sharper, dense FM percussion"),
+    59: ("Magnetic Dust", 36, 55, "Rough metallic texture without losing pitch"),
+    61: ("Engine of Dreams", 17, 25, "Subtle glue on the interlocking FM layers"),
+}
+FX_OFFSET = 1101
+
+def patch_overdrive_presets(root):
+    """Change exactly three bytes in selected immutable factory records.
+    Guard against stale layouts and preserve old user project migration."""
+    app=root/'firmware/apps/locus/app.c'
+    s=app.read_text()
+    manifest=json.loads((root/'build/stage13e/verification.json').read_text())['presets']
+    rows=list(re.finditer(r'\{\.raw=\{([0-9,]+)\}\}',s))
+    assert len(rows)==len(manifest)==64
+    report=[]
+    for i,m in reversed(list(enumerate(rows))):
+        old=bytes(map(int,m.group(1).split(',')))
+        slot=i+1; prior=manifest[i]
+        assert len(old)==1184 and prior['slot']==slot
+        assert hashlib.sha256(old).hexdigest()==prior['sha256'],slot
+        before=list(old[FX_OFFSET:FX_OFFSET+3]);new=bytearray(old)
+        if slot in OVERDRIVE:
+            name,mix,drive,why=OVERDRIVE[slot]
+            assert name==prior['name'] and before==[0,0,50],(slot,before)
+            new[FX_OFFSET:FX_OFFSET+3]=bytes([4,mix,drive])
+            assert new[:FX_OFFSET]==old[:FX_OFFSET] and new[FX_OFFSET+3:]==old[FX_OFFSET+3:]
+            s=s[:m.start(1)]+','.join(map(str,new))+s[m.end(1):]
+        else:
+            why=''
+            assert new==old
+        report.append(dict(slot=slot,name=prior['name'],before=before,after=list(new[FX_OFFSET:FX_OFFSET+3]),
+            changed=slot in OVERDRIVE,why=why,sha256=hashlib.sha256(new).hexdigest()))
+    report.reverse()
+    s=rep(s,'static const char* const rs_factory_names[64]=',
+        'typedef char rs_overdrive_preset_abi[(__builtin_offsetof(project_t,reserved)==1101)?1:-1];\n'
+        'static const char* const rs_factory_names[64]=')
+    app.write_text(s)
+    host=root/'host/sim.c';s=host.read_text()
+    expected=','.join('{%d,%d,%d}'%(2 if p['after'][0]==3 else p['after'][0] if p['after'][0] in (2,4) else 0,
+        p['after'][1],p['after'][2]) for p in report)
+    test=r'''
+    if(str_eq(cmd,"stage13hoverdrive")){
+        static const uint8_t expected[64][3]={EXPECTED_FX};
+        uint32_t epoch=project_epoch;
+        for(int i=0;i<64;i++){
+            project_slot=i;if(!project_load_slot())abort();
+            for(unsigned k=0;k<3;k++)if(le_mfx_get(k)!=expected[i][k])abort();
+        }
+        if(epoch!=project_epoch)abort();
+        puts("OVERDRIVE PRESETS PASS: 64 factory recall settings, no flash writes");
+    }
+'''.replace('EXPECTED_FX',expected)
+    host.write_text(rep(s,'    if(str_eq(cmd,"stage13hcheck")){',test+'    if(str_eq(cmd,"stage13hcheck")){'))
+    return report
+
+
 def main(root):
     work=root/'build/stage13h';work.mkdir(parents=True,exist_ok=True)
     prev=json.loads((root/'build/stage13g/verification.json').read_text())
@@ -200,7 +268,7 @@ def main(root):
         run(root,['master 800','frames 20',f'mfxset 0 {mode}',f'mfxset 1 {mix}',f'mfxset 2 {drive}','key 7 down','frames 100','key 7 up','frames 120',f'wav {p}'])
         with wave.open(str(p),'rb') as w:return w.readframes(w.getnframes())
     dry=pcm('dry-before',0);chorus=pcm('chorus-before',2)
-    apply(root);build_host(root,work)
+    apply(root);presets=patch_overdrive_presets(root);build_host(root,work)
     assert dry==pcm('dry-after',0) and chorus==pcm('chorus-after',2),'unaffected audio differs'
     assert dry==pcm('distortion-zero-mix',4,100,0)
     lo=pcm('distortion-low',4,10);hi=pcm('distortion-high',4,100)
@@ -209,6 +277,7 @@ def main(root):
     for audio in (lo,hi):
         data=array('h',audio);assert max(abs(v) for v in data)>40 and not any(v in (-32768,32767) for v in data)
     print(run(root,['stage13hcheck']).stdout,flush=True)
+    result=run(root,['stage13hoverdrive']).stdout;print(result,flush=True);assert 'OVERDRIVE PRESETS PASS' in result
     for i in range(4):
         r=run(root,[f'stage13hsource {i}']).stdout;print(r,flush=True);assert 'SOURCE PASS' in r
     for cmd in ('stage13gcheck','stage13echeck'):
@@ -224,12 +293,28 @@ def main(root):
         p=work/'factory.wav'
         lines=['master 800','frames 10',f'knob PRESET {i+1}','frames 3']
         if 41<=i<=48:
-            lines+=['key 7 down','key 11 down','key 14 down','frames 600','key 7 up','key 11 up','key 14 up','frames 140']
+            third=10 if i in (43,45) else 11
+            lines+=['key 7 down',f'key {third} down','key 14 down','frames 600','key 7 up',f'key {third} up','key 14 up','frames 140']
         else:lines+=tap('PLAY')+['frames 650']+tap('PLAY')+['frames 90']
         run(root,lines+[f'wav {p}']);v=stats(p)
         assert v['peak']>=40 and v['rms']>=3 and not v['clip_samples'],(i,v)
+        presets[i].update(v)
+        if i+1 in OVERDRIVE:
+            bypass=work/'factory-bypass.wav'
+            run(root,lines[:4]+['mfxset 0 0']+lines[4:]+[f'wav {bypass}'])
+            dry_stats=stats(bypass)
+            assert dry_stats['peak']>=40 and dry_stats['rms']>=3 and not dry_stats['clip_samples'],(i,dry_stats)
+            with wave.open(str(p),'rb') as a,wave.open(str(bypass),'rb') as b:
+                a.setpos(a.getframerate()//2);b.setpos(b.getframerate()//2)
+                assert a.readframes(a.getnframes())!=b.readframes(b.getnframes()),i
+            assert 0.5*dry_stats['rms']<=v['rms']<=4.5*dry_stats['rms'],(i,v,dry_stats)
+            presets[i]['bypassed_rms']=dry_stats['rms']
+            presets[i]['bypassed_peak']=dry_stats['peak']
+            print('OVERDRIVE',i+1,presets[i]['name'],v['peak'],v['rms'],'bypassed',dry_stats['rms'],flush=True)
+            bypass.unlink()
         peaks.append(v['peak'])
     p.unlink()
+    (work/'overdrive-presets.json').write_text(json.dumps(presets,indent=2)+'\n')
     subprocess.run([sys.executable,'tools/sim.py','--test'],cwd=root,check=True)
     spec=importlib.util.spec_from_file_location('build',root/'tools/build.py');build=importlib.util.module_from_spec(spec);spec.loader.exec_module(build)
     build.set_app('locus');build.set_fs('48');build.PRODUCT='FM-1_902';build.VERSION='0.2';build.fm1pkg_make.SDK=None
@@ -241,6 +326,7 @@ def main(root):
     report=dict(effects=['REVERB','CHORUS','OVERDRIVE'],dry_exact=True,chorus_exact=True,distortion_distinct=True,
       independent_r2_sources=True,seq_routing_after_orbiter=True,edit_mixer=True,source_order=['R1 STR','R1 PIT','R2 STR','R2 PIT','DRUMS'],
       encoder_order=['K2','K1','K4','K3','SELECT'],user_abi_unchanged=True,factory_rendered=64,factory_min_peak=min(peaks),
+      overdrive_presets=len(OVERDRIVE),other_factory_records_unchanged=64-len(OVERDRIVE),
       ram_free=ram,pool_free=pool,flash_free=build.APP_SLOT-len(img),app_sha256=hashlib.sha256(img).hexdigest())
     (work/'verification.json').write_text(json.dumps(report,indent=2)+'\n');print(report)
 if __name__=='__main__':
