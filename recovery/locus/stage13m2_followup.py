@@ -119,12 +119,21 @@ def main(root):
         p.write_text(s.replace(old,'const '+old))
     lut=native(root)
     assert lut['ram_free']>=base['ram_free']+512 and lut['pool_free']>=base['pool_free'],lut
+    # Prove LUT audio and screen output separately before touching the canvas.
+    lookup_pcm,lookup_screens=render(root,work)
+    assert before==lookup_pcm,'Sky lookup PCM changed'
+    assert screen_before==lookup_screens,'Sky lookup screen changed'
+    lookup_report=dict(native=lut,ram_saved=lut['ram_free']-base['ram_free'],
+                       exact_pcm_presets=64,exact_screen_count=len(lookup_screens))
+    (work/'lookup-verification.json').write_text(json.dumps(lookup_report,indent=2)+'\n')
+    print('SKY LOOKUP VERIFIED',json.dumps(lookup_report),flush=True)
     gfx=root/'firmware/sys/gfx.c';original=gfx.read_text()
     old='#define CV_MAX (240u * 124u)'
     assert original.count(old)==1
     # Record all actual final-source canvas callers and direct accesses.
-    # The tallest known full-width live panel is 107 rows; leave five rows.
-    calls=[]
+    # CI found a 240x120 panel. Never choose fewer than 120 rows.
+    # If another literal caller is larger, automatically retain more capacity.
+    calls=[];literal_calls=[]
     for folder in [root/'firmware/apps/locus',root/'firmware/sys']:
         for path in sorted(folder.rglob('*')):
             if path.suffix not in {'.c','.h','.inc','.cc','.cpp'} or not path.is_file():continue
@@ -132,9 +141,15 @@ def main(root):
                 if re.search(r'\b(?:cv_begin|cv_px|ui_fb)\b',line):
                     calls.append(f'{path.relative_to(root)}:{i}: {line.strip()}')
                     for w,h in re.findall(r'cv_begin\(\s*(\d+)u?\s*,\s*(\d+)u?\s*,',line):
-                        assert int(w)*int(h)<=240*112,(path,i,w,h)
+                        literal_calls.append((int(w)*int(h),str(path.relative_to(root)),i,int(w),int(h)))
     (work/'canvas-callers.txt').write_text('\n'.join(calls)+'\n')
-    candidate=original.replace(old,'#define CV_MAX (240u * 112u)').replace('/* the graph strip is 240 x 124 */','/* 112 rows; live panels require at most 107 full-width rows */')
+    assert literal_calls
+    largest=max(literal_calls)
+    rows=max(120,(largest[0]+239)//240)
+    assert rows<=124,('pre-existing canvas truncation',largest)
+    expected_saved=(124-rows)*240*2
+    print('CANVAS AUDIT',json.dumps(dict(rows=rows,largest_literal=largest,expected_pool_saved=expected_saved)),flush=True)
+    candidate=original.replace(old,f'#define CV_MAX (240u * {rows}u)').replace('/* the graph strip is 240 x 124 */',f'/* {rows} rows; preserve all audited canvas dimensions */')
     # Trap any truncation during the ASan/UBSan host runs, not just visual diffs.
     guard='    if (w * h > CV_MAX)\n        h = CV_MAX / w;'
     assert candidate.count(guard)==1
@@ -145,16 +160,19 @@ def main(root):
         assert screen_before==screen_after,[k for k in screen_before if screen_before[k]!=screen_after[k]]
         subprocess.run([sys.executable,'tools/sim.py'],cwd=root,check=True)
         subprocess.run([sys.executable,'tools/sim.py','--test'],cwd=root,check=True)
-    finally:
+    except BaseException:
+        gfx.write_text(original)
+        raise
+    else:
         gfx.write_text(candidate)
     boot_probe(root,work,candidate)
     final=native(root)
-    assert final['ram_free']>=lut['ram_free'] and final['pool_free']>=lut['pool_free']+5760,final
+    assert final['ram_free']>=lut['ram_free'] and final['pool_free']>=lut['pool_free']+expected_saved,final
     assert final['flash_free']>=base['flash_free']-1024,final
     report=dict(baseline_ram=base['ram_free'],baseline_pool=base['pool_free'],lut=lut,final=final,
                 lut_ram_saved=lut['ram_free']-base['ram_free'],canvas_pool_saved=final['pool_free']-lut['pool_free'],
                 exact_pcm_presets=64,exact_screen_count=len(screen_after),boot_pixels_exact=57600,
-                canvas_rows=112,canvas_callers=len(calls),pcm_sha256=after,screen_sha256=screen_after)
+                canvas_rows=rows,largest_literal_canvas=largest,canvas_callers=len(calls),pcm_sha256=after,screen_sha256=screen_after)
     (work/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps({k:v for k,v in report.items() if not k.endswith('sha256')},indent=2))
 
