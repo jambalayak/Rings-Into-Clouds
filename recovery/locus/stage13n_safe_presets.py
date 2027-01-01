@@ -2,17 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Stage 13N: stop on successful recall; genre-filtered preset browser.
 
-Keep factory identities and records, sixteen writable user slots, prior DSP
+Keep sixty-two factory records exact, replace two redundant Synth sounds, preserve sixteen writable user slots, prior DSP
 buffers and storage ABI. Only app UI/transport changes are linked natively.
 """
-import argparse,hashlib,json,re,subprocess,sys
+import argparse,array,hashlib,json,math,re,subprocess,sys,wave
 from pathlib import Path
 from stage13a_presets import build_host,run
 from stage13m2_followup import native,render
+from stage13i_collections import author_source,records
+from stage13c_factory_qa import stats
 
-NAMES=["Glass Orbits","Frozen Cathedral","Velvet Machine","Broken Satellites","Rust Engine","Silver Rain","Feedback Alley","Clockwork Garden","Binary Stars","Ghost Choir","Lunar Machinery","Pelog Moon","Fractured Memory","Submerged Piano","Living Sky","Deep Space","Copper Chimes","Tape Ruins","Ice Mallets","Bhairav Bells","Shree Gongs","Iron Teeth","Wooden Organ","Static Bloom","Furnace Dub","Broken Circuit","Midnight Glass","Black Coil","Dust Bloom","Grain Fossil","Loop of Light","Shimmer Tapes","Shattered Glass","Micro Mosaic","Corroded Pulse","Pocket Wire","Velvet Pocket","Rubber City","Disco Relay","Locked Garden","Backbeat Bloom","Prism Keys","Sidewalk Skip","Violet Harp","Syncopated Sun","Neon FM","Snowfall","Midnight Shuffle","Clap Theory","Golden Meter","Neon Highway","Bronze Ritual","Eight Bit Dust","Chrome Sunset","Night Drive","Laser Arcade","VHS Memory","Purple Horizon","Magnetic Dust","Digital Romance","Turbo Palace","Afterglow City","Electric Dawn","Night Organ"]
-GROUPS={"Ambient":[2,3,10,14,15,16,23,27,32,47,64],"Cinematic":[1,6,8,9,12,17,19,20,21,40,42,44,52],"Gritty":[4,5,7,13,18,22,24,25,26,28,29,30,33,34,35,53,59],"Groove":[11,31,36,37,38,39,41,43,45,48,49,50],"Synthwave":[46,51,54,55,56,57,58,60,61,62,63]}
-MAP=[2,1,1,3,3,2,3,2,2,1,4,2,3,1,1,1,2,3,2,2,2,3,1,3,3,3,1,3,3,3,4,1,3,3,3,4,4,4,4,2,4,2,4,2,4,5,1,4,4,4,5,2,3,5,5,5,5,5,3,5,5,5,5,1]
+BASE_NAMES=["Glass Orbits","Frozen Cathedral","Velvet Machine","Broken Satellites","Rust Engine","Silver Rain","Feedback Alley","Clockwork Garden","Binary Stars","Ghost Choir","Lunar Machinery","Pelog Moon","Fractured Memory","Submerged Piano","Living Sky","Deep Space","Copper Chimes","Tape Ruins","Ice Mallets","Bhairav Bells","Shree Gongs","Iron Teeth","Wooden Organ","Static Bloom","Furnace Dub","Broken Circuit","Midnight Glass","Black Coil","Dust Bloom","Grain Fossil","Loop of Light","Shimmer Tapes","Shattered Glass","Micro Mosaic","Corroded Pulse","Pocket Wire","Velvet Pocket","Rubber City","Disco Relay","Locked Garden","Backbeat Bloom","Prism Keys","Sidewalk Skip","Violet Harp","Syncopated Sun","Neon FM","Snowfall","Midnight Shuffle","Clap Theory","Golden Meter","Neon Highway","Bronze Ritual","Eight Bit Dust","Chrome Sunset","Night Drive","Laser Arcade","VHS Memory","Purple Horizon","Magnetic Dust","Digital Romance","Turbo Palace","Afterglow City","Electric Dawn","Night Organ"]
+GROUPS={"Ambient":[2,3,10,14,15,16,23,27,32,47,55,64],"Cinematic":[1,6,8,9,12,17,19,20,21,40,42,44,52,61],"Gritty":[4,5,7,13,18,22,24,25,26,28,29,30,33,34,35,53,59],"Groove":[11,31,36,37,38,39,41,43,45,48,49,50],"Synth":[46,51,54,56,57,58,60,62,63]}
+MAP=[next(i for i,slots in enumerate(GROUPS.values(),1) if slot in slots) for slot in range(1,65)]
 
 def replace(s,old,new):
     assert s.count(old)==1,(old,s.count(old))
@@ -22,7 +24,7 @@ CATEGORY=r'''
 /* Stable slot IDs; category navigation never loads or rewrites a record. */
 static uint8_t project_category;
 static const uint8_t rs_factory_category[64]={MAP};
-static const char* const rs_category_names[]={"All presets","Ambient","Cinematic","Gritty","Groove","Synthwave","User presets","Preset controls"};
+static const char* const rs_category_names[]={"All presets","Ambient","Cinematic","Gritty","Groove","Synth","User presets","Preset controls"};
 static int rs_category_contains(int slot){
     return slot>=0&&slot<RS_PRESET_COUNT&&
         (project_category==0||
@@ -95,6 +97,93 @@ def patch(s):
     s=replace(s,'"ALGO: PRESET LIST"','"ALGO: GROUP"')
     return s
 
+
+# Keep the old recipe generator's internal group ID for its chorus and patch
+# defaults; the actual browser assigns these slots to Ambient and Cinematic.
+# Two complementary drone textures, no drum accents or automatic freeze.
+DRONES=[
+    dict(slot=55,old="Night Drive",name="Ocean of Echoes",group="Synthwave",
+         settings=[[48,0],[1,1,44,38,96,53,43],[32,-12,40,32,97,1],
+                   [0,58,58,76,62,48,54,100,12],[2,42,48],[45,92,67],[0,0],
+                   [43,1,0,0,16,20,47,50,0,0]],
+         notes=[43,43,43,43,50,50,50,50,43,43,43,43,55,55,55,55],
+         flags=[1,0,0,0]*4,drums=[0]*16),
+    dict(slot=61,old="Turbo Palace",name="Gravity Well",group="Synthwave",
+         settings=[[52,0],[2,1,72,46,95,60,41],[30,7,62,28,96,1],
+                   [2,56,64,82,47,64,65,100,0],[2,40,57],[48,94,68],[0,0],
+                   [38,1,0,0,16,20,45,50,0,0]],
+         notes=[38,38,38,38,45,45,45,45,38,38,38,38,50,50,50,50],
+         flags=[1,0,0,0]*4,drums=[0]*16),
+]
+NAMES=BASE_NAMES[:]
+for d in DRONES:
+    assert NAMES[d['slot']-1]==d['old']
+    NAMES[d['slot']-1]=d['name']
+
+def install_drones(root,work):
+    app=root/'firmware/apps/locus/app.c';host=root/'host/sim.c'
+    s=app.read_text();original=host.read_text()
+    matches,old=records(s)
+    gen=author_source(DRONES)
+    # Independent slow movement, bounded feedback (never modulate gain).
+    extra=r'''
+    le_param[LP_RES_LOC]=720;le_param[LP_LOC_OUT]=610;
+    le_drum_send=0;
+    for(unsigned p=0;p<LS_PATTERNS;p++)for(unsigned j=0;j<LS_STEPS;j++){
+        ls_drums[p][j]=0;
+        ls_pat[p].step[j].flags &= ~LS_DRUM_ACCENT;
+    }
+    for(unsigned i=0;i<7;i++)for(unsigned j=0;j<4;j++)rs_orb_set_route(i,j,ORB_OFF);
+    const uint16_t slow[2][4]={{4,7,11,17},{3,8,13,19}};
+    const int8_t amounts[2][4]={{12,9,13,8},{10,13,11,9}};
+    const unsigned kset=r->slot==54?0:1;
+    for(unsigned k=0;k<4;k++){
+        mod_ui.lfo[k].increment=slow[kset][k]*42950u;
+        const uint8_t dest[4]={4,2,5,11};
+        mod_ui.route[k]=(le_mod_route_t){(uint8_t)(4+k),dest[k],amounts[kset][k]};
+    }
+'''
+    # Reuse the production recipe generator, preserving record ABI.
+    gen=replace(gen,'    if(!le_mod_valid(&mod_ui))abort();',extra+'    if(!le_mod_valid(&mod_ui))abort();')
+    anchor='    if (str_eq(cmd, "rdeja"))'
+    host.write_text(replace(replace(original,'#include "app.c"','#include "app.c"\n'+gen),anchor,'    if(str_eq(cmd,"stage13ndump"))rs13i_dump();\n'+anchor))
+    try:
+        build_host(root,work)
+        out=run(root,['stage13ndump']).stdout
+    finally:
+        host.write_text(original)
+    data={int(i):bytes.fromhex(v) for i,v in re.findall(r'^RS13I (\d+) ([0-9a-f]+)$',out,re.M)}
+    assert set(data)=={55,61} and all(len(v)==len(old[0]) for v in data.values())
+    for i,m in reversed(list(enumerate(matches))):
+        if i+1 in data:s=s[:m.start(1)]+','.join(map(str,data[i+1]))+s[m.end(1):]
+    s,n=re.subn(r'static const char\* const rs_factory_names\[64\]=\{[^\n]+\};',
+              'static const char* const rs_factory_names[64]={'+','.join(json.dumps(n) for n in NAMES)+'};',s)
+    assert n==1
+    _,new=records(s)
+    assert [i+1 for i,(a,b) in enumerate(zip(old,new)) if a!=b]==[55,61]
+    assert len(set(new))==64
+    app.write_text(s)
+
+def drone_audio(root,work):
+    report={}
+    for d in DRONES:
+        slot=d['slot'];path=work/f'drone-{slot}.wav'
+        run(root,['master 800','frames 10',f'knob PRESET {slot}','frames 3',
+                  'btn PLAY','frames 1','btn PLAY up','frames 7200',f'wav {path}'])
+        v=stats(path)
+        with wave.open(str(path),'rb') as w:
+            assert w.getnchannels()==2 and w.getnframes()>=w.getframerate()*108
+            x=array.array('h',w.readframes(w.getnframes()))
+        if sys.byteorder!='little':x.byteswap()
+        diff=math.sqrt(sum((a-b)**2 for a,b in zip(x[::2],x[1::2]))/(len(x)//2))
+        assert v['peak']>=40 and v['rms']>=3 and not v['clip_samples'] and diff>=3,(slot,v,diff)
+        assert max(v['window_rms'][-20:])>=3,(slot,'sustained tail silent')
+        report[str(slot)]=dict(name=d['name'],peak=v['peak'],rms=v['rms'],
+            stereo_difference_rms=round(diff,2),clip_samples=v['clip_samples'],seconds=108,
+            last_10s_peak_window_rms=max(v['window_rms'][-20:]))
+        path.unlink()
+    return report
+
 HOST=r'''
     if(str_eq(cmd,"stage13n")){
         uint32_t epoch=project_epoch;
@@ -118,6 +207,15 @@ HOST=r'''
             }
         }
         for(int i=0;i<64;i++)if(seen[i]!=1)abort();
+        for(int j=0;j<2;j++){
+            project_slot=j?60:54;if(!project_load_slot())abort();
+            if(rs_factory_category[project_slot]!=(j?2:1)||!le_sky_enabled||
+               le_param[LP_LOC_MODE]!=(j?2:0)||le_param[LP_LOC_FB]!=(j?640:580)||
+               le_param[LP_LOC_SPREAD]!=1000||le_mfx_get(0)!=2||le_drum_volume||
+               !le_mod_valid(&mod_ui)||35+text_w(&FONT_S,rs_factory_names[project_slot])>190)abort();
+            for(unsigned p=0;p<LS_PATTERNS;p++)for(unsigned k=0;k<LS_STEPS;k++)
+                if(ls_drums[p][k])abort();
+        }
         project_category=0;project_controls=0;project_slot=0;
         if(!project_load_slot())abort();
         page=P_PROJECT;shown_page=-1;
@@ -145,12 +243,13 @@ def main(root):
     base=json.loads((root/'build/stage13m2-followup/verification.json').read_text())
     app=root/'firmware/apps/locus/app.c';s=app.read_text()
     names=re.search(r'rs_factory_names\[64\]=\{([^\n]+)\};',s)
-    assert names and json.loads('['+names[1]+']')==NAMES
+    assert names and json.loads('['+names[1]+']')==BASE_NAMES
     records=re.findall(r'\{\.raw=\{([0-9,]+)\}\}',s)
     assert len(records)==64
     changed=patch(s)
     assert re.findall(r'\{\.raw=\{([0-9,]+)\}\}',changed)==records
     app.write_text(changed)
+    install_drones(root,work)
     host=root/'host/sim.c';original=host.read_text()
     anchor='    if (str_eq(cmd, "rdeja"))'
     host.write_text(replace(original,anchor,HOST+anchor))
@@ -166,12 +265,15 @@ def main(root):
     finally:
         host.write_text(original)
     pcm,_=render(root,work)
-    assert pcm==base['pcm_sha256'],[i+1 for i,(a,b) in enumerate(zip(pcm,base['pcm_sha256'])) if a!=b]
+    changed_slots=[i+1 for i,(a,b) in enumerate(zip(pcm,base['pcm_sha256'])) if a!=b]
+    assert changed_slots==[55,61],changed_slots
+    drones=drone_audio(root,work)
     subprocess.run([sys.executable,'tools/sim.py','--test'],cwd=root,check=True)
     final=native(root)
     assert final['ram_free']>=base['final']['ram_free']-64 and final['pool_free']>=base['final']['pool_free'],final
     report=dict(final=final,recalls=192,stops_on_recall=True,category_counts={k:len(v) for k,v in GROUPS.items()},
-                factory_records_unchanged=True,user_slots=16,exact_pcm_presets=64,groups=GROUPS,
+                factory_records_preserved=62,user_slots=16,exact_pcm_presets=62,groups=GROUPS,
+                replaced_slots=[55,61],drone_audio=drones,
                 same_frame_recall_wins=True,empty_slot_preserves_play=True)
     (work/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
     print('STAGE13N VERIFIED',json.dumps(report),flush=True)
