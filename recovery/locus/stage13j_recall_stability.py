@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Stage 13J: prevent mixed-generation recall and Sky layout races.
 
-Only the preset apply boundary and the existing Sky mode/quality handoff
-change. No patch data, model implementation, storage ABI or allocation sizes
-are changed. A host probe injects an audio callback inside both UI operations.
+Preset apply and the Sky mode/quality handoff are serialized. Spectral
+phase conversion explicitly wraps at 16 bits (rather than undefined float
+narrowing). No patch data, storage ABI or allocation sizes are changed. A host probe injects an audio callback inside both UI operations.
 """
 import argparse, hashlib, importlib.util, json, re, subprocess, sys
 from pathlib import Path
@@ -190,6 +190,27 @@ static void rs13j_stress(void){
 }
 '''
 
+def patch_pvoc(s):
+    # The phase accumulator is intentionally modulo 2**16. Direct float ->
+    # uint16_t is undefined when the scaled phase exceeds 65535 (confirmed
+    # by ASan/UBSan during the live-switch stress). The full pitch range
+    # fits comfortably in uint32_t, then unsigned narrowing is defined.
+    s=replace(s,'''  num_textures_ = num_textures - 1;  // Last texture is used for storing phases.
+  phases_delta_ = phases_ + size_;
+
+  glitch_algorithm_ = 0;''',
+        '''  num_textures_ = num_textures - 1;  // Last texture is used for storing phases.
+  phases_delta_ = phases_ + size_;
+  // These buffers may previously have held granular audio.
+  fill(phases_, phases_ + size_, 0);
+  fill(phases_delta_, phases_delta_ + size_, 0);
+
+  glitch_algorithm_ = 0;''')
+    return replace(s,'''    phases_[i] += static_cast<uint16_t>(
+        static_cast<float>(phases_delta_[i]) * pitch_ratio);''',
+        '''    phases_[i] += static_cast<uint16_t>(static_cast<uint32_t>(
+        static_cast<float>(phases_delta_[i]) * pitch_ratio));''')
+
 def patch_host(s):
     # Place after host_frames, before commands; the probe is declared in app.c.
     s=replace(s,'static void host_put32(FILE *f, uint32_t v)',HOST+'\nstatic void host_put32(FILE *f, uint32_t v)')
@@ -204,6 +225,8 @@ def main(root):
     records=lambda s:re.findall(r'\{\.raw=\{([0-9,]+)\}\}',s)
     app=patch_app(src);assert len(records(src))==64 and records(src)==records(app)
     a.write_text(app);e.write_text(patch_engine(e.read_text()));h.write_text(patch_host(h.read_text()))
+    pvoc=root/'third_party/eurorack/clouds/dsp/pvoc/frame_transformation.cc'
+    pvoc.write_text(patch_pvoc(pvoc.read_text()))
     build_host(root,work)
     try: result=run(root,['stage13jstress',f'wav {work/"stress.wav"}']).stdout
     except subprocess.CalledProcessError as ex:print(ex.stdout,ex.stderr);raise
@@ -222,7 +245,7 @@ def main(root):
     assert ram>=4096 and pool>=base['pool_free'],(ram,pool,base)
     assert not list(build.OUT.rglob('*.fwsc'))
     report=dict(recall_interrupts=int(m[1]),mode_interrupts=int(m[2]),factory_records_unchanged=True,
-        transport_preserved=True,audio_peak=audio['peak'],clipping_samples=audio['clip_samples'],
+        transport_preserved=True,spectral_phase_wrap=True,audio_peak=audio['peak'],clipping_samples=audio['clip_samples'],
         ram_free=ram,pool_free=pool,flash_free=build.APP_SLOT-len(img),app_sha256=hashlib.sha256(img).hexdigest())
     (work/'verification.json').write_text(json.dumps(report,indent=2)+'\n');print(report)
 
