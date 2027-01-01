@@ -13,8 +13,10 @@ def package_verified(root,work,verification):
         if not ok: raise RuntimeError(message)
     out=root/'build'
     final=verification['final']
-    require(verification['exact_pcm_presets']==64 and verification['recalls']==192
-            and verification['factory_records_unchanged'] and verification['stops_on_recall']
+    require(verification['exact_pcm_presets']==62 and verification['recalls']==192
+            and verification['factory_records_preserved']==62 and verification['replaced_slots']==[55,61]
+            and set(verification['drone_audio'])=={'55','61'}
+            and all(v['clip_samples']==0 and v['seconds']==108 and v['stereo_difference_rms']>=3 for v in verification['drone_audio'].values()) and verification['stops_on_recall']
             and verification['same_frame_recall_wins'] and verification['empty_slot_preserves_play']
             and verification['user_slots']==16 and sum(verification['category_counts'].values())==64,
             "incomplete Stage 13N regression gate")
@@ -28,8 +30,8 @@ def package_verified(root,work,verification):
     report=dict(source=os.environ.get('GITHUB_SHA','local'),app_sha256=sha(app),
                 app_bytes=len(app),loader_ota_sha256=sha(ota),
                 ram_free=final['ram_free'],pool_free=final['pool_free'],flash_free=final['flash_free'],
-                exact_pcm_presets=64,recalls=192,category_counts=verification['category_counts'],
-                factory_records_unchanged=True,user_slots=16,stops_on_recall=True)
+                exact_pcm_presets=62,recalls=192,category_counts=verification['category_counts'],
+                factory_records_preserved=62,replaced_slots=[55,61],drone_audio=verification['drone_audio'],user_slots=16,stops_on_recall=True)
     sys.path.insert(0, str(root / "tools"))
     import fm1pkg_make as pkg
     flash = pkg.flash_image(app, pkg.KEY)
