@@ -66,7 +66,6 @@ def patch(s):
     # alter existing transport or discard an explicit PLAY press.
     s=replace(s,'static void rs_preset_recall_delta(int32_t delta){\n    if(!delta)return;',
                 'static int rs_preset_recall_delta(int32_t delta){\n    if(!delta)return 0;')
-    s=replace(s,'static void rs_preset_recall_delta', 'static void rs_preset_recall_delta') if False else s
     s=replace(s,'static int rs_preset_recall_delta(int32_t delta){',CATEGORY+'\nstatic int rs_preset_recall_delta(int32_t delta){')
     s=replace(s,'if(project_load_slot()){project_result=2;shown_page=-1;touched=-1;}\n    else{project_slot=old;project_result=-2;project_scan();shown_page=-1;}',
                 'if(project_load_slot()){rs_category_sync();project_result=2;shown_page=-1;touched=-1;return 1;}\n    else{project_slot=old;project_result=-2;project_scan();shown_page=-1;return 0;}')
@@ -91,6 +90,7 @@ def patch(s):
     for(int k=0;k<7;k++){
         int i=rs_category_slot(top+k),selected=i==project_slot;
         if(i<0){cv_begin(240,24,C_BG);cv_blit(0,24+k*24);le_prepare();continue;}''')
+    s=replace(s,'if(!rs_banner_active||project_active<0)return;','if(page==P_PROJECT||!rs_banner_active||project_active<0)return;')
     s=replace(s,'"ALGO: CTRL"','"ALGO: GROUP"')
     s=replace(s,'"ALGO: PRESET LIST"','"ALGO: GROUP"')
     return s
