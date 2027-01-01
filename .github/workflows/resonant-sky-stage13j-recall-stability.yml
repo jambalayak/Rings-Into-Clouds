@@ -1,0 +1,246 @@
+name: RESONANT SKY Stage 13J recall stability
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/resonant-sky-stage13j-recall-stability]
+    paths: ['.github/workflows/resonant-sky-stage13j-recall-stability.yml', 'recovery/locus/stage13j_recall_stability.py']
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.ref == 'refs/heads/feature/resonant-sky-stage13j-recall-stability'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CC: clang
+      CXX: clang++
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/.locus-toolchain/toolchain
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: stevexfer/FM1_Locus
+          ref: c76385794448a1f688e302674468ca41469696dd
+          path: .locus-reference
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: pichenettes/eurorack
+          ref: 08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4
+          path: .rings-upstream
+          persist-credentials: false
+      - name: Verify immutable release source and license
+        working-directory: .locus-reference
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c76385794448a1f688e302674468ca41469696dd
+          test -s LICENSE && test -s LICENSING.md
+          grep -F '08460a69a7e1f7a81c5a2abcc7189c9a6b7208d4' third_party/eurorack/PATCHES.md
+          grep -F 'd18def816c51d1da0c108236928b2bbd25c17481' third_party/eurorack/PATCHES.md
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install release-pinned Python dependency
+        run: python3 -m pip install 'Pillow==11.1.0'
+      - name: Apply accepted Stage 1 through Stage 3 overlays
+        run: |
+          python3 recovery/locus/storage_pool_variant.py .locus-reference --apply
+          python3 recovery/locus/resonator_profile.py .locus-reference --apply
+          python3 recovery/locus/sky_profile.py .locus-reference --apply
+          python3 recovery/locus/master_reverb_profile.py .locus-reference --apply
+      - name: Apply Stage 4 drum overlay
+        run: python3 recovery/locus/drums_profile.py .locus-reference --apply
+      - name: Apply Stage 5 overlay and execute production audio and transport regressions
+        run: |
+          python3 recovery/locus/orbiter_profile.py .locus-reference --apply
+      - name: Apply Stage 6 and execute persistence, MIDI and exact audio regressions
+        run: |
+          python3 recovery/locus/stage6_profile.py .locus-reference --apply
+      - name: Apply preset workflow and verify actual panel storage controls
+        run: |
+          python3 recovery/locus/preset_profile.py .locus-reference --apply
+      - name: Apply design v1.2 FX and exercise actual controls
+        run: |
+          python3 recovery/locus/design_fx_profile.py .locus-reference --apply
+      - name: Apply native modulation adapter and verify real audio comparisons
+        run: |
+          python3 recovery/locus/native_mod_profile.py .locus-reference --apply
+      - name: Apply and test versioned modulation preset migration
+        run: |
+          python3 recovery/locus/mod_store_profile.py .locus-reference --apply
+      - name: Apply and test modulation panel physical controls
+        run: |
+          python3 recovery/locus/mod_panel_profile.py .locus-reference --apply
+      - name: Apply and test actual ENV source routing and gate durations
+        run: |
+          python3 recovery/locus/env_source_profile.py .locus-reference --apply
+      - name: Apply and test production LFO synchronization
+        run: |
+          python3 recovery/locus/lfo_sync_profile.py .locus-reference --apply
+      - name: Apply MIDI keys and execute focused and baseline regression
+        run: |
+          python3 recovery/locus/midi_keys_profile.py .locus-reference --apply
+      - name: Apply rotary panels and verify real panel geometry and audio
+        run: |
+          python3 recovery/locus/rotary_panel_profile.py .locus-reference --apply
+      - name: Apply fixed banks and test Resonator-first Home and dedicated Sky controls
+        run: |
+          python3 recovery/locus/panel_banks_profile.py .locus-reference --apply
+      - name: Apply and test Stage 9J FX panel and reverb
+        run: |
+          python3 recovery/locus/fx_panel_profile.py .locus-reference --apply
+      - name: Apply and test expanded reverb
+        run: |
+          python3 recovery/locus/reverb_space_profile.py .locus-reference --apply
+      - name: Apply and test true wet/dry master crossfade
+        run: |
+          python3 recovery/locus/wet_dry_profile.py .locus-reference --apply
+      - name: Run production variant host storage and uninstrumented simulator
+        working-directory: .locus-reference
+        run: |
+          python3 tools/sim.py --test
+          python3 tools/sim.py
+      - name: Apply and test the real pre-init splash renderer
+        run: |
+          python3 recovery/locus/boot_identity_profile.py .locus-reference --apply
+      - name: Apply visual-only depth and compare real audio and screens
+        run: |
+          python3 recovery/locus/visual_depth_profile.py .locus-reference --apply
+          python3 recovery/locus/test_visual_depth_profile.py .locus-reference
+      - name: Verify packed output destinations and production routing helpers
+        run: python3 recovery/locus/test_orbiter_output_profile.py
+      - name: Verify actual Marbles-style random distribution, Deja Vu and jitter
+        run: python3 recovery/locus/test_orbiter_random_profile.py
+      - name: Verify actual independent melody and drum ratchet transport
+        run: python3 recovery/locus/test_sloop_ratchet_profile.py .locus-reference
+      - name: Sanitize every reactive model at all geometry extremes
+        run: python3 recovery/locus/test_reactive_bounds.py .locus-reference
+      - name: Install original JieLi toolchain
+        working-directory: .locus-reference
+        run: sh tools/get_toolchain.sh "$GITHUB_WORKSPACE/.locus-toolchain"
+      - name: Link native reference and check memory and audio symbols (no package)
+        run: python3 recovery/locus/compile_reference.py .locus-reference --storage-pool-variant --resonator-profile --sky-profile --master-reverb --drums --orbiter --stage6 --presets --design-fx --native-mod --mod-store --mod-panel --env-source --lfo-sync --midi-keys --rotary-panel --panel-banks --fx-panel --reverb-space --wet-dry --boot-identity --visual-depth --require-project-reserves
+      - name: Verify exact overlay and no installer package exists
+        working-directory: .locus-reference
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/recovery/locus/visual_depth_profile.py" .
+          test -z "$(find build -name '*.fwsc' -print)"
+
+      - name: Verify artwork resides in flash and retain all native reserves
+        run: python3 recovery/locus/test_boot_identity_profile.py .locus-reference --native --stage11i
+      - name: Confirm no package generated
+        run: test -z "$(find .locus-reference/build -name '*.fwsc' -print)"
+      - name: Compare R1 audio and link memory candidate
+        run: python3 recovery/locus/stage12b_memory.py .locus-reference
+      - name: Integrate and compare independent explicit R2 audio
+        run: python3 recovery/locus/stage12b_dual.py .locus-reference .rings-upstream
+      - name: Verify R2 HOME panel and explicit keyboard controls
+        run: python3 recovery/locus/stage12c_home.py .locus-reference
+      - name: Verify four-route matrix, explicit R2 routing, presets and native memory
+        run: python3 recovery/locus/stage12d_routing.py .locus-reference
+      - name: Compare both Resonator layouts and exact audio; verify native reserves
+        run: python3 recovery/locus/stage12e_panel.py .locus-reference
+      - name: Verify one R2 formant, dry bypass, master audio and migration
+        run: python3 recovery/locus/stage12f_effects.py .locus-reference
+      - name: Verify all six trigger modes, persistence and native reserves
+        run: python3 recovery/locus/stage12g_t_modes.py .locus-reference
+      - name: Verify independent X clock, diversity and native reserves
+        run: python3 recovery/locus/stage12h_x_modes.py .locus-reference
+      - name: Verify divided independent Y, controls, persistence and native reserves
+        run: python3 recovery/locus/stage12i_y.py .locus-reference
+      - name: Verify independent Deja Vu locking, persistence and native reserves
+        run: python3 recovery/locus/stage12j_deja.py .locus-reference
+      - name: Verify gate width, ranges, preset migration and native reserves
+        run: python3 recovery/locus/stage12k_gates.py .locus-reference
+      - name: Verify external note sampling, learned scales, self patches and native reserves
+        run: python3 recovery/locus/stage12l_learning.py .locus-reference
+      - name: Verify removal of Input bank
+        run: python3 recovery/locus/stage12m_remove_input.py .locus-reference
+      - name: Verify fixed independent X
+        run: python3 recovery/locus/stage12n_fixed_x.py .locus-reference
+      - name: Verify fixed factory Y
+        run: python3 recovery/locus/stage12o_fixed_y.py .locus-reference
+      - name: Verify and render Stage 12P Orbiter layout
+        run: python3 recovery/locus/stage12p_orbiter_layout.py .locus-reference
+      - name: Verify and render Stage 12Q compact footer and scale spacing
+        run: python3 recovery/locus/stage12q_compact_footer.py .locus-reference
+      - name: Verify signed Deja Vu readout and physical encoder range
+        run: python3 recovery/locus/stage12r_deja_readout.py .locus-reference
+      - name: Verify 12px footer, both edit states and all mode geometry
+        run: python3 recovery/locus/stage12s_footer_edit.py .locus-reference
+      - name: Verify expanded A/B preset storage and native reserves
+        run: python3 recovery/locus/stage13a_storage.py .locus-reference
+      - name: Generate 64 immutable factory records, verify global recall and 16 user slots
+        run: python3 recovery/locus/stage13a_presets.py .locus-reference
+      - name: Verify keyboard focus, preset banner and optional drum routes
+        run: python3 recovery/locus/stage13b_keyboard_presets.py .locus-reference
+      - name: Render and measure all 64 factory presets
+        run: python3 recovery/locus/stage13c_factory_qa.py .locus-reference
+      - name: Verify global transport and EDIT mixer and source routing
+        run: python3 recovery/locus/stage13d_edit_mixer.py .locus-reference
+      - name: Verify musical Sky pitches and preserved PLAY across preset recall
+        run: python3 recovery/locus/stage13e_sky_pitch_play.py .locus-reference
+      - name: Verify hold LFO, OCT+ freeze, unified master effects and exact audio
+        run: python3 recovery/locus/stage13f_shortcuts_master_fx.py .locus-reference
+      - name: Verify live modulation, Home navigation, scale guide and native reserves
+        run: python3 recovery/locus/stage13g_live_scale_home.py .locus-reference
+      - name: Verify Stage 13H effects and independent routing sources
+        run: python3 recovery/locus/stage13h_effects_sources.py .locus-reference
+      - name: Author and verify Stage 13I factory collections
+        run: python3 recovery/locus/stage13i_collections.py .locus-reference
+      - name: Verify live recall transitions and injected audio interleavings
+        run: python3 recovery/locus/stage13j_recall_stability.py .locus-reference
+      - name: Preserve generated sources if verification fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resonant-sky-stage13j-debug
+          path: |
+            .locus-reference/firmware/apps/locus/app.c
+            .locus-reference/firmware/apps/locus/locus.h
+            .locus-reference/firmware/apps/locus/locus_engine.cc
+            .locus-reference/firmware/apps/locus/locus_seq.c
+            .locus-reference/host/sim.c
+            .locus-reference/build/host/sim
+            .locus-reference/build/stage13a/*.json
+            .locus-reference/build/stage13b/*.json
+            .locus-reference/build/stage13c/*.json
+            .locus-reference/build/stage13d/*.json
+            .locus-reference/build/stage13d/*.png
+            .locus-reference/build/stage13e/*.json
+            .locus-reference/build/stage13f/*.json
+            .locus-reference/build/stage13f/*.png
+            .locus-reference/build/stage13g/*.json
+            .locus-reference/build/stage13g/*.wav
+            .locus-reference/build/stage13h/*.wav
+            .locus-reference/build/stage13g/*.png
+            .locus-reference/build/stage13h/*.json
+            .locus-reference/build/stage13h/*.png
+            .locus-reference/build/stage13i/*.json
+            .locus-reference/build/stage13j/*.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resonant-sky-stage13j-preview
+          path: |
+            .locus-reference/build/stage13a/*.json
+            .locus-reference/build/stage13b/*.png
+            .locus-reference/build/stage13b/*.json
+            .locus-reference/build/stage13c/*.json
+            .locus-reference/build/stage13d/*.json
+            .locus-reference/build/stage13d/*.png
+            .locus-reference/build/stage13e/*.json
+            .locus-reference/build/stage13f/*.json
+            .locus-reference/build/stage13f/*.png
+            .locus-reference/build/stage13g/*.json
+            .locus-reference/build/stage13g/*.png
+            .locus-reference/build/stage13h/*.json
+            .locus-reference/build/stage13h/*.png
+            .locus-reference/build/stage13i/*.json
+            .locus-reference/build/stage13j/*.json
+          include-hidden-files: true
+          if-no-files-found: error
