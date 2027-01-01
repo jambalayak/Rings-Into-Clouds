@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+import struct
 import sys
 import wave
 from pathlib import Path
@@ -72,7 +73,7 @@ def render(root,work):
 def boot_probe(root,work,gfx):
     # Reuse the exact generated production RGB565 artwork, but make no
     # assumptions about how many strips the new canvas needs.
-    header=root/'build/rs-boot-identity/fw_logo.h'
+    header=root/'build/gen/fw_logo.h'
     assert header.is_file(), header
     src=work/'boot.c';exe=work/'boot'
     core=gfx[gfx.index('#define CV_MAX'):gfx.index('static int32_t cv_oy')].replace(' FW_POOL','')
@@ -104,6 +105,68 @@ int main(void){
 ''')
     subprocess.run([os.environ.get('CC','clang'),'-std=c11','-O2','-fsanitize=address,undefined','-fno-sanitize-recover=all','-I',str(header.parent),str(src),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+def package_verified(root,work,verification):
+    """Package only the app whose native checks and boot/pixel/PCM gates passed."""
+    NAME="RESONANT-SKY-stage13M2.fwsc"
+    PRODUCT="FM-1_902"
+    OTA_SHA="42ac572eb07b1989294bf58abadba442a41c1e7a84fadde6a241f18b68207aa4"
+    sha=digest
+    def require(ok,message):
+        if not ok: raise RuntimeError(message)
+    out=root/'build'
+    final=verification['final']
+    require(verification['exact_pcm_presets']==64 and verification['exact_screen_count']==99
+            and verification['boot_pixels_exact']==57600,"incomplete regression gate")
+    require(final['ram_free']>=6020 and final['pool_free']>=8692,"native reserve gate")
+    require(not list(out.rglob('*.fwsc')),"unexpected preexisting firmware")
+    app=(out/'app.bin').read_bytes()
+    ota=(out/'loader/ota.bin').read_bytes()
+    require(sha(app)==final['app_sha256'],"app differs from verified native link")
+    require(sha(ota)==OTA_SHA,"loader differs from verified Stage 13J")
+    require(len(app)+final['flash_free']==581564,"application slot mismatch")
+    report=dict(source=os.environ.get('GITHUB_SHA','local'),app_sha256=sha(app),
+                app_bytes=len(app),loader_ota_sha256=sha(ota),
+                ram_free=final['ram_free'],pool_free=final['pool_free'],flash_free=final['flash_free'],
+                exact_pcm_presets=64,exact_screen_count=99,boot_pixels_exact=57600,
+                canvas_rows=verification['canvas_rows'],canvas_pool_saved=verification['canvas_pool_saved'],
+                lut_ram_saved=verification['lut_ram_saved'])
+    sys.path.insert(0, str(root / "tools"))
+    import fm1pkg_make as pkg
+    flash = pkg.flash_image(app, pkg.KEY)
+    raw = pkg.ufw(flash, ota, PRODUCT)
+    # Parse the native package, check marker identity, header/table/data CRCs,
+    # and decode the app from the extracted flash payload.
+    identity = "".join(chr((raw[i*48+47]-i-1)&255) for i in range(20) if raw[i*48+47] != 0x7d)
+    require(identity == PRODUCT, "product marker mismatch")
+    logical = b"".join(raw[i*48:i*48+47] for i in range(20)) + raw[960:]
+    hdr = bytearray(logical[:64])
+    pkg.enc(hdr, 0, 64)
+    hcrc, tcrc, total, count = struct.unpack_from("<HHIH", hdr)
+    require(hcrc == pkg.crc16(hdr[2:]) and total == len(logical) and count == 2, "header invalid")
+    table = logical[64:64+80*count]
+    require(tcrc == pkg.crc16(table), "table CRC")
+    for i, (name, expected, typ) in enumerate((("flash.bin", flash, 0), ("ota.bin", ota, 100))):
+        e = bytearray(table[i*80:(i+1)*80])
+        pkg.enc(e, 0, 80)
+        t, idx, crc, _, off, size, _ = struct.unpack_from("<HHHHIII", e)
+        data = logical[off:off+size]
+        require(t == typ and idx == i and e[64:].split(b"\0")[0].decode() == name, "entry identity")
+        require(data == expected and pkg.crc16(data) == crc, "entry payload or CRC")
+    app_region = bytearray(flash[0x4000:0x4000+0x120+pkg.APP_SLOT])
+    pkg.sfc(app_region, 0, len(app_region), 0, pkg.KEY)
+    require(bytes(app_region[0x120:0x120+len(app)]) == app, "decoded app mismatch")
+    require(bytes(app_region[0x120+len(app):]) == b"\xff"*report["flash_free"], "flash padding mismatch")
+    dest = work / NAME
+    dest.write_bytes(raw)
+    require(len(raw) == 610152, "container size drift")
+    checksum = sha(dest.read_bytes())
+    (work / "SHA256SUMS").write_text(f"{checksum}  {NAME}\n")
+    report.update(package=NAME, product=PRODUCT, package_bytes=len(raw), package_sha256=checksum,
+                  package_crc_checks=True, decoded_app_matches=True)
+    (work / "package-verification.json").write_text(json.dumps(report, indent=2)+"\n")
+    subprocess.run(['sha256sum','-c','SHA256SUMS'],cwd=work,check=True)
+    print("PACKAGE VERIFIED",json.dumps(report),flush=True)
 
 def main(root):
     work=root/'build/stage13m2-followup';work.mkdir(parents=True,exist_ok=True)
@@ -174,7 +237,8 @@ def main(root):
                 exact_pcm_presets=64,exact_screen_count=len(screen_after),boot_pixels_exact=57600,
                 canvas_rows=rows,largest_literal_canvas=largest,canvas_callers=len(calls),pcm_sha256=after,screen_sha256=screen_after)
     (work/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
-    print(json.dumps({k:v for k,v in report.items() if not k.endswith('sha256')},indent=2))
+    print(json.dumps({k:v for k,v in report.items() if not k.endswith('sha256')},indent=2),flush=True)
+    package_verified(root,work,report)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('reference',type=Path);main(p.parse_args().reference.resolve())
