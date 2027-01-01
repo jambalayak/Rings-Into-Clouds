@@ -4,6 +4,10 @@
 **Proposed feature branch:** `feature/rings-into-clouds-ui`  
 **Ownership:** Complete user interface, from design through firmware implementation and UI-focused validation.
 
+## 2027-01-01 — Stage 13H curated factory Overdrive settings
+- User requested selective preset use of Overdrive. Source HEAD `5e2c23a19f6655264539234fcc5018857002831a` on `feature/resonant-sky-stage13h-effects-sources`; 13 existing factory slots (4,11,13,23,30,41,46,50,51,53,55,59,61) receive tailored mix/drive settings. All were formerly bypassed; retained chorus sounds, every other factory record, all non-effect preset bytes, Sky pitches, routing, user ABI and DSP unchanged by this preset-only commit.
+- Local generated-source test verified all 64 Stage13E record hashes, exact 3-byte field modification on only the 13 selected slots, all 51 other records unchanged. Added C ABI offset guard, 64-slot effect recall/no-write host check, per-preset actual engine render and 13 matched bypass comparisons (no clip, distinct PCM, bounded RMS ratio). Integrated CI/native memory verification remains pending. No packaging, merge or flash.
+
 ## 2027-01-01 — Stage 13H OVERDRIVE rename and final-source anchor correction
 - User requested display name OVERDRIVE instead of DISTORTION. Rename commit `68aea75061702cc002ad46bbad51c82b2adaad82`, no DSP change. Follow-up `c0526691055e994bffe780e20a05269aa64867a0` corrects R2 pitch source gating to the actual final Stage 13G independent-X edge condition and adjusts the real-clock regression accordingly.
 - Initial [CI 53069866524](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/53069866524) reproduced Stage 13G exact app hash and reserves 4100/8668/157928 B, then failed before Stage 13H host compilation on a stale overlay anchor. Retrieved diagnostic artifact 18373567322, checked actual generated locus_seq.c, and locally verified all overlay anchors against the real generated app, DSP, sequencer and host source. Fresh [CI 53071368548](https://github.com/jambalayak/Rings-Into-Clouds/actions/runs/53071368548) queued for corrected HEAD. Stage 13H native and integrated runtime checks not yet verified; no packaging.
