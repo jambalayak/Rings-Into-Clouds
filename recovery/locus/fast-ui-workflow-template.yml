@@ -1,0 +1,54 @@
+# Copy to .github/workflows with concrete values only after clean+fast replay succeeds.
+name: RESONANT SKY fast UI candidate
+on:
+  push:
+    branches: [REPLACE_FEATURE_BRANCH]
+    paths: ['.github/workflows/REPLACE_WORKFLOW.yml', 'REPLACE_CANDIDATE_PATH']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fast-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CC: clang
+      CXX: clang++
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/.locus-toolchain/toolchain
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install 'Pillow==11.1.0'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: REPLACE_VERIFIED_RUN_ID
+          name: resonant-sky-verified-source-stage13t
+          path: .verified-source
+      - name: Restore only the pinned checkpoint
+        run: python3 recovery/locus/verified_checkpoint.py restore .verified-source .fast-work REPLACE_MANIFEST_SHA256 REPLACE_PIPELINE_COMMIT
+      - uses: actions/cache/restore@v4
+        id: toolchain
+        with:
+          path: .locus-toolchain
+          key: rs-jieli-${{ runner.os }}-${{ runner.arch }}-REPLACE_TOOLCHAIN_SHA256
+      - name: Download original compiler on cache miss
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        working-directory: .fast-work/source
+        run: sh tools/get_toolchain.sh "$GITHUB_WORKSPACE/.locus-toolchain"
+      - name: Verify candidate and build standalone package
+        run: python3 recovery/locus/fast_ui_candidate.py .fast-work REPLACE_CANDIDATE_PATH .fast-results RESONANT-SKY-stageREPLACE_STAGE.fwsc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resonant-sky-fast-ui-package
+          path: |
+            .fast-results/*.fwsc
+            .fast-results/SHA256SUMS
+            .fast-results/package-verification.json
+            .fast-results/fast-verification.json
+          include-hidden-files: true
+          if-no-files-found: error
