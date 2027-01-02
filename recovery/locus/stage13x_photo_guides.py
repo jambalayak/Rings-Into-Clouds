@@ -130,6 +130,8 @@ assert HOST.count(old)==1
 HOST=HOST.replace(old,new)
 anchor="                WCHECK(n>=10&&rs_help_scroll==0);"
 check=r'''
+                /* Capture the stable guide heading, after the normal 2 s preset banner. */
+                if(rs_banner_active){rs_banner_start=fm1_ms-2000u;app_frame(&in);}
                 const rs_guide_photo_t* ph=&rs_photos[page-P_GUIDE_RES];
                 const uint32_t expected[]={PHOTO_HASH_VALUES};
                 uint32_t hash=2166136261u;
