@@ -1,0 +1,79 @@
+name: RESONANT SKY Stage 14C Living Sky control mapping
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/resonant-sky-stage14c-living-controls]
+    paths: ['.github/workflows/resonant-sky-stage14c-living-controls.yml', 'recovery/locus/stage13v_save_overwrite.py', 'recovery/locus/fast_manual_startup_candidate.py', 'recovery/locus/stage13z_manual_startup.py', 'recovery/locus/stage14a_manual_geometry.py', 'recovery/locus/stage14b_living_sky.py', 'recovery/locus/stage14c_living_controls.py', 'recovery/locus/fast_living_controls_candidate.py', 'recovery/locus/fast_living_sky_candidate.py', 'recovery/locus/stage13w_settings_guides.py', 'recovery/locus/stage13x_photo_guides.py', 'recovery/locus/stage13y_panel_guides.py', 'recovery/locus/stage13y_panel_art.json', 'recovery/locus/stage13y_panel_art.md', 'recovery/locus/stage13x_guides_data.json', 'recovery/locus/stage13x_photo_credits.md', 'recovery/locus/verified-checkpoint-stage13t.lock.json']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fast-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CC: clang
+      CXX: clang++
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/.locus-toolchain/toolchain
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install 'Pillow==11.1.0'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53220488226
+          name: resonant-sky-verified-source-stage13t
+          path: .verified-source
+      - name: Verify pinned manifest and restore source
+        run: python3 recovery/locus/verified_checkpoint.py restore .verified-source .fast-work 7f1333d58c5eaf09e21da2d17901c2105e9cf3598a11324600e3db4a6fdeefa1 8d7275348c36fa8da4b9565c4b322ede79ec1cfa
+      - uses: actions/cache/restore@v4
+        id: toolchain
+        with:
+          path: .locus-toolchain
+          key: rs-jieli-${{ runner.os }}-${{ runner.arch }}-655ae4089d7f85fed7910934abd01c2495483ed854b099990c669415ffe547d2
+      - name: Install compiler on cache miss
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        working-directory: .fast-work/source
+        run: sh tools/get_toolchain.sh "$GITHUB_WORKSPACE/.locus-toolchain"
+      - name: Build and verify Living Sky controls
+        run: python3 recovery/locus/fast_living_controls_candidate.py .fast-work recovery/locus/stage14c_living_controls.py .fast-results RESONANT-SKY-stage14C.fwsc
+      - name: Assemble actual simulator screenshots
+        run: |
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          preview=Image.new('RGB',(720,480))
+          for col,m in enumerate(('res','sky','orb')):
+              for row,part in enumerate(('cover','text')):
+                  im=Image.open(Path('.fast-work/source/build/host')/f'guide-{m}-{part}.ppm')
+                  assert im.size==(240,240)
+                  preview.paste(im,(240*col,240*row))
+          preview.save('.fast-results/guide-preview.png')
+          living=Image.new('RGB',(480,480))
+          for i,m in enumerate(('granular','stretch','loop','spectral')):
+              im=Image.open(Path('.fast-work/source/build/host')/f'living-{m}.ppm')
+              assert im.size==(240,240)
+              living.paste(im,((i%2)*240,(i//2)*240))
+          living.save('.fast-results/living-sky-preview.png')
+          PY
+      - name: Verify package SHA-256
+        run: |
+          cd .fast-results
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resonant-sky-stage14c-living-controls
+          path: |
+            .fast-results/RESONANT-SKY-stage14C.fwsc
+            .fast-results/SHA256SUMS
+            .fast-results/guide-preview.png
+            .fast-results/living-sky-preview.png
+            .fast-results/fast-verification.json
+            .fast-results/package-verification.json
+          include-hidden-files: true
+          if-no-files-found: error
