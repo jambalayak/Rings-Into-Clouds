@@ -144,6 +144,7 @@ def main(dest,patch_file,out,name):
     report=json.loads((evidence/'integration-verification.json').read_text())
     report['browser']['final']=final;report['browser']['exact_pcm_presets']=matched
     report['integrated_grooves']=rows
+    report['independent_levels']=dict(scope='independent-resonator-faders',factory_rendered=len(candidate),factory_records_unchanged=records(original)[1]==records(new)[1],factory_clipped_samples=sum(v['clip_samples'] for v in candidate),new_silent_presets=sum(b['rms']<3<=a['rms'] for a,b in zip(baseline,candidate)),isolation_modes=len(isolation_rows))
     package_verified(root,out,report,name=name)
     host_perf=dict(simulated_seconds=4.5,reference_seconds=baseline_perf,candidate_seconds=candidate_perf,ratio=candidate_perf/baseline_perf,method='median of three host runs; advisory, not native CPU')
     provenance=dict(host_visual_performance=host_perf,verification_mode='independent-resonator-levels',comparison_reference='stage14C',historical_pcm_matches=historical_matches,matched_startup_pcm_matches=matched,isolation=isolation_rows,preset_audio=[dict(slot=i,previous=a,candidate=b) for i,(a,b) in enumerate(zip(baseline,candidate),1)],baseline_pipeline=m['pipeline_commit'],baseline_source_tree=m['source_tree_sha256'],
