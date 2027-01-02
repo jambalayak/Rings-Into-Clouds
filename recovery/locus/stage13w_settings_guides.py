@@ -8,53 +8,53 @@ GUIDES=r'''
  * Render 240x96 or smaller strips using the existing shared canvas. */
 typedef struct {const char* title;const char* a;const char* b;const char* c;} rs_help_t;
 static const rs_help_t rs_help_res[]={
- {"ALGO - Model (R1)","Modal: resonant bars and plates.","Sympathy: coupled ringing strings.","String: dispersive, inharmonic tones."},
- {"R1 model continued","FM Voice: FM synthesis voice.","Chords: tuned sympathetic strings.","Select a model with ALGO."},
- {"SELECT - Voices","Choose 1, 2 or 4 ringing voices.","New notes can share natural tails.","More voices may use more DSP."},
- {"OCT +/- - Frequency","Tap to shift one semitone.","Hold to shift by an octave.","Keyboard pitch follows this offset."},
- {"K1 - Structure","Changes the physical model.","Move from simple harmonics toward","different material and string shapes."},
- {"K2 - Brightness","Controls upper harmonic energy.","Low is dark and soft; high adds","brighter resonant partials."},
- {"K3 - Damping","Changes how resonance decays.","Explore short percussive strikes","or long, sustained ringing."},
- {"K4 - Position","Moves the virtual strike point.","Different positions emphasise","different harmonic modes."},
- {"Exciter","Strike: internally triggered notes.","Input: excite with routed USB audio.","Onsets: trigger from input attacks."},
- {"Resonator 2","Same K1-K4 and pitch controls.","Its string engine has two FX states.","Mixer provides its separate level."},
- {"PLAY and routing","Sequencer or Orbiter can strike","and pitch either resonator.","EDIT opens the mixer."},
+ {"ALGO - Model (R1)","MODAL: RESONANT BARS AND PLATES.","SYMPATHY: COUPLED RINGING STRINGS.","STRING: DISPERSIVE, INHARMONIC TONES."},
+ {"R1 model continued","FM VOICE: FM SYNTHESIS VOICE.","CHORDS: TUNED SYMPATHETIC STRINGS.","SELECT A MODEL WITH ALGO."},
+ {"SELECT - Voices","CHOOSE 1, 2 OR 4 RINGING VOICES.","NEW NOTES CAN SHARE NATURAL TAILS.","MORE VOICES MAY USE MORE DSP."},
+ {"OCT +/- - Frequency","TAP TO SHIFT ONE SEMITONE.","HOLD TO SHIFT BY AN OCTAVE.","KEYBOARD PITCH FOLLOWS THIS OFFSET."},
+ {"K1 - Structure","CHANGES THE PHYSICAL MODEL.","MOVE FROM SIMPLE HARMONICS TOWARD","DIFFERENT MATERIAL AND STRING SHAPES."},
+ {"K2 - Brightness","CONTROLS UPPER HARMONIC ENERGY.","LOW IS DARK AND SOFT; HIGH ADDS","BRIGHTER RESONANT PARTIALS."},
+ {"K3 - Damping","CHANGES HOW RESONANCE DECAYS.","EXPLORE SHORT PERCUSSIVE STRIKES","OR LONG, SUSTAINED RINGING."},
+ {"K4 - Position","MOVES THE VIRTUAL STRIKE POINT.","DIFFERENT POSITIONS EMPHASISE","DIFFERENT HARMONIC MODES."},
+ {"Exciter","STRIKE: INTERNALLY TRIGGERED NOTES.","INPUT: EXCITE WITH ROUTED USB AUDIO.","ONSETS: TRIGGER FROM INPUT ATTACKS."},
+ {"Resonator 2","SAME K1-K4 AND PITCH CONTROLS.","ITS STRING ENGINE HAS TWO FX STATES.","MIXER PROVIDES ITS SEPARATE LEVEL."},
+ {"PLAY and routing","SEQUENCER OR ORBITER CAN STRIKE","AND PITCH EITHER RESONATOR.","EDIT OPENS THE MIXER."},
 };
 static const rs_help_t rs_help_sky[]={
- {"ALGO - Mode","Granular: overlapping grains.","Stretch: alter time and pitch.","Looper: repeat captured material."},
- {"Spectral mode","Processes the input spectrum.","Useful for smeared and sustained","harmonic textures."},
- {"SELECT - Sky input","Controls Resonator-to-Sky level.","USB-to-Sky level is in Preferences.","Use mixer for Sky output level."},
- {"FX - Grains bank","K1 Position; K2 Size.","K3 Density; K4 Texture.","Press FX again for Blend bank."},
- {"K1 - Position","Selects a point in recorded audio.","Modulate it to explore different","parts of the capture buffer."},
- {"K2 - Size","Adjusts the grain duration.","Short grains scatter sound; long","grains expose more of the source."},
- {"K3 - Density","Changes grain spacing and rate.","The centre gives sparse grains.","Move either way for more activity."},
- {"K4 - Texture","Changes the grain envelope and","diffusion character, from sharp","fragments to smoothed textures."},
- {"FX - Blend bank","K1 Pitch; K2 Blend.","K3 Stereo spread; K4 Feedback.","Functions vary with Sky mode."},
- {"K1 - Pitch","Transposes the captured sound.","Centre keeps the original pitch.","Try octaves for layered textures."},
- {"K2 - Blend","Balances dry and processed audio.","Use the mixer to set output level.","Higher blend favours the effect."},
- {"K3 - Stereo spread","Widens the processed sound.","Higher values distribute grains","across the stereo field."},
- {"K4 - Feedback","Returns processed audio to Sky.","Increase for evolving echoes;","reduce if tails build up too much."},
- {"OCT+ - Freeze","Stops recording new input.","Play from the captured audio.","Press OCT+ again to resume."},
- {"Quality","GLO: choose high or low quality,","stereo or mono. The buffer and","processing character can change."},
+ {"ALGO - Mode","GRANULAR: OVERLAPPING GRAINS.","STRETCH: ALTER TIME AND PITCH.","LOOPER: REPEAT CAPTURED MATERIAL."},
+ {"Spectral mode","PROCESSES THE INPUT SPECTRUM.","USEFUL FOR SMEARED AND SUSTAINED","HARMONIC TEXTURES."},
+ {"SELECT - Sky input","CONTROLS RESONATOR-TO-SKY LEVEL.","USB-TO-SKY LEVEL IS IN PREFERENCES.","USE MIXER FOR SKY OUTPUT LEVEL."},
+ {"FX - Grains bank","K1 POSITION; K2 SIZE.","K3 DENSITY; K4 TEXTURE.","PRESS FX AGAIN FOR BLEND BANK."},
+ {"K1 - Position","SELECTS A POINT IN RECORDED AUDIO.","MODULATE IT TO EXPLORE DIFFERENT","PARTS OF THE CAPTURE BUFFER."},
+ {"K2 - Size","ADJUSTS THE GRAIN DURATION.","SHORT GRAINS SCATTER SOUND; LONG","GRAINS EXPOSE MORE OF THE SOURCE."},
+ {"K3 - Density","CHANGES GRAIN SPACING AND RATE.","THE CENTRE GIVES SPARSE GRAINS.","MOVE EITHER WAY FOR MORE ACTIVITY."},
+ {"K4 - Texture","CHANGES THE GRAIN ENVELOPE AND","DIFFUSION CHARACTER, FROM SHARP","FRAGMENTS TO SMOOTHED TEXTURES."},
+ {"FX - Blend bank","K1 PITCH; K2 BLEND.","K3 STEREO SPREAD; K4 FEEDBACK.","FUNCTIONS VARY WITH SKY MODE."},
+ {"K1 - Pitch","TRANSPOSES THE CAPTURED SOUND.","CENTRE KEEPS THE ORIGINAL PITCH.","TRY OCTAVES FOR LAYERED TEXTURES."},
+ {"K2 - Blend","BALANCES DRY AND PROCESSED AUDIO.","USE THE MIXER TO SET OUTPUT LEVEL.","HIGHER BLEND FAVOURS THE EFFECT."},
+ {"K3 - Stereo spread","WIDENS THE PROCESSED SOUND.","HIGHER VALUES DISTRIBUTE GRAINS","ACROSS THE STEREO FIELD."},
+ {"K4 - Feedback","RETURNS PROCESSED AUDIO TO SKY.","INCREASE FOR EVOLVING ECHOES;","REDUCE IF TAILS BUILD UP TOO MUCH."},
+ {"OCT+ - Freeze","STOPS RECORDING NEW INPUT.","PLAY FROM THE CAPTURED AUDIO.","PRESS OCT+ AGAIN TO RESUME."},
+ {"Quality","GLO: CHOOSE HIGH OR LOW QUALITY,","STEREO OR MONO. THE BUFFER AND","PROCESSING CHARACTER CAN CHANGE."},
 };
 static const rs_help_t rs_help_orb[]={
- {"ALGO - BPM","Sets the main sequencer tempo.","OCT +/- changes transpose.","PLAY runs the generator."},
- {"T bank - K1 Rate","Clock subdivision from quarter","notes to sixty-fourth notes.","Triplets are also available."},
- {"T bank - K2 Bias","Changes the balance of random","trigger events between outputs.","Explore asymmetric rhythms."},
- {"T bank - K3 Jitter","Changes timing randomness.","Low is tight; high is irregular.","Use with rate for rhythmic variation."},
- {"T bank - K4 Deja Vu","Controls reuse of random events.","Centre locks the remembered loop.","Move away to introduce variation."},
- {"X bank - K1 Spread","Expands or narrows the range","of generated pitch/CV values.","Lower values cluster the output."},
- {"X bank - K2 Bias","Moves the random value centre.","Use it to shift pitch tendencies","or modulation emphasis."},
- {"X bank - K3 Steps","Shapes smooth versus stepped CV.","In quantised mode it selects","notes from the chosen scale."},
- {"X bank - K4 Length","Sets the Deja Vu memory length.","Short loops repeat quickly.","Long loops give longer phrases."},
- {"Steps bank","K1 Steps; K2 Scale.","K3 Trigger Mode selects how","the t outputs are generated."},
- {"Deja Vu bank","Set repeat behaviour for t and X.","Other controls request changes","to their remembered sequences."},
- {"Gate bank","K1 Width; K2 Random width.","K3 CV range; K4 reset.","Adjust gate shape and CV span."},
- {"T1 / T2 / T3","T1 and T3 send random gates.","T2 provides the clock.","Routes can trigger sound or drums."},
- {"X1 / X2 / X3","Three pitch or modulation values.","They follow their t clock lanes.","Route each independently."},
- {"Y output","Slow random modulation source.","Route to a parameter instead of","a note or trigger."},
- {"SEQ - Orbiter routing","T and X/Y each have four rows.","Choose OFF or a destination.","SEQ also opens source routing."},
- {"SELECT - Banks","Switch T, X, Steps, Deja Vu","and Gate settings. Highlighted","knob numbers show active controls."},
+ {"ALGO - BPM","SETS THE MAIN SEQUENCER TEMPO.","OCT +/- CHANGES TRANSPOSE.","PLAY RUNS THE GENERATOR."},
+ {"T bank - K1 Rate","CLOCK SUBDIVISION FROM QUARTER","NOTES TO SIXTY-FOURTH NOTES.","TRIPLETS ARE ALSO AVAILABLE."},
+ {"T bank - K2 Bias","CHANGES THE BALANCE OF RANDOM","TRIGGER EVENTS BETWEEN OUTPUTS.","EXPLORE ASYMMETRIC RHYTHMS."},
+ {"T bank - K3 Jitter","CHANGES TIMING RANDOMNESS.","LOW IS TIGHT; HIGH IS IRREGULAR.","USE WITH RATE FOR RHYTHMIC VARIATION."},
+ {"T bank - K4 Deja Vu","CONTROLS REUSE OF RANDOM EVENTS.","CENTRE LOCKS THE REMEMBERED LOOP.","MOVE AWAY TO INTRODUCE VARIATION."},
+ {"X bank - K1 Spread","EXPANDS OR NARROWS THE RANGE","OF GENERATED PITCH/CV VALUES.","LOWER VALUES CLUSTER THE OUTPUT."},
+ {"X bank - K2 Bias","MOVES THE RANDOM VALUE CENTRE.","USE IT TO SHIFT PITCH TENDENCIES","OR MODULATION EMPHASIS."},
+ {"X bank - K3 Steps","SHAPES SMOOTH VERSUS STEPPED CV.","IN QUANTISED MODE IT SELECTS","NOTES FROM THE CHOSEN SCALE."},
+ {"X bank - K4 Length","SETS THE DEJA VU MEMORY LENGTH.","SHORT LOOPS REPEAT QUICKLY.","LONG LOOPS GIVE LONGER PHRASES."},
+ {"Steps bank","K1 STEPS; K2 SCALE.","K3 TRIGGER MODE SELECTS HOW","THE T OUTPUTS ARE GENERATED."},
+ {"Deja Vu bank","SET REPEAT BEHAVIOUR FOR T AND X.","OTHER CONTROLS REQUEST CHANGES","TO THEIR REMEMBERED SEQUENCES."},
+ {"Gate bank","K1 WIDTH; K2 RANDOM WIDTH.","K3 CV RANGE; K4 RESET.","ADJUST GATE SHAPE AND CV SPAN."},
+ {"T1 / T2 / T3","T1 AND T3 SEND RANDOM GATES.","T2 PROVIDES THE CLOCK.","ROUTES CAN TRIGGER SOUND OR DRUMS."},
+ {"X1 / X2 / X3","THREE PITCH OR MODULATION VALUES.","THEY FOLLOW THEIR T CLOCK LANES.","ROUTE EACH INDEPENDENTLY."},
+ {"Y output","SLOW RANDOM MODULATION SOURCE.","ROUTE TO A PARAMETER INSTEAD OF","A NOTE OR TRIGGER."},
+ {"SEQ - Orbiter routing","T AND X/Y EACH HAVE FOUR ROWS.","CHOOSE OFF OR A DESTINATION.","SEQ ALSO OPENS SOURCE ROUTING."},
+ {"SELECT - Banks","SWITCH T, X, STEPS, DEJA VU","AND GATE SETTINGS. HIGHLIGHTED","KNOB NUMBERS SHOW ACTIVE CONTROLS."},
 };
 static uint8_t rs_help_scroll;
 static int rs_help_page(int p){return p>=P_GUIDE_RES&&p<=P_GUIDE_ORB;}
@@ -130,9 +130,9 @@ static void rs_system_draw(void){
     diag_value(6,8,"RAM spare B ",0x01c20000u-(uintptr_t)_bss_end);
     diag_value(6,33,"DSP spare B ",0x54000u-((uintptr_t)_pool_end-(uintptr_t)_pool_start));
 #else
-    cv_text(6,8,&FONT_O,"RAM / DSP: native build only",C_GRAY);
+    cv_text(6,8,&FONT_O,"RAM / DSP: NATIVE BUILD ONLY",C_GRAY);
 #endif
-    cv_text(6,63,&FONT_O,"Static reserves, not live usage.",C_GRAY);
+    cv_text(6,63,&FONT_O,"STATIC RESERVES, NOT LIVE USAGE.",C_GRAY);
     cv_blit(0,120);le_prepare();
     cv_begin(240,24,C_BG);cv_text(5,5,&FONT_O,"GLO: NEXT   HOME: EXIT",C_GRAY);cv_blit(0,216);le_prepare();
 }
@@ -154,9 +154,9 @@ def patch(source):
     end=s.index('static void draw_project(void)',start)
     s=s[:start]+'''static void draw_global(void){
     cv_begin(240,VIS_H,C_BG);
-    cv_text(6,5,&FONT_O,"MIDI and clock source",C_GRAY);
-    cv_text(6,24,&FONT_O,"Grains: trigger from keys",C_GRAY);
-    cv_text(6,43,&FONT_O,"Quality: Sky audio format",C_GRAY);
+    cv_text(6,5,&FONT_O,"MIDI AND CLOCK SOURCE",C_GRAY);
+    cv_text(6,24,&FONT_O,"GRAINS: TRIGGER FROM KEYS",C_GRAY);
+    cv_text(6,43,&FONT_O,"QUALITY: SKY AUDIO FORMAT",C_GRAY);
     cv_text(6,67,&FONT_O,"GLO: NEXT",C_WHITE);
     cv_blit(0,VIS_Y);
 }
@@ -166,9 +166,9 @@ def patch(source):
     end=s.index('/* the steps:',start)
     s=s[:start]+'''static void draw_route(void){
     cv_begin(240,VIS_H,C_BG);
-    cv_text(6,5,&FONT_O,"USB input and direct output levels",C_GRAY);
-    cv_text(6,25,&FONT_O,"Exciter: Resonator 1 input source",C_GRAY);
-    cv_text(6,45,&FONT_O,"Instrument levels: EDIT mixer",C_GRAY);
+    cv_text(6,5,&FONT_O,"USB INPUT AND DIRECT OUTPUT LEVELS",C_GRAY);
+    cv_text(6,25,&FONT_O,"EXCITER: RESONATOR 1 INPUT SOURCE",C_GRAY);
+    cv_text(6,45,&FONT_O,"INSTRUMENT LEVELS: EDIT MIXER",C_GRAY);
     cv_text(6,67,&FONT_O,"GLO: NEXT",C_WHITE);
     cv_blit(0,VIS_Y);
 }
@@ -224,6 +224,8 @@ HOST=previous.HOST.replace('"stage13vcheck"','"stage13wcheck"')+r'''
                 for(unsigned j=0;j<n;j++){
                     WCHECK(text_w(&FONT_S,a[j].title)<=228);
                     WCHECK(text_w(&FONT_O,a[j].a)<=228&&text_w(&FONT_O,a[j].b)<=228&&text_w(&FONT_O,a[j].c)<=228);
+                    const char* lines[]={a[j].a,a[j].b,a[j].c};
+                    for(unsigned k=0;k<3;k++)for(const char* ch=lines[k];*ch;ch++)WCHECK(*ch>=32&&*ch<=90);
                     in.knob[FW_KNOB_SELECT]=1;app_frame(&in);in.knob[FW_KNOB_SELECT]=0;
                     WCHECK(rs_help_scroll==j+1);
                 }
