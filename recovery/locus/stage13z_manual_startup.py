@@ -55,7 +55,8 @@ static void rs_help_cover(void){
             const char* label=labels[m][index];
             int x=(int)col*w,y=(int)row*48;
             rs_dial(x+w/2,y+16,10,500,0,1000,ink,1);
-            rs_fit(x,y+31,w,label,C_WHITE);
+            if(cols==4)rs_fit(x,y+31,w,label,C_WHITE);
+            else cv_text(x+(w-text_w(&FONT_O,label))/2,y+32,&FONT_O,label,C_WHITE);
         }
     }
     cv_rect(0,95,240,1,C_LINE);cv_blit(0,24);le_prepare();
