@@ -21,7 +21,14 @@ def package_verified(root,work,verification,name="RESONANT-SKY-stage13R.fwsc"):
     require([x['slot'] for x in verification['integrated_grooves']]==[38,39] and all(x['seconds']==108 and x['clip_samples']==0 and x['stereo_difference_rms']>=3 for x in verification['integrated_grooves']),"integrated sustained playback gate")
     if 'browser' in verification:
         b=verification['browser']
-        require(b['exact_pcm_presets']==64 and b['stable_slot_ids'] and b['explicit_oct_load'] and b['edit_mixer'] and b['user_slots']==16,"browser gate")
+        # The default remains bit-exact. Stage14D alone supplies a measured,
+        # explicitly intentional DSP level change, with the same navigation gates.
+        levels=verification.get('independent_levels')
+        if levels is None:
+            require(b['exact_pcm_presets']==64,"exact PCM gate")
+        else:
+            require(levels['scope']=='independent-resonator-faders' and levels['factory_rendered']==64 and levels['factory_records_unchanged'] and levels['factory_clipped_samples']==0 and levels['new_silent_presets']==0 and levels['isolation_modes']==5 and 0<=b['exact_pcm_presets']<=64,"independent levels audio gate")
+        require(b['stable_slot_ids'] and b['explicit_oct_load'] and b['edit_mixer'] and b['user_slots']==16,"browser gate")
     require(final['ram_free']>=6004 and final['pool_free']>=10612,"native reserve gate")
     require(not list(out.rglob('*.fwsc')),"unexpected preexisting firmware")
     app=(out/'app.bin').read_bytes()
