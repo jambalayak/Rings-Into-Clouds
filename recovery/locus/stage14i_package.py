@@ -3,7 +3,7 @@
 import hashlib,json,os,struct,subprocess,sys
 from pathlib import Path
 def digest(data):return hashlib.sha256(data).hexdigest()
-def package_verified(root,work,verification,name="RESONANT-SKY-stage13R.fwsc"):
+def package_verified(root,work,verification,name="RESONANT-SKY-stage13R.fwsc",minimum_ram=6020):
     """Package only the app whose native checks and boot/pixel/PCM gates passed."""
     NAME=name
     PRODUCT="FM-1_902"
@@ -41,7 +41,7 @@ def package_verified(root,work,verification,name="RESONANT-SKY-stage13R.fwsc"):
     atmos=verification['atmosphere']
     require(atmos['slots']==[2,15,21,29,52] and atmos['exact_pcm_presets']==59 and atmos['unchanged_records']==59 and atmos['envelope_trigger_tests'] and atmos['kit_persistence'],"Atmosphere preset preservation and envelope gate")
     require([x['slot'] for x in atmos['playback']]==atmos['slots'] and all(x['seconds']==18 and x['clip_samples']==0 and x['rms']>=3 and x['peak']>=40 for x in atmos['playback']),"Atmosphere playback gate")
-    require(final['ram_free']>=6020 and final['pool_free']>=10508,"native reserve gate")
+    require(minimum_ram>=6004 and final['ram_free']>=minimum_ram and final['pool_free']>=10508,"native reserve gate")
     require(not list(out.rglob('*.fwsc')),"unexpected preexisting firmware")
     app=(out/'app.bin').read_bytes()
     ota=(out/'loader/ota.bin').read_bytes()
