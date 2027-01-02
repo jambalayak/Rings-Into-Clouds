@@ -22,6 +22,11 @@ def apply_app(s):
     s=rep(s,'rs_category_short[]={"","DRM","HOR",','rs_category_short[]={"","HOR","DRM",')
     s=rep(s,'then select displayed preset 3.','then select the first Horizons preset.')
     s=rep(s,'project_slot=rs_category_slot(2);\n    if(project_load_slot())rs_category_sync();','project_slot=rs_category_slot(0);\n    if(project_load_slot())rs_category_sync();')
+    # Only the labels on the Sequencer Routing page, not compact Orbiter destinations.
+    s=rep(s,'label[]={"R1 STR","R1 PIT","R2 STR","R2 PIT","DRUMS"}',
+            'label[]={"RESO1 STR","RESO1 PIT","RESO2 STR","RESO2 PIT","DRUMS"}')
+    # Allow the centre label a slightly wider tile without crossing the value column.
+    s=rep(s,'rs_fit(65,12,76,label[k],C_HI);','rs_fit(59,12,82,label[k],C_HI);')
     s=rep(s,'"Stage 14M",RS_PANEL_CHAMP','"Stage 14N",RS_PANEL_CHAMP')
     return s
 
@@ -47,7 +52,19 @@ TEST=r'''
         NCHECK(project_slot==9&&project_category==2);
         in.pressed=FW_BIT(FW_BTN_OCT_UP);app_frame(&in);in.pressed=0;
         NCHECK(project_active==9&&!ls_param[LS_PLAY]);
-        puts("STAGE14N PASS Horizons preset 1 boot, Dreams second, category jump and continuous scrolling");
+        // Route labels fit, and the five independent source selectors retain their mapping.
+        const char *const labels[]={"RESO1 STR","RESO1 PIT","RESO2 STR","RESO2 PIT","DRUMS"};
+        for(unsigned j=0;j<5;j++)NCHECK(text_w(&FONT_S,labels[j])<=82);
+        page=P_SEQ_ROUTING;shown_page=-1;rs_banner_active=0;
+        prm_set(O_STRUM,0);prm_set(O_PITCH,0);prm_set(O_DRUM,0);rs_r2_standard=3;
+        for(unsigned j=0;j<4;j++){
+            in.knob[FW_KNOB_1+j]=1;rs_seq_route_input(&in);in.knob[FW_KNOB_1+j]=0;
+            NCHECK(prm_get(O_PITCH)==1&&prm_get(O_STRUM)==(j>=1)&&!!(rs_r2_standard&2)==(j<2)&&!!(rs_r2_standard&1)==(j<3));
+        }
+        in.knob[FW_KNOB_SELECT]=2;rs_seq_route_input(&in);in.knob[FW_KNOB_SELECT]=0;
+        NCHECK(prm_get(O_DRUM)==2);
+        draw_page();host_write_ppm("build/host/reso-routing.ppm");
+        puts("STAGE14N PASS Horizons preset 1 boot, Dreams second, category jump, continuous scrolling and RESO routing labels");
         #undef NCHECK
     }
 '''
