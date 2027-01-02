@@ -58,10 +58,10 @@ def main(dest,patch_file,out,name):
     assert isinstance(new,str) and new!=original
     previous_app=module.previous.patch(original)
     assert new!=previous_app
-    for name in ('rs_category_names','rs_category_short','rs_factory_order','rs_factory_category','rs_category_offsets'):
+    for field in ('rs_category_names','rs_category_short','rs_factory_order','rs_factory_category','rs_category_offsets'):
         def declaration(text):
-            return next(line for line in text.splitlines() if line.startswith('static const ') and name+'[' in line and '={' in line)
-        assert declaration(new)==declaration(previous_app),name
+            return next(line for line in text.splitlines() if line.startswith('static const ') and field+'[' in line and '={' in line)
+        assert declaration(new)==declaration(previous_app),field
     assert records(original)[1]==records(new)[1],"preset record change not allowed in UI lane"
     names=r'rs_factory_names\[64\]=\{[^\n]+\};'
     assert re.search(names,original)[0]==re.search(names,new)[0],"preset names changed"
