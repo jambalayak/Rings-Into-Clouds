@@ -1,0 +1,18 @@
+{
+  "baseline_run": 53220488226,
+  "fast_ui_proof_run": 53226330674,
+  "fast_ui_proof_job": 164828740343,
+  "fast_ui_proof_commit": "dc417045d2c53ef9e89128bf78305dc96a26f78e",
+  "fast_ui_proof_seconds": 69.755,
+  "step_count": 14,
+  "conclusion": "success",
+  "cache_hit": true,
+  "checkpoint_files_verified": 265,
+  "exact_pcm_presets": 64,
+  "continuous_browser_pages": 6,
+  "sustained_grooves": 2,
+  "native_app_sha256": "c1a1cd6a6165c86df57e59f0cdd3665354b598507fe8ef53c7a0231769885c3d",
+  "package_sha256": "82e3bc45fcb297a6c94d078624521500c7f3da1199c327f8070969dc444f664c",
+  "release_created": false,
+  "notes": "Nonfunctional comment-only edit, used to prove the full fast UI candidate route including a focused cross-category test and fresh package. Use verified checkpoint lock for future UI-only work; wider changes remain on full suite."
+}
