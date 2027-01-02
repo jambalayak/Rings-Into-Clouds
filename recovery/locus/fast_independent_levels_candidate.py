@@ -65,11 +65,11 @@ def isolation(root,out):
             return render(root,out,['master 800',f'stage14dsky {enabled} {mode}',f'stage14dsolo {src} {r1} {r2}'])
         a,b=solo(1,700,0),solo(1,700,1000)
         c,d=solo(2,0,700),solo(2,1000,700)
-        muted=solo(3,0,0)
+        muted=solo(3,0,0); cold=solo(0,0,0)
         assert a['sha256']==b['sha256'] and c['sha256']==d['sha256'],(enabled,mode,a,b,c,d)
-        assert a['rms']>3 and c['rms']>3 and muted['peak']==0,(enabled,mode,a,c,muted)
+        assert a['rms']>3 and c['rms']>3 and muted['sha256']==cold['sha256'],(enabled,mode,a,c,muted)
         assert not any(v['clip_samples'] for v in (a,b,c,d,muted))
-        rows.append(dict(sky_enabled=enabled,mode=mode,r1=a,r2=c,both_muted=muted,independent=True))
+        rows.append(dict(sky_enabled=enabled,mode=mode,r1=a,r2=c,both_muted=muted,no_trigger_reference=cold,independent=True))
     assert any(v['r1']['sha256']!=rows[0]['r1']['sha256'] and v['r2']['sha256']!=rows[0]['r2']['sha256'] for v in rows[1:])
     return rows
 
