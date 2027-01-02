@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "verified_run_id": 53220488226,
+  "artifact_id": 18434537754,
+  "artifact_name": "resonant-sky-verified-source-stage13t",
+  "artifact_sha256": "673c65b90eeab6713daf58b8e201145a470d9170100bfeb7ffc195bf9d2469a3",
+  "expires_at": "2027-04-02T00:05:36Z",
+  "pipeline_commit": "8d7275348c36fa8da4b9565c4b322ede79ec1cfa",
+  "upstream_commit": "c76385794448a1f688e302674468ca41469696dd",
+  "manifest_sha256": "7f1333d58c5eaf09e21da2d17901c2105e9cf3598a11324600e3db4a6fdeefa1",
+  "source_tree_sha256": "e3755b7371d14fd073b9b070029412ce046cfd2d187028d3b4d23bee2682e2a3",
+  "toolchain_sha256": "655ae4089d7f85fed7910934abd01c2495483ed854b099990c669415ffe547d2",
+  "app_sha256": "c1a1cd6a6165c86df57e59f0cdd3665354b598507fe8ef53c7a0231769885c3d",
+  "package_sha256": "82e3bc45fcb297a6c94d078624521500c7f3da1199c327f8070969dc444f664c",
+  "clean_seconds": 1837.682,
+  "fast_replay_seconds": 54.696,
+  "fast_replay_passed": true
+}
