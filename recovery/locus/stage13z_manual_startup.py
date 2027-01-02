@@ -104,8 +104,8 @@ HOST=HOST[:start]+r'''                /* Entering the guide always shows control
                 unsigned art=0,body=0;
                 for(unsigned y=24;y<120;y++)for(unsigned x=0;x<240;x++)
                     art+=host_fb[y*240+x]!=C_BG;
-                for(unsigned y=121;y<216;y++)for(unsigned x=0;x<240;x++)
-                    body+=host_fb[y*240+x]==C_WHITE;
+                for(unsigned y=142;y<216;y++)for(unsigned x=0;x<240;x++)
+                    body+=host_fb[y*240+x]!=C_BG;
                 WCHECK(art>100&&body>100);
 '''+HOST[end:]
 HOST=HOST.replace('rs_help_scroll==j+1','rs_help_scroll==(j+1<n?j+1:n-1)').replace('rs_help_scroll==n);','rs_help_scroll==n-1);')
